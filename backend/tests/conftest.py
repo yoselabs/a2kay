@@ -416,6 +416,7 @@ def _no_bundled_jobs(request: pytest.FixtureRequest, tmp_path_factory: pytest.Te
 
     empty = tmp_path_factory.mktemp("no-bundled-jobs")
     monkeypatch.setattr(manifest, "bundled_jobs_dir", lambda: empty)
+    monkeypatch.setattr(manifest, "pack_jobs_dirs", list)
 
 
 @pytest.fixture(autouse=True)

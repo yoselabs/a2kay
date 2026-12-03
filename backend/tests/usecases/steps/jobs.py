@@ -167,6 +167,7 @@ def _only_bundled(agent: Agent, names: str) -> None:
         stem = name.replace("-", "_")
         (only / f"{stem}.py").write_bytes((real / f"{stem}.py").read_bytes())
     agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: only)
+    agent.monkeypatch.setattr(job_manifest, "pack_jobs_dirs", list)  # a pack's job is not one of "the package's own jobs"
 
 
 @given(parsers.parse('the job "{name}" runs with:'))

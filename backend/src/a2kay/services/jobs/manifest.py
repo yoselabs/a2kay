@@ -130,12 +130,19 @@ def bundled_jobs_dir() -> Path:
     return Path(str(files("a2kay.bootstrap"))) / "jobs"
 
 
+def pack_jobs_dirs() -> list[Path]:
+    """Where the bundled packs keep their jobs: each ``a2kay/packs/<pack>/jobs`` folder (ADR 0097). Found by path, never imported."""
+    packs = Path(str(files("a2kay.packs")))
+    return sorted(p for p in packs.glob("*/jobs") if p.is_dir())
+
+
 def discover_all(vault_jobs_dir: Path) -> list[JobRecord]:
-    """The bundled jobs, then the vault's own; a vault file never shadows a bundled job (ADR 0080).
+    """The bundled jobs (a2kay's own, then each pack's), then the vault's own; a vault file never shadows a bundled job (ADR 0080).
 
     A copy of a bundled job left in the vault by an earlier install is ignored: the package's runs.
     """
-    bundled = [replace(r, bundled=True) for r in discover(bundled_jobs_dir()) if not r.path.name.startswith("_")]
+    folders = (bundled_jobs_dir(), *pack_jobs_dirs())
+    bundled = [replace(r, bundled=True) for folder in folders for r in discover(folder) if not r.path.name.startswith("_")]
     taken = {r.path.stem for r in bundled} | {r.meta.name for r in bundled if r.meta is not None}
     own = [r for r in discover(vault_jobs_dir) if r.path.stem not in taken and (r.meta is None or r.meta.name not in taken)]
     return [*bundled, *own]
@@ -155,4 +162,4 @@ def _record(described: Described) -> JobRecord:
     return JobRecord(path=path, meta=meta, valid=True, fields=raw)
 
 
-__all__ = ["JobMeta", "JobRecord", "bundled_jobs_dir", "discover", "discover_all", "missing_kinds"]
+__all__ = ["JobMeta", "JobRecord", "bundled_jobs_dir", "discover", "discover_all", "missing_kinds", "pack_jobs_dirs"]

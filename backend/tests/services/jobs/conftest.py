@@ -16,3 +16,4 @@ if TYPE_CHECKING:
 def _no_bundled_jobs(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
     empty: Path = tmp_path_factory.mktemp("no-bundled-jobs")
     monkeypatch.setattr(manifest, "bundled_jobs_dir", lambda: empty)
+    monkeypatch.setattr(manifest, "pack_jobs_dirs", list)

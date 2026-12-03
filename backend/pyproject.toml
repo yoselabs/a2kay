@@ -119,6 +119,12 @@ dependencies = [
     "any-proc",
     "settings-base",
     "pydantic-settings>=2.5,<3",
+    # The agent-session archive pack (`a2kay/packs/agent_sessions`, epic a2kay-7mxq): objects by hash into S3 or a directory,
+    # the per-key ledger, and the zstd the snapshots are compressed with (3.12 has no stdlib zstd).
+    "any-objectstore[s3]",
+    "any-work",
+    "content-digest",
+    "zstandard>=0.23,<1",
     "sqlite-vec==0.1.9",
 ]
 
@@ -251,6 +257,10 @@ mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packa
 any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "settings-base-v0.3.0" }
 event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "settings-base-v0.3.0" }
 any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "settings-base-v0.3.0" }
+any-objectstore = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-objectstore", tag = "settings-base-v0.3.0" }
+any-work = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-work", tag = "settings-base-v0.3.0" }
+sqlite-store = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-store", tag = "settings-base-v0.3.0" }
+any-failure-fp = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-failure-fp", tag = "settings-base-v0.3.0" }
 settings-base = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/settings-base", tag = "settings-base-v0.3.0" }
 # llama-cpp-python on Linux x86_64 comes from its project's CPU wheel index: PyPI has only the
 # sdist, a five-minute compile per image build. The wheel is portable (AVX2, no AVX-512, the
@@ -637,6 +647,29 @@ type = "forbidden"
 source_modules = ["a2kay"]
 forbidden_modules = ["a2kay_migrations"]
 ignore_imports = ["a2kay.__main__ -> a2kay_migrations.cli", "a2kay.serve -> a2kay_migrations.auto"]
+
+[[tool.importlinter.contracts]]
+# A bundled pack is a folder of the package that stands apart (ADR 0097): it imports shelf packages and the standard
+# library, never a2kay's own core, services, verbs or entrypoints, so it can be lifted out without taking a2kay with it.
+# Its one coupling to a2kay is the job runtime finding `packs/*/jobs/*.py` by path and handing the job a `ctx`.
+name = "a bundled pack imports no a2kay code outside itself"
+type = "forbidden"
+source_modules = ["a2kay.packs"]
+forbidden_modules = [
+    "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay_migrations",
+]
+
+[[tool.importlinter.contracts]]
+# The other direction: nothing in a2kay imports a pack, so an uninstalled pack leaves a2kay whole and a pack's
+# dependencies never become core's.
+name = "nothing in a2kay imports a bundled pack"
+type = "forbidden"
+source_modules = [
+    "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay_migrations",
+]
+forbidden_modules = ["a2kay.packs"]
 
 [[tool.importlinter.contracts]]
 # The MCP framework stays at the edge (the shelf's mcp profile, architecture role): the domain,
