@@ -64,3 +64,4 @@ into the first's body is why no body could say which it was.
 
 - 2026-10-17: accepted (owner D2 on the records-and-calls design, a2kay-6x01.18); amends ADR 0033 (a kind no longer declares
   a projection) and the call kind of ADR 0043.
+- 2026-12-03: `record` gains an optional `locator` (ADR 0095); the projection rules are unchanged.

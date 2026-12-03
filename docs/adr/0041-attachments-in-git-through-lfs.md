@@ -32,3 +32,4 @@ updated: 2026-09-30
 
 - 2026-09-30: decided (Alex, after dropping the keep split; one design review; OpenSpec change `attachments-behind-a-blob-store`).
 - 2026-09-30: amends [[0034-attachment-ingestion-mode-matched-widget-first]], "always store the original": the original is always stored and committed, text as git content, binary through LFS.
+- 2026-12-03: exception for the raw agent-session archive, which lives in object storage (ADR 0096); every other attachment stays as decided here.

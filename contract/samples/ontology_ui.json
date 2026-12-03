@@ -3651,6 +3651,12 @@
         },
         {
           "many": false,
+          "name": "locator",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "many": false,
           "name": "produced_by",
           "required": false,
           "type": "string"

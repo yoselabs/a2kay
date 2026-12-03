@@ -9,6 +9,7 @@ the file holds the reasons, the rejected options and the history.
 - [0033](0033-rent-leaf-converters-own-projection.md) **Rent leaf converters; A2K owns projection orchestration**: Attachments are never converted in-process; A2K schedules projection into the sandboxed job runtime (per attachment since ADR 0054), renting leaf converters (docling, pandoc, whisper and others).
 - [0041](0041-attachments-in-git-through-lfs.md) **Attachments are committed; binaries through git LFS**: Every attachment is committed with its entity: text-named files as git content, all others through git LFS by static path patterns; a binary write is refused without LFS; names are NFC.
 - [0054](0054-projection-per-attachment-call-body-is-the-minutes.md) **Every convertible attachment gets its own Markdown projection; a call's body is its minutes**: Each convertible attachment, on any kind, gets a committed, indexed {name}.md projection beside it; a body is never a projection; a call's body is our minutes, its transcript an attachment.
+- [0096](0096-raw-agent-transcripts-live-in-object-storage-not-git-lfs.md) **Raw agent transcripts live in object storage, not in git or LFS**: The raw archive of agent sessions is kept as hash-named objects in an S3-compatible bucket, outside the vault and outside git LFS; the vault holds only the readable conversation and a record with a locator. An exception to ADR 0041's rule that attachments are committed.
 
 ## history
 
@@ -71,6 +72,11 @@ the file holds the reasons, the rejected options and the history.
 - [0088](0088-a-vault-copy-of-any-version-a2kay-shipped-of-a-kind-is-replaced.md) **A vault copy that is any version a2kay shipped of a kind file is replaced; an edited one is asked about**: migrate replaces a vault kind-file copy that equals any shipped version (shipped_kinds.json) and asks about an edited one that lacks a declaration; vault format 13.
 - [0091](0091-a-skill-is-a-kind-written-over-mcp-and-read-with-find-and-read.md) **A skill is a kind, written over MCP and read with find and read**: A skill is a kernel kind (name = id, description to 1024 characters, status starting draft) loaded with find and read, never the client's Skill tool; its files are ordinary attachments, never run.
 - [0092](0092-a-claim-challenges-across-kinds-and-never-retires-an-owners-decision.md) **A claim challenges across kinds and never retires an owner's decision**: An assessment may challenge a decision or observation and rest on a decision; only a decision supersedes an observation; no claim retires a decision or doc, and a decision is never evidence.
+- [0095](0095-a-record-not-kept-in-the-vault-names-where-it-is-kept.md) **A record not kept in the vault names where it is kept**: The inline kind `record` gains one optional generic field, `locator` (a URI such as `b2://bucket/<sha256>` or `file:///...`); with `stored: false` it points at the one copy that exists. Amends ADR 0054 and 0087.
+
+## packs
+
+- [0097](0097-a-bundled-pack-is-a-folder-of-the-package-behind-an-import-contract.md) **A bundled pack is a folder of the a2kay package behind an import contract**: An opt-in pack that needs dependencies ships inside the a2kay package under `backend/src/a2kay/packs/<name>/`, runs as a bundled job (ADR 0080), imports only the job SDK and shelf pieces, nothing in core imports it, and it is off until its config file exists.
 
 ## process
 

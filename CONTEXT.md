@@ -660,6 +660,13 @@ dictation (one voice, no one else: an `inbox` item), not one mail we received (a
 an author, a conversation has participants (ADR 0063). _Avoid_: call (as a kind), chat, thread, meeting,
 voice note (as kinds).
 
+### agent session
+**One run of an agent host (Claude Code CLI, Claude Desktop, Codex) and its transcript**: the owner's turns, the
+agent's turns and its tool calls. When the owner started it, it is a `conversation` with `medium: chat`, its
+`channel` the host and its `thread` the host's session id; one an unattended harness started (an SDK or eval run)
+is archived only. A resumed session is the same conversation, grown. _Avoid_: session alone, which is an MCP
+client connection (the `bridge` session).
+
 ### split question
 **The ask that stops a recording holding several calls from getting minutes** — `write-call-minutes` files an
 `ask` (`asked_by: write-call-minutes:split`, `about` the conversation, options `one_call` / `split`, `payload.parts`

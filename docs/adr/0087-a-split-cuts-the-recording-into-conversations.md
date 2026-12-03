@@ -60,3 +60,4 @@ A recording sometimes holds several calls (the owner forgot to pause the recorde
 ## History
 - 2026-11-17 — amended by the owner: the answer `split` has the job cut, parts are attributed anew, the ask proposes complete parts (a2kay-qp1s).
 - 2026-11-12 — accepted by the owner (a2kay-ba8o.65).
+- 2026-12-03 — `record` gains an optional `locator` for a file not kept in the vault (ADR 0095).

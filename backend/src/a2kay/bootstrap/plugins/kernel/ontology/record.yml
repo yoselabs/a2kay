@@ -3,7 +3,7 @@ storage: inline
 key: file
 when_to_use: >-
   One file of a conversation: its recording, transcript, notes, chat export or mails. A stored one
-  is the conversation's attachment named `file`; a recording not kept is `stored: false`.
+  is the conversation's attachment named `file`; a file not kept is `stored: false`, with a `locator` when it can be fetched elsewhere.
 fields:
   - name: file
     type: string
@@ -14,6 +14,11 @@ fields:
     enum: [audio, transcript, notes, chat, email]
   - name: stored
     type: bool
+    required: false
+  # Where a file the vault does not keep can be fetched: a URI such as `b2://bucket/<sha256>` or `file:///...`. Generic, it
+  # says nothing of who wrote it; with `stored: false` the record points at the one copy that exists.
+  - name: locator
+    type: string
     required: false
   - name: produced_by
     type: string
