@@ -60,5 +60,32 @@
       "conversation.created"
     ],
     "valid": true
+  },
+  {
+    "name": "archive-agent-sessions",
+    "needs": [
+      "config"
+    ],
+    "schedule": "1h",
+    "timeout_seconds": 1800,
+    "valid": true
+  },
+  {
+    "name": "import-agent-sessions",
+    "needs": [
+      "config"
+    ],
+    "schedule": "1h",
+    "timeout_seconds": 1800,
+    "valid": true
+  },
+  {
+    "name": "verify-agent-sessions",
+    "needs": [
+      "config"
+    ],
+    "schedule": "7d",
+    "timeout_seconds": 1800,
+    "valid": true
   }
 ]

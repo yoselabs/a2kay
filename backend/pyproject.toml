@@ -117,6 +117,14 @@ dependencies = [
     # The job subprocess (args in, limits on, one marked result out) and the menu bar's
     # serve-child supervisor (probe, start timeout, bounded restarts).
     "any-proc",
+    "settings-base",
+    "pydantic-settings>=2.5,<3",
+    # The agent-session archive pack (`a2kay/packs/agent_sessions`, epic a2kay-7mxq): objects by hash into S3 or a directory,
+    # the per-key ledger, and the zstd the snapshots are compressed with (3.12 has no stdlib zstd).
+    "any-objectstore[s3]",
+    "any-work",
+    "content-digest",
+    "zstandard>=0.23,<1",
     "sqlite-vec==0.1.9",
 ]
 
@@ -197,58 +205,63 @@ required-version = ">=0.13.0"
 override-dependencies = ["typer>=0.25,<1"]
 
 [tool.uv.sources]
-blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "verbs-v0.4.0" }
-gate-runner-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner-python", tag = "verbs-v0.4.0" }
-content-digest = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/content-digest", tag = "verbs-v0.4.0" }
-any-lease = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-lease", tag = "verbs-v0.4.0" }
-gate-runner = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner", tag = "verbs-v0.4.0" }
-any-knowledge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-knowledge", tag = "verbs-v0.4.0" }
+blueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", tag = "any-objectstore-v0.1.2" }
+gate-runner-python = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner-python", tag = "any-objectstore-v0.1.2" }
+content-digest = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/content-digest", tag = "any-objectstore-v0.1.2" }
+any-lease = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-lease", tag = "any-objectstore-v0.1.2" }
+gate-runner = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/gate-runner", tag = "any-objectstore-v0.1.2" }
+any-knowledge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-knowledge", tag = "any-objectstore-v0.1.2" }
 # The shelf packages live in the distributable `shelf` repo, pinned by git tag so
 # a2kay clones + builds anywhere (no local-filesystem dependency). uv.lock pins
 # the exact commit. For local co-development of shelf + a2kay, override to a path
 # source in an uncommitted uv.toml — never commit the path form.
-mcp-steps = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-steps", tag = "verbs-v0.4.0" }
-json-match = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/json-match", tag = "verbs-v0.4.0" }
-bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "verbs-v0.4.0" }
-a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "verbs-v0.4.0" }
-verbs = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/verbs", tag = "verbs-v0.4.0" }
-mcp-call = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-call", tag = "verbs-v0.4.0" }
-mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "verbs-v0.4.0" }
-# EVERY shelf source names the SAME tag, `verbs-v0.2.0`. The shelf's tags are namespaced (`<package>-vX.Y.Z`) but repo-wide: each is a
+mcp-steps = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-steps", tag = "any-objectstore-v0.1.2" }
+json-match = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/json-match", tag = "any-objectstore-v0.1.2" }
+bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "any-objectstore-v0.1.2" }
+a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "any-objectstore-v0.1.2" }
+verbs = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/verbs", tag = "any-objectstore-v0.1.2" }
+mcp-call = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-call", tag = "any-objectstore-v0.1.2" }
+mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "any-objectstore-v0.1.2" }
+# EVERY shelf source names the SAME tag, `any-objectstore-v0.1.2`. The shelf's tags are namespaced (`<package>-vX.Y.Z`) but repo-wide: each is a
 # snapshot of every package, and uv resolves a package's shelf dependencies (page-tsv's lean-wire, any-gate's atomic-io, any-agent's
 # stream-proc) out of that package's own checkout. Two tags for one package name are two URLs, and uv refuses to resolve. So the
 # whole set moves together, to one snapshot (a2kay-shelf-snapshot, 2026-11-20); a package's own latest tag is not the one to pin.
-page-tsv = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/page-tsv", tag = "verbs-v0.4.0" }
-lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/lean-wire", tag = "verbs-v0.4.0" }
-convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "verbs-v0.4.0" }
-anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "verbs-v0.4.0" }
-any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-agent", tag = "verbs-v0.4.0" }
-stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "verbs-v0.4.0" }
-anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "verbs-v0.4.0" }
-git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "verbs-v0.4.0" }
-atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "verbs-v0.4.0" }
-managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "verbs-v0.4.0" }
-sqlite-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-sidecar", tag = "verbs-v0.4.0" }
-llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "verbs-v0.4.0" }
-yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "verbs-v0.4.0" }
-any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "verbs-v0.4.0" }
-plugin-surface = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/plugin-surface", tag = "verbs-v0.4.0" }
-async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "verbs-v0.4.0" }
-fts-query = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/fts-query", tag = "verbs-v0.4.0" }
-launchd-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/launchd-agent", tag = "verbs-v0.4.0" }
-path-pattern = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/path-pattern", tag = "verbs-v0.4.0" }
-due-schedule = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/due-schedule", tag = "verbs-v0.4.0" }
-any-file = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-file", tag = "verbs-v0.4.0" }
-jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "verbs-v0.4.0" }
-process-lock = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/process-lock", tag = "verbs-v0.4.0" }
-partial-time = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/partial-time", tag = "verbs-v0.4.0" }
-asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "verbs-v0.4.0" }
-verb-cli = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/verb-cli", tag = "verbs-v0.4.0" }
-dir-trust = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/dir-trust", tag = "verbs-v0.4.0" }
-mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-clients", tag = "verbs-v0.4.0" }
-any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "verbs-v0.4.0" }
-event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "verbs-v0.4.0" }
-any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "verbs-v0.4.0" }
+page-tsv = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/page-tsv", tag = "any-objectstore-v0.1.2" }
+lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/lean-wire", tag = "any-objectstore-v0.1.2" }
+convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "any-objectstore-v0.1.2" }
+anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "any-objectstore-v0.1.2" }
+any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-agent", tag = "any-objectstore-v0.1.2" }
+stream-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/stream-proc", tag = "any-objectstore-v0.1.2" }
+anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "any-objectstore-v0.1.2" }
+git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "any-objectstore-v0.1.2" }
+atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "any-objectstore-v0.1.2" }
+managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "any-objectstore-v0.1.2" }
+sqlite-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-sidecar", tag = "any-objectstore-v0.1.2" }
+llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "any-objectstore-v0.1.2" }
+yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "any-objectstore-v0.1.2" }
+any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "any-objectstore-v0.1.2" }
+plugin-surface = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/plugin-surface", tag = "any-objectstore-v0.1.2" }
+async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "any-objectstore-v0.1.2" }
+fts-query = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/fts-query", tag = "any-objectstore-v0.1.2" }
+launchd-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/launchd-agent", tag = "any-objectstore-v0.1.2" }
+path-pattern = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/path-pattern", tag = "any-objectstore-v0.1.2" }
+due-schedule = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/due-schedule", tag = "any-objectstore-v0.1.2" }
+any-file = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-file", tag = "any-objectstore-v0.1.2" }
+jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "any-objectstore-v0.1.2" }
+process-lock = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/process-lock", tag = "any-objectstore-v0.1.2" }
+partial-time = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/partial-time", tag = "any-objectstore-v0.1.2" }
+asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "any-objectstore-v0.1.2" }
+verb-cli = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/verb-cli", tag = "any-objectstore-v0.1.2" }
+dir-trust = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/dir-trust", tag = "any-objectstore-v0.1.2" }
+mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-clients", tag = "any-objectstore-v0.1.2" }
+any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "any-objectstore-v0.1.2" }
+event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "any-objectstore-v0.1.2" }
+any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "any-objectstore-v0.1.2" }
+any-objectstore = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-objectstore", tag = "any-objectstore-v0.1.2" }
+any-work = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-work", tag = "any-objectstore-v0.1.2" }
+sqlite-store = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-store", tag = "any-objectstore-v0.1.2" }
+any-failure-fp = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-failure-fp", tag = "any-objectstore-v0.1.2" }
+settings-base = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/settings-base", tag = "any-objectstore-v0.1.2" }
 # llama-cpp-python on Linux x86_64 comes from its project's CPU wheel index: PyPI has only the
 # sdist, a five-minute compile per image build. The wheel is portable (AVX2, no AVX-512, the
 # same as a GGML_NATIVE=OFF build) and bundles its OpenMP runtime. Elsewhere (macOS: Metal,
@@ -634,6 +647,29 @@ type = "forbidden"
 source_modules = ["a2kay"]
 forbidden_modules = ["a2kay_migrations"]
 ignore_imports = ["a2kay.__main__ -> a2kay_migrations.cli", "a2kay.serve -> a2kay_migrations.auto"]
+
+[[tool.importlinter.contracts]]
+# A bundled pack is a folder of the package that stands apart (ADR 0097): it imports shelf packages and the standard
+# library, never a2kay's own core, services, verbs or entrypoints, so it can be lifted out without taking a2kay with it.
+# Its one coupling to a2kay is the job runtime finding `packs/*/jobs/*.py` by path and handing the job a `ctx`.
+name = "a bundled pack imports no a2kay code outside itself"
+type = "forbidden"
+source_modules = ["a2kay.packs"]
+forbidden_modules = [
+    "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay_migrations",
+]
+
+[[tool.importlinter.contracts]]
+# The other direction: nothing in a2kay imports a pack, so an uninstalled pack leaves a2kay whole and a pack's
+# dependencies never become core's.
+name = "nothing in a2kay imports a bundled pack"
+type = "forbidden"
+source_modules = [
+    "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay_migrations",
+]
+forbidden_modules = ["a2kay.packs"]
 
 [[tool.importlinter.contracts]]
 # The MCP framework stays at the edge (the shelf's mcp profile, architecture role): the domain,

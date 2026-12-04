@@ -115,6 +115,26 @@ Feature: File a conversation and link the project it was about
       """
     Then the results are "conversation/2026-10-01_08-15-00Z"
 
+  Scenario: A record not kept in the vault names where it is kept
+    Given the agent calls "create" with:
+      """
+      {
+        "type": "conversation",
+        "title": "Harbor planning session",
+        "fields": {
+          "medium": "chat",
+          "channel": "Claude Code",
+          "thread": "7f3a9c1e-0000-4000-8000-000000000001",
+          "started_at": "2026-10-04T07:30:00Z",
+          "ended_at": "2026-10-04T08:10:00Z",
+          "records": [{"file": "7f3a9c1e.session.tar.zst", "kind": "chat", "stored": false, "locator": "b2://acme-archive/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]
+        },
+        "body": "## Summary\nPlanned the harbor move.\n"
+      }
+      """
+    Then the result field "ref" is "conversation/2026-10-04_07-30-00Z"
+    And the entity "conversation/2026-10-04_07-30-00Z" field "fields.records.0.locator" is "b2://acme-archive/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
   @bug:a2kay-wl94.17
   Scenario: A conversation filed again is told of the one already on file, by its transcript or by its start and participants
     Given the agent calls "create" with:

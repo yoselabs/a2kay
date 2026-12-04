@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast, overload
 from page_tsv import Page
 
 from a2kay.core.call_context import as_job
-from a2kay.core.typed_errors import NoProviderError
+from a2kay.core.typed_errors import JobConfigError, NoProviderError
 from a2kay.wire.models import (
     AttachmentResult,
     ChangeBatchResult,
@@ -43,7 +43,9 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Coroutine, Sequence
+    from collections.abc import Awaitable, Callable, Coroutine, Sequence
+
+    from pydantic import BaseModel
 
     from a2kay.routers.entity import EntityRouter
     from a2kay.routers.graph import GraphRouter
@@ -62,6 +64,22 @@ def _run[T](awaitable: Awaitable[T], job: str) -> T:
     """
     with as_job(job):
         return asyncio.run(cast("Coroutine[Any, Any, T]", awaitable))
+
+
+class _LazyConfig:
+    """The job's configuration, built by its factory on the first read and the same object after."""
+
+    def __init__(self, factory: Callable[[], BaseModel] | None) -> None:
+        self._factory = factory
+        self._value: BaseModel | None = None
+
+    def get(self) -> BaseModel:
+        if self._factory is None:
+            msg = "this job did not declare needs=['config'] and a module-level __a2kay_config__"
+            raise JobConfigError(msg)
+        if self._value is None:
+            self._value = self._factory()
+        return self._value
 
 
 class GraphFacade:
@@ -108,6 +126,7 @@ class JobContext:
         meta_router: MetaRouter,
         search_router: SearchRouter | None = None,
         llm: LLMAdapter | None = None,
+        config_factory: Callable[[], BaseModel] | None = None,
         job: str = "direct",
     ) -> None:
         self._entity = entity_router
@@ -117,6 +136,7 @@ class JobContext:
         self._job = job
         self.graph = GraphFacade(graph_router, job)
         self._llm = llm
+        self._config = _LazyConfig(config_factory)
 
     # --- entity surface (delegates to EntityRouter — validated + logged) ----
 
@@ -188,6 +208,11 @@ class JobContext:
             msg = "this job did not declare needs=['llm'] or no provider is configured"
             raise NoProviderError(msg)
         return self._llm
+
+    @property
+    def config(self) -> BaseModel:
+        """This job's validated configuration (``needs: ["config"]``), built on first use; local, never over the spoke."""
+        return self._config.get()
 
 
 # ---------------------------------------------------------------------------
@@ -305,10 +330,11 @@ class LoopbackCtx:
     subprocess: heavy compute does not loop back.
     """
 
-    def __init__(self, *, spoke: SpokeClient, llm: LLMAdapter | None = None) -> None:
+    def __init__(self, *, spoke: SpokeClient, llm: LLMAdapter | None = None, config_factory: Callable[[], BaseModel] | None = None) -> None:
         self._spoke = spoke
         self.graph = LoopbackGraphFacade(spoke)
         self._llm = llm
+        self._config = _LazyConfig(config_factory)
 
     def _call(self, verb_name: str, /, **kwargs: Any) -> Any:
         """Invoke `verb_name` over the spoke, rehydrated into its response model."""
@@ -369,6 +395,11 @@ class LoopbackCtx:
             raise NoProviderError(msg)
         return self._llm
 
+    @property
+    def config(self) -> BaseModel:
+        """This job's validated configuration (``needs: ["config"]``), built on first use; local, never over the spoke."""
+        return self._config.get()
+
 
 class GraphFacadeLike(Protocol):
     """``ctx.graph`` — the graph reads a job may make.
@@ -423,6 +454,9 @@ class JobCtx(Protocol):
 
     @property
     def llm(self) -> LLMAdapter: ...
+
+    @property
+    def config(self) -> BaseModel: ...
 
 
 __all__ = ["GraphFacadeLike", "JobContext", "JobCtx", "LoopbackCtx"]

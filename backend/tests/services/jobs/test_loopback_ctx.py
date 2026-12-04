@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from a2kay.core.typed_errors import NoProviderError
+from a2kay.core.typed_errors import JobConfigError, NoProviderError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -188,6 +188,28 @@ def test_llm_absent_raises_no_provider() -> None:
         return
     msg = "expected NoProviderError when no llm was wired"
     raise AssertionError(msg)
+
+
+def test_config_is_local_lazy_and_the_same_object_on_every_read() -> None:
+    built: list[int] = []
+
+    def factory() -> BaseModel:
+        built.append(1)
+        return cast("BaseModel", object())
+
+    spoke = FakeSpoke()
+    ctx = LoopbackCtx(spoke=spoke, config_factory=factory)
+    assert built == []  # nothing is read until a job asks
+    assert ctx.config is ctx.config
+    assert built == [1]
+    assert spoke.calls == []  # configuration never touches the spoke
+
+
+def test_config_absent_is_refused_the_same_way_on_both_backends() -> None:
+    direct = JobContext(entity_router=object(), graph_router=object(), meta_router=object())  # type: ignore[arg-type]
+    for ctx in (direct, LoopbackCtx(spoke=FakeSpoke())):
+        with pytest.raises(JobConfigError, match="needs"):
+            _ = ctx.config
 
 
 def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:

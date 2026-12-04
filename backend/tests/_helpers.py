@@ -162,6 +162,7 @@ class FakeCtxBase:
     # property with no setter would refuse that.
     graph: Any
     llm: Any
+    config: Any
 
     def read(self, *, ref: str, section: str | None = None) -> Any:
         raise NotImplementedError

@@ -105,6 +105,7 @@ _FROZEN_ERROR_TABLE = {
     "InvalidArgumentError": ("invalid_argument", "input"),
     "UnknownArgumentError": ("unknown_argument", "input"),
     "InvalidFilterError": ("invalid_filter", "input"),
+    "JobConfigError": ("job_config_invalid", "input"),
     "JobFailedError": ("job_failed", "infra"),
     "JobInvalidError": ("job_invalid", "input"),
     "LLMError": ("llm_failed", "infra"),

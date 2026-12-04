@@ -67,6 +67,7 @@ OPERATOR = frozenset(
         "ontology_invalid",
         "job_invalid",
         "job_failed",
+        "job_config_invalid",
         "trust_required",
         "no_provider",
         "model_budget_exhausted",
