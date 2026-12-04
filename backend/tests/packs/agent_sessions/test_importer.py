@@ -30,10 +30,14 @@ class _Vault:
         self.entities: dict[str, SimpleNamespace] = {}
         self.updates = 0
 
-    def read(self, *, ref: str) -> SimpleNamespace:
+    def read(self, *, ref: str, section: str | None = None) -> SimpleNamespace:
         if ref not in self.entities:
             raise _MissingError(ref)
-        return self.entities[ref]
+        held = self.entities[ref]
+        if section == "*":
+            return held
+        part = SimpleNamespace(version=held.meta.version + "~part")  # a part read, as the real vault gives
+        return SimpleNamespace(**{**vars(held), "meta": part})
 
     def create(self, *, type_: str, id_: str, title: str, fields: dict[str, Any], body: str) -> None:
         ref = f"{type_}/{id_}"
@@ -41,6 +45,7 @@ class _Vault:
 
     def update(self, *, ref: str, version: str, fields: dict[str, Any], body: str) -> None:
         held = self.entities[ref]
+        assert not version.endswith("~part"), "a whole body needs a whole read"
         assert version == held.meta.version
         held.fields.update(fields)
         held.body = body
