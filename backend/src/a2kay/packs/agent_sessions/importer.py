@@ -190,7 +190,8 @@ def _update(ctx: Any, held: Any, record: dict[str, Any], ended: str, body: str) 
 
 def _read(ctx: Any, ref: str) -> Any:
     try:
-        return cast("Any", ctx.read(ref=ref))
+        # A body past 12 KB reads as a lead and an outline; its `~part` version would refuse the whole new body.
+        return cast("Any", ctx.read(ref=ref, section="*"))
     except Exception as exc:
         if getattr(exc, "code", None) == "not_found":
             return None
