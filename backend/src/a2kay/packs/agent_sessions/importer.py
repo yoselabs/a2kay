@@ -22,7 +22,7 @@ from a2kay.packs.agent_sessions.archive import archive_key
 from a2kay.packs.agent_sessions.codex import peek_originator, read_codex
 from a2kay.packs.agent_sessions.config import locator_for
 from a2kay.packs.agent_sessions.markers import latest_marker, snapshot_key
-from a2kay.packs.agent_sessions.projection import render
+from a2kay.packs.agent_sessions.projection import quote_links, render
 from a2kay.packs.agent_sessions.projects import project_for
 from a2kay.packs.agent_sessions.transcript import HUMAN_ENTRYPOINTS, peek_entrypoint, read_transcript
 
@@ -201,7 +201,7 @@ def _title(session: Session, transcript: Transcript, stem: str) -> str:
     """The person's first typed words (not injected hook text), plus the start time: the vault refuses two equal titles."""
     typed = (t.text for t in transcript.turns if t.role == "owner" and not t.text.lstrip().startswith("<system-reminder>"))
     first = next(typed, session.id)
-    line = " ".join(first.split()).replace("[[", "[ [").replace("](", "] (").replace("|", "/")  # a title is plain text
+    line = quote_links(" ".join(first.split())).replace("|", "/")  # a title is plain text
     line = line if len(line) <= 80 else line[:77].rstrip() + "..."
     return f"{line} ({stem})"
 

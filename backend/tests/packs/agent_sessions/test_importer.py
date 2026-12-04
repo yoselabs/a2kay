@@ -112,7 +112,7 @@ def test_sessions_that_open_alike_get_distinct_titles_and_injected_text_is_no_ti
 
 def test_link_markup_in_a_session_is_quoted_text_not_a_link(tmp_path: Path) -> None:
     world = _World(tmp_path)
-    _session(world.home, "s-1", _line("See [the plan](docs/plan.md) and [[type/id|x]]", "2026-11-20T03:03:48Z"))
+    _session(world.home, "s-1", _line("See [the plan](docs/plan.md), [[type/id|x]] and [[[module]]] and [ [[x]]", "2026-11-20T03:03:48Z"))
 
     world.run()
 
