@@ -7,12 +7,20 @@ body stays something a person and a search index can use; the cut never loses da
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from a2kay.packs.agent_sessions.transcript import Transcript
 
 BODY_CHARS = 200_000
+
+_OPEN_BRACKET_RUN = re.compile(r"\[(?=\[)")
+
+
+def quote_links(text: str) -> str:
+    """Make link markup inert: every ``[`` that another ``[`` follows gets a space, so ``[[[x]]`` cannot leave a ``[[`` behind."""
+    return _OPEN_BRACKET_RUN.sub("[ ", text).replace("](", "] (")
 
 
 def render(transcript: Transcript, *, channel: str, locator: str, member: str) -> str:
@@ -36,7 +44,7 @@ def render(transcript: Transcript, *, channel: str, locator: str, member: str) -
 
 def _block(role: str, offset: int, text: str, at: str | None) -> str:
     # Quoted text is someone's words, not this vault's links: a wiki link would dangle and a link to a file is no edge.
-    safe = text.replace("[[", "[ [").replace("](", "] (")
+    safe = quote_links(text)
     if role == "tool":
         return f"- `@{offset}` {safe}"
     label = "Owner" if role == "owner" else "Agent"
