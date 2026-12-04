@@ -2,7 +2,8 @@
 
 A snapshot passes when its bytes hash to the name it is stored under, it decompresses, every file the manifest lists is in
 it at the listed size, and (where the session's source file is still exactly the size it was archived at) the bytes equal
-that source. A store that silently rotted, a truncated upload or a bundler bug shows up here, not on the day the copy is needed.
+that source; a source edited in place is counted as moved, not as a defect (the store hash is the proof).
+A store that silently rotted, a truncated upload or a bundler bug shows up here, not on the day the copy is needed.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ class VerifyReport:
     sampled: int = 0
     ok: int = 0
     compared_to_source: int = 0  # files whose bytes were also checked against the session's current source file
+    source_moved: int = 0  # same-size source files whose bytes changed since archiving: not corruption, the live file moved
     corrupt: list[dict[str, str]] = field(default_factory=list)  # [{"key": ..., "reason": ...}]
 
 
@@ -55,11 +57,13 @@ def run_verify(store: ObjectStore, *, sample: int, scratch: Path, rng: _Rng, sou
     for key in chosen:
         report.sampled += 1
         try:
-            report.compared_to_source += _check(store, key, scratch, sources or {})
+            compared, moved = _check(store, key, scratch, sources or {})
         except Exception as exc:  # noqa: BLE001 - any way a snapshot fails to read back is its verdict, never a crash of the run
             report.corrupt.append({"key": key, "reason": f"{type(exc).__name__}: {exc}"})
         else:
             report.ok += 1
+            report.compared_to_source += compared
+            report.source_moved += moved
     return report
 
 
@@ -69,8 +73,8 @@ def corrupt_message(report: VerifyReport) -> str:
     return f"{len(report.corrupt)} of {report.sampled} sampled archive objects do not read back whole: {listed}{more}"
 
 
-def _check(store: ObjectStore, key: str, scratch: Path, sources: Mapping[str, Session]) -> int:
-    """Raise on any defect; return how many files were also compared with their source."""
+def _check(store: ObjectStore, key: str, scratch: Path, sources: Mapping[str, Session]) -> tuple[int, int]:
+    """Raise on any defect; return how many files matched their source and how many sources had moved on."""
     expected = key.removeprefix(_PREFIX).removesuffix(_SUFFIX)
     assert snapshot_key(expected) == key, key  # noqa: S101 - the listing only yields keys of this shape
     local = scratch / f"{expected}.tar.zst"
@@ -85,8 +89,8 @@ def _check(store: ObjectStore, key: str, scratch: Path, sources: Mapping[str, Se
         local.unlink(missing_ok=True)
 
 
-def _check_contents(path: Path, sources: Mapping[str, Session]) -> int:
-    compared = 0
+def _check_contents(path: Path, sources: Mapping[str, Session]) -> tuple[int, int]:
+    compared = moved = 0
     with path.open("rb") as raw, zstandard.ZstdDecompressor().stream_reader(raw) as zst, tarfile.open(fileobj=zst, mode="r|") as tar:
         first = tar.next()
         if first is None or first.name != "manifest.json":
@@ -111,14 +115,14 @@ def _check_contents(path: Path, sources: Mapping[str, Session]) -> int:
             if source is not None and source.size == member.size and source.path.is_file() and source.path.stat().st_size == member.size:
                 with source.path.open("rb") as fh:
                     if digest_stream(fh, length=64) != digest:
-                        msg = f"{member.name}: differs from its source {source.path}"
-                        raise ValueError(msg)
+                        moved += 1  # a live file edited in place (Desktop's metadata): the source moved, the archive did not rot
+                        continue
                 compared += 1
         missing = sorted(set(listed) - seen)
         if missing:
             msg = f"missing from the archive: {', '.join(missing[:5])}"
             raise ValueError(msg)
-    return compared
+    return compared, moved
 
 
 def _member(tar: tarfile.TarFile, member: tarfile.TarInfo) -> IO[bytes]:

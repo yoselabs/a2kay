@@ -80,7 +80,7 @@ def test_a_truncated_object_is_named(tmp_path: Path) -> None:
     assert [c["key"] for c in report.corrupt] == [key]
 
 
-def test_a_source_that_kept_its_size_but_changed_is_named(tmp_path: Path) -> None:
+def test_a_source_edited_in_place_at_the_same_size_is_moved_not_corrupt(tmp_path: Path) -> None:
     home, store = _archived(tmp_path, "a")
     transcript = next(home.rglob("a.jsonl"))
     raw = transcript.read_bytes()
@@ -88,8 +88,7 @@ def test_a_source_that_kept_its_size_but_changed_is_named(tmp_path: Path) -> Non
 
     report = _verify(tmp_path, store, home)
 
-    assert len(report.corrupt) == 1
-    assert "differs from its source" in report.corrupt[0]["reason"]
+    assert (report.ok, report.corrupt, report.source_moved, report.compared_to_source) == (1, [], 1, 0)
 
 
 def test_a_grown_source_is_not_a_difference(tmp_path: Path) -> None:
