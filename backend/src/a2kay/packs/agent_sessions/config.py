@@ -58,7 +58,7 @@ class ArchiveConfig(BaseSettings):
     #: A working tree of an earlier transcript repository (``<machine>/sessions/<slug>/<sid>.jsonl``), read on every run.
     seed_dir: Path | None = None
     #: Conversations imported per run (cheap: the archive is the heavy part).
-    import_batch: int = Field(default=500, ge=1)
+    import_batch: int = Field(default=100, ge=1)  # ~4.5 s each measured: 100 stays far inside the job's 1800 s timeout
     #: Snapshots the weekly verify job downloads and checks per run.
     verify_sample: int = Field(default=20, ge=1)
     #: Which project a session belongs to: a git remote (``github.com/acme/widgets``) or a folder (``~/Workspaces/acme``) to a project
