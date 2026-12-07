@@ -41,7 +41,7 @@ Feature: Read the vault over the server's owner API
       {"ref": "project/7"}
       """
     Then the server status is "200"
-    When the owner's browser asks for "entity_read" again with the ETag it kept:
+    When the owner's browser asks for "entity_read" again with the ETag it kept until it is answered 304:
       """
       {"ref": "project/7"}
       """
