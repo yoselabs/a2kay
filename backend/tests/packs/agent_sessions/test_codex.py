@@ -73,3 +73,17 @@ def test_a_rollout_both_live_and_archived_is_one_session(tmp_path: Path) -> None
     (session,) = found
     assert session.source == "codex"
     assert len(session.files) == 2  # the larger copy leads, the other comes along: nothing is dropped
+
+
+def test_a_rollout_compressed_in_place_under_sessions_is_found(tmp_path: Path) -> None:
+    packed = write_codex(tmp_path / "elsewhere", codex_id(1), archived=True)
+    home = tmp_path / "codex"
+    target = home / "sessions" / "2026" / "10" / "22" / packed.name
+    target.parent.mkdir(parents=True)
+    packed.rename(target)
+
+    (session,) = discover_sessions(claude_home=tmp_path / "none", desktop_dir=None, seed_dir=None, codex_home=home)
+
+    assert (session.id, session.source) == (codex_id(1), "codex")
+    assert session.files[0].arcname == f"codex/sessions/2026/10/22/{packed.name}"
+    assert read_codex(session.files[0].path).human_started

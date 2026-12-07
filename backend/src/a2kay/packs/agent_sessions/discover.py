@@ -119,8 +119,9 @@ def _desktop_records(desktop_dir: Path | None) -> dict[str, list[Path]]:
 
 
 def _codex_sessions(codex_home: Path | None) -> Iterator[Session]:
-    """Codex rollouts: ``sessions/<yyyy>/<mm>/<dd>/rollout-<time>-<id>.jsonl`` and, once Codex archives one,
-    ``archived_sessions/rollout-*.jsonl.zst``.
+    """Codex rollouts: ``sessions/<yyyy>/<mm>/<dd>/rollout-<time>-<id>.jsonl``, the same compressed in place (``.jsonl.zst``,
+    which Codex 0.162 does to every older rollout: 3,626 of 3,733 files on the owner's machine) and, once Codex archives
+    one, ``archived_sessions/rollout-*.jsonl.zst``.
 
     The id is the uuid at the end of the file name; a rollout seen both live and archived is one session
     (the larger copy wins, in ``_merge``).
@@ -128,7 +129,8 @@ def _codex_sessions(codex_home: Path | None) -> Iterator[Session]:
     if codex_home is None:
         return
     found: dict[str, Session] = {}
-    for folder, pattern in (("sessions", "rollout-*.jsonl"), ("archived_sessions", "rollout-*.jsonl.zst")):
+    places = (("sessions", "rollout-*.jsonl"), ("sessions", "rollout-*.jsonl.zst"), ("archived_sessions", "rollout-*.jsonl.zst"))
+    for folder, pattern in places:
         root = codex_home / folder
         if not root.is_dir():
             continue
