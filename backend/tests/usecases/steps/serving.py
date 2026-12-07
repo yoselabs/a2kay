@@ -348,6 +348,19 @@ def _ask_owner_api_again(agent: Agent, verb: str, docstring: str) -> None:
     _keep(agent, _owner_call(agent, verb, json.loads(docstring), headers))
 
 
+@when(parsers.re(r'the owner\'s browser asks for "(?P<verb>[^"]+)" again with the ETag it kept until it is answered 304:$'))
+def _ask_owner_api_until_304(agent: Agent, verb: str, docstring: str) -> None:
+    # The vault revision (the ETag) also moves for background work the first read never asked for: the history commit, the
+    # file watcher's burst, the search build, the embedder. Each 200 hands the browser a newer ETag; the 304 comes once they are done.
+    deadline = time.monotonic() + _START_TIMEOUT
+    while True:
+        _keep(agent, _owner_call(agent, verb, json.loads(docstring), {"if-none-match": agent.extra["etag"]}))
+        if agent.extra["server status"] == 304:
+            return
+        assert time.monotonic() < deadline, f"never answered 304; last status {agent.extra['server status']}"
+        time.sleep(0.05)
+
+
 @when(parsers.re(rf'the owner\'s browser opens "(?P<path>[^"]+)"{_FROM}$'))
 def _open_page(agent: Agent, path: str, *, host: str | None, origin: str | None, page: str | None) -> None:
     headers = _browser_headers(agent, host, origin, page)
