@@ -137,3 +137,17 @@ def test_each_snapshot_gets_a_marker_naming_it_under_its_session(tmp_path: Path)
     assert f"snapshots/{latest.snapshot}.tar.zst" in _objects(store)
     assert f"snapshots/{latest.snapshot}.tar.zst" != first
     assert latest_marker(store, "no-such-session") is None
+
+
+def test_remaining_counts_only_the_archives_own_rows(tmp_path: Path) -> None:
+    from any_work import Item, Work  # noqa: PLC0415 - only this test writes the ledger by hand
+
+    home, store, state = tmp_path / "h", LocalStore(tmp_path / "store"), tmp_path / "state"
+    for sid in ("a", "b", "c"):
+        write_session(home, sid)
+    state.mkdir()
+    Work(state / "work.db", state / "leases").enqueue([Item("import:x@1", kind="conversation", payload={})])  # another job's row
+
+    report = _run(home, store, state, batch=1)
+
+    assert report.remaining == 2

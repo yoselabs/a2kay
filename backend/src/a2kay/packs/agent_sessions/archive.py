@@ -105,5 +105,5 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
                     report.in_store += 1
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    report.remaining = work.progress().by_status[Status.PENDING]
+    report.remaining = work.progress().by_kind.get(_KIND, {}).get(Status.PENDING, 0)
     return report
