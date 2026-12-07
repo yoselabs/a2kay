@@ -164,7 +164,7 @@ Feature: Read the vault over the server's owner API
     Examples:
       | verb             | arguments               | field         | value        |
       | admin_list_jobs  | {}                      | 0.name        | adopt-inbox  |
-      | admin_job_status | {"name": "adopt-inbox"} | found         | false        |
+      | admin_job_status | {"name": "never-run"}   | found         | false        |
 
   Scenario: The problems dashboard reads the projection queue, empty when nothing waits
     When the owner's browser asks for "graph_pending" over the server's API:
