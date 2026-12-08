@@ -1,6 +1,6 @@
 """One archive run: snapshot what changed, put it into the store, remember what is done.
 
-The ledger is shelf ``any-work``, one row per session state: key ``<session id>@<fingerprint>``. The fingerprint is
+The ledger is shelf ``any-work``, one row per session state: key ``<session key>@<fingerprint>``. The fingerprint is
 cheap (file sizes and times), so an unchanged session costs one row lookup and no byte is read; a session that grew has
 another fingerprint and so a new row, and builds a new object. The object store is the truth: ``put`` is
 put-if-absent by hash, so a lost or stale ledger only costs rebuilding, never a duplicate or a missing object.
@@ -50,7 +50,7 @@ class Report:
 
 def _put_facts(store: ObjectStore, session: Session, sha256: str) -> bool:
     try:
-        put_facts(store, session.id, sha256, facts_json(extract_facts(session)))
+        put_facts(store, session.key, sha256, facts_json(extract_facts(session)))
     except Exception:  # noqa: BLE001 - facts are the analysis copy; the snapshot beside them is the data, and it is already safe
         return False
     return True
@@ -58,7 +58,7 @@ def _put_facts(store: ObjectStore, session: Session, sha256: str) -> bool:
 
 def archive_key(session: Session) -> str:
     """The ledger key of one session state: the same key says "archived" to the entity importer."""
-    return f"{session.id}@{session.fingerprint}"
+    return f"{session.key}@{session.fingerprint}"
 
 
 def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path, batch: int) -> Report:
@@ -66,7 +66,7 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
     state_dir.mkdir(parents=True, exist_ok=True)
     work = Work(state_dir / "work.db", state_dir / "leases")
     by_key = {archive_key(s): s for s in sessions}
-    enqueued = work.enqueue(Item(key, kind=_KIND, payload={"session": s.id}, priority=-int(s.mtime)) for key, s in by_key.items())
+    enqueued = work.enqueue(Item(key, kind=_KIND, payload={"session": s.key}, priority=-int(s.mtime)) for key, s in by_key.items())
     report = Report(scanned=len(sessions), already_archived=enqueued.states.get("done", 0))
     scratch = Path(tempfile.mkdtemp(prefix="snapshots-", dir=state_dir))
     streak = 0
@@ -83,7 +83,7 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
                     snapshot = build_snapshot(session, scratch)
                     report.built += 1
                     stored = store.put(snapshot_key(snapshot.sha256), snapshot.path, sha256=snapshot.sha256)
-                    put_marker(store, Marker(session.id, snapshot.sha256, snapshot.size, session.files[0].size))
+                    put_marker(store, Marker(session.key, snapshot.sha256, snapshot.size, session.files[0].size))
                     report.facts_failed += not _put_facts(store, session, snapshot.sha256)
                 except Exception as exc:  # any one snapshot failing is a row's failure; the streak guard stops a dead store
                     claimed.finish(Failure(Kind.TRANSIENT, f"{type(exc).__name__}: {exc}"))

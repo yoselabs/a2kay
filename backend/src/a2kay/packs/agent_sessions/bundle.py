@@ -53,10 +53,10 @@ def build_snapshot(session: Session, out_dir: Path) -> Snapshot:
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_dir / f".{session.id}.partial"
     files = sorted(session.files, key=lambda f: f.arcname)
-    manifest = json.dumps(
-        {"format": _FORMAT, "session": session.id, "slug": session.slug, "files": [{"name": f.arcname, "size": f.size} for f in files]},
-        sort_keys=True,
-    ).encode()
+    body = {"format": _FORMAT, "session": session.id, "slug": session.slug, "files": [{"name": f.arcname, "size": f.size} for f in files]}
+    if session.machine is not None:  # absent for this machine, so its hashes stay what they were
+        body["machine"] = session.machine
+    manifest = json.dumps(body, sort_keys=True).encode()
     try:
         compressor = zstandard.ZstdCompressor(level=_LEVEL, threads=0)
         with (

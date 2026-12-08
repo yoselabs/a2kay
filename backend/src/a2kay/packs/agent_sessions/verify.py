@@ -99,7 +99,8 @@ def _check_contents(path: Path, sources: Mapping[str, Session]) -> tuple[int, in
         manifest: dict[str, Any] = json.loads(_member(tar, first).read())
         files: list[dict[str, Any]] = manifest["files"]
         listed: dict[str, int] = {str(f["name"]): int(f["size"]) for f in files}
-        session = sources.get(str(manifest["session"]))
+        machine = manifest.get("machine")
+        session = sources.get(str(manifest["session"]) if machine is None else f"{machine}/{manifest['session']}")
         local: dict[str, SessionFile] = {f.arcname: f for f in session.files} if session is not None else {}
         seen: set[str] = set()
         for member in tar:

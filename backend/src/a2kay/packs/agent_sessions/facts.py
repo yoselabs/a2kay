@@ -37,7 +37,9 @@ def extract_facts(session: Session) -> dict[str, Any]:
     for file in session.files:
         acc.feed(file)
     facts = acc.facts(session)
-    facts["remote"] = remote_of(facts.get("cwd"))
+    facts["remote"] = remote_of(facts.get("cwd")) if session.machine is None else None  # another machine's folder is not on this disk
+    if session.machine is not None:
+        facts["machine"] = session.machine
     return facts
 
 

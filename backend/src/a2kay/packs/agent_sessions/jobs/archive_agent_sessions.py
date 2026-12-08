@@ -1,6 +1,7 @@
-"""archive-agent-sessions: puts every local agent session, compressed and named by its hash, into an object store.
+"""archive-agent-sessions: puts every agent session, compressed and named by its hash, into an object store.
 
-Claude Code CLI and Claude Desktop code sessions (and a seed tree of an older transcript repository) become one
+Claude Code CLI, Claude Desktop and Codex sessions on this machine, and on each machine listed under ``sources`` (a mounted
+folder, no a2kay there), become one
 immutable ``tar.zst`` per session state. It never deletes or edits a source, and it is safe to repeat or kill: the
 store keeps an object once, and a run that stopped midway leaves its remaining sessions for the next. Off until the
 job's config file names a ``store`` (see ``config.py``).
@@ -8,11 +9,12 @@ job's config file names a ``store`` (see ``config.py``).
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 from a2kay.packs.agent_sessions.archive import run_archive
 from a2kay.packs.agent_sessions.config import ArchiveConfig, open_store
-from a2kay.packs.agent_sessions.discover import discover_sessions
+from a2kay.packs.agent_sessions.sources import UnavailableSourceError, discover_all
 
 __a2kay_job__: dict[str, Any] = {
     "name": "archive-agent-sessions",
@@ -31,8 +33,11 @@ def run(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - sch
     config: ArchiveConfig = ctx.config
     if config.store is None:
         return {"skipped": "no store configured"}
-    sessions = discover_sessions(
-        claude_home=config.claude_home, desktop_dir=config.desktop_dir, seed_dir=config.seed_dir, codex_home=config.codex_home
-    )
+    # A folder that matches no shape, or two that are one, raises here: before any work, never a quiet gap in the archive.
+    sessions, unavailable = discover_all(config)
     report = run_archive(sessions, store=open_store(config.store), state_dir=config.state_dir, batch=config.batch)
-    return {**vars(report)}
+    result = {**vars(report), "sources": dict(Counter(s.machine or "this machine" for s in sessions))}
+    if unavailable:  # the rest is archived above; the failure is what tells the owner a source is missing
+        msg = f"{'; '.join(unavailable)} -- the other sources were archived: {result}"
+        raise UnavailableSourceError(msg)
+    return result

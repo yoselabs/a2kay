@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import Any
 
 from a2kay.packs.agent_sessions.config import ArchiveConfig, open_store
-from a2kay.packs.agent_sessions.discover import discover_sessions
 from a2kay.packs.agent_sessions.importer import run_import
+from a2kay.packs.agent_sessions.sources import discover_all
 
 __a2kay_job__: dict[str, Any] = {
     "name": "import-agent-sessions",
@@ -31,8 +31,6 @@ def run(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - sch
     config: ArchiveConfig = ctx.config
     if config.store is None:
         return {"skipped": "no store configured"}
-    sessions = discover_sessions(
-        claude_home=config.claude_home, desktop_dir=config.desktop_dir, seed_dir=config.seed_dir, codex_home=config.codex_home
-    )
+    sessions, unavailable = discover_all(config)  # an unreadable source is the archive job's failure to report; its sessions wait
     report = run_import(sessions, ctx=ctx, store=open_store(config.store), config=config, state_dir=config.state_dir)
-    return {**vars(report)}
+    return {**vars(report), "unavailable": unavailable}

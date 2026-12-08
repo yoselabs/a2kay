@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from a2kay.packs.agent_sessions.config import ArchiveConfig, open_store
-from a2kay.packs.agent_sessions.discover import discover_sessions
+from a2kay.packs.agent_sessions.sources import discover_all
 from a2kay.packs.agent_sessions.verify import ArchiveCorruptError, corrupt_message, run_verify
 
 __a2kay_job__: dict[str, Any] = {
@@ -33,10 +33,8 @@ def run(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - sch
     config: ArchiveConfig = ctx.config
     if config.store is None:
         return {"skipped": "no store configured"}
-    found = discover_sessions(
-        claude_home=config.claude_home, desktop_dir=config.desktop_dir, seed_dir=config.seed_dir, codex_home=config.codex_home
-    )
-    sessions = {s.id: s for s in found}
+    found, _unavailable = discover_all(config)  # a source that is down only skips the byte comparison with it; the archive job fails
+    sessions = {s.key: s for s in found}
     config.state_dir.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="verify-", dir=config.state_dir))
     try:

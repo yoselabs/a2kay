@@ -40,12 +40,18 @@ class Session:
     files: tuple[SessionFile, ...]
     mtime: float  # the transcript's own modification time: how "new" the session is
     source: str = "claude"  # which agent wrote it: "claude" or "codex"; decides the parser and the channel
+    machine: str | None = None  # the machine it came from; None is this one (so every existing key and hash stays as it was)
+
+    @property
+    def key(self) -> str:
+        """The id, with the machine in front when it is not this one: two machines may hold a session of the same id."""
+        return self.id if self.machine is None else f"{self.machine}/{self.id}"
 
     @property
     def fingerprint(self) -> str:
         """Names the exact state of every file: a session that grew, or any file of it that changed, has another one."""
         lines = "".join(f"{f.arcname}\0{f.size}\0{f.mtime_ns}\n" for f in sorted(self.files, key=lambda f: f.arcname))
-        return digest_bytes(lines.encode(), length=16)
+        return digest_bytes((lines if self.machine is None else f"{self.machine}\n{lines}").encode(), length=16)
 
 
 def discover_sessions(
