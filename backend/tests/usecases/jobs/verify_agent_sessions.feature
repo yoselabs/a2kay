@@ -55,3 +55,23 @@ Feature: The owner is told when the session archive cannot be read back
       """
     Then the result field "items" has 1 item
     And the result field "notices" contains "do not read back whole"
+
+  @bundled_jobs @subprocess
+  Scenario: A listed machine's snapshot is checked against that machine's own file
+    Given the owner puts the file "a2kay/jobs/archive-agent-sessions.toml" in the config home containing:
+      """
+      sources = ["~/vm/home/robin"]
+
+      [store]
+      kind = "local"
+      path = "~/archive-store"
+      """
+    And the owner puts the file "vm/home/robin/.claude/projects/-home-robin-acme/s-9.jsonl" in the home containing:
+      """
+      {"type": "user", "n": 0}
+      """
+    And the owner runs "a2kay admin run_job --name archive-agent-sessions"
+    When the owner runs "a2kay admin run_job --name verify-agent-sessions"
+    Then the last run of "verify-agent-sessions" field "status" is "success"
+    And the last run of "verify-agent-sessions" field "result.sampled" is "2"
+    And the last run of "verify-agent-sessions" field "result.ok" is "2"

@@ -10,7 +10,7 @@ import pytest
 from any_objectstore import LocalStore
 
 from a2kay.packs.agent_sessions.archive import run_archive
-from a2kay.packs.agent_sessions.config import ArchiveConfig, StoreConfig
+from a2kay.packs.agent_sessions.config import ArchiveConfig, SourceEntry, StoreConfig
 from a2kay.packs.agent_sessions.discover import discover_sessions
 from a2kay.packs.agent_sessions.importer import ImportAbortedError, run_import
 from tests.packs.agent_sessions._tree import SLUG, codex_id, write_codex
@@ -70,7 +70,7 @@ def _session(home: Path, sid: str, *lines: str) -> Path:
 
 
 class _World:
-    def __init__(self, tmp_path: Path, projects: dict[str, str] | None = None) -> None:
+    def __init__(self, tmp_path: Path, projects: dict[str, str] | None = None, sources: list[SourceEntry] | None = None) -> None:
         self.home, self.state, self.codex = tmp_path / "h", tmp_path / "state", tmp_path / "codex"
         self.store = LocalStore(tmp_path / "store")
         self.vault = _Vault()
@@ -80,6 +80,7 @@ class _World:
             state_dir=self.state,
             store=StoreConfig(kind="local", path=tmp_path / "store"),
             projects={} if projects is None else projects,
+            sources=[] if sources is None else sources,
         )
 
     def run(self, *, archive: bool = True):  # type: ignore[no-untyped-def]
@@ -235,3 +236,37 @@ def test_a_vault_that_refuses_every_session_stops_the_run(tmp_path: Path, monkey
 
     with pytest.raises(ImportAbortedError):
         world.run()
+
+
+def test_one_session_id_on_two_machines_is_two_archives_and_one_conversation_with_two_records(tmp_path: Path) -> None:
+    from a2kay.packs.agent_sessions.sources import discover_all  # noqa: PLC0415
+
+    vm = tmp_path / "vm" / ".claude"
+    world = _World(tmp_path, sources=[SourceEntry(path=tmp_path / "vm")], projects={"/work/acme": "project/acme"})
+    line = _line("Fix the build", "2026-11-20T03:03:48.287Z")
+    _session(world.home, "s-1", line)
+    (vm / "projects" / SLUG).mkdir(parents=True)
+    (vm / "projects" / SLUG / "s-1.jsonl").write_text(line, encoding="utf-8")
+    sessions, _ = discover_all(world.config)
+
+    run_archive(sessions, store=world.store, state_dir=world.state, batch=200)
+    run_import(sessions, ctx=cast("JobCtx", world.vault), store=world.store, config=world.config, state_dir=world.state)
+
+    (conversation,) = world.vault.entities.values()
+    assert len(conversation.fields["records"]) == 2
+    assert len({r["sha256"] for r in conversation.fields["records"]}) == 2
+    assert len(list(world.store.list("sessions/vm/s-1/"))) == 1
+    assert len(list(world.store.list("sessions/s-1/"))) == 1
+
+
+def test_a_session_from_another_machine_is_not_matched_by_a_git_remote_of_this_one(tmp_path: Path) -> None:
+    from a2kay.packs.agent_sessions.projects import project_for  # noqa: PLC0415
+
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".git" / "config").write_text('[remote "origin"]\n\turl = git@github.com:acme/widgets.git\n', encoding="utf-8")
+    mapping = {"github.com/acme/widgets": "project/widgets", "/home/robin/other": "project/other"}
+
+    assert project_for(mapping, str(repo)) == "project/widgets"
+    assert project_for(mapping, str(repo), local=False) is None
+    assert project_for(mapping, "/home/robin/other/sub", local=False) == "project/other"

@@ -112,7 +112,7 @@ def run_import(sessions: list[Session], *, ctx: ImportCtx, store: ObjectStore, c
             report.waiting += 1
             continue
         by_key[import_key(session)] = session
-    enqueued = work.enqueue(Item(k, kind=_KIND, payload={"session": s.id}, priority=-int(s.mtime)) for k, s in by_key.items())
+    enqueued = work.enqueue(Item(k, kind=_KIND, payload={"session": s.key}, priority=-int(s.mtime)) for k, s in by_key.items())
     report.already_imported = enqueued.states.get("done", 0)
     attempted = streak = 0
     while attempted < config.import_batch and (claimed := work.claim(_KIND)) is not None:
@@ -148,13 +148,13 @@ def _import_one(ctx: ImportCtx, store: ObjectStore, config: ArchiveConfig, sessi
     transcript = read(transcript_file.path)
     if not transcript.human_started:
         return "machine"
-    marker = latest_marker(store, session.id)
+    marker = latest_marker(store, session.key)
     if marker is None:
-        msg = f"session {session.id} is marked archived but has no snapshot marker in the store"
+        msg = f"session {session.key} is marked archived but has no snapshot marker in the store"
         raise LookupError(msg)
     assert config.store is not None  # noqa: S101
     locator = locator_for(config.store, snapshot_key(marker.snapshot))
-    project = project_for(config.projects, transcript.cwd)
+    project = project_for(config.projects, transcript.cwd, local=session.machine is None)
     if config.projects and project is None:
         report.unmapped[transcript.cwd or "(no folder)"] = report.unmapped.get(transcript.cwd or "(no folder)", 0) + 1
     return _file(ctx, session, transcript, sha=marker.snapshot, locator=locator, project=project)

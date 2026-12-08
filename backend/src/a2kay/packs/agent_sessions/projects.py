@@ -34,11 +34,15 @@ def remote_of(cwd: str | None) -> str | None:
     return None
 
 
-def project_for(mapping: dict[str, str], cwd: str | None) -> str | None:
-    """The project ref the map gives this working folder, or ``None``."""
+def project_for(mapping: dict[str, str], cwd: str | None, *, local: bool = True) -> str | None:
+    """The project ref the map gives this working folder, or ``None``.
+
+    ``local=False`` is a session from another machine: its folder is not on this disk, so only the folder prefixes of the map apply
+    (list the other machine's own paths, ``/home/robin/acme``); a git remote cannot be read from here.
+    """
     if not mapping or not cwd:
         return None
-    remote = remote_of(cwd)
+    remote = remote_of(cwd) if local else None
     remotes = {normalise_remote(k): v for k, v in mapping.items() if "/" in k and not k.startswith(("/", "~"))}
     if remote is not None and remote in remotes:
         return remotes[remote]

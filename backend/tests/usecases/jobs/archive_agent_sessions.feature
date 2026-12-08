@@ -54,3 +54,97 @@ Feature: The owner archives local agent sessions into an object store
       """
     And the owner runs "a2kay admin run_job --name archive-agent-sessions"
     Then the last run of "archive-agent-sessions" field "result.uploaded" is "1"
+
+  # Other machines: a folder listed under `sources` (a mounted VM home, no a2kay on it) is read like this machine's own; what
+  # it holds is recognised from its shape, and a source never goes unarchived without the job failing.
+
+  @bundled_jobs @subprocess
+  Scenario: A listed machine's sessions are archived beside this machine's, with the machine in their marker
+    Given the owner puts the file "a2kay/jobs/archive-agent-sessions.toml" in the config home containing:
+      """
+      sources = ["~/vm/home/robin"]
+
+      [store]
+      kind = "local"
+      path = "~/archive-store"
+      """
+    And the owner puts the file ".claude/projects/-Users-robin-acme/s-1.jsonl" in the home containing:
+      """
+      {"type": "user", "n": 0}
+      """
+    And the owner puts the file "vm/home/robin/.claude/projects/-home-robin-acme/s-9.jsonl" in the home containing:
+      """
+      {"type": "user", "n": 0}
+      """
+    When the owner runs "a2kay admin run_job --name archive-agent-sessions"
+    Then the last run of "archive-agent-sessions" field "status" is "success"
+    And the last run of "archive-agent-sessions" field "result.uploaded" is "2"
+    And the last run of "archive-agent-sessions" field "result.sources.robin" is "1"
+    And the last run of "archive-agent-sessions" field "result.sources.this machine" is "1"
+    And the home holds "archive-store/sessions/robin/s-9/*.json"
+    And the home holds "archive-store/sessions/s-1/*.json"
+
+  @bundled_jobs @subprocess
+  Scenario: A source that is not there is reported after everything else is archived
+    Given the owner puts the file "a2kay/jobs/archive-agent-sessions.toml" in the config home containing:
+      """
+      sources = ["~/vm/home/robin"]
+
+      [store]
+      kind = "local"
+      path = "~/archive-store"
+      """
+    And the owner puts the file ".claude/projects/-Users-robin-acme/s-1.jsonl" in the home containing:
+      """
+      {"type": "user", "n": 0}
+      """
+    When the owner runs "a2kay admin run_job --name archive-agent-sessions"
+    Then the last run of "archive-agent-sessions" field "status" is "failed"
+    And the last run of "archive-agent-sessions" field "error" contains "vm/home/robin"
+    And the home holds "archive-store/sessions/s-1/*.json"
+
+  @bundled_jobs @subprocess
+  Scenario: A source that is no session folder stops the run before any work
+    Given the owner puts the file "a2kay/jobs/archive-agent-sessions.toml" in the config home containing:
+      """
+      sources = ["~/notes"]
+
+      [store]
+      kind = "local"
+      path = "~/archive-store"
+      """
+    And the owner puts the file "notes/todo.txt" in the home containing:
+      """
+      buy milk
+      """
+    And the owner puts the file ".claude/projects/-Users-robin-acme/s-1.jsonl" in the home containing:
+      """
+      {"type": "user", "n": 0}
+      """
+    When the owner runs "a2kay admin run_job --name archive-agent-sessions"
+    Then the last run of "archive-agent-sessions" field "status" is "failed"
+    And the last run of "archive-agent-sessions" field "error" contains "holds no Claude Code"
+    And the home holds no "archive-store/snapshots/*"
+
+  @bundled_jobs @subprocess
+  Scenario: One session id on two machines is two snapshots, never merged
+    Given the owner puts the file "a2kay/jobs/archive-agent-sessions.toml" in the config home containing:
+      """
+      sources = ["~/vm/home/robin"]
+
+      [store]
+      kind = "local"
+      path = "~/archive-store"
+      """
+    And the owner puts the file ".claude/projects/-Users-robin-acme/s-1.jsonl" in the home containing:
+      """
+      {"type": "user", "n": 0}
+      """
+    And the owner puts the file "vm/home/robin/.claude/projects/-Users-robin-acme/s-1.jsonl" in the home containing:
+      """
+      {"type": "user", "n": 0}
+      """
+    When the owner runs "a2kay admin run_job --name archive-agent-sessions"
+    Then the last run of "archive-agent-sessions" field "result.uploaded" is "2"
+    And the home holds "archive-store/sessions/s-1/*.json"
+    And the home holds "archive-store/sessions/robin/s-1/*.json"

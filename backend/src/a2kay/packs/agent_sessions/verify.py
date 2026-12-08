@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import tarfile
 from dataclasses import dataclass, field
-from typing import IO, TYPE_CHECKING, Protocol, TypedDict
+from typing import IO, TYPE_CHECKING, NotRequired, Protocol, TypedDict
 
 import zstandard
 from content_digest import digest_file, digest_stream
@@ -41,6 +41,7 @@ class _Manifest(TypedDict):
     """The ``manifest.json`` a snapshot carries first (``bundle.py`` writes it)."""
 
     session: str
+    machine: NotRequired[str]  # absent for this machine's own sessions
     files: list[_ManifestFile]
 
 
@@ -113,7 +114,8 @@ def _check_contents(path: Path, sources: Mapping[str, Session]) -> tuple[int, in
         manifest: _Manifest = json.loads(_member(tar, first).read())
         files = manifest["files"]
         listed: dict[str, int] = {f["name"]: f["size"] for f in files}
-        session = sources.get(manifest["session"])
+        machine = manifest.get("machine")
+        session = sources.get(manifest["session"] if machine is None else f"{machine}/{manifest['session']}")
         local: dict[str, SessionFile] = {f.arcname: f for f in session.files} if session is not None else {}
         seen: set[str] = set()
         for member in tar:
