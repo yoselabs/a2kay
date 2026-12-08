@@ -8,17 +8,19 @@ watcher will call. All text is fictional: Robin Vale, Sam, Acme, Contoso.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, override
 
 import pytest
 
 from a2kay.bootstrap.jobs import import_calls as job
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
-from a2kay.wire.models import AttachmentInfo, CreateResult, EntityMeta, EntityRead, EntityRow, FindPage
-from tests._helpers import FakeCtxBase
+from a2kay.wire.models import Attach, AttachmentInfo, CreateResult, EdgeRow, EntityMeta, EntityRead, EntityRow, FindPage
+from tests._helpers import FakeCtxBase, as_map, maps
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from page_tsv import Page
 
 
 def recording(*, status: str = "ok", recorded_at: str = "'2026-10-06T10:00:00Z'", calendar: str = "calendar: []", extra: str = "") -> str:
@@ -37,24 +39,41 @@ class _Graph:
 
     def __init__(self, indexed: dict[str, list[str]]) -> None:
         self.indexed = indexed
-        self.queries: list[dict[str, Any]] = []
+        self.queries: list[dict[str, object]] = []
 
-    def query(self, **kwargs: Any) -> FindPage:
+    def query(self, **kwargs: object) -> FindPage:
         self.queries.append(kwargs)
         if kwargs.get("type_") != "conversation":
             return FindPage(items=[])
         refs = sorted(self.indexed)
-        start = int(kwargs.get("cursor") or 0)
+        cursor = kwargs.get("cursor")
+        start = int(cursor) if isinstance(cursor, str) and cursor else 0
         rows = [EntityRow(ref=r, fields={"attachment_sha256": self.indexed[r]}) for r in refs[start : start + 2]]
         return FindPage(items=rows, next_cursor=str(start + 2) if start + 2 < len(refs) else None)
+
+    def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> list[dict[str, object]]:
+        raise NotImplementedError
+
+    def broken_refs(self) -> list[dict[str, object]]:
+        raise NotImplementedError
+
+    def walk(self, *, type_: str, id_: str, steps: int = 1) -> object:
+        raise NotImplementedError
+
+    def pending(self) -> list[dict[str, object]]:
+        raise NotImplementedError
+
+    def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 50, cursor: str | None = None) -> Page[EdgeRow]:
+        raise NotImplementedError
 
 
 class _Ctx(FakeCtxBase):
     def __init__(self, held: list[str] | None = None, indexed: dict[str, list[str]] | None = None) -> None:
         self.held = held
-        self.created: list[dict[str, Any]] = []
+        self.created: list[dict[str, object]] = []
         self.reads: list[str] = []
-        self.graph = _Graph(indexed or {})
+        self.finder = _Graph(indexed or {})
+        self.graph = self.finder
 
     @override
     def read(self, *, ref: str, section: str | None = None) -> EntityRead:
@@ -68,7 +87,7 @@ class _Ctx(FakeCtxBase):
         )
 
     @override
-    def create(self, **kwargs: Any) -> CreateResult:
+    def create(self, **kwargs: object) -> CreateResult:
         self.created.append(kwargs)
         return CreateResult(ref=f"conversation/{kwargs['id_']}", version="v1")
 
@@ -133,10 +152,13 @@ def test_one_file_is_filed_with_the_transcript_attached_and_nothing_guessed(tmp_
     row = job.import_call(ctx, path, folder=tmp_path)
     assert row == {"file": "2026-10-06/2026-10-06_10-00-00Z.md", "ref": "conversation/2026-10-06_10-00-00Z", "outcome": "imported"}
     (made,) = ctx.created
-    assert made["fields"]["trust"] == "low"
-    assert not {"projects", "people", "companies", "participants"} & set(made["fields"])
-    assert made["attach"].role == "transcript"
-    assert [r["file"] for r in made["fields"]["records"]] == ["2026-10-06_10-00-00Z_mic.wav", "2026-10-06_10-00-00Z.md"]
+    fields = as_map(made["fields"])
+    assert fields["trust"] == "low"
+    assert not {"projects", "people", "companies", "participants"} & set(fields)
+    attach = made["attach"]
+    assert isinstance(attach, Attach)
+    assert attach.role == "transcript"
+    assert [r["file"] for r in maps(fields["records"])] == ["2026-10-06_10-00-00Z_mic.wav", "2026-10-06_10-00-00Z.md"]
 
 
 def test_a_known_digest_is_unchanged_and_another_is_changed_and_neither_writes(tmp_path: Path) -> None:
@@ -230,7 +252,7 @@ def test_a_rescan_of_recordings_whose_hash_the_index_holds_reads_none_of_them(tm
     result = job.run(ctx, {"folder": str(tmp_path)})
     assert (result["unchanged"], result["imported"]) == (5, 0)
     assert ctx.reads == ["profile/me"]
-    assert len([q for q in ctx.graph.queries if q.get("type_") == "conversation"]) == 3  # pages of two
+    assert len([q for q in ctx.finder.queries if q.get("type_") == "conversation"]) == 3  # pages of two
 
 
 def test_a_recording_the_index_does_not_match_is_still_read_so_nothing_is_decided_from_the_index_alone(tmp_path: Path) -> None:
@@ -241,7 +263,7 @@ def test_a_recording_the_index_does_not_match_is_still_read_so_nothing_is_decide
     other, missing, same = refs
     ctx = _Ctx(held=[shas[missing], shas[same]], indexed={other: ["0" * 64], same: [shas[same]]})
     result = job.run(ctx, {"folder": str(tmp_path)})
-    outcomes = {r["ref"]: r["outcome"] for r in result["results"]}
+    outcomes = {r["ref"]: r["outcome"] for r in maps(result["results"])}
     assert outcomes == {other: "changed", missing: "unchanged", same: "unchanged"}
     assert ctx.reads == ["profile/me", other, missing]
     assert ctx.created == []
@@ -267,7 +289,7 @@ def test_a_named_track_gets_the_one_person_of_that_name_and_nothing_else_does(tm
     ctx = _Ctx()
     people = {"dana reyes": "person/dana-reyes"}
     assert job.import_call(ctx, path, people=people)["outcome"] == "imported"
-    speakers = ctx.created[0]["fields"]["speakers"]
+    speakers = maps(as_map(ctx.created[0]["fields"])["speakers"])
     assert [s.get("person") for s in speakers] == [None, None, "[[person/dana-reyes]]", None]
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -47,7 +47,7 @@ def _router(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore]:
     ],
     ids=["malformed_kind", "file_kind_without_shape"],
 )
-def test_register_rejects_malformed_kind(tmp_path: Path, definition: dict[str, Any], expected: str) -> None:
+def test_register_rejects_malformed_kind(tmp_path: Path, definition: dict[str, object], expected: str) -> None:
     router, _store = _router(tmp_path)
     with pytest.raises(OntologyInvalidError) as exc:
         asyncio.run(router.register(definition=definition))
@@ -58,7 +58,7 @@ def test_register_rejects_malformed_kind(tmp_path: Path, definition: dict[str, A
 
 def test_register_accepts_wellformed_kind(tmp_path: Path) -> None:
     router, _store = _router(tmp_path)
-    good = {
+    good: dict[str, object] = {
         "name": "widget",
         "file_pattern": "Widgets/{slug}.md",
         "id": {"type": "slug"},

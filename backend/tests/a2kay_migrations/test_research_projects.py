@@ -6,7 +6,7 @@ dropped from the project. An entry whose research does not exist is asked (ADR 0
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -15,6 +15,7 @@ from a2kay_migrations.questions import Inquiry
 from a2kay_migrations.research_projects import migrate_research_projects
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
@@ -38,7 +39,7 @@ def _read(layout: VaultLayout, rel: str) -> str:
     return (layout.vault_root / rel).read_text(encoding="utf-8")
 
 
-def _run(layout: VaultLayout, answers: dict[str, Any] | None = None) -> tuple[list[str], Inquiry]:
+def _run(layout: VaultLayout, answers: Mapping[str, object] | None = None) -> tuple[list[str], Inquiry]:
     said: list[str] = []
     inquiry = Inquiry(answers)
     migrate_research_projects(layout, said.append, inquiry)

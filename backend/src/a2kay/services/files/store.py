@@ -13,31 +13,25 @@ import copy
 import functools
 import shutil
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core import frontmatter_io, version
-from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name, projection_name, resolve_within
+from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, attachment_entries, moved_stamp, parse_timestamp
 from a2kay.core.field_patch import apply_patch
-from a2kay.core.file_pattern import PatternError
-from a2kay.core.ids import dated_id, id_problem
+from a2kay.core.ids import id_problem
 from a2kay.core.link import render_link_fields
 from a2kay.core.lists import ITEM_KIND
 from a2kay.core.schema import require_type
 from a2kay.core.secret_names import refuse_secret_name
-from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import (
     EntityUnreadableError,
     IdExistsError,
-    IdRequiredError,
     InvalidArgumentError,
-    LfsMissingError,
     NotFoundError,
-    UnknownTypeError,
     VersionConflictError,
 )
-from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.content_checks import plain_quotes
@@ -54,13 +48,15 @@ from a2kay.services.entity.store import (
     refuse_server_owned,
 )
 from a2kay.services.excerpts import record_text_of
-from a2kay.services.files import attachments as rules
+from a2kay.services.files.attachment_ops import AttachmentOps
 from a2kay.services.files.attachments import AttachmentStore
-from a2kay.services.files.identity import type_of
+from a2kay.services.files.id_minting import minted_id
 from a2kay.services.files.parse import parse, parse_as, unwritten
 from a2kay.services.files.placement import EntityPlacement
 from a2kay.services.files.render import render_aspects, render_identity, render_stamps
+from a2kay.services.files.stored_names import StoredNames
 from a2kay.services.files.walk import VaultReader, indexable_rels
+from a2kay.services.files.write_steps import emit_companions, refuse_unplaceable_month, rewrite_declared_type
 from a2kay.services.findings import Finding
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.validation import ValidationResult, ValidationService
@@ -77,7 +73,7 @@ if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore
 
 
-def _readable[Method: "Callable[..., Any]"](method: Method) -> Method:
+def _readable[Method: "Callable[..., object]"](method: Method) -> Method:
     """A verb's entity whose file does not parse fails ``entity_unreadable`` (error-catalogue D6).
 
     This store is the only code that parses entity files for a verb, so the parse error
@@ -86,7 +82,7 @@ def _readable[Method: "Callable[..., Any]"](method: Method) -> Method:
     """
 
     @functools.wraps(method)
-    def wrapped(self: object, ref: EntityURI, *args: Any, **kwargs: Any) -> Any:
+    def wrapped(self: object, ref: EntityURI, *args: object, **kwargs: object) -> object:
         try:
             return method(self, ref, *args, **kwargs)
         except frontmatter_io.FrontmatterError as exc:
@@ -127,6 +123,9 @@ class VaultEntityStore:
         # store reports every path it writes, moves or removes to it. Standalone
         # construction gets its own, with no history.
         self._scope = write_scope or WriteScope()
+        self._attachment_ops = AttachmentOps(
+            placement=self._placement, attachments=self._attachments, scope=self._scope, indexes=self._indexes, read=self._read
+        )
 
     # --- the critical section ---------------------------------------------
 
@@ -162,7 +161,6 @@ class VaultEntityStore:
         return record_text_of(ref.type, entries, self._attachments.dir_for(path))
 
     def exists(self, ref: EntityURI) -> bool:
-        from a2kay.core.typed_errors import NotFoundError  # noqa: PLC0415
 
         try:
             self._placement.existing_path(ref.type, ref.id)
@@ -204,7 +202,7 @@ class VaultEntityStore:
         *,
         id_: str | None = None,
         parent: EntityURI | None = None,
-        fields: Mapping[str, Any] = {},
+        fields: Mapping[str, object] = {},
         body: str | None = None,
         dry_run: bool = False,
     ) -> CreateOutcome:
@@ -216,12 +214,12 @@ class VaultEntityStore:
         title_text = str(title) if title not in (None, "") else None
         if id_ is not None and (problem := id_problem(schema, id_)) is not None:
             refuse_blocked(ValidationResult(severity="block", errors=(Finding("invalid_id", problem, field="id"),)))
-        resolved_id = id_ if id_ is not None else self._minted_id(schema, title_text, fields, parent)
+        resolved_id = id_ if id_ is not None else minted_id(self._placement, schema, title_text, fields, parent)
         if id_ is not None and self._placement.retired(type_, resolved_id):
             msg = f"id_exists: {type_}/{resolved_id} belonged to a deleted entity, and an id is never given out twice; pick another id"
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
         args = self._placement.build_args(schema, id_=resolved_id, title=title_text, parent=parent, fields=fields)
-        _refuse_unplaceable_month(schema, args)
+        refuse_unplaceable_month(schema, args)
         path = self._placement.path_for(schema, args)
         # A note is a file like any other: one named like a secret file would never commit.
         refuse_secret_name(self._placement.rel(path), argument="id")
@@ -248,7 +246,7 @@ class VaultEntityStore:
             would = unwritten(type_, doc, self._ontology.schemas).model_copy(update={"id": resolved_id})
             return CreateOutcome(entity=would, companions=[], warnings=warnings)
         frontmatter_io.write(path, doc)
-        emitted = self._emit_companions(schema, parent_dir=path.parent, now=now)
+        emitted = emit_companions(self._placement, self._ontology, self._vault, schema, parent_dir=path.parent, now=now)
         WriteScope.touched(self._placement.rel(path), *emitted, entity=str(ref))
         # Every file this wrote, not just the one it was asked for: `apply` takes a
         # COMPLETE statement of what moved, and a companion left out of it is a file on
@@ -262,13 +260,13 @@ class VaultEntityStore:
         self,
         ref: EntityURI,
         *,
-        fields: Mapping[str, Any] = {},
-        add: Mapping[str, Any] = {},
-        remove: Mapping[str, Any] = {},
+        fields: Mapping[str, object] = {},
+        add: Mapping[str, object] = {},
+        remove: Mapping[str, object] = {},
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
-        anchored: Mapping[str, Any] = {},
+        anchored: Mapping[str, object] = {},
         dry_run: bool = False,
     ) -> SaveOutcome:
         refuse_server_owned([*fields, *add, *remove, *anchored])
@@ -278,11 +276,11 @@ class VaultEntityStore:
         specs = schema.fields
         kinds = self._ontology.schemas.keys()
 
-        def patch(fm: dict[str, Any]) -> None:
+        def patch(fm: dict[str, object]) -> None:
             apply_patch(fm, specs, kinds, fields=fields, add=add, remove=remove)
             render_aspects(fm, schema=schema, installed=self._ontology.installed_plugins())
 
-        def anchor(fm: dict[str, Any]) -> None:
+        def anchor(fm: dict[str, object]) -> None:
             fm.update(anchored)
 
         return self._rewrite(
@@ -297,12 +295,12 @@ class VaultEntityStore:
     def _rewrite(
         self,
         ref: EntityURI,
-        patch: Callable[[dict[str, Any]], None],
+        patch: Callable[[dict[str, object]], None],
         *,
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
-        on_change: Callable[[dict[str, Any]], None] | None = None,
+        on_change: Callable[[dict[str, object]], None] | None = None,
         dry_run: bool = False,
     ) -> SaveOutcome:
         """Read-patch-write one entity's file: comments, key order and keys the patch does
@@ -389,7 +387,7 @@ class VaultEntityStore:
         self._check_precondition(ref, old_path, if_version, force=force)
         old_rel = self._placement.rel(old_path)
         old_inbox_items = schema.placement.match(old_rel) or {}
-        new_args: dict[str, Any] = {**old_inbox_items, "id": ref.id}  # id preserved; only the location may change
+        new_args: dict[str, object] = {**old_inbox_items, "id": ref.id}  # id preserved; only the location may change
         new_handle: int | None = None
         if parent is not None:
             new_args["parent_path"] = self._placement.parent_path_of(parent)
@@ -405,7 +403,7 @@ class VaultEntityStore:
             # A leaf's attachments sit in a sibling folder named after it; they travel too,
             # or the manifest would name files left behind at the old place.
             self._move_leaf_attachments(old_path, new_path, entity=str(ref))
-        self._rewrite_declared_type(new_path)
+        rewrite_declared_type(self._placement, self._ontology, new_path)
         if new_path != old_path:
             # A move is a change: stamping `updated` changes the version, so a writer holding the
             # one from before the move is refused instead of passing its check (mcp-feedback r3 W4).
@@ -465,7 +463,7 @@ class VaultEntityStore:
             WriteScope.touched(retired, entity=str(ref))
         self._indexes.apply(removed=[rel])
 
-    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, Any] = {}, body: str = "") -> OverlayOutcome:
+    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, object] = {}, body: str = "") -> OverlayOutcome:
         """Write a derived sibling of an entity — the ``*.distilled.md`` overlay.
 
         Anchored on an existing entity (missing → ``not_found``) and written at its stem
@@ -493,30 +491,7 @@ class VaultEntityStore:
         media_type: str | None = None,
         role: str = "supporting",
     ) -> AttachmentEntry:
-        path = self._placement.existing_path(ref.type, ref.id)
-        if data is None:
-            if file_path is None:
-                msg = "attach requires file_path or data"
-                raise InvalidArgumentError(msg, details={"argument": "file_path"})
-            data, default_name = self._attachments.read_ingest_file(file_path)
-            name = name or default_name
-        if name is None:
-            msg = "attach requires a name when bytes are supplied directly"
-            raise InvalidArgumentError(msg, details={"argument": "name"})
-        doc = frontmatter_io.read(path)
-        existing = doc.frontmatter.get("attachments")
-        entry = rules.prepare(existing, ref=f"{ref.type}/{ref.id}", data=data, name=name, media_type=media_type, role=role)
-        if not is_text_name(entry.name) and not self._scope.binaries_allowed():
-            msg = f"lfs_missing: {entry.name!r} is binary and git-lfs is not installed where the server commits; install git-lfs and retry"
-            raise LfsMissingError(msg, details={"ref": f"{ref.type}/{ref.id}", "name": entry.name})
-        if self._attachments.store(path, entry, data):
-            WriteScope.touched(self._placement.rel(self._attachments.dir_for(path) / entry.name), entity=str(ref))
-        if rules.recorded(existing, entry.name) == entry.stored():
-            return entry  # the same bytes under the same entry: nothing to record
-        frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": rules.record(existing, entry)}))
-        WriteScope.touched(self._placement.rel(path), entity=str(ref))
-        self._indexes.apply(changed=[self._placement.rel(path)])
-        return entry
+        return self._attachment_ops.attach(ref, file_path=file_path, data=data, name=name, media_type=media_type, role=role)
 
     @_readable
     def record_projection(
@@ -529,93 +504,22 @@ class VaultEntityStore:
         entry that now holds other bytes, or is gone, is left for the next run and False is
         returned. ``text`` is the projection's Markdown, ``None`` when there is none to write.
         """
-        path = self._placement.existing_path(ref.type, ref.id)
-        doc = frontmatter_io.read(path)
-        existing = doc.frontmatter.get("attachments")
-        held = rules.recorded(existing, name)
-        if held is None or held.get("sha256") != sha256:
-            return False
-        if text is not None:
-            folder = self._attachments.dir_for(path)
-            target = resolve_within(folder, projection_name(name))
-            target.write_text(text, encoding="utf-8")
-            WriteScope.touched(self._placement.rel(target), entity=str(ref))
-        entry = AttachmentEntry.model_validate({**held, "projection": projection.model_dump(exclude_none=True)})
-        if held != entry.stored():
-            frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": rules.record(existing, entry)}))
-            WriteScope.touched(self._placement.rel(path), entity=str(ref))
-        self._indexes.apply(changed=[self._placement.rel(path)])
-        return True
+        return self._attachment_ops.record_projection(ref, name, sha256=sha256, projection=projection, text=text)
 
     @_readable
     def read_projection(self, ref: EntityURI, name: str) -> str:
         """The text of attachment ``name``'s projection file; ``not_found`` when it is not on disk."""
-        path = self._placement.existing_path(ref.type, ref.id)
-        target = resolve_within(self._attachments.dir_for(path), projection_name(name))
-        if not target.is_file():
-            msg = f"projection missing: {self._placement.rel(target)}"
-            raise NotFoundError(msg, details={"ref": f"{ref.type}/{ref.id}", "name": name})
-        return target.read_text(encoding="utf-8")
+        return self._attachment_ops.read_projection(ref, name)
 
     @_readable
     def describe_attachment(self, ref: EntityURI, name: str | None) -> AttachmentRef:
-        path, doc = self._read(ref)
-        chosen, bin_path, media_type, uri, stored = self._attachments.locate(ref.type, ref.id, doc, path, name)
-        return AttachmentRef(
-            name=chosen,
-            media_type=media_type,
-            uri=uri,
-            filename=bin_path.name,
-            size=stored if stored is not None else bin_path.stat().st_size,
-        )
+        return self._attachment_ops.describe_attachment(ref, name)
 
     @_readable
     def read_attachment(self, ref: EntityURI, name: str | None, *, limit: int = WIRE_BYTES_LIMIT) -> AttachmentBytes:
-        path, doc = self._read(ref)
-        chosen, bin_path, media_type, uri, _stored = self._attachments.locate(ref.type, ref.id, doc, path, name)
-        payload = self._attachments.bytes_or_refuse(bin_path, ref=f"{ref.type}/{ref.id}", name=chosen, limit=limit)
-        return AttachmentBytes(name=chosen, media_type=media_type, uri=uri, filename=bin_path.name, data=payload, size=len(payload))
+        return self._attachment_ops.read_attachment(ref, name, limit=limit)
 
     # --- internals --------------------------------------------------------
-
-    def _minted_id(self, schema: EntityType, title: str | None, fields: Mapping[str, Any], parent: EntityURI | None = None) -> str:
-        """The id a create with none supplied takes, by what the kind's ``id.type`` says an id is.
-
-        ``number``: the next one of the kind. ``slug``: the title's words, unique among the
-        kind. ``date`` and ``instant``: the day (or moment) the kind's ``time`` field holds, as
-        the name spells it. ``given``: the caller's, so none is an error. Inside the write
-        scope, so no reservation is needed.
-        """
-        type_ = schema.name
-        match schema.id.type:
-            case "number":
-                return self._free_number(schema, title, fields, parent)
-            case "slug" if title is not None and title.strip():  # a blank title names nothing
-                return self._placement.mint_slug(type_, title)
-            case "date" | "instant":
-                if (stamped := dated_id(schema, fields)) is not None:
-                    return stamped
-        msg = f"id_required: a {type_} is named by its id; pass an id" + (" or a title" if schema.id.type == "slug" else "")
-        raise IdRequiredError(msg, details={"type": type_})
-
-    def _free_number(self, schema: EntityType, title: str | None, fields: Mapping[str, Any], parent: EntityURI | None) -> str:
-        """The next number of the kind that no file already holds.
-
-        The graph's highest number + 1 is blind to a file the graph does not hold under this kind, such as a
-        legacy file in the kind's folder that declares another kind (``Tasks/0001-x.md`` typed ``list_item`` is
-        ``list_item/1``). Handing out its number made every create refuse with ``id_exists`` for good, so the
-        mint steps past each number whose file is on disk, under any name.
-        """
-        number = int(self._placement.mint_id(schema.name))
-        while True:
-            args = self._placement.build_args(schema, id_=str(number), title=title, parent=parent, fields=fields)
-            try:
-                taken = self._placement.path_for(schema, args).exists()
-            except PatternError:  # a path the create refuses later, with its own reason
-                taken = False
-            if not (taken or self._placement.id_on_disk(schema, args)):
-                return str(number)
-            number += 1
 
     def _holders(self, type_: str) -> Callable[[str, str], list[str]]:
         """Who of ``type_`` holds a value in a field, by the graph's property index."""
@@ -632,7 +536,7 @@ class VaultEntityStore:
         entity = unwritten(type_, doc, self._ontology.schemas, parent)
         return refuse_blocked(
             self._validation.validate_entity(
-                entity, parent=above, names=_StoredNames(self, self._graph, self._vault), held=held, writing=True
+                entity, parent=above, names=StoredNames(self, self._graph, self._vault), held=held, writing=True
             )
         )
 
@@ -657,88 +561,5 @@ class VaultEntityStore:
     def _entity_at(self, rel: str) -> Entity | None:
         return parse(self._vault, rel, frontmatter_io.read(self._vault / rel), self._ontology.schemas)
 
-    def _emit_companions(self, schema: EntityType, *, parent_dir: Path, now: datetime) -> list[str]:
-        """Create derived + declared companions (depth-1 cap, ADR 0012 / 0027)."""
-        emitted: list[str] = []
-        parent_path_rel = str(parent_dir.relative_to(self._vault))
-        for companion_type in schema.companion_kinds():
-            comp_schema = self._ontology.schemas.get(companion_type)
-            if comp_schema is None:
-                continue
-            comp_path = self._placement.path_for(
-                comp_schema,
-                {"parent_path": parent_path_rel, "id": parent_dir.name, "slug": parent_dir.name},
-            )
-            if comp_path.exists():
-                continue
-            comp_doc = Document(frontmatter={}, body="")
-            render_identity(comp_doc.frontmatter, schema=comp_schema, type_=companion_type, id_=parent_dir.name)
-            render_stamps(comp_doc.frontmatter, created=now, updated=now)
-            frontmatter_io.write(comp_path, comp_doc)
-            emitted.append(self._placement.rel(comp_path))
-        return emitted
-
-    def _rewrite_declared_type(self, new_path: Path) -> None:
-        """Rewrite the declared ``type:`` frontmatter to the new path-inferred type.
-
-        Called after a ``move`` re-resolves the path (the type may change). The path
-        stays authoritative (:func:`type_of` derives the type for read/index); this only
-        keeps the OKF-readable declared mirror in sync, so a later validation pass never
-        trips ``type_mismatch``. A no-op when the path resolves to no registered type or
-        the stored value already agrees.
-        """
-        if not new_path.is_file():
-            return
-        rel = self._placement.rel(new_path)
-        try:
-            doc = frontmatter_io.read(new_path)
-        except frontmatter_io.FrontmatterError:
-            return
-        # Infer purely from the PATH: drop the stored `type` hint so a stale declaration
-        # cannot bias identification back onto its own value (path wins).
-        fm_without_hint = {k: v for k, v in doc.frontmatter.items() if k != "type"}
-        identified = type_of(rel, fm_without_hint, self._ontology.schemas)
-        if identified is None or doc.frontmatter.get("type") == identified:
-            return
-        frontmatter_io.write(new_path, doc.with_frontmatter({**doc.frontmatter, "type": identified}))
-
-
-def _refuse_unplaceable_month(schema: EntityType, args: Mapping[str, Any]) -> None:
-    """A kind filed by the month it happened needs that month (ADR 0055): a create without its time field
-    is the field's refusal, never the pattern engine's."""
-    if "yyyy" in args or not schema.time_fields or "yyyy" not in schema.placement.placeholders:
-        return
-    name = schema.time_fields[0]
-    finding = Finding("required_field", f"missing:{name} (a {schema.name} is filed under the month it happened)", field=name)
-    refuse_blocked(ValidationResult(severity="block", errors=(finding,)))
-
 
 __all__ = ["VaultEntityStore"]
-
-
-class _StoredNames:
-    """The names a write's links point at, read from the store and the graph (content_checks.NameIndex)."""
-
-    def __init__(self, store: VaultEntityStore, graph: GraphStore, vault: Path) -> None:
-        self._store = store
-        self._graph = graph
-        self.vault = vault
-
-    def entity(self, ref: str) -> Entity | None:
-        try:
-            return self._store.get(parse_anchor(ref))
-        except (NotFoundError, InvalidArgumentError, UnknownTypeError):
-            return None
-
-    def holders(self, name: str) -> set[str]:
-        return {node.anchor for node in self._graph.nodes_named(name, visibility=FULL)}
-
-    def first_name_holders(self, first_name: str) -> dict[str, str]:
-        nodes = self._graph.nodes_prefixed(f"{first_name} ", visibility=FULL, limit=None)
-        return {node.anchor: node.title or node.anchor for node in nodes if node.type == "person"}
-
-    def record_text(self, ref: str) -> RecordText | None:
-        try:
-            return self._store.record_text(parse_anchor(ref))
-        except (NotFoundError, InvalidArgumentError, UnknownTypeError):
-            return None

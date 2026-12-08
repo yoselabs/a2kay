@@ -14,11 +14,11 @@ model itself and has subcommands, not one `--out-dir` run, so `just eval filing`
 
 | file | what |
 |---|---|
-| `fixture.py` | `build_plan(seed)`: the vault as `entity create` batches, all 19 kinds, 5+ projects, decoys, shared first names, name variants incl. Cyrillic. Replayed through the real CLI, so every file is one the write path accepted. |
+| `fixture/` | `build_plan(seed)`: the vault as `entity create` batches, all 19 kinds, 5+ projects, decoys, shared first names, name variants incl. Cyrillic. Replayed through the real CLI, so every file is one the write path accepted. |
 | `material/*.md` | The four tasks: `client` (client call), `internal` (internal call, Russian), `oneonone` (1:1), `dictation`. Fictional: Robin Vale, Acme, Fabrikam, Contoso. |
 | `material/answer_key.yml` | Per task: the units a careful filer files, the accepted kinds, who may be named as speaker, the seeded call, the speaker map, the right parent and the decoys. Next to the material on purpose. |
 | `runs.py` | `prepare_run`: one isolated folder per run (below). |
-| `measure.py` | Parsers + the numbers. |
+| `measure/` | Parsers + the numbers. |
 | `mcp_tap.py` | Logging stdio tap for the MCP cohort. |
 
 ## One run, end to end

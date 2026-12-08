@@ -8,7 +8,7 @@ caught where an agent would meet it.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -24,7 +24,7 @@ FORBIDDEN = frozenset(
 )
 
 
-def _schema_names(node: Any, where: str = "") -> Iterator[tuple[str, str]]:
+def _schema_names(node: object, where: str = "") -> Iterator[tuple[str, str]]:
     """Every property name at any depth of a JSON schema, with where it sits."""
     if isinstance(node, dict):
         for key, value in node.items():
@@ -39,7 +39,7 @@ def _schema_names(node: Any, where: str = "") -> Iterator[tuple[str, str]]:
             yield from _schema_names(item, where)
 
 
-def _result_names(node: Any, where: str = "") -> Iterator[tuple[str, str]]:
+def _result_names(node: object, where: str = "") -> Iterator[tuple[str, str]]:
     """Every key at any depth of a result, with where it sits."""
     if isinstance(node, dict):
         for key, value in node.items():
@@ -53,7 +53,7 @@ def _result_names(node: Any, where: str = "") -> Iterator[tuple[str, str]]:
             yield from _result_names(item, where)
 
 
-def _strings(node: Any) -> Iterator[str]:
+def _strings(node: object) -> Iterator[str]:
     if isinstance(node, str):
         yield node
     elif isinstance(node, dict):
@@ -75,20 +75,20 @@ def test_no_input_schema_names_a_storage_word(tmp_path: Path) -> None:
 
 
 @pytest.fixture
-def results(tmp_path: Path) -> dict[str, Any]:
+def results(tmp_path: Path) -> dict[str, dict[str, object]]:
     return seeded_calls(components(tmp_path), tmp_path)
 
 
-def test_one_seeded_call_of_every_tool_ran(results: dict[str, Any]) -> None:
+def test_one_seeded_call_of_every_tool_ran(results: dict[str, dict[str, object]]) -> None:
     assert {name.split("_", 1)[0] for name in results} == TOOLS
 
 
-def test_no_result_names_a_storage_word(results: dict[str, Any]) -> None:
+def test_no_result_names_a_storage_word(results: dict[str, dict[str, object]]) -> None:
     found = [(tool, where) for tool, result in results.items() for where, name in _result_names(result) if name in FORBIDDEN]
     assert found == []
 
 
-def test_no_result_carries_a_kay_uri(results: dict[str, Any]) -> None:
+def test_no_result_carries_a_kay_uri(results: dict[str, dict[str, object]]) -> None:
     found = [(tool, text) for tool, result in results.items() for text in _strings(result) if text.startswith("kay://")]
     assert found == []
 

@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
 from a2kay.core import file_pattern as fp
 
@@ -85,7 +85,7 @@ class VaultPlacement:
     #: the root or under a parent (ontology-v2 D9). ``None``: one place only.
     root: str | None = None
 
-    def _pattern_for(self, args: dict[str, Any]) -> str:
+    def _pattern_for(self, args: dict[str, object]) -> str:
         """The nested pattern when ``args`` names a parent, else the root one if declared."""
         if self.root is not None and PARENT_PATH not in args:
             return self.root
@@ -103,7 +103,7 @@ class VaultPlacement:
 
     # --- paths ------------------------------------------------------------
 
-    def path_for(self, args: dict[str, Any]) -> str:
+    def path_for(self, args: dict[str, object]) -> str:
         """The vault-relative path for an entity, given the pattern's placeholders.
 
         Raises ``PatternError`` when ``args`` misses one the pattern needs.

@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from anyllm import ProviderName
+from any_llm import ProviderName
 
 from a2kay.core.typed_errors import A2KayError, JobFailedError, NoProviderError, NotFoundError, VersionConflictError
 
@@ -37,7 +37,7 @@ def failure_run() -> Generator[None]:
 
 
 class _Graph(Protocol):
-    def query(self, **kwargs: Any) -> FindPage: ...
+    def query(self, **kwargs: object) -> FindPage: ...
 
 
 class AskContext(Protocol):
@@ -46,9 +46,9 @@ class AskContext(Protocol):
     @property
     def graph(self) -> _Graph: ...
     def read(self, *, ref: str, section: str | None = None) -> EntityRead: ...
-    def create(self, **kwargs: Any) -> CreateResult: ...
-    def update(self, **kwargs: Any) -> WriteResult: ...
-    def delete(self, **kwargs: Any) -> DeleteResult: ...
+    def create(self, **kwargs: object) -> CreateResult: ...
+    def update(self, **kwargs: object) -> WriteResult: ...
+    def delete(self, **kwargs: object) -> DeleteResult: ...
 
 
 def failure_asks(ctx: AskContext, job: str) -> list[EntityRead]:
@@ -66,20 +66,21 @@ def failure_asks(ctx: AskContext, job: str) -> list[EntityRead]:
 def ensure_failure_ask(ctx: AskContext, job: str, exc: Exception, *, ref: str | None = None) -> str:
     """Reuse one question per job and error code; a repeat that changes nothing writes nothing."""
     error = exc if isinstance(exc, A2KayError) else JobFailedError(str(exc), details={"job": job})
-    payload: dict[str, Any] = {"job": job, **error.to_envelope_dict()}
+    payload: dict[str, object] = {"job": job, **error.to_envelope_dict()}
     if isinstance(error, NoProviderError):
         payload["supported_providers"] = [str(p) for p in ProviderName]
     title = f"Job {job} failed: {error}"[:300]
     if error.hint:
         title += f"; {error.hint}"[:300]
-    fields: dict[str, Any] = {"asked_by": PREFIX + job, "options": ["acknowledged"], "payload": payload}
+    fields: dict[str, object] = {"asked_by": PREFIX + job, "options": ["acknowledged"], "payload": payload}
     if ref:
         fields["about"] = [ref]
     body = (
         f"{error.hint or 'Inspect the job configuration and its recorded error.'}\n\nDiagnostics: `a2kay admin job_status --name {job}`.\n"
     )
     for held in failure_asks(ctx, job):
-        if (held.fields.get("payload") or {}).get("code") != error.code:
+        held_payload = held.fields.get("payload")
+        if not isinstance(held_payload, dict) or held_payload.get("code") != error.code:
             continue
         if not _same(held, title=title, body=body, payload=payload, ref=ref):
             ctx.update(
@@ -94,9 +95,11 @@ def ensure_failure_ask(ctx: AskContext, job: str, exc: Exception, *, ref: str | 
     return _raise(ctx.create(type_="ask", title=title, fields=fields, body=body).ref)
 
 
-def _same(held: EntityRead, *, title: str, body: str, payload: dict[str, Any], ref: str | None) -> bool:
+def _same(held: EntityRead, *, title: str, body: str, payload: dict[str, object], ref: str | None) -> bool:
     """Whether the held question already says this, unanswered and about the same entity."""
-    about = [a["ref"] if isinstance(a, dict) else a for a in held.fields.get("about") or []]
+    listed = held.fields.get("about")
+    entries: list[object] = list(listed) if isinstance(listed, list) else []
+    about = [a["ref"] if isinstance(a, dict) else a for a in entries]
     return (
         held.title == title
         and held.body.strip() == body.strip()

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, NoReturn
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from a2kay.core.schema import is_unknown_thread
@@ -133,7 +133,7 @@ def shown(span: Span) -> str:
     return first if first == last else f"{first} to {last}"
 
 
-def refuse_overlap(fields: Mapping[str, Any], graph: GraphReads, *, visibility: Visibility, own: str | None = None) -> None:
+def refuse_overlap(fields: Mapping[str, object], graph: GraphReads, *, visibility: Visibility, own: str | None = None) -> None:
     """Refuse a conversation of the same ``channel`` and ``thread`` whose span overlaps one on file (ADR 0065):
     the second is the first filed again, and a fuller version is an update of the first. ``own`` is the
     conversation being changed, which does not clash with itself."""
@@ -158,7 +158,7 @@ def refuse_overlap(fields: Mapping[str, Any], graph: GraphReads, *, visibility: 
             raise ConflictError(msg, hint=hint, details={"existing": node.anchor, "span": shown(theirs), "new": shown(mine)})
 
 
-def refuse_narrowing(held: Mapping[str, Any], new: Mapping[str, Any]) -> None:
+def refuse_narrowing(held: Mapping[str, object], new: Mapping[str, object]) -> None:
     """Refuse a fuller version of a conversation with a thread whose span does not contain the old span (ADR 0065)."""
     old = span_of(held.get(_STARTED), held.get(_ENDED))
     now = span_of(new.get(_STARTED), new.get(_ENDED))
@@ -181,7 +181,7 @@ def _needs_time(why: str, hint: str, argument: str) -> NoReturn:
     raise InvalidArgumentError(msg, hint=hint, details={"argument": argument, "kind": _KIND})
 
 
-def require_time(fields: Mapping[str, Any], *, supplied_id: str | None = None) -> dict[str, Any]:
+def require_time(fields: Mapping[str, object], *, supplied_id: str | None = None) -> dict[str, object]:
     """``fields`` of a new conversation with its start as an instant, or a refusal that asks for what is missing.
 
     A conversation needs the time it started and a time zone (ADR 0046's neighbour, a2kay-ba8o.12): ``started_at``

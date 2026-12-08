@@ -15,7 +15,7 @@ Host/Origin protection) and proves:
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
@@ -31,6 +31,8 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from fastmcp.client.client import CallToolResult
+
     from a2kay.app import Components
 
 pytestmark = pytest.mark.net
@@ -40,7 +42,7 @@ def _client(url: str) -> Client:
     return Client(StreamableHttpTransport(url))
 
 
-async def _create(client: Any, id_: str, title: str) -> Any:
+async def _create(client: Client, id_: str, title: str) -> CallToolResult:
     return await client.call_tool(
         "create",
         {"type": "project", "body": "Notes.\n", "id": id_, "title": title},

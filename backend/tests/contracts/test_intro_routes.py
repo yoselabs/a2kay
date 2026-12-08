@@ -12,12 +12,13 @@ from __future__ import annotations
 import ast
 import json
 import shlex
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.cli.verbs import parse_verb
 from a2kay.core.routes import cli_call, mcp_call
+from tests._helpers import dig
 from tests.contracts._ask import Call
 
 if TYPE_CHECKING:
@@ -33,7 +34,7 @@ def parse_call(text: str) -> Call:
     assert isinstance(node, ast.Call), text
     assert isinstance(node.func, ast.Name), text
     assert not node.args, f"{text}: a route passes every argument by name"
-    args: dict[str, Any] = {}
+    args: dict[str, object] = {}
     for keyword in node.keywords:
         assert keyword.arg is not None, text
         args[keyword.arg] = ast.literal_eval(keyword.value)
@@ -80,7 +81,7 @@ def test_intro_kind_shows_the_declared_routes_as_rendered(cold: ColdServer) -> N
     for kind, routes in _declared(cold).items():
         answer = cold.ask(Call(tool="intro", args={"kinds": [kind]}))
         assert answer.ok, answer.error
-        shown = answer.data()["kinds"][0]["routes"]
+        shown = dig(answer.data(), "kinds", 0, "routes")
         assert shown == [{"ask": r.ask, "call": mcp_call(r)} for r in routes], kind
 
 

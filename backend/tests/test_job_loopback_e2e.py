@@ -19,13 +19,13 @@ from __future__ import annotations
 import asyncio
 import shutil
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 import a2kay
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+from tests._helpers import as_map
 from tests._spoke_rig import serve_spoke
 from tests._vault import init_and_build
 
@@ -34,7 +34,7 @@ pytestmark = pytest.mark.net
 _SAMPLE_JOB = Path(a2kay.__file__).parent / "services" / "jobs" / "samples" / "loopback_proof.py"
 
 
-def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path: Path, monkeypatch: Any) -> None:
+def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     components = init_and_build("loopback-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
@@ -59,11 +59,11 @@ def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path:
             result = await loop.run_in_executor(None, lambda: spawner.run("loopback-proof", spoke_url=uds))
 
             assert result.status == "success", result.error
-            assert result.result["title"] == "Loopback Proof"
+            assert as_map(result.result)["title"] == "Loopback Proof"
 
             # The parent — same single-writer store — sees the job's writes.
             read = await components.entity_router.read(ref="project/777", section="*")
-            assert read.fields["extra"]["proven"] is True
+            assert as_map(read.fields["extra"])["proven"] is True
 
     asyncio.run(scenario())
 

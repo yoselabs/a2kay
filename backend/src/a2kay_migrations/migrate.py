@@ -89,21 +89,17 @@ Steps:
 from __future__ import annotations
 
 import difflib
-import io
 import os
 import re
 import shutil
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
-from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
-from ruamel.yaml.comments import CommentedSeq
-from ruamel.yaml.error import YAMLError
 
 from a2kay.bootstrap.install import (
     kind_digest,
@@ -116,26 +112,34 @@ from a2kay.bootstrap.install import (
     shipped_seeds,
 )
 from a2kay.core.attachments import is_text_name
-from a2kay.core.vault_config import config_path
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay.core.vault_paths import is_attachment
 from a2kay_migrations.action_items import migrate_action_items
 from a2kay_migrations.assessments import migrate_assessments
 from a2kay_migrations.constitution import split_constitution
 from a2kay_migrations.conversations import migrate_conversations
+from a2kay_migrations.entity_files import active_field_renames as _active_field_renames
+from a2kay_migrations.entity_files import entity_files as _entity_files
+from a2kay_migrations.entity_files import migrate_entity_file as _migrate_entity_file
+from a2kay_migrations.entity_files import move_register_folders as _move_register_folders
 from a2kay_migrations.excerpts import migrate_excerpts
 from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 from a2kay_migrations.lossiness import lossy_signals
 from a2kay_migrations.observations import migrate_observations
+from a2kay_migrations.ontology_files import installed_plugins as _installed_plugins
+from a2kay_migrations.ontology_files import migrate_ontology as _migrate_ontology
+from a2kay_migrations.owner_decisions import link_owner_decisions as _link_owner_decisions
 from a2kay_migrations.provenance import migrate_provenance
 from a2kay_migrations.questions import Inquiry, Question
 from a2kay_migrations.records import migrate_records
+from a2kay_migrations.renames import FIELD_RENAMES
 from a2kay_migrations.research_projects import migrate_research_projects
 from a2kay_migrations.retired_commitments import migrate_retired_commitments
 from a2kay_migrations.shipped_kinds import was_shipped
 from a2kay_migrations.speakers import migrate_speakers
 from a2kay_migrations.stages import migrate_stages
+from a2kay_migrations.tally import Tally
 from a2kay_migrations.task_sources import migrate_task_sources
 
 if TYPE_CHECKING:
@@ -143,27 +147,11 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
 
-_YAML = round_trip_yaml()
 _YAML_SAFE = YAML(typ="safe")
 
-#: The kinds that were renamed, and what they are now called.
-KIND_RENAMES: dict[str, str] = {"register": "list", "register_item": "list_item"}
 
 #: Bundled jobs a2kay no longer ships; a vault's copy of one is removed by ``_job_copies`` with the bundled ones.
 RETIRED_JOBS: tuple[str, ...] = ("extract_shared_sources", "profile_regen", "intro_regen")
-
-#: Fields renamed so that one name has one type: (kind, old name, new name, the old type's prefix).
-FIELD_RENAMES: tuple[tuple[str, str, str, str], ...] = (
-    ("org", "relationship", "relationship_type", "string"),
-    ("project", "origin", "origin_party", "link["),
-)
-
-_FRONT = re.compile(r"\A(---[ \t]*\r?\n)(.*?)(\r?\n---)", re.DOTALL)
-_TYPE_LINE = re.compile(r"^type:[ \t]*['\"]?(?P<kind>[\w.]+)['\"]?[ \t]*$", re.MULTILINE)
-_OLD_KIND_WORDS = re.compile(r"\b(register_item|register)\b")
-_OLD_LINK = re.compile(r"\[\[(register_item|register)/")
-_OLD_BARE_REF = re.compile(r"(?<![\w/\[-])(register_item|register)/(?=[\w-])")
-_OLD_FOLDERS = {"registers": "lists", "Registers": "Lists"}
 
 
 #: Concepts the design removed, each as ``(pattern, what it was)``. A file a2kay ships must not teach one
@@ -215,23 +203,6 @@ def rename_legacy_marker(layout: VaultLayout) -> bool:
     return True
 
 
-@dataclass
-class _Tally:
-    """What one run changed, counted so the report is one sentence per step."""
-
-    retyped: int = 0
-    relinked: int = 0
-    folders: int = 0
-    kind_files: int = 0
-    renamed_in_entities: dict[str, int] = field(default_factory=dict)
-    renamed_in_ontology: set[str] = field(default_factory=set)
-    notes: list[str] = field(default_factory=list)
-    owner_decisions: list[Path] = field(default_factory=list)
-    to_review: list[str] = field(default_factory=list)
-    children_inverted: set[str] = field(default_factory=set)
-    decided_by_refreshed: bool = False
-
-
 #: The vault format whose migration asks questions: a vault already in it is never asked again (ADR 0084).
 STAGE_FORMAT = 11
 #: The format whose research step asks (ADR 0085): a vault already in it is never asked about a research list again.
@@ -245,7 +216,7 @@ def migrate_vault(
     say: Callable[[str], None],
     *,
     refresh_ontology: Collection[str] | None = None,
-    answers: Mapping[str, Any] | None = None,
+    answers: Mapping[str, object] | None = None,
 ) -> list[Question]:
     """Run every step on the vault at ``layout``, calling ``say`` with a sentence for each that changed something.
 
@@ -257,7 +228,7 @@ def migrate_vault(
     inquiry = Inquiry(answers, active=recorded is None or recorded < STAGE_FORMAT)
     rename_kernel_kinds(layout, say)
     migrate_conversations(layout, say)
-    tally = _Tally()
+    tally = Tally()
     _migrate_ontology(layout, tally)
     inquiry.active = recorded is None or recorded < KIND_FORMAT
     _refresh_shipped_kinds(layout, tally, refresh_ontology, inquiry)
@@ -334,7 +305,7 @@ def plan_migration(
     say: Callable[[str], None],
     *,
     refresh_ontology: Collection[str] | None = None,
-    answers: Mapping[str, Any] | None = None,
+    answers: Mapping[str, object] | None = None,
 ) -> list[Question]:
     """Run every step on a copy of the vault's notes and kind files, say what each would change and which files, and touch nothing."""
     return classify_migration(layout, say, refresh_ontology=refresh_ontology, answers=answers).questions
@@ -345,7 +316,7 @@ def classify_migration(
     say: Callable[[str], None],
     *,
     refresh_ontology: Collection[str] | None = None,
-    answers: Mapping[str, Any] | None = None,
+    answers: Mapping[str, object] | None = None,
 ) -> MigrationPlan:
     """:func:`plan_migration`, and the plan's class from comparing the copy with the original (``lossiness.py``)."""
     said: list[str] = []
@@ -427,10 +398,10 @@ def _job_copies(layout: VaultLayout, say: Callable[[str], None]) -> None:
 # --- the shipped kind files ---------------------------------------------------------------
 
 
-def _differences(vault: Any, shipped: Any, path: str = "") -> list[str]:
+def _differences(vault: object, shipped: object, path: str = "") -> list[str]:
     """Where two parsed kind files differ, as dotted paths: ``fields.employer missing``, ``body changed``."""
     if isinstance(vault, dict) and isinstance(shipped, dict):
-        mine, theirs = cast("dict[str, Any]", vault), cast("dict[str, Any]", shipped)
+        mine, theirs = cast("dict[str, object]", vault), cast("dict[str, object]", shipped)
         out: list[str] = []
         for key in sorted(mine.keys() | theirs.keys(), key=str):
             here = f"{path}.{key}" if path else key
@@ -444,15 +415,18 @@ def _differences(vault: Any, shipped: Any, path: str = "") -> list[str]:
     return [] if vault == shipped else [f"{path or 'the file'} changed"]
 
 
-def _fields_by_name(doc: Any) -> Any:
+def _fields_by_name(doc: object) -> object:
     """A kind's ``fields`` list keyed by field name, so a difference reads ``fields.employer missing``, not ``fields changed``."""
-    fields = cast("dict[str, Any]", doc).get("fields") if isinstance(doc, dict) else None
-    if isinstance(fields, list) and all(isinstance(f, dict) and "name" in f for f in fields):
-        return {**doc, "fields": {str(f["name"]): f for f in cast("list[dict[str, Any]]", fields)}}
+    if not isinstance(doc, dict):
+        return doc
+    mapping = cast("dict[str, object]", doc)
+    fields = mapping.get("fields")
+    if isinstance(fields, list) and all(isinstance(f, dict) and "name" in f for f in cast("list[object]", fields)):
+        return {**mapping, "fields": {str(f["name"]): f for f in cast("list[dict[str, object]]", fields)}}
     return doc
 
 
-def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collection[str] | None, inquiry: Inquiry) -> None:
+def _refresh_shipped_kinds(layout: VaultLayout, tally: Tally, refresh: Collection[str] | None, inquiry: Inquiry) -> None:
     """Bring each shipped kind file the vault holds up to the shipped one; report the ones it leaves.
 
     Equal as parsed YAML: nothing to do. Different and unedited (the copy's digest is the ledger's, or is any version of the kind a2kay ever
@@ -503,7 +477,7 @@ def _refresh_shipped_kinds(layout: VaultLayout, tally: _Tally, refresh: Collecti
     record_shipped(layout, shipped)
 
 
-def _refresh_seed_files(layout: VaultLayout, tally: _Tally, refresh: Collection[str] | None) -> None:
+def _refresh_seed_files(layout: VaultLayout, tally: Tally, refresh: Collection[str] | None) -> None:
     """Bring the vault's ``constitution.md`` and ``prompt.md`` up to the shipped stubs when the vault has not edited them.
 
     Same ledger as the kind files. An edited seed is the owner's: an edited ``prompt.md`` is replaced only when ``refresh``
@@ -538,376 +512,3 @@ def _load_plain(path: Path) -> object:
         return _YAML_SAFE.load(path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001 — an unreadable copy differs from the shipped file as a whole
         return None
-
-
-# --- the ontology files ----------------------------------------------------------------
-
-
-def _migrate_ontology(layout: VaultLayout, tally: _Tally) -> None:
-    ontology = layout.ontology_dir
-    if not ontology.is_dir():
-        return
-    for old, new in KIND_RENAMES.items():
-        source, target = ontology / f"{old}.yml", ontology / f"{new}.yml"
-        if not source.is_file():
-            continue
-        if target.exists():
-            tally.notes.append(f"{source.name} is still there beside {target.name}: remove the old one by hand")
-            continue
-        source.rename(target)
-        tally.kind_files += 1
-    _add_new_kernel_kinds(layout, tally)
-    docs: dict[Path, dict[str, Any]] = {}
-    changed: set[Path] = set()
-    for path in sorted(p for d in (ontology, layout.aspects_dir) if d.is_dir() for p in d.glob("*.yml")):
-        doc = _load_doc(path)
-        if doc is None:
-            continue
-        docs[path] = doc
-        if _migrate_ontology_doc(doc, tally):
-            changed.add(path)
-    kinds = {str(doc["name"]): path for path, doc in docs.items() if path.parent == ontology and "name" in doc}
-    changed |= _invert_children(docs, kinds, tally)
-    changed |= _refresh_decided_by(docs, kinds, tally)
-    for path in sorted(changed):
-        buf = io.StringIO()
-        _YAML.dump(docs[path], buf)
-        atomic_write_text(path, buf.getvalue())
-
-
-def _load_doc(path: Path) -> dict[str, Any] | None:
-    try:
-        raw = _YAML.load(path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
-        return None
-    return cast("dict[str, Any]", raw) if isinstance(raw, dict) else None
-
-
-def _migrate_ontology_doc(doc: dict[str, Any], tally: _Tally) -> bool:
-    """The register, list and field-rename steps on one kind document; whether it changed."""
-    changed = _retarget_kinds(doc)
-    if doc.get("name") == "list":
-        changed = _ensure_bundled_field(doc, "list", "item_fields") or changed
-    for kind, old, new, prefix in FIELD_RENAMES:
-        if doc.get("name") == kind and _rename_declared_field(doc, old, new, prefix):
-            tally.renamed_in_ontology.add(old)
-            changed = True
-    return changed
-
-
-def _shipped(kind: str) -> Path:
-    return cast("Path", files("a2kay.bootstrap") / "plugins" / "kernel" / "ontology" / f"{kind}.yml")
-
-
-def _add_new_kernel_kinds(layout: VaultLayout, tally: _Tally) -> None:
-    """Give a kernel vault each kind file the kernel gained since the vault was made (``org``, ``task``, ...).
-
-    A vault that has the file keeps it (``_refresh_shipped_kinds`` brings an unedited copy up to date).
-    """
-    installed = _installed_plugins(layout)
-    if "kernel" not in installed:
-        return
-    for name, source in sorted(shipped_ontology(installed).items()):
-        target = layout.ontology_dir / name
-        if target.exists():
-            continue
-        atomic_write_text(target, source.read_text(encoding="utf-8"))
-        tally.notes.append(f"added the kind {name.removesuffix('.yml')}, which the kernel plugin now ships")
-
-
-def _installed_plugins(layout: VaultLayout) -> list[str]:
-    marker = _load_doc(layout.plugin_marker)
-    installed = marker.get("installed") if marker else None
-    return [str(name) for name in cast("list[Any]", installed)] if isinstance(installed, list) else []
-
-
-def _invert_children(docs: dict[Path, dict[str, Any]], kinds: dict[str, Path], tally: _Tally) -> set[Path]:
-    """Move each ``children:`` map into the ``parents:`` of the kinds it names; the paths of the documents that changed."""
-    changed: set[Path] = set()
-    for path, doc in sorted(docs.items()):
-        declared = doc.get("children")
-        if declared is None or path not in kinds.values():
-            continue
-        parent = str(doc["name"])
-        for child in cast("dict[Any, Any]", declared) if isinstance(declared, dict) else ():
-            child_path = kinds.get(KIND_RENAMES.get(str(child), str(child)))
-            if child_path is None:
-                continue
-            held = docs[child_path].get("parents")
-            parents = [str(p) for p in cast("list[Any]", held)] if isinstance(held, list) else []
-            if parent not in parents:
-                docs[child_path]["parents"] = _flow([*parents, parent])
-                changed.add(child_path)
-        del doc["children"]
-        changed.add(path)
-        tally.children_inverted.add(parent)
-    return changed
-
-
-def _flow(items: list[str]) -> CommentedSeq:
-    seq = CommentedSeq(items)
-    seq.fa.set_flow_style()
-    return seq
-
-
-#: The values ``decided_by`` allowed before a decision named a person.
-_OLD_DECIDED_BY_ENUM = ["owner", "session"]
-
-
-def _refresh_decided_by(docs: dict[Path, dict[str, Any]], kinds: dict[str, Path], tally: _Tally) -> set[Path]:
-    """Replace the decision's old ``decided_by`` enum with the shipped link to a person; report one the owner edited."""
-    path = kinds.get("decision")
-    fields = docs[path].get("fields") if path is not None else None
-    if path is None or not isinstance(fields, list):
-        return set()
-    for i, spec in enumerate(fields):
-        if not isinstance(spec, dict) or spec.get("name") != "decided_by":
-            continue
-        written = str(cast("dict[str, Any]", spec).get("type", ""))
-        if written.startswith("link["):
-            return set()
-        shipped = _load_doc(_shipped("decision"))
-        current = next((f for f in (shipped or {}).get("fields", ()) if f.get("name") == "decided_by"), None)
-        if current is not None and written == "string" and list(spec.get("enum") or ()) == _OLD_DECIDED_BY_ENUM:
-            fields[i] = current
-            tally.decided_by_refreshed = True
-            return {path}
-        tally.notes.append(
-            "decision.yml declares decided_by in a way of its own, so it was left as it is: "
-            "a decision names a person now, `type: link[person]`, required"
-        )
-    return set()
-
-
-def _retarget_kinds(doc: dict[str, Any]) -> bool:
-    """Point every mention of the old kinds in one ontology document at the new ones; whether anything moved."""
-    changed = False
-    name = doc.get("name")
-    if name in KIND_RENAMES:
-        doc["name"] = KIND_RENAMES[name]
-        changed = True
-    for key in ("parents", "aspect_of"):
-        values = cast("list[Any]", doc.get(key)) if isinstance(doc.get(key), list) else []
-        for i, value in enumerate(values):
-            if isinstance(value, str) and value in KIND_RENAMES:
-                values[i] = KIND_RENAMES[value]
-                changed = True
-    for key in ("file_pattern", "root_pattern"):
-        pattern = doc.get(key)
-        if doc.get("name") == "list" and isinstance(pattern, str):
-            renamed = pattern
-            for old, new in _OLD_FOLDERS.items():
-                renamed = renamed.replace(f"{old}/", f"{new}/")
-            if renamed != pattern:
-                doc[key] = renamed
-                changed = True
-    return _retarget_field_types(doc.get("fields")) or changed
-
-
-def _retarget_field_types(fields: object) -> bool:
-    changed = False
-    for spec in fields if isinstance(fields, list) else ():
-        if not isinstance(spec, dict):
-            continue
-        written = spec.get("type")
-        if isinstance(written, str):
-            moved = _OLD_KIND_WORDS.sub(lambda m: KIND_RENAMES[m.group(1)], written)
-            if moved != written:
-                spec["type"] = moved
-                changed = True
-        changed = _retarget_field_types(spec.get("fields")) or changed
-    return changed
-
-
-def _ensure_bundled_field(doc: dict[str, Any], kind: str, name: str) -> bool:
-    """Add the field ``name`` the shipped ``kind`` declares when the vault's copy of the kind lacks it."""
-    fields = doc.get("fields")
-    if not isinstance(fields, list) or any(isinstance(f, dict) and f.get("name") == name for f in fields):
-        return False
-    shipped = cast(
-        "dict[str, Any]",
-        _YAML.load((files("a2kay.bootstrap") / "plugins" / "kernel" / "ontology" / f"{kind}.yml").read_text(encoding="utf-8")),
-    )
-    for spec in cast("list[dict[str, Any]]", shipped.get("fields") or []):
-        if spec.get("name") == name:
-            fields.append(spec)
-            return True
-    return False
-
-
-def _rename_declared_field(doc: dict[str, Any], old: str, new: str, prefix: str) -> bool:
-    for spec in cast("list[Any]", doc.get("fields") or []):
-        if isinstance(spec, dict) and spec.get("name") == old and str(cast("dict[str, Any]", spec).get("type", "")).startswith(prefix):
-            spec["name"] = new
-            return True
-    return False
-
-
-def _active_field_renames(layout: VaultLayout) -> dict[str, tuple[str, str]]:
-    """The field renames that entities follow: a kind's ontology file declares the new name, so its entities still hold the old one."""
-    active: dict[str, tuple[str, str]] = {}
-    for kind, old, new, _prefix in FIELD_RENAMES:
-        path = layout.ontology_dir / f"{kind}.yml"
-        if path.is_file() and re.search(rf"^\s*-?\s*name:\s*{new}\s*$", path.read_text(encoding="utf-8"), re.MULTILINE):
-            active[kind] = (old, new)
-    return active
-
-
-# --- the entity files ------------------------------------------------------------------
-
-
-def _entity_files(vault_root: Path) -> list[Path]:
-    """Every markdown file outside a dot-folder (``.a2kay``, ``.git``): what a note or an entity can be."""
-    return sorted(p for p in vault_root.rglob("*.md") if not any(part.startswith(".") for part in p.relative_to(vault_root).parts))
-
-
-def _migrate_entity_file(path: Path, renamed: dict[str, tuple[str, str]], tally: _Tally) -> None:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return
-    if "register" not in text and not renamed and "decision" not in text:
-        return
-    match = _FRONT.match(text)
-    front, rest = (match.group(2), text[match.end() :]) if match else ("", text)
-    head, tail = (match.group(1), match.group(3)) if match else ("", "")
-    kind_match = _TYPE_LINE.search(front)
-    kind = kind_match.group("kind") if kind_match else None
-
-    new_front = front
-    if kind in KIND_RENAMES and kind_match is not None:
-        new_front = front[: kind_match.start("kind")] + KIND_RENAMES[kind] + front[kind_match.end("kind") :]
-        tally.retyped += 1
-    linked_front = _OLD_LINK.sub(_new_link, _OLD_BARE_REF.sub(_new_ref, new_front))
-    linked_rest = _OLD_LINK.sub(_new_link, rest)
-    if linked_front != new_front or linked_rest != rest:
-        tally.relinked += 1
-    new_front, new_rest = linked_front, linked_rest
-    if kind in renamed:
-        old, new = renamed[kind]
-        swapped = re.sub(rf"^{re.escape(old)}:(?=[ \t]*\S)", f"{new}:", new_front, count=1, flags=re.MULTILINE)
-        if swapped != new_front:
-            new_front = swapped
-            tally.renamed_in_entities[old] = tally.renamed_in_entities.get(old, 0) + 1
-    if kind == "decision":
-        _note_decider(path, new_front, tally)
-    if (new_front, new_rest) != (front, rest):
-        atomic_write_text(path, f"{head}{new_front}{tail}{new_rest}" if match else new_rest)
-
-
-_DECIDED_BY = re.compile(r"^decided_by:[ \t]*(?P<value>[^\n]*?)[ \t]*$", re.MULTILINE)
-
-
-def _note_decider(path: Path, front: str, tally: _Tally) -> None:
-    """Sort a decision by who made it: the owner (to be linked), or no one yet (to be reviewed)."""
-    found = _DECIDED_BY.search(front)
-    value = str(found.group("value")).strip("'\"[] ").lower() if found else ""
-    if value == "owner":
-        tally.owner_decisions.append(path)
-    elif value in {"", "session"}:
-        tally.to_review.append(str(path))
-
-
-def _new_link(match: re.Match[str]) -> str:
-    return f"[[{KIND_RENAMES[match.group(1)]}/"
-
-
-def _new_ref(match: re.Match[str]) -> str:
-    return f"{KIND_RENAMES[match.group(1)]}/"
-
-
-def _move_register_folders(vault_root: Path, tally: _Tally) -> None:
-    """Rename each ``registers/<slug>`` folder that holds a list to ``lists/<slug>``, with everything in it."""
-    for readme in sorted(vault_root.rglob("README.md")):
-        rel = readme.relative_to(vault_root).parts
-        if any(part.startswith(".") for part in rel) or len(rel) < 3 or rel[-3] not in _OLD_FOLDERS:
-            continue
-        folder = readme.parent
-        held = _TYPE_LINE.search(readme.read_text(encoding="utf-8"))
-        if held is None or held.group("kind") != "list":
-            continue
-        target_parent = folder.parent.with_name(_OLD_FOLDERS[folder.parent.name])
-        target = target_parent / folder.name
-        if target.exists():
-            tally.notes.append(f"left {folder.relative_to(vault_root)}: {target.relative_to(vault_root)} exists; merge them by hand")
-            continue
-        target_parent.mkdir(exist_ok=True)
-        folder.rename(target)
-        tally.folders += 1
-        if not any(folder.parent.iterdir()):
-            folder.parent.rmdir()
-
-
-# --- decisions name a person -------------------------------------------------------------
-
-_OWNER_LINE = re.compile(r"^decided_by:[ \t]*['\"]?owner['\"]?[ \t]*$", re.MULTILINE)
-_TITLE_LINE = re.compile(r"^(?:title|legal_name):[ \t]*['\"]?(?P<value>.*?)['\"]?[ \t]*$", re.MULTILINE)
-_ID_LINE = re.compile(r"^id:[ \t]*['\"]?(?P<value>[^'\"\n]+?)['\"]?[ \t]*$", re.MULTILINE)
-_PERSON_TYPE = re.compile(r"^type:[ \t]*['\"]?person['\"]?[ \t]*$", re.MULTILINE)
-
-
-def _link_owner_decisions(layout: VaultLayout, tally: _Tally, say: Callable[[str], None]) -> None:
-    """Point ``decided_by: owner`` at the owner's person, and report the decisions that still name no one.
-
-    The owner is the person ``owner:`` names in ``.a2kay/config.yml``; failing that, the one person
-    whose title is the profile's title or legal name. A session's decision, and one that names no
-    one, stay as they are: they need a person, or to become an option, and only the owner can say which.
-    """
-    if tally.owner_decisions:
-        found = _owner_of(layout)
-        if found is None:
-            say(
-                f"{len(tally.owner_decisions)} decision(s) say decided_by: owner, and the owner's person is not known: "
-                "set `owner: person/<slug>` in .a2kay/config.yml and run `a2kay migrate` again"
-            )
-        else:
-            link, label = found
-            for path in tally.owner_decisions:
-                text = path.read_text(encoding="utf-8")
-                atomic_write_text(path, _OWNER_LINE.sub(f"decided_by: '{link}'", text, count=1))
-            say(f"linked {len(tally.owner_decisions)} decision(s) decided by the owner to {label}")
-    if tally.to_review:
-        shown = ", ".join(sorted(Path(p).relative_to(layout.vault_root).as_posix() for p in tally.to_review)[:10])
-        more = f" and {len(tally.to_review) - 10} more" if len(tally.to_review) > 10 else ""
-        say(
-            f"{len(tally.to_review)} decision(s) to review: decided_by is session or missing, and a decision names a person. "
-            f"Link one, or file the choice as an option or a question: {shown}{more}"
-        )
-
-
-def _configured_owner(layout: VaultLayout) -> str | None:
-    """The ``owner:`` setting of ``.a2kay/config.yml`` (``person/<slug>``), if it holds a usable one."""
-    path = config_path(layout.vault_root)
-    if not path.is_file():
-        return None
-    try:
-        raw: object = _YAML_SAFE.load(path.read_text(encoding="utf-8"))
-    except YAMLError:
-        return None
-    named = cast("dict[str, object]", raw).get("owner") if isinstance(raw, dict) else None
-    return named if isinstance(named, str) and re.fullmatch(r"person/[a-z0-9]+(?:-[a-z0-9]+)*", named) else None
-
-
-def _owner_of(layout: VaultLayout) -> tuple[str, str] | None:
-    """The owner's person as a link and as a label for the report, or ``None`` when it cannot be told."""
-    named = _configured_owner(layout)
-    if named is not None:
-        return f"[[{named}]]", named
-    profile = layout.vault_root / "Profile" / "me.md"
-    if not profile.is_file():
-        return None
-    card = _FRONT.match(profile.read_text(encoding="utf-8"))
-    titles = {str(m.group("value")).lower() for m in _TITLE_LINE.finditer(card.group(2))} - {""} if card else set()
-    people: list[tuple[str, str | None]] = []
-    for path in _entity_files(layout.vault_root):
-        person = _FRONT.match(path.read_text(encoding="utf-8"))
-        if person is None or not _PERSON_TYPE.search(person.group(2)):
-            continue
-        title = _TITLE_LINE.search(person.group(2))
-        if title is not None and str(title.group("value")).lower() in titles:
-            ident = _ID_LINE.search(person.group(2))
-            people.append((str(title.group("value")), str(ident.group("value")) if ident else None))
-    if len(people) != 1:
-        return None
-    title, ident = people[0]
-    return (f"[[person/{ident}]]", f"person/{ident}") if ident else (f"[[{title}]]", f"the person {title}")

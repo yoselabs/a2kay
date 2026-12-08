@@ -21,11 +21,14 @@ import calendar
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
-    from typing import Any
+
+
+def _text_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) else None
 
 
 @dataclass(frozen=True)
@@ -239,21 +242,21 @@ class Candidate:
     sensitivity: str | None = None
 
     @classmethod
-    def from_payload(cls, raw: Mapping[str, Any]) -> Candidate:
+    def from_payload(cls, raw: Mapping[str, object]) -> Candidate:
         """The candidate an ask carried in its payload, back as it was filed into it."""
         return cls(
             conversation=str(raw["conversation"]),
             title=str(raw["title"]),
             quote=str(raw["quote"]),
-            at=raw.get("at"),
-            parent=raw.get("parent"),
-            assignee=raw.get("assignee"),
-            owed_to=tuple(str(r) for r in raw.get("owed_to") or ()),
-            owed_by=raw.get("owed_by"),
+            at=_text_or_none(raw.get("at")),
+            parent=_text_or_none(raw.get("parent")),
+            assignee=_text_or_none(raw.get("assignee")),
+            owed_to=tuple(str(r) for r in cast("list[object]", owed_to)) if isinstance(owed_to := raw.get("owed_to"), list) else (),
+            owed_by=_text_or_none(raw.get("owed_by")),
             firmness=str(raw["firmness"]),
-            due=raw.get("due"),
+            due=_text_or_none(raw.get("due")),
             due_approximate=bool(raw.get("due_approximate")),
-            sensitivity=raw.get("sensitivity"),
+            sensitivity=_text_or_none(raw.get("sensitivity")),
         )
 
 

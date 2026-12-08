@@ -9,7 +9,7 @@ co-resides. Serve it with ``a2kay.transport.endpoint.serve_mcp``.
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.mcp.server import build_internal_server
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
@@ -18,8 +18,10 @@ from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
+    from a2kay.app import Components
 
-def spoke_app(c: Any) -> Any:
+
+def spoke_app(c: Components) -> LeaseTokenMiddleware:
     """The internal FastMCP app (api surface) wrapped in the lease-token gate."""
     internal = build_internal_server(c)
     return LeaseTokenMiddleware(
@@ -31,7 +33,7 @@ def spoke_app(c: Any) -> Any:
 
 
 @contextlib.asynccontextmanager
-async def serve_spoke(c: Any) -> AsyncGenerator[str]:
+async def serve_spoke(c: Components) -> AsyncGenerator[str]:
     """Serve the internal spoke on an ephemeral loopback port; yield its URL."""
     async with serve_mcp(spoke_app(c)) as url:
         yield url

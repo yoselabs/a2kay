@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
 from a2kay.core.fingerprint import create_fingerprint
 
 
 def _fp(
-    fields: dict[str, Any] | None = None,
+    fields: dict[str, object] | None = None,
     *,
     parent: str | None = "project/7",
     body: str | None = "Notes.\n",

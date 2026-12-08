@@ -7,14 +7,14 @@ the principal that asked. The CLI sees everything; ``mcp:test`` is an agent's vi
 from __future__ import annotations
 
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.call_context import Call, entered
 from a2kay.core.uri import parse as parse_uri
 from a2kay.wire.models import Sensitive
-from tests._helpers import decider, run, walk_pages
+from tests._helpers import as_str, decider, run, walk_pages
 from tests._vault import init_and_build
 from tests.sensitivity._rig import build as build_rig
 
@@ -152,7 +152,7 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
 
 #: text variants: name only, text only, related only, mixed (name, text and related).
 TEXTS = {"name": "Zephyrine", "text": "cleans Fridays", "related": "zzqx pool", "mixed": "connection pool"}
-FILTERS: dict[str, dict[str, Any]] = {"none": {}, "type": {"type_": "inbox"}, "parent": {"parent": "project/1"}}
+FILTERS: dict[str, dict[str, str]] = {"none": {}, "type": {"type_": "inbox"}, "parent": {"parent": "project/1"}}
 FACETS = {"none": None, "column": "type", "wide": "subtype", "list": "about"}
 PRINCIPALS = {"cli": None, "mcp": MCP}
 
@@ -191,13 +191,22 @@ PAIRWISE: list[tuple[str | None, str, str | None, str, str, int]] = [
 def test_every_find_page_keeps_its_invariants(
     shared: Components, *, text: str | None, flt: str, order: str | None, facet: str, principal: str, limit: int
 ) -> None:
-    args: dict[str, Any] = {**FILTERS[flt], "order": order, "counts": [FACETS[facet]] if FACETS[facet] else None, "limit": limit}
-    if text is not None:
-        args["text"] = TEXTS[text]
+    column = FACETS[facet]
+    counts = [column] if column else None
+    words = TEXTS[text] if text is not None else None
 
     def call(cursor: str | None) -> object:
         with _scope(PRINCIPALS[principal]):
-            return run(shared.graph_router.query(**args, cursor=cursor))
+            query = shared.graph_router.query(
+                text=words,
+                type_=FILTERS[flt].get("type_"),
+                parent=FILTERS[flt].get("parent"),
+                order=order,
+                counts=counts,
+                limit=limit,
+                cursor=cursor,
+            )
+            return run(query)
 
     rows = walk_pages(call, limit=limit, single_valued_facet=facet in {"column", "wide"})
     if order is not None:
@@ -210,7 +219,7 @@ def test_the_exact_rows_a_query_pages_through_do_not_depend_on_limit(shared: Com
 
     def exact(limit: int) -> list[str]:
         rows = walk_pages(lambda cursor: run(shared.graph_router.query(text=TEXTS[text], limit=limit, cursor=cursor)), limit=limit)
-        return [r["ref"] for r in rows if r.get("match") != "related"]
+        return [as_str(r["ref"]) for r in rows if r.get("match") != "related"]
 
     walks = {limit: exact(limit) for limit in (1, 2, 3, 20)}
     assert all(w == walks[20] for w in walks.values()), walks

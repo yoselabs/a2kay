@@ -37,9 +37,9 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
-from watchfiles import awatch
+from watchfiles import Change, awatch
 
 from a2kay.core import vault_paths
 from a2kay.core.uri import parse as parse_uri
@@ -47,7 +47,7 @@ from a2kay.services.history.commits import EXTERNAL_EDIT, History, commit_extern
 from a2kay.services.history.sync import MergeLock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine, Sequence
+    from collections.abc import Awaitable, Callable, Coroutine, Sequence
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.write_scope import WriteScope
@@ -92,6 +92,13 @@ def classify_change(path: str, layout: VaultLayout) -> WatchedChange | None:
     return "entity" if vault_paths.is_indexable(rel) else None
 
 
+class _AdminRouterLike(Protocol):
+    """The slice of ``AdminRouter`` the watcher calls; its verbs are decorator-wrapped."""
+
+    def reindex(self) -> Awaitable[object]: ...
+    def reconcile_paths(self, paths: Sequence[str]) -> Awaitable[ReconcileResult]: ...
+
+
 class _WatcherComponents(Protocol):
     # Read-only members: `app.Components` is a frozen dataclass, so a read-write
     # protocol member is not satisfied by it (and would make the protocol invariant).
@@ -99,10 +106,8 @@ class _WatcherComponents(Protocol):
     def layout(self) -> VaultLayout: ...
     @property
     def ontology(self) -> OntologyStore: ...
-    # AdminRouter, but its `reconcile` is decorator-wrapped; we only call
-    # `.reconcile()` on it, so type it loosely rather than mismatch the wrapper.
     @property
-    def admin_router(self) -> Any: ...
+    def admin_router(self) -> _AdminRouterLike: ...
     @property
     def write_scope(self) -> WriteScope: ...
     @property
@@ -132,7 +137,7 @@ def make_fs_watcher_service(
     components: _WatcherComponents,
     *,
     debounce_ms: int = _DEFAULT_DEBOUNCE_MS,
-) -> Callable[[_ServeContextLike], Coroutine[Any, Any, None]]:
+) -> Callable[[_ServeContextLike], Coroutine[object, object, None]]:
     """Build the on-serve FS-watcher service (one of the ``serve_services``).
 
     Returns ``async def service(ctx)``. It watches ``layout.vault_root`` and, per
@@ -175,7 +180,7 @@ def make_fs_watcher_service(
     return service
 
 
-async def _apply_entity_burst(components: _WatcherComponents, changes: set[tuple[Any, str]]) -> None:
+async def _apply_entity_burst(components: _WatcherComponents, changes: set[tuple[Change, str]]) -> None:
     """Drop a2kay's own echo, then reconcile only the paths left (unblock-the-loop D1)."""
     layout = components.layout
     rels = sorted({str(rel) for _change, path in changes if (rel := _vault_rel(path, layout)) is not None})

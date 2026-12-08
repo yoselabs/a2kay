@@ -13,7 +13,7 @@ nest under it.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 from ruamel.yaml import YAML
@@ -72,7 +72,7 @@ class VaultConfig(BaseModel):
     def _skip_is_a_list_of_kinds(cls, value: object) -> object:
         if value is None:
             return ()
-        if isinstance(value, (list, tuple)) and all(isinstance(k, str) and k for k in value):
+        if isinstance(value, (list, tuple)) and all(isinstance(k, str) and k for k in cast("list[object] | tuple[object, ...]", value)):
             return tuple(value)
         msg = "embed_skip must be a list of kind names"
         raise ValueError(msg)
@@ -104,7 +104,7 @@ def read_vault_config(vault_root: Path) -> VaultConfig:
     if not path.is_file():
         return VaultConfig()
     try:
-        raw: Any = _yaml.load(path.read_text(encoding="utf-8"))
+        raw: object = _yaml.load(path.read_text(encoding="utf-8"))
     except YAMLError as exc:
         msg = f"{path.name}: not valid YAML ({exc})"
         raise InvalidArgumentError(msg, details={"argument": path.name}) from exc

@@ -17,7 +17,7 @@ what three successive raises failed to do.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -71,9 +71,8 @@ def test_structural_discovery_is_kind_local(tmp_path: Path) -> None:
 def test_where_to_look_is_not_a_view(tmp_path: Path) -> None:
     meta, _e = _setup(tmp_path)
     assert "where_to_look" not in run(meta.intro()).model_dump(mode="json")
-    invalid: dict[str, Any] = {"view": "where_to_look"}
     with pytest.raises(InvalidArgumentError):
-        run(meta.intro(**invalid))
+        run(meta.intro(view="where_to_look"))  # pyrefly: ignore[bad-argument-type]  # the value the signature refuses, on purpose
 
 
 # --- the budget ---------------------------------------------------------------

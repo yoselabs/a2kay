@@ -13,7 +13,6 @@ file, not the body (ADR 0054).
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 from ruamel.yaml import YAML
@@ -71,7 +70,7 @@ def test_a_body_that_breaks_the_policy_is_a_finding(policy: str, body: str) -> N
         pytest.param({}, "Some prose.", id="an-optional-type-asserts-nothing-with-a-body"),
     ],
 )
-def test_a_body_that_keeps_the_policy_is_clean(kw: dict[str, Any], body: str) -> None:
+def test_a_body_that_keeps_the_policy_is_clean(kw: dict[str, str], body: str) -> None:
     assert "body_policy" not in _findings(_type(**kw), body)
 
 
@@ -109,7 +108,7 @@ def _option() -> EntityType:
         pytest.param({"title": "X", "status": "refused"}, ["required_field"], id="refused-still-needs-its-reason"),
     ],
 )
-def test_a_condition_lets_an_expected_body_stay_empty(fields: dict[str, Any], checks: list[str]) -> None:
+def test_a_condition_lets_an_expected_body_stay_empty(fields: dict[str, object], checks: list[str]) -> None:
     result = ValidationService(schemas={"option": _option()}).validate_entity(Entity(type="option", fields=fields, body=""))
     assert [f.check for f in result.errors] == checks
 

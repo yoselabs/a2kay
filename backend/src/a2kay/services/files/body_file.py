@@ -49,7 +49,7 @@ def read_body_file(local_file: str, vault: Path, *, strip_front_matter: bool = F
     size = path.stat().st_size
     if size > BODY_FILE_LIMIT:
         msg = f"invalid_argument: {local_file} is {size} bytes, over the {BODY_FILE_LIMIT} a body is read from"
-        details = {"argument": ARGUMENT, "reason": "too_large", "limit": BODY_FILE_LIMIT}
+        details: dict[str, object] = {"argument": ARGUMENT, "reason": "too_large", "limit": BODY_FILE_LIMIT}
         raise InvalidArgumentError(msg, hint=_ATTACH_INSTEAD, details=details)
     text = _text(path.read_bytes())
     if text is None:

@@ -1,4 +1,4 @@
-"""Lease-token gate for the internal spoke — a2kay policy over the shelf's ``asgi-token-gate``.
+"""Lease-token gate for the internal spoke — a2kay policy over the shelf's ``asgi-gate``.
 
 The internal spoke authenticates first-party callers against a2kay's
 :class:`~a2kay.core.leases.LeaseRegistry`, as a plain ASGI middleware wrapping the
@@ -14,10 +14,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from asgi_token_gate import LeaseTokenGate
+from asgi_gate import LeaseTokenGate
 
 if TYPE_CHECKING:
-    from asgi_token_gate import ASGIApp
+    from asgi_gate import ASGIApp
 
     from a2kay.core.leases import LeaseRegistry
 

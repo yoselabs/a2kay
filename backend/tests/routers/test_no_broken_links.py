@@ -7,7 +7,7 @@ a rename of the entity a `[[Old Title]]` named, and a delete of an entity linked
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
@@ -15,7 +15,7 @@ from fastmcp import Client
 from a2kay.core.typed_errors import ReferencedRequiredError, ValidationFailedError
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.wire.models import BodyEdit
-from tests._helpers import decider, run
+from tests._helpers import as_list, decider, dig, maps, run
 from tests._vault import init_and_build
 from tests.conftest import build_vault
 
@@ -36,8 +36,8 @@ def _version(entity: EntityRouter, ref: str) -> str:
     return run(entity.read(ref=ref, section="*")).meta.version
 
 
-def _findings(caught: pytest.ExceptionInfo[ValidationFailedError]) -> list[dict[str, Any]]:
-    return list(caught.value.details["findings"])
+def _findings(caught: pytest.ExceptionInfo[ValidationFailedError]) -> list[dict[str, object]]:
+    return maps(caught.value.details["findings"])
 
 
 def _broken(entity: EntityRouter) -> list[str]:
@@ -59,7 +59,7 @@ def test_a_create_naming_nothing_is_refused_with_near_names(tmp_path: Path) -> N
     # The refusal teaches the rule the first screen no longer states (ADR 0068): a body link binds now, a link field may wait.
     assert "a body link must name an entity that exists" in str(finding)
     assert "a link field may name one not yet created" in str(finding)
-    assert [c["ref"] for c in finding["candidates"]] == ["project/1"]
+    assert [c["ref"] for c in maps(finding["candidates"])] == ["project/1"]
     with pytest.raises(Exception, match="not_found"):
         run(entity.read(ref="project/2"))
 
@@ -110,7 +110,7 @@ def test_a_name_several_entities_answer_to_is_refused(tmp_path: Path) -> None:
         run(entity.create(type_="project", id_="2", title="Beta", body="See [[Zeta]].\n"))
 
     (finding,) = _findings(caught)
-    assert len(finding["candidates"]) == 2
+    assert len(as_list(finding["candidates"])) == 2
 
 
 def test_a_name_binds_in_the_writers_own_project_before_anywhere_else(tmp_path: Path) -> None:
@@ -140,11 +140,11 @@ def test_a_near_name_of_a_private_entity_is_offered_by_ref_and_title_but_a_restr
     run(c.entity_router.create(type_="project", id_="2", title="Lab Results", fields={"sensitivity": "restricted"}, body="Notes.\n"))
     server = fastmcp_server_from_components(c)
 
-    async def _go(name: str) -> Any:
+    async def _go(name: str) -> object:
         async with Client(server) as client:
             args = {"type": "project", "title": "Beta", "body": f"[[{name}]]\n"}
             result = await client.call_tool("create", args, raise_on_error=False)
-            return (result.structured_content or {})["error"]["details"]["findings"][0]["candidates"]
+            return dig(result.structured_content or {}, "error", "details", "findings", 0, "candidates")
 
     assert asyncio.run(_go("Secret Plam")) == [{"ref": "project/1", "sensitivity": "private", "title": "Secret Plan"}]
     assert asyncio.run(_go("Lab Resalts")) == []

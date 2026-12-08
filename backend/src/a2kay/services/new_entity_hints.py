@@ -17,7 +17,7 @@ write scope has closed; a batch runs its items inside one scope, so its hints ar
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.services.graph.store import Predicate
 
@@ -48,7 +48,7 @@ _PARTICIPANTS = "participants"
 
 def new_entity_warnings(
     entity: Entity,
-    sent: Mapping[str, Any],
+    sent: Mapping[str, object],
     sent_body: str | None,
     graph: GraphReads,
     *,
@@ -64,14 +64,14 @@ def new_entity_warnings(
     return [*out, *related]
 
 
-def _bare(sent: Mapping[str, Any], sent_body: str | None) -> bool:
+def _bare(sent: Mapping[str, object], sent_body: str | None) -> bool:
     """A title and at most a line of body: the caller wrote no field but the title."""
     return len((sent_body or "").strip()) < THIN_BODY and not any(name != "title" for name in sent)
 
 
 def _names(entity: Entity) -> list[str]:
-    aliases = entity.fields.get("aliases") or []
-    values = [entity.title, *(aliases if isinstance(aliases, (list, tuple, set, frozenset)) else [])]
+    aliases = entity.fields.get("aliases")
+    values: list[object] = [entity.title, *(aliases if isinstance(aliases, (list, tuple, set, frozenset)) else ())]
     return sorted({v.strip() for v in values if isinstance(v, str) and v.strip()})
 
 

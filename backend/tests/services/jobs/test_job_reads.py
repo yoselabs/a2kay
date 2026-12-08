@@ -7,7 +7,7 @@ set-oriented reads that replace them, with no SQL or store handle reaching the j
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
@@ -110,11 +110,11 @@ def test_a_summary_names_the_owner_of_an_inline_item(tmp_path: Path) -> None:
 
 
 class _FakeSpoke:
-    def __init__(self, responses: dict[str, Any]) -> None:
-        self.calls: list[tuple[str, dict[str, Any]]] = []
+    def __init__(self, responses: dict[str, object]) -> None:
+        self.calls: list[tuple[str, dict[str, object]]] = []
         self._responses = responses
 
-    def invoke(self, name: str, /, **kwargs: Any) -> Any:
+    def invoke(self, name: str, /, **kwargs: object) -> object:
         self.calls.append((name, kwargs))
         return self._responses.get(name)
 
@@ -144,7 +144,7 @@ def test_loopback_ctx_reads_edges_and_searches_over_the_spoke() -> None:
 
 def test_direct_ctx_searches_through_the_search_router() -> None:
     class _Search:
-        async def search(self, **kwargs: Any) -> Any:
+        async def search(self, **kwargs: object) -> object:
             self.kwargs = kwargs
             return "page"
 

@@ -10,7 +10,7 @@ is the one answer (D2).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.aspects import attached
 from a2kay.core.coerce import str_seq
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
 
 
-def render_identity(fm: MutableMapping[str, Any], *, schema: EntityType, type_: str, id_: str) -> None:
+def render_identity(fm: MutableMapping[str, object], *, schema: EntityType, type_: str, id_: str) -> None:
     """``type`` always; ``id`` only for a kind whose file name has no ``{id}`` slot.
 
     The id is written once (ADR 0036): a kind whose name holds it carries none in
@@ -37,7 +37,7 @@ def render_identity(fm: MutableMapping[str, Any], *, schema: EntityType, type_: 
     fm.pop("parent", None)
 
 
-def render_stamps(fm: MutableMapping[str, Any], *, created: datetime | None, updated: datetime) -> None:
+def render_stamps(fm: MutableMapping[str, object], *, created: datetime | None, updated: datetime) -> None:
     """``created`` when given (a create, or a file that had none) and ``updated``."""
     if created is not None:
         fm["created"] = format_timestamp(created)
@@ -45,7 +45,7 @@ def render_stamps(fm: MutableMapping[str, Any], *, created: datetime | None, upd
     fm.pop("parent", None)
 
 
-def render_aspects(fm: MutableMapping[str, Any], *, schema: EntityType, installed: Collection[str] | None = None) -> None:
+def render_aspects(fm: MutableMapping[str, object], *, schema: EntityType, installed: Collection[str] | None = None) -> None:
     """``aspects:`` as the fields attach them: written when any is attached, gone when none is.
 
     The server's key, recomputed on every write that changes fields (ADR 0042 item 11). The aspects

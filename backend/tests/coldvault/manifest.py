@@ -9,9 +9,8 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
 
-from tests._helpers import untsv
+from tests._helpers import as_list, untsv
 
 #: The one `created`/`updated` stamp every node carries (C4): the migration wrote them all
 #: in one run, so system time says nothing about domain time.
@@ -33,9 +32,9 @@ class Bare:
     text: str
 
 
-def stamped(type_: str, title: str | None, **more: Any) -> dict[str, Any]:
+def stamped(type_: str, title: str | None, **more: object) -> dict[str, object]:
     """Frontmatter in the migrated shape: title, the kind's fields, `type`, one stamp."""
-    head: dict[str, Any] = {"title": title} if title is not None else {}
+    head: dict[str, object] = {"title": title} if title is not None else {}
     return {**head, **more, "type": type_, "created": MIGRATION_STAMP, "updated": MIGRATION_STAMP}
 
 
@@ -51,7 +50,7 @@ class Entity:
     type: str
     id: str
     path: str
-    fields: dict[str, Any]
+    fields: dict[str, object]
     body: str = ""
     sensitive: bool = False
 
@@ -59,7 +58,7 @@ class Entity:
     def ref(self) -> str:
         return f"{self.type}/{self.id}"
 
-    def value(self, name: str) -> Any:
+    def value(self, name: str) -> object:
         raw = self.fields.get(name)
         return raw.text if isinstance(raw, Bare) else raw
 
@@ -99,12 +98,12 @@ class Manifest:
 
     # --- grading -------------------------------------------------------------
 
-    def resolve(self, value: Any) -> Any:
+    def resolve(self, value: object) -> object:
         """Replace `$role` strings (alone or in a list) with the role's refs."""
         if isinstance(value, str) and value.startswith("$"):
             return self.roles[value[1:]]
         if isinstance(value, list):
-            out: list[Any] = []
+            out: list[object] = []
             for item in value:
                 got = self.resolve(item)
                 out.extend(got if isinstance(got, list) else [got])
@@ -130,7 +129,7 @@ class Manifest:
         return sum(1 for e in self.of_type(type_) if name not in e.fields)
 
     def alias_of(self, alias: str) -> list[str]:
-        return [e.ref for e in self.entities.values() if alias in (e.value("aliases") or [])]
+        return [e.ref for e in self.entities.values() if (aliases := e.value("aliases")) and alias in as_list(aliases)]
 
 
 def refs_in(raw: str) -> set[str]:
@@ -146,7 +145,7 @@ def refs_in(raw: str) -> set[str]:
     return found
 
 
-def ordered_refs(data: Any, *, bare_uris: bool = False) -> list[str]:
+def ordered_refs(data: object, *, bare_uris: bool = False) -> list[str]:
     """Refs in document order, one per occurrence: `uri`/`node_uri` keys, `{type, id}` objects and
     the `ref` of a row (a find row or a read, which send no `type` or `id`: a2kay-rded).
 
@@ -157,7 +156,7 @@ def ordered_refs(data: Any, *, bare_uris: bool = False) -> list[str]:
     """
     out: list[str] = []
 
-    def visit(node: Any, *, row: bool = True) -> None:
+    def visit(node: object, *, row: bool = True) -> None:
         if isinstance(node, dict):
             ref = _row_ref(node, row_level=row)
             if ref is not None:
@@ -183,7 +182,7 @@ def ordered_refs(data: Any, *, bare_uris: bool = False) -> list[str]:
 _NEIGHBOURS = frozenset({"ancestors", "links", "related", "fields", "candidates", "nearest"})
 
 
-def _row_ref(row: dict[str, Any], *, row_level: bool = True) -> str | None:
+def _row_ref(row: dict[str, object], *, row_level: bool = True) -> str | None:
     for key in ("uri", "node_uri"):
         value = row.get(key)
         if isinstance(value, str):

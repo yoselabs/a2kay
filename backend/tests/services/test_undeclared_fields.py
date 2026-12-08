@@ -17,7 +17,7 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph.indexer import index_vault
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import dig, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ def test_a_key_under_extra_is_accepted_and_never_an_edge(tmp_path: Path) -> None
         entity.create(type_="project", title="Acme", fields={"extra": {"mood": "cautious", "seen": "[[note/x]]"}}, body="Notes.\n")
     )
 
-    assert run(entity.read(ref="project/acme", section="*")).fields["extra"]["mood"] == "cautious"
+    assert dig(run(entity.read(ref="project/acme", section="*")).fields, "extra", "mood") == "cautious"
     assert v.graph.outgoing(f"kay://entity/{created.ref}") == []
 
 

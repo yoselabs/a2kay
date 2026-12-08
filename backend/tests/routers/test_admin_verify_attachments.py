@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from git_porcelain.testing import git as _git
 
@@ -12,13 +12,14 @@ from a2kay.core import frontmatter_io
 from a2kay.services.files import verify as attachment_verify
 from a2kay.wire.models import Attach
 from tests._cli import run_cli
-from tests._helpers import run
+from tests._helpers import maps, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import AttachmentVerifyReport
 
 PDF = b"%PDF-1.7\n\x00binary"
 POINTER = b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"0" * 64 + b"\nsize 12\n"
@@ -41,7 +42,7 @@ def _tree(root: Path) -> dict[str, bytes]:
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-def _verdicts(report: Any) -> dict[str, str]:
+def _verdicts(report: AttachmentVerifyReport) -> dict[str, str]:
     return {check.name: check.verdict for check in report.problems}
 
 
@@ -63,7 +64,7 @@ def test_each_problem_is_named_and_nothing_is_written(tmp_path: Path) -> None:
     (folder / "stray.png").write_bytes(b"\x89PNG")
     note = c.layout.vault_root / "Projects/007-acme-rollout/README.md"
     doc = frontmatter_io.read(note)
-    entries = [dict(e) for e in doc.frontmatter["attachments"]]
+    entries = [dict(e) for e in maps(doc.frontmatter["attachments"])]
     entries[0].pop("sha256")  # deck.pdf, recorded before hashes existed
     frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": entries}))
     before = _tree(c.layout.vault_root)
@@ -81,7 +82,7 @@ def test_binary_bytes_under_a_text_name_are_reported(tmp_path: Path) -> None:
     csv.write_bytes(b"a,b\n\x00")
     note = c.layout.vault_root / "Projects/007-acme-rollout/README.md"
     doc = frontmatter_io.read(note)
-    entries = [dict(e) for e in doc.frontmatter["attachments"]]
+    entries = [dict(e) for e in maps(doc.frontmatter["attachments"])]
     for entry in entries:
         if entry["name"] == "notes.csv":
             entry["sha256"] = hashlib.sha256(csv.read_bytes()).hexdigest()
@@ -97,7 +98,7 @@ def test_backfill_records_missing_hashes_in_one_commit(tmp_path: Path) -> None:
     vault = c.layout.vault_root
     note = vault / "Projects/007-acme-rollout/README.md"
     doc = frontmatter_io.read(note)
-    entries = [{k: v for k, v in dict(e).items() if k != "sha256"} for e in doc.frontmatter["attachments"]]
+    entries = [{k: v for k, v in dict(e).items() if k != "sha256"} for e in maps(doc.frontmatter["attachments"])]
     frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": entries}))
     _git(vault, "init", "-q", "-b", "main")
     _git(vault, "add", "-A")
@@ -107,7 +108,7 @@ def test_backfill_records_missing_hashes_in_one_commit(tmp_path: Path) -> None:
     report = run(c.admin_router.verify_attachments(backfill=True))
 
     assert report.backfilled == 4
-    recorded = {e["name"]: e["sha256"] for e in frontmatter_io.read(note).frontmatter["attachments"]}
+    recorded = {e["name"]: e["sha256"] for e in maps(frontmatter_io.read(note).frontmatter["attachments"])}
     assert recorded["deck.pdf"] == hashlib.sha256(PDF).hexdigest()
     assert _git(vault, "rev-list", "--count", f"{head.strip()}..HEAD").strip() == "1"
     assert _git(vault, "show", "--name-only", "--format=", "HEAD").split() == ["Projects/007-acme-rollout/README.md"]
@@ -120,7 +121,7 @@ def test_backfill_works_from_the_manifest_as_it_stands_when_the_lock_is_taken(tm
     vault = c.layout.vault_root
     note = vault / "Projects/007-acme-rollout/README.md"
     doc = frontmatter_io.read(note)
-    entries = [{k: v for k, v in dict(e).items() if k != "sha256"} for e in doc.frontmatter["attachments"]]
+    entries = [{k: v for k, v in dict(e).items() if k != "sha256"} for e in maps(doc.frontmatter["attachments"])]
     frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": entries}))
     found = attachment_verify.check(vault, c.ontology.schemas)
     (tmp_path / "late.txt").write_text("attached while the check was done\n", encoding="utf-8")
@@ -129,7 +130,7 @@ def test_backfill_works_from_the_manifest_as_it_stands_when_the_lock_is_taken(tm
 
     filled = run(attachment_verify.backfill_hashes(c.entity_store, vault, c.ontology.schemas, found.unhashed))
 
-    recorded = {e["name"]: e.get("sha256") for e in frontmatter_io.read(note).frontmatter["attachments"]}
+    recorded = {e["name"]: e.get("sha256") for e in maps(frontmatter_io.read(note).frontmatter["attachments"])}
     assert filled == 4
     assert "late.txt" in recorded  # the agent's attachment survives
     assert all(recorded.values())

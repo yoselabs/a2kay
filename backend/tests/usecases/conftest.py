@@ -20,10 +20,12 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, TypedDict, overload, override
 
 import pytest
 from a2effect.testing import envelope_of
@@ -32,14 +34,15 @@ from fastmcp import Client
 from git_porcelain.testing import git
 from mcp.shared.exceptions import McpError
 from mcp.types import TextResourceContents
-from mcp_steps import AGENT, McpSessions
+from mcp_steps import AGENT, ClientSlice, JsonObject, McpSessions
 from mcp_steps.steps import *  # noqa: F403 — `{actor} calls "{tool}" with:`
 
 from a2kay.app import build_components
 from a2kay.serve import build_serve_server, serve_cli_endpoint
 from a2kay.services.history.commits import GitHistory
 from a2kay.services.search.warm import embed_batch
-from tests._helpers import reply_of
+from tests._helpers import as_list, as_map, maps, reply_of
+from tests._helpers import dig as dig_into
 from tests._vault import init_test_vault
 
 # The step modules register their steps as fixtures in their own namespace; importing
@@ -56,24 +59,75 @@ from tests.usecases.steps.supervisor import *  # noqa: F403
 from tests.usecases.steps.world import *  # noqa: F403
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Awaitable, Iterator
+    from types import SimpleNamespace
 
     from fastmcp import FastMCP
+    from fastmcp.client.transports import ClientTransport
 
     from a2kay.app import Components
+    from a2kay.services.history.sync import HistorySync
 
 #: The instance every scenario's vault is: the CLI's default, so the owner's commands and
 #: the server meet on one lock, one config home and one derived folder.
 INSTANCE = "default"
 
+#: An on-serve service: started with the server, handed its context.
+type OnServe = Callable[[SimpleNamespace], Awaitable[None]]
+
+#: What the scenario's steps leave on the world for later steps, by name. A name with a space is also a
+#: `{subject}` of the Then steps (`the server status is ...`), read through `Mapping`.
+Extra = TypedDict(
+    "Extra",
+    {
+        "cold_index": bool,
+        "hold_build": threading.Event,
+        "workdir": Path,
+        "port": int,
+        "connect": Callable[[str], ClientSlice],
+        "embedded": list[str],
+        "etag": str,
+        "gate": object,
+        "scheduler": object,
+        "spoke_url": str,
+        "spoke status": int,
+        "supervised": object,
+        "server start count": Callable[[], int],
+        "menu bar": Callable[[], dict[str, object]],
+        "server log": Callable[[], str],
+        "model hub": bool,
+        "http stop": Callable[[], None],
+        "resume": tuple[threading.Event, threading.Event],
+        "rerank release": threading.Event,
+        "embedder release": threading.Event,
+        "embedder reached": threading.Event,
+        "server status": int,
+        "page": str,
+        "page type": str,
+        "page location": str,
+        "sync": "HistorySync",
+        "remote": Path,
+        "hand edits": list[str],
+        "noted vault": dict[str, str],
+    },
+    total=False,
+)
+
 
 _PLACEHOLDER = re.compile(r"\$\{version_read%(?P<cut>[^}]*)\}|\$(?P<name>version_read|refusal_version|next_cursor|next_line|PORT|BIN)\b")
 
 
-def _cli_endpoint(c: Components) -> Any:
+def _asks_text(queries: object) -> bool:
+    """Whether a find's ``queries`` holds a text question. A ``queries`` that is no list is the verb's to refuse; it warms too."""
+    if not isinstance(queries, list):
+        return bool(queries)
+    return any(q.get("text") if isinstance(q, dict) else q for q in queries)
+
+
+def _cli_endpoint(c: Components) -> OnServe:
     """The server's CLI endpoint as an on-serve service: open until the server stops."""
 
-    async def service(_ctx: Any) -> None:
+    async def service(_ctx: SimpleNamespace) -> None:
         async with serve_cli_endpoint(c):
             await asyncio.Event().wait()
 
@@ -86,7 +140,7 @@ class _TextSessions(McpSessions):
     The shelf's ``result_of`` reads only the structured copy."""
 
     @override
-    def ask(self, tool: str, args: dict[str, Any], actor: str = AGENT) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    def ask(self, tool: str, args: JsonObject, actor: str = AGENT) -> tuple[JsonObject | None, JsonObject | None]:
         result = self.runner.run(self.session(actor).call_tool(tool, args, raise_on_error=False))
         if result.is_error:
             return None, self.refusal(result)
@@ -128,7 +182,7 @@ class Agent:
     monkeypatch: pytest.MonkeyPatch
     components: Components | None = None
     server: FastMCP | None = None
-    services: tuple[Any, ...] = ()
+    services: tuple[OnServe, ...] = ()
     transport: tuple[str, str] = ("stdio", "127.0.0.1")
     enable_spoke: bool = False
     #: Whether the in-process server opens its CLI endpoint: only when the scenario's owner may
@@ -138,22 +192,22 @@ class Agent:
     clock: Clock = field(default_factory=Clock)
     #: The MCP sessions, one per actor, and the last result or refusal (the shelf's `mcp-steps`).
     mcp: McpSessions = field(init=False)
-    last: Any = None
-    error: dict[str, Any] | None = None
-    found: list[dict[str, Any]] = field(default_factory=list)
+    last: JsonObject | None = None
+    error: JsonObject | None = None
+    found: list[JsonObject] = field(default_factory=list)
     read_versions: dict[str, str] = field(default_factory=dict)
     last_read_version: str | None = None
     next_cursor: str | None = None
-    intro: dict[str, Any] | None = None
+    intro: JsonObject | None = None
     local_paths: dict[str, Path] = field(default_factory=dict)
     bodies: dict[str, str] = field(default_factory=dict)
-    attachment_reads: list[dict[str, Any]] = field(default_factory=list)
+    attachment_reads: list[JsonObject] = field(default_factory=list)
     #: The owner's last command: stdout, stderr, exit code.
     output: tuple[str, str, int] | None = None
     #: Set by the scenario's steps as they need them (the scheduler, a remote, a child server).
-    extra: dict[str, Any] = field(default_factory=dict)
+    extra: Extra = field(default_factory=Extra)
     #: Run at teardown, last added first.
-    cleanups: list[Any] = field(default_factory=list)
+    cleanups: list[Callable[[], object]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.mcp = _TextSessions(self.runner, connect=self._connect, refusal=envelope_of)
@@ -180,7 +234,7 @@ class Agent:
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 self.extra["port"] = probe.getsockname()[1]
-        return int(self.extra["port"])
+        return self.extra["port"]
 
     @property
     def c(self) -> Components:
@@ -203,7 +257,7 @@ class Agent:
         *,
         transport: str = "stdio",
         host: str = "127.0.0.1",
-        services: tuple[Any, ...] = (),
+        services: tuple[OnServe, ...] = (),
         enable_spoke: bool = False,
     ) -> None:
         """Choose how the server is built, before any session opens on it.
@@ -233,14 +287,16 @@ class Agent:
         return self.components is not None
 
     @property
-    def sessions(self) -> dict[str, Client[Any]]:
+    def sessions(self) -> dict[str, ClientSlice]:
         return self.mcp.sessions
 
-    def _connect(self, actor: str) -> Client[Any]:
+    def _connect(self, actor: str) -> ClientSlice:
         return self.extra["connect"](actor) if "connect" in self.extra else Client(self._server())
 
-    def session(self, actor: str = AGENT) -> Client[Any]:
-        return self.mcp.session(actor)
+    def session(self, actor: str = AGENT) -> Client[ClientTransport]:
+        client = self.mcp.session(actor)
+        assert isinstance(client, Client), "every session is a fastmcp client: `_connect` and the connect steps make one"
+        return client
 
     def stop(self) -> None:
         """Close every session (the server's lifespan ends with the last), then the stores
@@ -281,7 +337,7 @@ class Agent:
         for name in ("embed_documents", "embed_long_documents"):
             real = getattr(embed, name)
 
-            def counting(texts: list[str], real: Any = real) -> Any:
+            def counting(texts: list[str], real: Callable[[list[str]], object] = real) -> object:
                 counts.extend(texts)
                 return real(texts)
 
@@ -294,17 +350,13 @@ class Agent:
         counts.clear()
         return n
 
-    def call(self, tool: str, args: dict[str, Any], actor: str = AGENT) -> Any:
+    def call(self, tool: str, args: JsonObject, actor: str = AGENT) -> JsonObject | None:
         """Call `tool` as `actor`; the result, or the refusal, becomes the one steps see.
 
         The result is the structured value plus `notices`, the text blocks after the first.
         A `find` remembers its rows, a `read` its version, an `intro(kinds=[…])` its routes.
         """
-        if (
-            tool == "find"
-            and (args.get("text") or any(q.get("text") if isinstance(q, dict) else q for q in args.get("queries") or []))
-            and not self.extra.get("cold_index")
-        ):
+        if tool == "find" and (args.get("text") or _asks_text(args.get("queries"))) and not self.extra.get("cold_index"):
             self.warm_index()
         out = self.mcp.call(tool, args, actor)
         self.last, self.error = self.mcp.last, self.mcp.error
@@ -314,11 +366,12 @@ class Agent:
             self._remember(tool, args, out)
         return out
 
-    def _remember(self, tool: str, args: dict[str, Any], out: dict[str, Any]) -> None:
+    def _remember(self, tool: str, args: JsonObject, out: JsonObject) -> None:
         if tool == "find":
-            self.found, self.next_cursor = out.get("items", []), out.get("next_cursor")
+            cursor = out.get("next_cursor")
+            self.found, self.next_cursor = maps(out.get("items", [])), None if cursor is None else str(cursor)
         elif tool == "read" and "meta" in out:
-            version = str(out["meta"]["version"])
+            version = str(dig_into(out, "meta", "version"))
             self.read_versions[str(args["ref"])] = self.read_versions[str(out["ref"])] = version
             self.last_read_version = version
         elif tool == "intro" and "kinds" in out:
@@ -326,12 +379,18 @@ class Agent:
         elif tool == "attachment" and "lines" in out:
             self.attachment_reads.append(out)
 
-    def ok(self, tool: str, args: dict[str, Any], actor: str = AGENT) -> Any:
+    def reply(self) -> JsonObject:
+        """The last call's reply; a refused call has none."""
+        assert self.last is not None, f"the call was refused: {self.error}"
+        return self.last
+
+    def ok(self, tool: str, args: JsonObject, actor: str = AGENT) -> JsonObject:
         out = self.call(tool, args, actor)
         assert self.error is None, f"{tool} {args} was refused: {self.error}"
+        assert out is not None
         return out
 
-    def peek(self, ref: str) -> dict[str, Any]:
+    def peek(self, ref: str) -> JsonObject:
         """A fresh read of `ref` by the observer, or `{"error": <envelope>}` when it is refused.
 
         It never replaces the result or the refusal."""
@@ -346,10 +405,10 @@ class Agent:
         """Whether a `kind` entity is refused with no body, read by the observer from `intro(kinds=[…])`."""
         out, error = self.mcp.ask("intro", {"kinds": [kind], "purpose": "write"}, actor="observer")
         assert error is None and out is not None, f"intro(kinds={kind!r}) was refused: {error}"
-        policy: object = out["kinds"][0].get("body", {}).get("policy")
+        policy = as_map(as_map(as_list(out["kinds"])[0]).get("body", {})).get("policy")
         return policy == "expected"
 
-    def entity(self, ref: str) -> dict[str, Any]:
+    def entity(self, ref: str) -> JsonObject:
         out = self.peek(ref)
         assert "error" not in out, f"{ref} could not be read: {out['error']}"
         return out
@@ -358,25 +417,27 @@ class Agent:
         try:
             contents = self.runner.run(self.session().read_resource(uri))
         except McpError as exc:
-            self.last, self.error = None, {"message": exc.error.message}
+            self.last = None
+            self.error = {"message": exc.error.message}
             return
-        self.last, self.error = {"text": "".join(c.text for c in contents if isinstance(c, TextResourceContents))}, None
+        self.last = {"text": "".join(c.text for c in contents if isinstance(c, TextResourceContents))}
+        self.error = None
 
-    def tool_list(self) -> dict[str, Any]:
+    def tool_list(self) -> dict[str, object]:
         tools = self.runner.run(self.session().list_tools())
         return {t.name: t.inputSchema.get("properties", {}) for t in tools}
 
     # --- what a tool call is sent with ----------------------------------------
 
-    def prepare(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    def prepare(self, tool: str, args: JsonObject) -> JsonObject:
         """The arguments as the call sends them (STEPS.md "Tool calls")."""
         ref = args.get("ref")
-        out: dict[str, Any] = self.substitute({k: v for k, v in args.items() if k != "items"}, str(ref) if ref is not None else None)
+        out = self.substitute({k: v for k, v in args.items() if k != "items"}, str(ref) if ref is not None else None)
         self._with_version(tool, out)
         self._desk_files(out)
         if "items" in args:
             beside = frozenset(out)
-            out["items"] = [self._prepared_item(tool, item, beside) for item in args["items"] or []]
+            out["items"] = [self._prepared_item(tool, item, beside) for item in as_list(args["items"] or [])]
         return out
 
     def _prepared_item(self, tool: str, item: object, beside: frozenset[str]) -> object:
@@ -384,22 +445,22 @@ class Agent:
         (unless it, with the call's own arguments beside `items`, only adds or removes members)."""
         if not isinstance(item, dict):
             return item
-        ref = cast("dict[str, Any]", item).get("ref")
-        out: dict[str, Any] = self.substitute(cast("dict[str, Any]", item), str(ref) if ref is not None else None)
+        ref = item.get("ref")
+        out = self.substitute(item, str(ref) if ref is not None else None)
         self._with_version(tool, out, beside)
         self._desk_files(out)
         return out
 
-    def _with_version(self, tool: str, out: dict[str, Any], beside: frozenset[str] = frozenset()) -> None:
+    def _with_version(self, tool: str, out: JsonObject, beside: frozenset[str] = frozenset()) -> None:
         """An `update` or `delete` of `out["ref"]` sent with no `version` gets the entity's current one."""
         members_only = tool == "update" and set(out) | beside <= {"ref", "add", "remove"}
         ref = out.get("ref")
         if tool in {"update", "delete"} and "version" not in out and ref is not None and not members_only:
             current = self.peek(str(ref))
             if "meta" in current:
-                out["version"] = current["meta"]["version"]
+                out["version"] = dig_into(current, "meta", "version")
 
-    def _desk_files(self, args: dict[str, Any]) -> None:
+    def _desk_files(self, args: JsonObject) -> None:
         """`attach` and `body_file` in `args`, a plain name or a `local_file`, pointed at the desk."""
         for argument in ("attach", "body_file"):
             given = args.get(argument)
@@ -414,7 +475,13 @@ class Agent:
             return name
         return str(self.local_paths.get(name, self.files / name))
 
-    def substitute(self, value: Any, ref: str | None = None) -> Any:
+    @overload
+    def substitute(self, value: str, ref: str | None = None) -> str: ...
+    @overload
+    def substitute(self, value: JsonObject, ref: str | None = None) -> JsonObject: ...
+    @overload
+    def substitute(self, value: object, ref: str | None = None) -> object: ...
+    def substitute(self, value: object, ref: str | None = None) -> object:
         """`value` with every `$` placeholder replaced, `ref` naming whose version is meant."""
         if isinstance(value, dict):
             return {k: self.substitute(v, ref) for k, v in value.items()}
@@ -438,7 +505,7 @@ class Agent:
             return version.removesuffix(cut) if cut else version
         if name == "refusal_version":
             assert self.error is not None, "no refusal to take $refusal_version from"
-            return str(self.error["details"]["current"]["meta"]["version"])
+            return str(dig_into(self.error, "details", "current", "meta", "version"))
         if name == "next_cursor":
             assert self.next_cursor is not None, "the last find page has no next_cursor"
             return self.next_cursor
@@ -568,7 +635,7 @@ def _recorded_commits(request: pytest.FixtureRequest, monkeypatch: pytest.Monkey
         return
     made = itertools.count(1)
 
-    def recorded(self: GitHistory, paths: list[str], label: str, author: Any, trailers: Any) -> str:
+    def recorded(self: GitHistory, paths: list[str], label: str, author: object, trailers: object) -> str:
         del self, paths, label, author, trailers
         return f"{next(made):040x}"
 

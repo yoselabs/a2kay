@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from atomic_io import atomic_write_text
 
@@ -52,7 +52,7 @@ def make_workspace_sweep_service(
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     tick: float = 60.0,
     on_report: Callable[[SweepReport], None] | None = None,
-) -> Callable[[Any], Coroutine[Any, Any, None]]:
+) -> Callable[[object], Coroutine[object, object, None]]:
     """Build the sweep as one of serve's services: ``async def service(ctx)``.
 
     It checks every ``tick`` seconds whether a day has passed since the stamp (or whether
@@ -61,7 +61,7 @@ def make_workspace_sweep_service(
     """
     where = stamp or components.layout.derived_root / "history-sweep.stamp"
 
-    async def service(_ctx: Any) -> None:
+    async def service(_ctx: object) -> None:
         while True:
             last = _last(where)
             now = clock()

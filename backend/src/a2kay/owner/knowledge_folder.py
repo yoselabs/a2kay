@@ -22,7 +22,7 @@ import json
 import os
 import shlex
 import shutil
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 import git_porcelain as git
 from managed_region import replace_region
@@ -76,19 +76,29 @@ def _claude_md(root: Path) -> str:
     return _write_region(link)
 
 
-def _load_json_object(path: Path) -> dict[str, Any]:
+def _load_json_object(path: Path) -> dict[str, object]:
     try:
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        return cast("dict[str, object]", json.loads(path.read_text(encoding="utf-8"))) if path.exists() else {}
     except json.JSONDecodeError as exc:
         msg = f"{path} is not valid JSON ({exc.msg}); fix or remove it, then run this again"
         raise KnowledgeFolderError(msg) from exc
+
+
+def _section(parent: dict[str, object], key: str) -> dict[str, object]:
+    """``parent[key]`` as the settings object it is, made when it is missing."""
+    return cast("dict[str, object]", parent.setdefault(key, {}))
+
+
+def _listed(parent: dict[str, object], key: str) -> list[str]:
+    """``parent[key]`` as the list of strings it is, made when it is missing."""
+    return cast("list[str]", parent.setdefault(key, []))
 
 
 def _mcp_json(root: Path, *, entry: dict[str, object], key: str) -> str:
     """Add the server ``key`` to ``.mcp.json``; every other server, and an existing ``key``, is left alone."""
     path = root / ".mcp.json"
     doc = _load_json_object(path)
-    servers = doc.setdefault("mcpServers", {})
+    servers = _section(doc, "mcpServers")
     if key in servers:
         return "kept"
     servers[key] = entry
@@ -107,13 +117,13 @@ def _guard(path: Path, vault: Path, *, enable_sandbox: bool) -> str:
     Everything else in the file, and what is already listed, stays."""
     doc = _load_json_object(path)
     before = json.dumps(doc, sort_keys=True)
-    deny: list[str] = doc.setdefault("permissions", {}).setdefault("deny", [])
+    deny = _listed(_section(doc, "permissions"), "deny")
     for rule in (f"Read(/{vault}/**)", f"Edit(/{vault}/**)"):
         if rule not in deny:
             deny.append(rule)
-    sandbox = doc.setdefault("sandbox", {})
+    sandbox = _section(doc, "sandbox")
     for key in ("denyRead", "denyWrite"):
-        listed: list[str] = sandbox.setdefault("filesystem", {}).setdefault(key, [])
+        listed = _listed(_section(sandbox, "filesystem"), key)
         if str(vault) not in listed:
             listed.append(str(vault))
     if enable_sandbox:
@@ -136,11 +146,11 @@ def _mcp_only(vault: Path) -> bool:
         raise KnowledgeFolderError(msg) from exc
 
 
-def _hook(doc: dict[str, Any], vault: Path) -> None:
+def _hook(doc: dict[str, object], vault: Path) -> None:
     """Add the vault-guard PreToolUse hook to the settings ``doc``; the owner's own hooks, and a hook already there, stay."""
     command = f"{shutil.which('a2kay') or 'a2kay'} vault-guard {shlex.quote(str(vault))}"
-    entries: list[dict[str, Any]] = doc.setdefault("hooks", {}).setdefault("PreToolUse", [])
-    if any(h.get("command") == command for e in entries for h in e.get("hooks", [])):
+    entries = cast("list[dict[str, object]]", _section(doc, "hooks").setdefault("PreToolUse", []))
+    if any(h.get("command") == command for e in entries for h in cast("list[dict[str, object]]", e.get("hooks", []))):
         return
     entries.append({"matcher": MATCHER, "hooks": [{"type": "command", "command": command}]})
 

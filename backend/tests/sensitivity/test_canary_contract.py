@@ -9,7 +9,7 @@ purpose: an error payload is a response too.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from fastmcp import Client
 
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from tests.sensitivity._rig import Rig
 
 
-def _calls(rig: Rig) -> dict[str, list[dict[str, Any]]]:
+def _calls(rig: Rig) -> dict[str, list[dict[str, object]]]:
     r = rig.refs
     return {
         "intro": [{}, {"view": "stats"}, {"kinds": ["project"]}],

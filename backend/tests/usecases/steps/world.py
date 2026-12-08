@@ -7,7 +7,7 @@ import json
 import os
 import re
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from pytest_bdd import given, parsers, when
 from ruamel.yaml import YAML
@@ -16,9 +16,12 @@ from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.files.attachments import ATTACH_DIRS_ENV, ATTACH_SCRATCH_GLOBS_ENV
 from a2kay.services.search import chunk, embed
 from a2kay.services.search import index as search_index
+from tests._helpers import as_list
 from tests._vault import install_fixture_plugin
 
 if TYPE_CHECKING:
+    from mcp_steps import JsonObject
+
     from tests.usecases.conftest import Agent
 
 _FILLER_WORDS = "plain filler words keep this part of the body long enough to be cut "
@@ -34,9 +37,9 @@ def _review_failure(agent: Agent, stage: str) -> None:
     original = getattr(store, method)
     armed = True
 
-    def fail_once(*args: Any, **kwargs: Any) -> Any:
+    def fail_once(*args: object, **kwargs: object) -> object:
         nonlocal armed
-        if armed and any(path.startswith("Tasks/") for path in kwargs.get("changed", ())):
+        if armed and any(isinstance(path, str) and path.startswith("Tasks/") for path in as_list(kwargs.get("changed", []))):
             armed = False
             msg = f"injected action review failure at {stage}"
             raise RuntimeError(msg)
@@ -79,7 +82,7 @@ def _index_cold(agent: Agent) -> None:
         release.wait(30)
         ensure()
 
-    indexes.ensure = held
+    agent.monkeypatch.setattr(indexes, "ensure", held)
     agent.extra["cold_index"] = True
     agent.extra["hold_build"] = release
     agent.cleanups.append(release.set)
@@ -181,7 +184,7 @@ _JUDGEMENT_RECORDS: dict[str, tuple[str, ...]] = {
 }
 
 
-def with_provenance(args: dict[str, Any]) -> dict[str, Any]:
+def with_provenance(args: JsonObject) -> JsonObject:
     """A fixture judgement that names no record gets `source_lost: "fixture"` (ADR 0065): a Given sets
     up the world and is not about provenance. A scenario about provenance sends its own `create`."""
     needs = _JUDGEMENT_RECORDS.get(str(args.get("type")))
@@ -205,7 +208,7 @@ def _long_entity(agent: Agent, type_: str, title: str, id_: str, docstring: str)
 
 @given(parsers.re(r'an? (?P<type_>\w+) "(?P<title>[^"]+)" with:'))
 def _entity_with(agent: Agent, type_: str, title: str, docstring: str) -> None:
-    args: dict[str, Any] = {"type": type_, "title": title, **json.loads(docstring)}
+    args: JsonObject = {"type": type_, "title": title, **json.loads(docstring)}
     if "body" not in args and "attach" not in args and agent.expects_body(type_):
         args["body"] = f"Notes on {title}.\n"  # a Given sets up the world; a kind that expects a body gets one
     agent.ok("create", agent.prepare("create", with_provenance(args)))
@@ -315,7 +318,7 @@ def _discovery_plugins(agent: Agent, count: str, kinds: str) -> None:
 @given(parsers.parse('the owner installs "{count}" fictional discovery skills'))
 def _discovery_skills(agent: Agent, count: str) -> None:
     for number in range(int(count)):
-        fields = {"description": "Sorts fictional harbor notes. Use when notes need sorting.", "status": "active"}
+        fields: dict[str, object] = {"description": "Sorts fictional harbor notes. Use when notes need sorting.", "status": "active"}
         create = agent.c.entity_router.create
         asyncio.run(create(type_="skill", id_=f"skill{number:02}", title=f"Skill {number}", fields=fields, body="Guidance.\n"))
 

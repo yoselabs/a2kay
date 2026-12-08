@@ -9,7 +9,7 @@ Two findings make a layout migration "validate, fix every finding, validate agai
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph.indexer import index_vault
@@ -20,6 +20,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.wire.models import SchemaFindingRow
     from tests.conftest import Vault
 
 
@@ -34,7 +35,7 @@ def _vault(tmp_path: Path, files: dict[str, str]) -> tuple[Vault, GraphRouter]:
     return v, GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
 
 
-def _findings(router: GraphRouter, check: str) -> list[Any]:
+def _findings(router: GraphRouter, check: str) -> list[SchemaFindingRow]:
     return [f for f in run(router.validate_vault()).schema_findings if f.check == check]
 
 

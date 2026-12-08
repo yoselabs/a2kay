@@ -12,7 +12,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
 from a2kay.services.jobs.runner import _child_env
 from a2kay.services.jobs.trust import TrustStore
-from tests._helpers import write_job
+from tests._helpers import as_map, write_job
 from tests._vault import init_plugin_vault
 
 if TYPE_CHECKING:
@@ -56,7 +56,7 @@ def test_trusted_job_creates_validated_entity(tmp_path: Path) -> None:
     _trust(layout)
     result = run_job(layout, "mkproj")
     assert result.status == "success", result.error
-    assert result.result["ref"] == "project/42"
+    assert as_map(result.result)["ref"] == "project/42"
     # The entity file was actually written through the validated path.
     assert (layout.vault_root / "Projects" / "042-from-job" / "README.md").exists()
     # The run was recorded durably: a fresh store handle (a later serve process)

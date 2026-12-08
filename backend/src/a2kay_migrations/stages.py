@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
@@ -124,7 +124,7 @@ def _order(slug: str, names: list[str], inquiry: Inquiry) -> list[str] | None:
     answer = inquiry.ask(question, lambda a: isinstance(a, list) and sorted(map(str, a)) == sorted(names))
     if answer is None:
         return None
-    return names if answer == "keep" else [str(a) for a in answer]
+    return names if answer == "keep" or not isinstance(answer, list) else [str(a) for a in cast("list[object]", answer)]
 
 
 def _make_stage(root: Path, slug: str, stage_id: int, name: str, handle: int) -> None:
@@ -146,7 +146,7 @@ def _stages_on_disk(root: Path) -> dict[str, dict[str, tuple[int, str, Path]]]:
     return found
 
 
-def _load(front: str) -> dict[str, Any]:
+def _load(front: str) -> dict[str, object]:
     try:
         loaded = _YAML.load(front)
     except YAMLError:

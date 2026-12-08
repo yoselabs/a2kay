@@ -20,7 +20,7 @@ from __future__ import annotations
 import random
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from ruamel.yaml import YAML
 
@@ -39,8 +39,24 @@ _DEFAULT_SHORT_SHARE = 0.1
 _OWN_LANGUAGE = 0.8
 
 
-def _load() -> dict[str, Any]:
-    return dict(YAML(typ="safe").load(_TEXT.read_text(encoding="utf-8")))
+class _Tables(TypedDict):
+    head: list[str]
+    items: list[str]
+    status: list[str]
+    notes: list[str]
+
+
+class _Language(TypedDict):
+    """The padding text of one language (`longform_text.yml`)."""
+
+    headings: list[str]
+    people: list[str]
+    sentences: list[str]
+    tables: _Tables
+
+
+def _load() -> dict[str, _Language]:
+    return cast("dict[str, _Language]", dict(YAML(typ="safe").load(_TEXT.read_text(encoding="utf-8"))))
 
 
 TEXT = _load()
@@ -78,7 +94,7 @@ def _split_heading(body: str) -> tuple[str, str]:
     return "", body
 
 
-def _block(lang: dict[str, Any], rng: random.Random) -> str:
+def _block(lang: _Language, rng: random.Random) -> str:
     roll = rng.random()
     if roll < 0.5:
         body = _paragraph(lang, rng)
@@ -91,16 +107,16 @@ def _block(lang: dict[str, Any], rng: random.Random) -> str:
     return body
 
 
-def _sentences(lang: dict[str, Any], rng: random.Random, count: int) -> list[str]:
+def _sentences(lang: _Language, rng: random.Random, count: int) -> list[str]:
     picked = rng.sample(lang["sentences"], count)
     return [s.format(n=rng.randint(2, 40), m=rng.randint(3, 900), person=rng.choice(lang["people"])) for s in picked]
 
 
-def _paragraph(lang: dict[str, Any], rng: random.Random) -> str:
+def _paragraph(lang: _Language, rng: random.Random) -> str:
     return " ".join(_sentences(lang, rng, rng.randint(4, 7)))
 
 
-def _table(spec: dict[str, Any], people: list[str], rng: random.Random) -> str:
+def _table(spec: _Tables, people: list[str], rng: random.Random) -> str:
     head = spec["head"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for item in rng.sample(spec["items"], rng.randint(4, 7)):

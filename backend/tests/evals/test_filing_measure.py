@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from evals.filing import mcp_tap
+from evals.filing import AnswerKey, Unit, mcp_tap
 from evals.filing.__main__ import main
 from evals.filing.measure import (
     Call,
@@ -178,10 +178,10 @@ def _obs(id_: str, title: str, body: str, who: str) -> Entity:
 
 
 def test_pair_units_picks_the_entity_the_patterns_hit_hardest_and_checks_kind_and_attribution() -> None:
-    units = [
-        {"id": "a", "match": ["one-off"], "kinds": ["observation"], "attributed_to": ["alex"]},
-        {"id": "b", "match": ["fax"], "kinds": ["decision"], "tolerated": ["observation"], "attributed_to": []},
-        {"id": "c", "match": ["nothing here"], "kinds": ["question"], "attributed_to": []},
+    units: list[Unit] = [
+        {"id": "a", "text": "", "match": ["one-off"], "kinds": ["observation"], "attributed_to": ["alex"]},
+        {"id": "b", "text": "", "match": ["fax"], "kinds": ["decision"], "tolerated": ["observation"], "attributed_to": []},
+        {"id": "c", "text": "", "match": ["nothing here"], "kinds": ["question"], "attributed_to": []},
     ]
     new = [_obs("1", "A one-off PoC", "x", "alex"), _obs("2", "Dead numbers", "mostly fax lines", "sam")]
     a, b, c = pair_units(units, new)
@@ -231,15 +231,17 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-_KEY = {
+_KEY: AnswerKey = {
     "parent": "project/p",
     "decoys": [],
     "tasks": {
         "t": {
+            "material": "",
             "conversation": "conversation/2026-10-09_15-00-00Z",
+            "speakers": {},
             "units": [
-                {"id": "scope", "match": ["one-off"], "kinds": ["decision"]},
-                {"id": "verified", "match": ["verified"], "kinds": ["question"]},
+                {"id": "scope", "text": "", "match": ["one-off"], "kinds": ["decision"]},
+                {"id": "verified", "text": "", "match": ["verified"], "kinds": ["question"]},
             ],
         }
     },

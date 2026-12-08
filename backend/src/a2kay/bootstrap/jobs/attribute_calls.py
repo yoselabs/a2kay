@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.jobs.call_candidates import known_targets, paged, score_call
@@ -48,26 +48,26 @@ _MAX_OPEN_ASKS = 25
 _STOP_AFTER_SECONDS = 420
 
 
-def _row(evidence: Evidence, *, method: str, status: str, run: str) -> dict[str, Any]:
-    row: dict[str, Any] = {"target": evidence.ref, "count": evidence.mentions, "method": method, "status": status, "run": run}
+def _row(evidence: Evidence, *, method: str, status: str, run: str) -> dict[str, object]:
+    row: dict[str, object] = {"target": evidence.ref, "count": evidence.mentions, "method": method, "status": status, "run": run}
     if evidence.first_at is not None:
         row["first_at"] = evidence.first_at
     return row
 
 
-def _ref_of(value: Any) -> str:
+def _ref_of(value: object) -> str:
     """The ref of a link as a read gives it (``{"ref", "title"}``) or as a write takes it (the ref itself)."""
-    return str(cast("dict[str, Any]", value)["ref"] if isinstance(value, dict) else value)
+    return str(cast("dict[str, object]", value)["ref"] if isinstance(value, dict) else value)
 
 
-def _rows(held: EntityRead) -> list[dict[str, Any]]:
+def _rows(held: EntityRead) -> list[dict[str, object]]:
     """The conversation's ``attributions`` as plain rows whose ``target`` is a ref, ready to be written back."""
-    rows = cast("list[dict[str, Any]]", held.fields.get("attributions") or [])
+    rows = cast("list[dict[str, object]]", held.fields.get("attributions") or [])
     return [{**row, "target": _ref_of(row["target"])} for row in rows]
 
 
 def _linked(held: EntityRead) -> set[str]:
-    return {_ref_of(link) for field in _FIELD.values() for link in held.fields.get(field) or []}
+    return {_ref_of(link) for field in _FIELD.values() for link in cast("list[object]", held.fields.get(field) or [])}
 
 
 def _my_asks(ctx: JobCtx) -> list[EntityRead]:
@@ -78,7 +78,7 @@ def _apply_answers(ctx: JobCtx, asks: list[EntityRead]) -> int:
     """Settle every answered ask: ``yes`` links and confirms, ``no`` rejects; then the ask is deleted."""
     answered = [a for a in asks if a.fields.get("answer")]
     for ask in answered:
-        payload: dict[str, Any] = ask.fields.get("payload") or {}
+        payload = cast("dict[str, object]", ask.fields.get("payload") or {})
         ref, target = str(payload.get("conversation", "")), str(payload.get("target", ""))
         try:
             held = ctx.read(ref=ref, section="*")
@@ -115,7 +115,7 @@ def _attribute(ctx: JobCtx, ref: str, known: list[Known], run: str, room: int) -
     """One call's outcome (``attributed`` or ``deferred``) and its counts of links written and asks filed."""
     held = ctx.read(ref=ref, section="*")
     titles = {k.ref: k.title for k in known}
-    skip = _linked(held) | {r["target"] for r in _rows(held)}
+    skip = _linked(held) | {str(r["target"]) for r in _rows(held)}
     scored = score_call(ctx, held, known, skip)
     strong = [e for e in scored if e.tier == "strong"]
     weak = [e for e in scored if e.tier == "weak"]
@@ -127,7 +127,7 @@ def _attribute(ctx: JobCtx, ref: str, known: list[Known], run: str, room: int) -
         rows.append(_row(evidence, method="title" if evidence.in_title else "mentions", status="auto", run=run))
         add.setdefault(_FIELD[evidence.ref.split("/", 1)[0]], []).append(evidence.ref)
     rows.extend(_row(e, method="mentions", status="proposed", run=run) for e in weak)
-    fields: dict[str, Any] = {"attribution": None}
+    fields: dict[str, object] = {"attribution": None}
     if rows:
         fields["attributions"] = rows
     ctx.update(ref=ref, version=held.meta.version, fields=fields, **({"add": add} if add else {}))
@@ -136,9 +136,10 @@ def _attribute(ctx: JobCtx, ref: str, known: list[Known], run: str, room: int) -
     return "attributed", {"linked": len(strong), "asked": len(weak)}
 
 
-def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
+def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     started = time.monotonic()
-    stop_after = args.get("stop_after_seconds", _STOP_AFTER_SECONDS)
+    given = args.get("stop_after_seconds", _STOP_AFTER_SECONDS)
+    stop_after = given if isinstance(given, int | float) else _STOP_AFTER_SECONDS
     run_id = f"{ASKER}:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
     asks = _my_asks(ctx)
     answered = _apply_answers(ctx, asks)

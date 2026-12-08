@@ -29,7 +29,7 @@ import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from due_schedule import schedule_is_due
 
@@ -76,7 +76,7 @@ def _utcnow() -> datetime:
 
 
 class _Spawner(Protocol):
-    def run(self, name: str, *, spoke_url: str, args: dict[str, Any] | None = ...) -> JobRunResult: ...
+    def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = ...) -> JobRunResult: ...
 
 
 class _Kinds(Protocol):
@@ -237,7 +237,7 @@ class JobScheduler:
                 del self._pending[name]
             return
         self._in_flight.add(name)
-        args = {"node_uris": list(uris)} if uris else None
+        args: dict[str, object] | None = {"node_uris": list(uris)} if uris else None
         task = loop.create_task(self._dispatch(name, args=args))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -264,7 +264,7 @@ class JobScheduler:
         """Release the job executor. Call after :meth:`drain`, never instead of it."""
         self._executor.shutdown(wait=False)
 
-    async def _dispatch(self, name: str, *, args: dict[str, Any] | None = None) -> None:
+    async def _dispatch(self, name: str, *, args: dict[str, object] | None = None) -> None:
         loop = asyncio.get_running_loop()
         started = self._now()
         try:
@@ -278,7 +278,7 @@ class JobScheduler:
             if pending:
                 self._schedule(name, loop, uris=list(pending))
 
-    def _run_blocking(self, name: str, args: dict[str, Any] | None) -> JobRunResult:
+    def _run_blocking(self, name: str, args: dict[str, object] | None) -> JobRunResult:
         return self._spawner.run(name, spoke_url=self._spoke_url, args=args)
 
 
@@ -286,7 +286,7 @@ def make_job_trigger_service(
     components: _SchedulerComponents,
     *,
     tick_seconds: float = _DEFAULT_TICK_SECONDS,
-) -> Callable[[_ServeContextLike], Coroutine[Any, Any, None]]:
+) -> Callable[[_ServeContextLike], Coroutine[object, object, None]]:
     """Build the one on-serve job-trigger service registered on the App (serve-only).
 
     Returns ``async def service(ctx)``. It returns immediately when no internal

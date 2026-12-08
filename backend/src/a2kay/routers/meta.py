@@ -116,7 +116,8 @@ class MetaRouter(verb.Router):
         except UnknownTypeError as exc:
             registered = sorted({*self._ontology.schemas, *self._ontology.inline_kinds})
             unknown = str(exc.details.get("type", ""))[:80]
-            candidates = exc.details.get("candidates", [])
+            found = exc.details.get("candidates")
+            candidates: list[object] = found if isinstance(found, list) else []
             msg = f"ambiguous kind: {unknown}" if candidates else f"unknown kind: {unknown}"
             raise UnknownTypeError(
                 msg,

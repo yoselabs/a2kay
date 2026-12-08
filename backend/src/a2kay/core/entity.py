@@ -26,7 +26,7 @@ type, id and parent; a write naming one of them as a field is refused.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, PlainValidator, ValidationError
 
@@ -34,11 +34,11 @@ from a2kay.core.uri import EntityURI
 
 #: An entity's fields as handed in, passed through pydantic untouched.
 #:
-#: Arbitrary author data — the ``dict[str, Any]`` looseness is the contract. The
+#: Arbitrary author data — the ``dict[str, object]`` looseness is the contract. The
 #: :class:`~pydantic.PlainValidator` keeps whatever mapping arrived (a ruamel
 #: ``CommentedMap`` included) instead of rebuilding it; nothing about the value is trusted
 #: or checked, which is the point — see the module docstring on why reads stay total.
-Fields = Annotated[dict[str, Any], PlainValidator(lambda v: v)]
+Fields = Annotated[dict[str, object], PlainValidator(lambda v: v)]
 
 #: The keys the system owns. Never an entity's field; a store refuses a write naming one.
 SERVER_OWNED: frozenset[str] = frozenset({"type", "id", "parent", "created", "updated", "attachments", "aspects", "effective_trust"})
@@ -83,7 +83,7 @@ class AttachmentEntry(BaseModel):
     role: str
     projection: AttachmentProjection | None = None
 
-    def stored(self) -> dict[str, Any]:
+    def stored(self) -> dict[str, object]:
         """The entry as the manifest holds it: no key for a value that is absent."""
         return self.model_dump(exclude_none=True)
 
@@ -102,7 +102,7 @@ class Meta(BaseModel):
     aspects: list[str] = []
 
 
-def parse_timestamp(value: Any) -> datetime | None:
+def parse_timestamp(value: object) -> datetime | None:
     """A stored ``created``/``updated`` as a datetime, or ``None`` when it is not one."""
     if isinstance(value, datetime):
         return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
@@ -130,7 +130,7 @@ def format_timestamp(value: datetime) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def attachment_entries(value: Any) -> list[AttachmentEntry]:
+def attachment_entries(value: object) -> list[AttachmentEntry]:
     """The well-formed entries of a stored ``attachments`` list; a malformed one is skipped."""
     out: list[AttachmentEntry] = []
     items: list[object] = list(cast("list[object]", value)) if isinstance(value, list) else []
@@ -139,7 +139,7 @@ def attachment_entries(value: Any) -> list[AttachmentEntry]:
             out.append(AttachmentEntry.model_validate(item))
         except (ValidationError, TypeError, ValueError):
             # A projection block nobody can read leaves the file it describes listed.
-            bare = {k: v for k, v in cast("dict[str, Any]", item).items() if k != "projection"} if isinstance(item, dict) else None
+            bare = {k: v for k, v in cast("dict[str, object]", item).items() if k != "projection"} if isinstance(item, dict) else None
             try:
                 out.append(AttachmentEntry.model_validate(bare))
             except (ValidationError, TypeError, ValueError):
@@ -177,13 +177,13 @@ class Entity(BaseModel):
         return EntityURI(type=self.type, id=self.id)
 
 
-def server_owned_frontmatter(entity: Entity) -> dict[str, Any]:
+def server_owned_frontmatter(entity: Entity) -> dict[str, object]:
     """The server-owned keys an entity's file carries, as the wire still shows them.
 
     ``type`` always; ``created``/``updated`` when known; ``attachments`` when there are
     any; ``aspects`` when it attaches any.
     """
-    out: dict[str, Any] = {"type": entity.type}
+    out: dict[str, object] = {"type": entity.type}
     meta = entity.meta
     if meta is None:
         return out

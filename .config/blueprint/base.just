@@ -5,15 +5,19 @@
 #
 # No backticks anywhere: `just --dry-run` evaluates them, and blueprint's gate.one-command dry-runs `check`.
 
+set minimum-version := '1.58.0'
+
+set script-interpreter := ['bash', '-euo', 'pipefail']
+
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
-check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch" "scripts" "ui-lint" "ui-types" "ui-deps" "ui-arch" "ui-test" "images" "workflows" "generated-contract" "generated-ui-css" "generated-ui-api-types") check-extra
+check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "blind-spots" "arch" "scripts" "frontend::lint" "frontend::types" "frontend::deps" "frontend::arch" "frontend::test" "images" "workflows" "size" "generated-contract" "generated-ui-css" "generated-ui-api-types") check-extra
     uv run --project backend python -m gate_runner passed --gate check
 
 # Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
-check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "scripts-all" "ui-lint" "ui-types" "ui-deps" "ui-arch" "ui-test" "images" "workflows" "generated-contract" "generated-ui-css" "generated-ui-api-types") check-extra
+check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "blind-spots" "arch" "scripts-all" "frontend::lint" "frontend::types" "frontend::deps" "frontend::arch" "frontend::test" "images" "workflows" "size-all" "generated-contract" "generated-ui-css" "generated-ui-api-types") check-extra
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]
@@ -27,13 +31,12 @@ gate-start:
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria. bd's database lives in this clone.
 [group('gate')]
+[script]
 beads-lint:
-    #!/usr/bin/env bash
-    set -euo pipefail
     [ -d .beads ] || exit 0
     command -v bd >/dev/null || { echo "beads-lint: bd is not installed -- run just tools" >&2; exit 2; }
     # A clone with no (or an uninitialized) database lints 0 beads and exits 0; that is no pass.
-    if ! out=$(BD_DISABLE_METRICS=1 bd list --limit 1 --json 2>&1); then
+    if ! BD_DISABLE_METRICS=1 bd list --limit 1 --json >/dev/null 2>&1; then
         echo "beads-lint: bd's database does not answer in this clone -- run bd bootstrap" >&2
         exit 1
     fi
@@ -46,12 +49,12 @@ beads-lint:
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run --project backend python -m gate_runner steps --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label scripts=repo:scripts --label ui-lint=frontend:ui-lint --label ui-types=frontend:ui-types --label ui-deps=frontend:ui-deps --label ui-arch=frontend:ui-arch --label ui-test=frontend:ui-test --label images=repo:images --label workflows=repo:workflows --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label generated-ui-api-types=repo:generated-ui-api-types --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all {{ names }}
+    uv run --project backend python -m gate_runner steps --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label blind-spots=backend:blind-spots --label arch=backend:arch --label scripts=repo:scripts --label frontend::lint=frontend:frontend::lint --label frontend::types=frontend:frontend::types --label frontend::deps=frontend:frontend::deps --label frontend::arch=frontend:frontend::arch --label frontend::test=frontend:frontend::test --label images=repo:images --label workflows=repo:workflows --label size=repo:size --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label generated-ui-api-types=repo:generated-ui-api-types --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all --label size-all=repo:size-all {{ names }}
 
 # `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
-    uv run --project backend python -m gate_runner steps --all --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label scripts=repo:scripts --label ui-lint=frontend:ui-lint --label ui-types=frontend:ui-types --label ui-deps=frontend:ui-deps --label ui-arch=frontend:ui-arch --label ui-test=frontend:ui-test --label images=repo:images --label workflows=repo:workflows --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label generated-ui-api-types=repo:generated-ui-api-types --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all {{ names }}
+    uv run --project backend python -m gate_runner steps --all --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label blind-spots=backend:blind-spots --label arch=backend:arch --label scripts=repo:scripts --label frontend::lint=frontend:frontend::lint --label frontend::types=frontend:frontend::types --label frontend::deps=frontend:frontend::deps --label frontend::arch=frontend:frontend::arch --label frontend::test=frontend:frontend::test --label images=repo:images --label workflows=repo:workflows --label size=repo:size --label generated-contract=repo:generated-contract --label generated-ui-css=repo:generated-ui-css --label generated-ui-api-types=repo:generated-ui-api-types --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all --label size-all=repo:size-all {{ names }}
 
 # The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
 # checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.
@@ -89,20 +92,20 @@ render:
 # What this machine has against what the repo pins: the version of every pinned tool, then one line per missing piece. One short command in place of probing
 # PATH tool by tool (shelf-49i). Exit 1 when anything is missing; the fix for a missing pin is `just tools`.
 [group('gate')]
+[script]
 doctor:
-    #!/usr/bin/env bash
-    set -uo pipefail
+    set +e
     rc=0
     for cmd in git just uv mise; do command -v "$cmd" >/dev/null || { echo "missing: $cmd is not on PATH"; rc=1; }; done
     command -v mise >/dev/null || exit 1
-    export MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise"
+    export MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" MISE_SYSTEM_CONFIG_FILE=/dev/null
     mise ls --current
     missing=$(mise ls --missing)
     [ -z "$missing" ] || { echo "missing pinned tools (run just tools):"; echo "$missing"; rc=1; }
     exit "$rc"
 
-# The pinned tools (.config/mise.toml, locked by .config/mise.lock). The user's own config is left out: its unlocked tools would make `--locked` refuse.
+# The pinned tools (.config/mise.toml, locked by .config/mise.lock). The user's and the machine's configs are left out: their unlocked tools would make `--locked` refuse.
 tools:
     mise trust --yes .
-    MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked
+    MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" MISE_SYSTEM_CONFIG_FILE=/dev/null mise install --locked
     cd frontend && pnpm install --frozen-lockfile

@@ -8,7 +8,7 @@ is off: it reports ``skipped`` and does nothing.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Self
+from typing import TYPE_CHECKING, Literal, Protocol, Self
 
 from any_objectstore import LocalStore, S3Store
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
@@ -16,6 +16,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 if TYPE_CHECKING:
     from any_objectstore import ObjectStore
+
+
+class PackCtx(Protocol):
+    """The slice of a job's ``ctx`` every job of this pack reads: the validated config its ``__a2kay_config__`` names.
+
+    A pack imports nothing of a2kay's own (ADR 0097), so it names the collaborator it uses instead of the runtime's ``JobCtx``."""
+
+    @property
+    def config(self) -> object: ...
 
 
 class StoreConfig(BaseModel):

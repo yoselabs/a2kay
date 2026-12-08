@@ -15,7 +15,7 @@ import random
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TypedDict, cast
 
 from ruamel.yaml import YAML
 
@@ -37,8 +37,24 @@ class Topic:
     sentences: tuple[str, ...]
 
 
-def _load() -> dict[str, Any]:
-    return dict(YAML(typ="safe").load(_VOCABULARY.read_text(encoding="utf-8")))
+class _TopicRow(TypedDict):
+    lang: str
+    project: str
+    titles: list[str]
+    sentences: list[str]
+
+
+class _Vocabulary(TypedDict):
+    """`filler_topics.yml`."""
+
+    reserved: list[str]
+    first_names: list[str]
+    last_names: list[str]
+    topics: list[_TopicRow]
+
+
+def _load() -> _Vocabulary:
+    return cast("_Vocabulary", dict(YAML(typ="safe").load(_VOCABULARY.read_text(encoding="utf-8"))))
 
 
 _DATA = _load()
@@ -46,9 +62,7 @@ _DATA = _load()
 RESERVED: tuple[str, ...] = tuple(_DATA["reserved"])
 FIRST_NAMES: tuple[str, ...] = tuple(_DATA["first_names"])
 LAST_NAMES: tuple[str, ...] = tuple(_DATA["last_names"])
-TOPICS: tuple[Topic, ...] = tuple(
-    Topic(str(t["lang"]), str(t["project"]), tuple(t["titles"]), tuple(t["sentences"])) for t in _DATA["topics"]
-)
+TOPICS: tuple[Topic, ...] = tuple(Topic(t["lang"], t["project"], tuple(t["titles"]), tuple(t["sentences"])) for t in _DATA["topics"])
 
 
 @dataclass

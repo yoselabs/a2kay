@@ -20,11 +20,13 @@ Convention for ``kind``:
 from __future__ import annotations
 
 import functools
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 
 from a2effect import AppError, ErrorKind, codes
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from a2kay.core.entity import Entity
 
 
@@ -546,7 +548,7 @@ class StorageModeError(VaultFormatError):
 
 
 def ambiguous_ref(
-    text: str, candidates: list[dict[str, Any]], *, field: str | None = None, argument: str | None = None
+    text: str, candidates: Sequence[Mapping[str, object]], *, field: str | None = None, argument: str | None = None
 ) -> AmbiguousRefError:
     """The one ``ambiguous_ref`` refusal: link fields name ``field``, addressing
     parameters name ``argument``; ``candidates`` are ``{ref, title}``."""
@@ -554,11 +556,11 @@ def ambiguous_ref(
     msg = (
         f"ambiguous_ref: {where} {text!r} names {len(candidates)} entities — write the one you mean as its type/id, as listed in candidates"
     )
-    details: dict[str, Any] = {"field": field} if field is not None else {"argument": argument}
+    details: dict[str, object] = {"field": field} if field is not None else {"argument": argument}
     return AmbiguousRefError(msg, details={**details, "text": text, "candidates": candidates})
 
 
-def error_for(envelope: dict[str, Any]) -> A2KayError | None:
+def error_for(envelope: dict[str, object]) -> A2KayError | None:
     """The typed error an envelope v2 stands for, as the verb raised it in-process: looked up
     by ``code`` in the catalogue, with the same message, hint, retryable flag and details
     (self-correcting-errors). ``None`` for a code a2kay does not raise."""
@@ -566,7 +568,13 @@ def error_for(envelope: dict[str, Any]) -> A2KayError | None:
     if cls is None:
         return None
     message = str(envelope.get("message") or cls.code)
-    return cls(message, hint=envelope.get("hint"), retryable=bool(envelope.get("retryable")), details=dict(envelope.get("details") or {}))
+    hint, details = envelope.get("hint"), envelope.get("details")
+    return cls(
+        message,
+        hint=hint if isinstance(hint, str) else None,
+        retryable=bool(envelope.get("retryable")),
+        details=dict(cast("dict[str, object]", details)) if isinstance(details, dict) and details else {},
+    )
 
 
 @functools.cache

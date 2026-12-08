@@ -14,7 +14,7 @@ Nothing else in a file moves, and a second run finds nothing to do. A file whose
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
@@ -46,7 +46,7 @@ def _kind(front: str) -> str | None:
     return match.group(1) if match else None
 
 
-def _load(front: str) -> dict[str, Any] | None:
+def _load(front: str) -> dict[str, object] | None:
     try:
         loaded = _YAML.load(front)
     except YAMLError:
@@ -63,10 +63,10 @@ def _links(held: object) -> list[str]:
     return [text for n in items if (text := str(n).strip())]
 
 
-def _without_source(front: str, doc: dict[str, Any]) -> str:
+def _without_source(front: str, doc: dict[str, object]) -> str:
     """The front matter with ``source_action`` replaced by a ``derived_from`` link and an excerpt."""
     source = doc.get("source_action")
-    held: dict[str, Any] = source if isinstance(source, dict) else {}
+    held: dict[str, object] = source if isinstance(source, dict) else {}
     link = str(held.get("conversation", "")).strip()
     quote = str(held.get("quote", "")).strip()
     if not link:
@@ -74,7 +74,8 @@ def _without_source(front: str, doc: dict[str, Any]) -> str:
     derived = _links(doc.get("derived_from"))
     if all(_target(item) != _target(link) for item in derived):
         derived.append(link)
-    excerpts: list[dict[str, object]] = [e for e in (doc.get("excerpts") or []) if isinstance(e, dict)]
+    held_excerpts = cast("list[object]", doc.get("excerpts")) if isinstance(doc.get("excerpts"), list) else []
+    excerpts = [cast("dict[str, object]", e) for e in held_excerpts if isinstance(e, dict)]
     if quote and not any(_target(str(e.get("record", ""))) == _target(link) and str(e.get("quote", "")) == quote for e in excerpts):
         excerpts.append({"record": link, "quote": quote})
     derived_block = "derived_from:\n" + "".join(f"  - {_quote(item)}\n" for item in derived)

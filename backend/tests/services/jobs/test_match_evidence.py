@@ -7,11 +7,11 @@ test nothing that matters.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.jobs import match_evidence
 from a2kay.jobsdk.ctx import JobContext
-from tests._helpers import latest, run
+from tests._helpers import as_str, dig, latest, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -34,7 +34,7 @@ class _World:
         )
         run(self.c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
 
-    def assessment(self, title: str = _ASSESSMENT, **fields: Any) -> str:
+    def assessment(self, title: str = _ASSESSMENT, **fields: object) -> str:
         created = run(
             self.c.entity_router.create(
                 type_="assessment", parent="project/7", title=title, fields={"source_lost": "fixture", **fields}, body="Notes.\n"
@@ -46,10 +46,10 @@ class _World:
         created = run(self.c.entity_router.create(type_="doc", id_=id_, parent="project/7", title=title))
         return _URI + created.ref
 
-    def job(self, *uris: str) -> dict[str, Any]:
+    def job(self, *uris: str) -> dict[str, object]:
         return match_evidence.run(self.ctx, {"node_uris": list(uris)} if uris else {})
 
-    def asks(self) -> list[dict[str, Any]]:
+    def asks(self) -> list[dict[str, object]]:
         """Each open ask as its fields plus its title."""
         reads = [self.ctx.read(ref=a.ref) for a in self.ctx.graph.query(type_="ask").items]
         return [{**r.fields, "title": r.title} for r in reads]
@@ -57,10 +57,10 @@ class _World:
     def answer(self, value: str, assessment_uri: str) -> None:
         for row in self.ctx.graph.query(type_="ask").items:
             ask = self.ctx.read(ref=row.ref)
-            if ask.fields["payload"]["assessment"] == assessment_uri:
+            if dig(ask.fields, "payload", "assessment") == assessment_uri:
                 self.ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": value})
 
-    def fields(self, assessment_uri: str) -> dict[str, Any]:
+    def fields(self, assessment_uri: str) -> dict[str, object]:
         return dict(self.ctx.read(ref=assessment_uri.removeprefix(_URI)).fields)
 
 
@@ -78,9 +78,9 @@ def test_a_document_beside_the_assessment_is_asked_about(tmp_path: Path) -> None
     (ask,) = w.asks()
     assert ask["options"] == ["supports", "contradicts", "unrelated"]
     assert ask["asked_by"] == "match-evidence"
-    assert _ASSESSMENT in ask["title"]
-    assert ask["payload"]["assessment"] == assessment
-    assert ask["payload"]["document"] == uri
+    assert _ASSESSMENT in as_str(ask["title"])
+    assert dig(ask, "payload", "assessment") == assessment
+    assert dig(ask, "payload", "document") == uri
     assert "evidence" not in w.fields(assessment), "matching never writes evidence"
 
 
@@ -106,7 +106,7 @@ def test_supports_backs_the_assessment_and_leaves_the_others(tmp_path: Path) -> 
     assert out["applied"] == 1
     assert w.fields(assessment)["evidence"] == [{"ref": "doc/offer", "title": "Signed offer"}]
     assert "evidence" not in w.fields(other)
-    assert [a["payload"]["assessment"] for a in w.asks()] == [other], "the unanswered ask stays"
+    assert [dig(a, "payload", "assessment") for a in w.asks()] == [other], "the unanswered ask stays"
 
 
 def test_contradicts_becomes_counter_evidence(tmp_path: Path) -> None:
@@ -188,7 +188,7 @@ def test_open_asks_are_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
     w.job(uri)
     capped = len(w.asks())
-    w.answer("unrelated", w.asks()[0]["payload"]["assessment"])
+    w.answer("unrelated", as_str(dig(w.asks()[0], "payload", "assessment")))
     w.job(uri)
 
     assert capped == 2
@@ -205,4 +205,4 @@ def test_an_unlinked_document_matches_on_its_text(tmp_path: Path) -> None:
     w.job(_URI + created.ref)
 
     (ask,) = w.asks()
-    assert ask["payload"]["document"] == _URI + created.ref
+    assert dig(ask, "payload", "document") == _URI + created.ref

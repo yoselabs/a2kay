@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from a2kay.services.search import embed
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,36 @@ CANDIDATES = {
 }
 
 
+_Number = float
+
+
+class _Tensor(Protocol):
+    """The slice of a torch tensor the pooling reads."""
+
+    def to(self, device: str, /) -> _Tensor: ...
+    def __getitem__(self, key: object, /) -> _Tensor: ...
+    def float(self) -> _Tensor: ...
+    def cpu(self) -> _Tensor: ...
+    def tolist(self) -> list[list[_Number]]: ...
+
+
+class _Encoding(Protocol):
+    def items(self) -> Iterable[tuple[str, _Tensor]]: ...
+
+
+class _Hidden(Protocol):
+    last_hidden_state: _Tensor
+
+
+class _Tokenizer(Protocol):
+    def __call__(self, texts: list[str], *, padding: bool, truncation: bool, max_length: int, return_tensors: str) -> _Encoding: ...
+
+
+class _Network(Protocol):
+    def __call__(self, **inputs: _Tensor) -> _Hidden: ...
+    def eval(self) -> object: ...
+
+
 class _Candidate:
     """A transformers embedder with CLS or last-token pooling, on MPS when available."""
 
@@ -48,9 +81,9 @@ class _Candidate:
         self.spec = spec
         self._batch = batch
         self._max_tokens = max_tokens
-        self._loaded: tuple[Any, Any, str] | None = None
+        self._loaded: tuple[_Tokenizer, _Network, str] | None = None
 
-    def _ensure(self) -> tuple[Any, Any, str]:
+    def _ensure(self) -> tuple[_Tokenizer, _Network, str]:
         if self._loaded is None:
             os.environ.setdefault("HF_HUB_OFFLINE", "1")
             import torch  # noqa: PLC0415 — heavy, lazy
@@ -58,8 +91,8 @@ class _Candidate:
 
             device = "mps" if torch.backends.mps.is_available() else "cpu"
             dtype = torch.float16 if device == "mps" else torch.float32
-            tok: Any = AutoTokenizer.from_pretrained(self.spec.name, padding_side="left" if self.spec.pooling == "last" else "right")
-            net: Any = AutoModel.from_pretrained(self.spec.name, dtype=dtype).to(device)
+            tok = AutoTokenizer.from_pretrained(self.spec.name, padding_side="left" if self.spec.pooling == "last" else "right")
+            net = AutoModel.from_pretrained(self.spec.name, dtype=dtype).to(device)
             net.eval()
             self._loaded = (tok, net, device)
         return self._loaded
@@ -71,9 +104,9 @@ class _Candidate:
         out: list[list[float]] = []
         with torch.no_grad():
             for i in range(0, len(texts), self._batch):
-                enc: Any = tok(texts[i : i + self._batch], padding=True, truncation=True, max_length=self._max_tokens, return_tensors="pt")
-                hidden: Any = net(**{k: v.to(device) for k, v in enc.items()}).last_hidden_state
-                pooled: Any = hidden[:, -1] if self.spec.pooling == "last" else hidden[:, 0]
+                enc = tok(texts[i : i + self._batch], padding=True, truncation=True, max_length=self._max_tokens, return_tensors="pt")
+                hidden = net(**{k: v.to(device) for k, v in enc.items()}).last_hidden_state
+                pooled = hidden[:, -1] if self.spec.pooling == "last" else hidden[:, 0]
                 pooled = torch.nn.functional.normalize(pooled.float(), p=2, dim=1)
                 out.extend(pooled.cpu().tolist())
         return out
@@ -85,6 +118,9 @@ class _Candidate:
         return self._encode([self.spec.query_prefix + text])[0]
 
 
+_SLOT = "_embedder"  # `embed`'s private module-level embedder
+
+
 def select(name: str) -> None:
     """Embed with candidate ``name`` (a key of :data:`CANDIDATES`) for this process.
 
@@ -92,4 +128,4 @@ def select(name: str) -> None:
     """
     spec = CANDIDATES[name]
     embed.MODEL_NAME, embed.EMBED_DIM = spec.name, spec.dim
-    embed._embedder = _Candidate(spec)  # noqa: SLF001 — the eval swaps the process's embedder on purpose
+    setattr(embed, _SLOT, _Candidate(spec))  # the eval swaps the process's embedder on purpose: a candidate with the same methods

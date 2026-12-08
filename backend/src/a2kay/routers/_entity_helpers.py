@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from llm_wobble import is_double_escaped
 
@@ -55,7 +55,7 @@ def reject_double_escaped(body: str | None) -> None:
         raise DoubleEscapedBodyError(msg)
 
 
-def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None = None) -> dict[str, Any]:
+def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None = None) -> dict[str, object]:
     """The profile kernel's fields as the operator's ``admin profile`` shows them: the
     effective fields with links as ``{ref, title}``, then the server-owned keys. The
     operator's view: nothing withheld."""
@@ -63,14 +63,14 @@ def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None
     return {**read_view(graph, str(entity.ref), schema, fields, visibility=FULL), **server_owned_frontmatter(entity)}
 
 
-def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphReads, visibility: Visibility) -> dict[str, Any]:
+def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphReads, visibility: Visibility) -> dict[str, object]:
     """The current entity as a ``version_conflict`` carries it: the read's shape without its body, which
     is never in an error (a2kay-ba8o.25), and the body's ``body_sha256`` instead. The caller re-applies its
     field edits to the fields shown, and re-reads the body with ``read(outline)`` or a section. Only what the
     caller may see (entity-sensitivity): an error payload is a response too."""
     view = current_view(entity, schema, graph, visibility=visibility)
     body = view.pop("body", None)
-    view["body_sha256"] = hashlib.sha256((body or "").encode()).hexdigest()
+    view["body_sha256"] = hashlib.sha256((body if isinstance(body, str) else "").encode()).hexdigest()
     return view
 
 
@@ -152,7 +152,7 @@ class EntityHelpers:
                 where += f"; to link a {child_type} to a {parent_node.type}, set its {fields} field to {parent_node.type}/… (not `parent`)"
             msg = f"child_type_not_permitted: {child_type} under {parent_node.type} — {where}"
             permitted = children_of(parent_node.type, self._ontology.schemas.values())
-            details: dict[str, Any] = {"parent_type": parent_node.type, "child_type": child_type, "permitted": permitted}
+            details: dict[str, object] = {"parent_type": parent_node.type, "child_type": child_type, "permitted": permitted}
             if linking:
                 details["linked_by"] = linking
             raise ChildTypeNotPermittedError(msg, hint=where, details=details)

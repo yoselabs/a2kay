@@ -9,7 +9,7 @@ appeared — once, and the open count once a session.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
@@ -38,7 +38,7 @@ def _entity(v: Vault) -> EntityRouter:
     return EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
 
 
-def _ask(entity: EntityRouter, title: str, **fields: Any) -> str:
+def _ask(entity: EntityRouter, title: str, **fields: object) -> str:
     """The new ask's ref."""
     return run(entity.create(type_=ASK_KIND, title=title, fields={"asked_by": "test", **fields})).ref
 

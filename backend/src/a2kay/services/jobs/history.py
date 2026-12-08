@@ -25,13 +25,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Self, cast
 
 from pydantic import TypeAdapter
 from sqlite_sidecar import connect, from_text_utc, to_text
 
 #: A job's free-form result as JSON: pydantic's codec, ``str`` for what it cannot encode.
-_ANY: TypeAdapter[Any] = TypeAdapter(Any)
+_ANY: TypeAdapter[object] = TypeAdapter(object)
 
 if TYPE_CHECKING:
     import sqlite3
@@ -64,12 +64,16 @@ _SCHEMA_SQL = (
 )
 
 
+#: A ``job_runs`` row as selected: name, status, duration, result (JSON text or NULL), error, started, finished.
+_RunTuple = tuple[str, str, int, object, str | None, str, str]
+
+
 @dataclass(frozen=True)
 class RunRow:
     name: str
     status: str
     duration_ms: int
-    result: Any
+    result: object
     error: str | None
     started_at: datetime
     finished_at: datetime
@@ -178,14 +182,14 @@ class RunHistoryStore:
         return from_text_utc(row[0]) if row and row[0] is not None else None
 
 
-def _row_to_run(row: tuple[Any, ...]) -> RunRow:
+def _row_to_run(row: _RunTuple) -> RunRow:
     result = row[3]
     if isinstance(result, str):
         result = json.loads(result)
     return RunRow(
         name=row[0],
         status=row[1],
-        duration_ms=int(row[2]),
+        duration_ms=row[2],
         result=result,
         error=row[4],
         started_at=from_text_utc(row[5]),

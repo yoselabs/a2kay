@@ -15,7 +15,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from atomic_io import atomic_write_text
 from verb_cli import spec_from_json, spec_to_json
@@ -54,7 +54,7 @@ def write(dispatch: Mapping[tuple[str, str], list[FlagSpec]], aliases: Mapping[s
     path = table_path()
     if path.exists():
         return True
-    verbs: dict[str, list[dict[str, Any]]] = {}
+    verbs: dict[str, list[dict[str, object]]] = {}
     for (slug, leaf), specs in dispatch.items():
         verbs[f"{slug} {leaf}"] = [spec_to_json(spec) for spec in specs]
     try:
@@ -71,26 +71,27 @@ def write(dispatch: Mapping[tuple[str, str], list[FlagSpec]], aliases: Mapping[s
 def alias_of(name: str) -> tuple[str, str] | None:
     """The ``(router, verb)`` an MCP verb name stands for, from this build's table."""
     try:
-        table: dict[str, Any] = json.loads(table_path().read_text(encoding="utf-8"))
+        table = cast("dict[str, object]", json.loads(table_path().read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return None
-    pair = table.get("aliases", {}).get(name) if table.get("format") == _FORMAT else None
+    aliases = cast("dict[str, list[str]]", table.get("aliases", {}))
+    pair = aliases.get(name) if table.get("format") == _FORMAT else None
     return (pair[0], pair[1]) if pair else None
 
 
 def specs_for(slug: str, leaf: str) -> list[FlagSpec] | None:
     """One verb's flags from this build's table; ``None`` when there is no table or no such verb."""
     try:
-        table: dict[str, Any] = json.loads(table_path().read_text(encoding="utf-8"))
+        table = cast("dict[str, object]", json.loads(table_path().read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return None
     if table.get("format") != _FORMAT:
         return None
-    rows: list[dict[str, Any]] | None = table.get("verbs", {}).get(f"{slug} {leaf}")
+    rows = cast("dict[str, list[dict[str, object]]]", table.get("verbs", {})).get(f"{slug} {leaf}")
     return None if rows is None else [spec_from_json(row) for row in rows]
 
 
-def wire_args(kwargs: dict[str, Any], specs: list[FlagSpec]) -> dict[str, Any]:
+def wire_args(kwargs: dict[str, object], specs: list[FlagSpec]) -> dict[str, object]:
     """Verb kwargs as the CLI endpoint's tool takes them: by wire name, as JSON data.
 
     The wire name is the one the flag was made from (the `Field` alias, `type` for `type_`):
@@ -100,7 +101,7 @@ def wire_args(kwargs: dict[str, Any], specs: list[FlagSpec]) -> dict[str, Any]:
     return {wire[k]: _json_value(v) for k, v in kwargs.items()}
 
 
-def _json_value(value: Any) -> Any:
+def _json_value(value: object) -> object:
     dump = getattr(value, "model_dump", None)
     if dump is not None:
         return dump(mode="json", by_alias=True)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 import pytest
 
@@ -10,7 +10,35 @@ from a2kay.core.sensitivity import FULL
 from a2kay.services.graph.store import SCHEMA_VERSION, Edge, GraphStore, Node
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+
+class _Query(TypedDict, total=False):
+    """The filters of one ``query_nodes`` call a parametrised case sends."""
+
+    type_: str
+    parent_uri: str
+    backlinks_of: str
+    outgoing_of: str
+    where: dict[str, str]
+    transitive: bool
+
+
+class _Contains(TypedDict, total=False):
+    transitive: bool
+
+
+def _query_nodes(store: GraphStore, q: _Query, *, parent_uri: str | None = None) -> list[Node]:
+    return store.query_nodes(
+        type_=q.get("type_"),
+        parent_uri=q.get("parent_uri", parent_uri),
+        backlinks_of=q.get("backlinks_of"),
+        outgoing_of=q.get("outgoing_of"),
+        where=q.get("where"),
+        transitive=q.get("transitive", True),
+        limit=50,
+    )
 
 
 def _store() -> GraphStore:
@@ -159,7 +187,7 @@ def test_closing_waits_for_a_statement_in_flight(tmp_path: Path) -> None:
     assert real is not None
 
     class Held:
-        def execute(self, sql: str, params: Any = ()) -> Any:
+        def execute(self, sql: str, params: tuple[str | int | float | None, ...] = ()) -> object:
             in_flight.set()
             assert release.wait(10)
             return real.execute(sql, params)
@@ -224,10 +252,10 @@ def _seed_query_fixture(store: GraphStore) -> None:
         pytest.param({"parent_uri": "kay://entity/project/136"}, id="by-parent-folds-contains"),
     ],
 )
-def test_query_by_type_folds_list(kwargs: dict[str, Any]) -> None:
+def test_query_by_type_folds_list(kwargs: _Query) -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(**kwargs, limit=50)
+        rows = _query_nodes(store, kwargs)
         assert {n.id for n in rows} == {"1", "2", "3"}
         assert all(n.type == "decision" for n in rows)
 
@@ -250,10 +278,10 @@ def test_query_by_type_folds_list(kwargs: dict[str, Any]) -> None:
         pytest.param({"where": {"secret": "x"}}, set(), id="unknown-where-field-matches-nothing"),
     ],
 )
-def test_query_nodes_filters_the_seeded_graph(kwargs: dict[str, Any], expected: set[str]) -> None:
+def test_query_nodes_filters_the_seeded_graph(kwargs: _Query, expected: set[str]) -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(**kwargs, limit=50)
+        rows = _query_nodes(store, kwargs)
         assert {n.uri for n in rows} == expected
 
 
@@ -368,10 +396,10 @@ _LEVELS = ("project", "stage", "list", "item", "decision")
         pytest.param({"transitive": False}, {"stage"}, id="one-level-mode-returns-only-direct-children"),
     ],
 )
-def test_contains_transitive_by_default_rolls_up_through_a_stage(kwargs: dict[str, Any], expected: set[str]) -> None:
+def test_contains_transitive_by_default_rolls_up_through_a_stage(kwargs: _Contains, expected: set[str]) -> None:
     with _store() as store:
         uris = dict(zip(_LEVELS, _seed_transitive_containment_fixture(store), strict=True))
-        rows = store.contains(uris["project"], **kwargs)
+        rows = store.contains(uris["project"], transitive=kwargs.get("transitive", True))
         assert {n.uri for n in rows} == {uris[name] for name in expected}
 
 
@@ -383,10 +411,10 @@ def test_contains_transitive_by_default_rolls_up_through_a_stage(kwargs: dict[st
         pytest.param({"type_": "list_item"}, {"item"}, id="transitive-combines-with-type-filter"),
     ],
 )
-def test_query_nodes_parent_transitive_by_default_matches_contains(kwargs: dict[str, Any], expected: set[str]) -> None:
+def test_query_nodes_parent_transitive_by_default_matches_contains(kwargs: _Query, expected: set[str]) -> None:
     with _store() as store:
         uris = dict(zip(_LEVELS, _seed_transitive_containment_fixture(store), strict=True))
-        rows = store.query_nodes(parent_uri=uris["project"], **kwargs, limit=50)
+        rows = _query_nodes(store, kwargs, parent_uri=uris["project"])
         assert {n.uri for n in rows} == {uris[name] for name in expected}
 
 
@@ -498,9 +526,9 @@ def _node(n: int) -> Node:
     return Node(uri=f"kay://entity/note/{n}", type="note", id=str(n), title=f"Note {n}")
 
 
-def _in_thread(fn: Any) -> Any:
+def _in_thread[T](fn: Callable[[], T]) -> T:
     """Run ``fn`` on another thread and return its result; a call still waiting after 5 s is the failure."""
-    out: list[Any] = []
+    out: list[T] = []
     worker = threading.Thread(target=lambda: out.append(fn()))
     worker.start()
     worker.join(timeout=5)
@@ -546,7 +574,7 @@ def test_a_write_unit_is_seen_whole_and_keeps_what_it_did_when_it_raises(tmp_pat
 # --- a hub's links are looked up by the hub, not tested against every node (Triage-style 30 s on a 1,600-link person) ---
 
 
-def _plan_of(store: GraphStore, ask: Any) -> list[str]:
+def _plan_of(store: GraphStore, ask: Callable[[], object]) -> list[str]:
     """The query plan of the last statement ``ask`` ran, as SQLite words it."""
     assert store._reader is not None
     seen: list[str] = []
@@ -566,7 +594,9 @@ def _plan_of(store: GraphStore, ask: Any) -> list[str]:
     ],
     ids=["backlinks", "outgoing", "children"],
 )
-def test_a_nodes_linked_to_one_entity_are_found_from_its_edges_not_by_asking_every_node(tmp_path: Path, ask: Any) -> None:
+def test_a_nodes_linked_to_one_entity_are_found_from_its_edges_not_by_asking_every_node(
+    tmp_path: Path, ask: Callable[[GraphStore], object]
+) -> None:
     with GraphStore.open(tmp_path / "graph.db") as store:
         store.upsert_node(_node(1))
         plan = _plan_of(store, lambda: ask(store))

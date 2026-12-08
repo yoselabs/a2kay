@@ -24,7 +24,7 @@ mapping would warn on values every reader accepts (write-values-fit-their-field)
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from jsonschema import FormatChecker
 from partial_time import interval
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 # Fixed type-token → JSON Schema fragment. ``ALLOWED_TYPE_TOKENS`` is the meta-schema's
 # allowed set (a type declaring any other token is malformed).
-_TYPE_MAP: dict[str, dict[str, Any]] = {
+_TYPE_MAP: dict[str, dict[str, object]] = {
     "string": {"type": "string"},
     "int": {"type": "integer"},
     "float": {"type": "number"},
@@ -73,13 +73,14 @@ def format_checker() -> FormatChecker:
     return _FORMAT_CHECKER
 
 
-def _property_schema(field: FieldSpec) -> dict[str, Any]:
+def _property_schema(field: FieldSpec) -> dict[str, object]:
     # Nested types (nested-field-validation) recurse through field_schema over their
     # sub-fields. A nested type with no declared sub-fields compiles to an open object
     # (unconstrained) rather than erroring — lenient, matching the permissive posture.
     # A `list[<inline kind>]` field carries its inline kind's fields once the ontology
     # has loaded, so it compiles the same way.
     parsed = parse_field_type(field.type)
+    base: dict[str, object]
     if parsed is None:
         base = {"type": "string"}
     elif parsed.scalar == "object" or parsed.node_kind is not None:
@@ -107,7 +108,7 @@ def _property_schema(field: FieldSpec) -> dict[str, Any]:
 #: (required-means-content): a string with a non-space character, a list with an item,
 #: a mapping with a key. ``null`` already fails the field's ``type``. ``0`` and ``false``
 #: are values and pass.
-_CONTENT: dict[str, dict[str, Any]] = {
+_CONTENT: dict[str, dict[str, object]] = {
     "string": {"minLength": 1, "pattern": r"\S"},
     "array": {"minItems": 1},
     "object": {"minProperties": 1},
@@ -118,13 +119,13 @@ _CONTENT: dict[str, dict[str, Any]] = {
 CONTENT_KEYWORDS: frozenset[str] = frozenset(k for rule in _CONTENT.values() for k in rule)
 
 
-def field_schema(fields: Iterable[FieldSpec]) -> dict[str, Any]:
+def field_schema(fields: Iterable[FieldSpec]) -> dict[str, object]:
     """Compile ``fields`` to a JSON Schema object.
 
     Undeclared properties are allowed here; ``undeclared_field`` reports them. A required
     field is ``required`` and must have content (:data:`_CONTENT`).
     """
-    properties: dict[str, Any] = {}
+    properties: dict[str, object] = {}
     required: list[str] = []
     for f in fields:
         prop = _property_schema(f)
@@ -132,7 +133,7 @@ def field_schema(fields: Iterable[FieldSpec]) -> dict[str, Any]:
             required.append(f.name)
             prop = {**prop, **_CONTENT.get(str(prop.get("type")), {})}
         properties[f.name] = prop
-    schema: dict[str, Any] = {"type": "object", "properties": properties}
+    schema: dict[str, object] = {"type": "object", "properties": properties}
     if required:
         schema["required"] = required
     return schema

@@ -1,0 +1,10 @@
+# Files blueprint's blind-spots step finds no checker reading, each blind on purpose (the format: blueprint/blind_spots.py).
+[allow]
+# pyrefly: `project-excludes` skips hidden folders (`**/.[!/.]*`). ruff: the probe hands ruff only files under backend/, though
+# `lint` reads them through lint-paths (`../.a2kay/jobs`). They are this repo's own vault's copies of bundled jobs, run by the
+# sandboxed job runtime and never imported; the shipped jobs are typed in backend/src/a2kay/bootstrap/jobs/.
+".a2kay/jobs/*.py" = { reason = "vault job copies in a hidden folder pyrefly skips; ruff reads them through lint-paths, which the probe ignores", until = 2027-03-07 }
+# ruff only: `lint` reads `../tools` through lint-paths (ruff clean today); the probe passes ruff only files under backend/.
+# pyrefly reads them (`project-includes`).
+"tools/build_static.py" = { reason = "ruff reads it through lint-paths (../tools); the probe passes ruff only backend/ files", until = 2027-03-07 }
+"tools/owner_install/owner_install.py" = { reason = "ruff reads it through lint-paths (../tools); the probe passes ruff only backend/ files", until = 2027-03-07 }

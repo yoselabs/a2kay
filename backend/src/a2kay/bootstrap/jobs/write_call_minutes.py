@@ -24,7 +24,7 @@ import hashlib
 import json
 import time
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from any_markdown import Markdown
 
@@ -38,7 +38,7 @@ from a2kay.services.jobs.call_candidates import known_targets, score_call
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping, Sequence
 
     from a2kay.core.call_attribution import Known
     from a2kay.jobsdk import JobCtx
@@ -108,7 +108,8 @@ def _pending(ctx: JobCtx) -> list[str]:
 def _newest_transcript(held: EntityRead) -> list[AttachmentInfo]:
     """The transcript attachment produced last: a re-transcribed call keeps its older text beside it, and
     sending both would double the prompt with near-identical text. Ties and unknown times keep the later attachment."""
-    produced = {r["file"]: r.get("produced_at") or "" for r in held.fields.get("records", []) if r.get("kind") == "transcript"}
+    records = cast("list[dict[str, object]]", held.fields.get("records", []))
+    produced = {str(r["file"]): str(r.get("produced_at") or "") for r in records if r.get("kind") == "transcript"}
     attachments = [a for a in held.meta.attachments if a.role == "transcript"]
     ranked = sorted(enumerate(attachments), key=lambda pair: (produced.get(pair[1].name, ""), pair[0]))
     return [ranked[-1][1]] if ranked else []
@@ -146,8 +147,8 @@ def _shortlist(ctx: JobCtx, held: EntityRead, known: Callable[[], list[Known]]) 
     """The candidates to choose from when the scores tie (kind by kind), else nothing: most calls need no shortlist."""
     if held.fields.get("attribution") != "pending":
         return []
-    linked = {_ref(link) for field in _LINK_FIELDS for link in held.fields.get(field) or []}
-    rows = cast("list[dict[str, Any]]", held.fields.get("attributions") or [])
+    linked = {_ref(link) for field in _LINK_FIELDS for link in cast("list[object]", held.fields.get(field) or [])}
+    rows = cast("list[dict[str, object]]", held.fields.get("attributions") or [])
     rejected = {_ref(row["target"]) for row in rows}
     scored = score_call(ctx, held, known(), linked | rejected)
     if not is_ambiguous(scored):
@@ -156,14 +157,14 @@ def _shortlist(ctx: JobCtx, held: EntityRead, known: Callable[[], list[Known]]) 
     return [Entry(e.ref, titles[e.ref], context_line(ctx.read(ref=e.ref).body)) for e in scored[:SHORTLIST_MAX]]
 
 
-def _ref(value: Any) -> str:
-    return str(cast("dict[str, Any]", value)["ref"] if isinstance(value, dict) else value)
+def _ref(value: object) -> str:
+    return str(cast("dict[str, object]", value)["ref"] if isinstance(value, dict) else value)
 
 
-def _attribute(held: EntityRead, picks: list[str], run: str) -> tuple[dict[str, Any], dict[str, list[str]]]:
+def _attribute(held: EntityRead, picks: list[str], run: str) -> tuple[dict[str, object], dict[str, list[str]]]:
     """The fields and links a valid answer writes: the attribution is settled; each pick is linked with its evidence."""
-    fields: dict[str, Any] = {"attribution": None}
-    rows = cast("list[dict[str, Any]]", held.fields.get("attributions") or [])
+    fields: dict[str, object] = {"attribution": None}
+    rows = cast("list[dict[str, object]]", held.fields.get("attributions") or [])
     existing = [{**row, "target": _ref(row["target"])} for row in rows]
     new = [{"target": p, "method": "model", "status": "auto", "run": run} for p in picks]
     if new:
@@ -195,14 +196,15 @@ def _verdict(text: str) -> list[dict[str, str]] | None:
         parts = json.loads(rest)
     except ValueError:
         parts = None
+    listed: list[object] = parts if isinstance(parts, list) else []
     if (
         not isinstance(parts, list)
         or len(parts) < 2
-        or not all(isinstance(p, dict) and isinstance(p.get("at"), str) and isinstance(p.get("topic"), str) for p in parts)
+        or not all(isinstance(p, dict) and isinstance(p.get("at"), str) and isinstance(p.get("topic"), str) for p in listed)
     ):
         msg = f"the model said {_SPLIT_TAG} without a list of at least two parts, each with an at and a topic"
         raise InvalidArgumentError(msg)
-    return [{"at": p["at"], "topic": p["topic"]} for p in parts]
+    return [{"at": p["at"], "topic": p["topic"]} for p in listed if isinstance(p, dict)]
 
 
 def _transcript_text(ctx: JobCtx, held: EntityRead) -> str:
@@ -220,6 +222,12 @@ def _calendar(text: str) -> tuple[tuple[str, float, float], ...]:
         return parse_recording(text).calendar
     except UnreadableRecording:
         return ()
+
+
+def _duration(held: EntityRead) -> float | None:
+    """The recording's length in seconds, when the conversation records one."""
+    seconds = held.fields.get("duration_sec")
+    return seconds if isinstance(seconds, int | float) else None
 
 
 def _spans(cuts: list[dict[str, str]], duration: float | None) -> list[tuple[float, float]]:
@@ -250,7 +258,7 @@ def _speakers(text: str, parts: list[dict[str, str]]) -> list[list[str]]:
     return [sorted(speakers_in(piece)) for piece in pieces]
 
 
-def _candidates(rows: list[dict[str, Any]], begin: float, end: float) -> list[str]:
+def _candidates(rows: Sequence[Mapping[str, object]], begin: float, end: float) -> list[str]:
     """The attribution candidates first named in the span, as their titles with the evidence's status."""
     found: list[str] = []
     for row in rows:
@@ -275,7 +283,7 @@ def _split_asks(ctx: JobCtx) -> list[EntityRead]:
 
 
 def _about(ask: EntityRead) -> str | None:
-    about = [a["ref"] if isinstance(a, dict) else a for a in ask.fields.get("about") or []]
+    about = [_ref(a) for a in cast("list[object]", ask.fields.get("about") or [])]
     return about[0] if about else None
 
 
@@ -293,8 +301,8 @@ def _cut(ctx: JobCtx, ask: EntityRead, outcomes: list[dict[str, str]]) -> bool:
     """Cut the recording the owner answered ``split`` on, as the ask's parts say; the verb deletes the ask. A cut the verb
     refuses leaves the ask answered, so the call stays blocked, and files a failure ask. True when the recording was cut."""
     target = _about(ask)
-    payload: dict[str, Any] = ask.fields.get("payload") or {}
-    parts: list[dict[str, str]] = payload.get("parts") or []
+    payload = cast("dict[str, object]", ask.fields.get("payload") or {})
+    parts = cast("list[dict[str, str]]", payload.get("parts") or [])
     if target is None or len(parts) < 2:
         return False
     try:
@@ -346,9 +354,9 @@ def _apply_answers(ctx: JobCtx, outcomes: list[dict[str, str]]) -> list[EntityRe
 def _file_split_ask(ctx: JobCtx, held: EntityRead, parts: list[dict[str, str]], text: str) -> str:
     topics = "; ".join(f"{p['at']} {p['title']}" for p in parts)
     heard = _speakers(text, parts)
-    rows = [{**row} for row in held.fields.get("attributions") or []]
-    spans = _spans(parts, held.fields.get("duration_sec"))
-    fields: dict[str, Any] = {
+    rows = [{**row} for row in cast("list[dict[str, object]]", held.fields.get("attributions") or [])]
+    spans = _spans(parts, _duration(held))
+    fields: dict[str, object] = {
         "asked_by": SPLIT_ASKER,
         "options": [ONE_CALL, SPLIT],
         "about": [held.ref],
@@ -386,10 +394,10 @@ def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -
         if room <= 0:
             return "deferred"
         transcript = _transcript_text(ctx, held)
-        _file_split_ask(ctx, held, _named(parts, _calendar(transcript), duration=held.fields.get("duration_sec")), transcript)
+        _file_split_ask(ctx, held, _named(parts, _calendar(transcript), duration=_duration(held)), transcript)
         return "asked"
     minutes, raw = split_answer(text)
-    update: dict[str, Any] = {"minutes": None}
+    update: dict[str, object] = {"minutes": None}
     add: dict[str, list[str]] = {}
     if shortlist:
         try:
@@ -404,9 +412,10 @@ def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -
     return "written"
 
 
-def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
+def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     started = time.monotonic()
-    stop_after = args.get("stop_after_seconds", _STOP_AFTER_SECONDS)
+    given = args.get("stop_after_seconds", _STOP_AFTER_SECONDS)
+    stop_after = given if isinstance(given, int | float) else _STOP_AFTER_SECONDS
     results: list[dict[str, str]] = []
     splits = _apply_answers(ctx, results)  # answers first: a `one_call` unblocks its conversation, a `split` cuts it, for this very run
     blocked = {about for ask in splits if (about := _about(ask))}

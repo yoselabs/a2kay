@@ -1,6 +1,6 @@
 """Lease registry — the a2kay-owned live set behind the spoke's TokenAuth.
 
-Covers what a2kay adds to the shelf's `asgi-token-gate` lease set: mint → resolve to a
+Covers what a2kay adds to the shelf's `asgi-gate` lease set: mint → resolve to a
 scoped Principal issued by the runner; revoke → None on the next call. The set's own
 rules (no TTL, unique tokens, constant-time resolve, no disk) are tested in the shelf.
 """

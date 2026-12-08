@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import inspect
 import itertools
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -15,7 +15,7 @@ from a2kay.routers import find_batch
 from a2kay.routers.find_batch import MAX_QUESTIONS, _Question, plan
 from a2kay.routers.graph import GraphRouter
 from a2kay.wire.models import FindBatchResult, FindPage, ItemRefusal, Sensitive
-from tests._helpers import run
+from tests._helpers import as_sent, as_str, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -45,10 +45,10 @@ if TYPE_CHECKING:
         "a default no question takes",
     ],
 )
-def test_a_call_wide_fault_refuses_the_whole_call(queries: list[Any], defaults: dict[str, Any], argument: str) -> None:
+def test_a_call_wide_fault_refuses_the_whole_call(queries: list[object], defaults: dict[str, object], argument: str) -> None:
     with pytest.raises(InvalidArgumentError) as refused:
         plan(queries, defaults)
-    assert refused.value.details["argument"].endswith(argument)
+    assert as_str(refused.value.details["argument"]).endswith(argument)
 
 
 @pytest.mark.parametrize(
@@ -74,7 +74,7 @@ def test_a_call_wide_fault_refuses_the_whole_call(queries: list[Any], defaults: 
         "null",
     ],
 )
-def test_a_fault_in_one_question_refuses_that_question(question: Any, message: str) -> None:
+def test_a_fault_in_one_question_refuses_that_question(question: object, message: str) -> None:
     (ask,) = plan([question], {})
     assert ask.refusal is not None
     assert message in str(ask.refusal)
@@ -91,7 +91,7 @@ def test_a_fault_in_one_question_refuses_that_question(question: Any, message: s
     ],
     ids=["type", "parent", "backlinks_of", "outgoing_of", "where"],
 )
-def test_a_question_with_a_filter_and_no_text_is_a_listing(question: dict[str, Any]) -> None:
+def test_a_question_with_a_filter_and_no_text_is_a_listing(question: dict[str, object]) -> None:
     (ask,) = plan([question], {})
     assert ask.refusal is None
     assert "text" not in ask.args
@@ -151,7 +151,7 @@ def test_every_question_ranks_as_the_find_of_its_own(tmp_path: Path) -> None:
     for title, body in _VAULT.items():
         run(c.entity_router.create(type_="project", title=title, body=f"## Notes\n{body}\n"))
     run(c.retrieval.ensure_search(c.write_scope.guard))
-    asked: list[dict[str, Any] | str] = [{"text": q} for q in _QUESTIONS]
+    asked: list[dict[str, object] | str] = [{"text": q} for q in _QUESTIONS]
     batch = run(c.graph_router.query(queries=asked))
     assert isinstance(batch, FindBatchResult)
     for question, answer in zip(_QUESTIONS, batch.results, strict=True):
@@ -179,7 +179,7 @@ def test_the_loop_gets_a_turn_between_questions(tmp_path: Path, monkeypatch: pyt
     turns = 0
     seen: list[int] = []
 
-    async def question(**_: Any) -> FindPage:
+    async def question(**_: object) -> FindPage:
         seen.append(turns)  # no await in here: a whole-word question runs inline on the loop
         return FindPage(items=[], total=0)
 
@@ -207,18 +207,18 @@ def test_the_verb_the_plan_and_the_defaults_name_the_same_arguments(tmp_path: Pa
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     verb = {n for n in inspect.signature(GraphRouter.query).parameters if n not in {"self", "queries"}}
     assert verb == set(_Question.model_fields)
-    sent: dict[str, Any] = {}
+    sent: dict[str, object] = {}
 
-    def capture(queries: Any, defaults: dict[str, Any]) -> list[Any]:
+    def capture(queries: object, defaults: dict[str, object]) -> list[object]:
         sent.update(defaults)
         return []
 
     monkeypatch.setattr(find_batch, "plan", capture)
-    everything: dict[str, Any] = {"text": "t", "type_": "project", "parent": "p", "backlinks_of": "b", "outgoing_of": "o", "edge": "e"}
+    everything: dict[str, object] = {"text": "t", "type_": "project", "parent": "p", "backlinks_of": "b", "outgoing_of": "o", "edge": "e"}
     everything |= {"where": {"a": 1}, "aspect": "x", "order": "y", "counts": ["c"], "fields": ["f"], "limit": 1, "cursor": "k"}
     everything |= {"transitive": False, "sensitive": Sensitive(level="private", reason="r"), "rows": "full"}
     assert set(everything) == verb
-    run(c.graph_router.query(queries=[{"text": "a"}], **everything))
+    run(as_sent(c.graph_router.query, queries=[{"text": "a"}], **everything))
     aliases = {(f.alias or n) for n, f in _Question.model_fields.items()}
     assert set(sent) == aliases
 
@@ -226,7 +226,7 @@ def test_the_verb_the_plan_and_the_defaults_name_the_same_arguments(tmp_path: Pa
 def test_a_refusal_from_the_search_itself_names_its_question(tmp_path: Path) -> None:
     """The same rule as a read batch: a question's own refusal says ``queries[1].limit``, not ``limit``."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    batch = run(cast("Any", c.graph_router).query(queries=["harbor", {"text": "tide", "limit": -1}]))
+    batch = run(c.graph_router.query(queries=["harbor", {"text": "tide", "limit": -1}]))
     refused = batch.results[1]
     assert isinstance(refused, ItemRefusal)
     assert (refused.details or {})["argument"] == "queries[1].limit"

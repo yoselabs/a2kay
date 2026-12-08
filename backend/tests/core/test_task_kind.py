@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 from ruamel.yaml import YAML
@@ -44,6 +43,6 @@ def test_proposed_is_a_live_status_and_the_first_one() -> None:
         pytest.param({"title": "T", "due_approximate": True}, ["required_field"], id="a-guess-with-no-date-is-refused"),
     ],
 )
-def test_the_approximate_flag_is_valid_only_with_a_due(fields: dict[str, Any], checks: list[str]) -> None:
+def test_the_approximate_flag_is_valid_only_with_a_due(fields: dict[str, object], checks: list[str]) -> None:
     result = ValidationService(schemas={"task": _task()}).validate_entity(Entity(type="task", fields=fields, body="x\n"))
     assert [f.check for f in result.errors] == checks

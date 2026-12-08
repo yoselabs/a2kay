@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -27,7 +27,7 @@ from a2kay.core.uri import ref as entity_ref
 from a2kay.jobsdk.ctx import LoopbackCtx
 from a2kay.services.jobs.spoke_client import SpokeClient
 from a2kay.wire.models import Attach
-from tests._helpers import run
+from tests._helpers import as_str, dig, maps, run
 from tests._spoke_rig import serve_spoke
 from tests._vault import init_and_build
 
@@ -85,8 +85,8 @@ def test_a_stale_write_is_refused_with_the_current_entity(c: Components, verb: s
     assert set(details) == {"expected", "actual", "current"}
     assert details["expected"] == stale
     assert details["actual"] == won
-    assert details["current"]["meta"]["version"] == won
-    assert details["current"]["fields"]["status"] == "closed"
+    assert dig(details, "current", "meta", "version") == won
+    assert dig(details, "current", "fields", "status") == "closed"
     assert _files(c) == before, "no conflict file, no side file, nothing moved or deleted"
 
 
@@ -115,7 +115,7 @@ def test_an_unparseable_file_is_entity_unreadable_and_left_alone(c: Components, 
         assert caught.value.code == "entity_unreadable"
         assert caught.value.details["ref"] == "project/7"
         assert caught.value.details["cause"]
-        assert "\n" not in caught.value.details["cause"]
+        assert "\n" not in as_str(caught.value.details["cause"])
 
     assert path.read_bytes() == bytes_before
 
@@ -129,7 +129,7 @@ def test_two_blocking_findings_come_back_together(c: Components) -> None:
         run(c.entity_router.create(type_="project", id_="8", title="", fields={"mood": "cautious"}, body="Notes.\n"))
 
     assert caught.value.code == "validation_failed"
-    findings = caught.value.details["findings"]
+    findings = maps(caught.value.details["findings"])
     assert {(f["check"], f["field"]) for f in findings} == {("required_field", "title"), ("undeclared_field", "mood")}
     assert all(f["reason"] for f in findings)
     assert _files(c) == before
@@ -187,12 +187,12 @@ def test_a_job_over_the_spoke_catches_the_typed_errors(c: Components) -> None:
     with contextlib.suppress(NotFoundError):  # a vault with no profile/me already
         run(c.entity_router.delete(ref="profile/me", force=True))
 
-    def job(url: str) -> dict[str, Any]:
+    def job(url: str) -> dict[str, bool]:
         spoke = SpokeClient(url, token)
         try:
             with pytest.raises(VersionConflictError) as caught:
                 spoke.invoke("entity_update", ref="project/7", version=stale, fields={"status": "paused"})
-            assert caught.value.details["current"]["fields"]["status"] == "closed"
+            assert dig(caught.value.details, "current", "fields", "status") == "closed"
             with pytest.raises(NotFoundError):
                 spoke.invoke("entity_read", ref="project/404")
             with pytest.raises(NotFoundError):
@@ -201,7 +201,7 @@ def test_a_job_over_the_spoke_catches_the_typed_errors(c: Components) -> None:
         finally:
             spoke.close()
 
-    async def scenario() -> dict[str, Any]:
+    async def scenario() -> dict[str, bool]:
         async with serve_spoke(c) as url:
             return await asyncio.to_thread(job, url)
 

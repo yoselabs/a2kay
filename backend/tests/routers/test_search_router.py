@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.search import embed
@@ -70,7 +70,7 @@ def test_search_reads_the_index_and_the_graph_off_the_event_loop(tmp_path: Path,
     def watch(cls: type, name: str, loop_ident: int) -> None:
         real = getattr(cls, name)
 
-        def checked(self: Any, *args: Any, **kwargs: Any) -> Any:
+        def checked(self: object, *args: object, **kwargs: object) -> object:
             if threading.get_ident() == loop_ident:
                 on_loop.append(f"{cls.__name__}.{name}")
             return real(self, *args, **kwargs)

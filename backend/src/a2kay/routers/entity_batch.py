@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -48,7 +48,7 @@ class _Item(BaseModel):
     title: str | None = None
     id_: str | None = Field(default=None, alias="id")
     parent: str | None = None
-    fields: dict[str, Any] | None = None
+    fields: dict[str, object] | None = None
     body: str | None = None
     attach: Attach | str | None = None
     body_file: BodyFile | str | None = None
@@ -63,7 +63,7 @@ class _Defaults(BaseModel):
 
     type_: str | None = Field(default=None, alias="type")
     parent: str | None = None
-    fields: dict[str, Any] | None = None
+    fields: dict[str, object] | None = None
     attach: Attach | str | None = None
 
 
@@ -76,9 +76,9 @@ class _UpdateItem(BaseModel):
     version: str | None = None
     title: str | None = None
     parent: str | None = None
-    fields: dict[str, Any] | None = None
-    add: dict[str, Any] | None = None
-    remove: dict[str, Any] | None = None
+    fields: dict[str, object] | None = None
+    add: dict[str, object] | None = None
+    remove: dict[str, object] | None = None
     replace: list[str] | None = None
     body: str | None = None
     edits: list[BodyEdit] | None = None
@@ -104,7 +104,7 @@ class Each:
     """One ``update`` or ``delete`` item, planned: the call's arguments, or the refusal it earned."""
 
     index: int
-    args: dict[str, Any] = field(default_factory=dict[str, Any])
+    args: dict[str, object] = field(default_factory=dict[str, object])
     refusal: A2KayError | None = None
 
 
@@ -115,14 +115,14 @@ class Step:
 
     index: int
     ref_as: str | None = None
-    create: dict[str, Any] = field(default_factory=dict[str, Any])
+    create: dict[str, object] = field(default_factory=dict[str, object])
     needs: tuple[str, ...] = ()
     #: The items of the same call whose explicit ``type/id`` this item's body links: written first (a2kay-ba8o.37).
     after: tuple[int, ...] = ()
     refusal: A2KayError | None = None
 
 
-def plan(items: Sequence[object], defaults: Mapping[str, Any] | None, declared: Callable[[str], frozenset[str] | None]) -> list[Step]:
+def plan(items: Sequence[object], defaults: Mapping[str, object] | None, declared: Callable[[str], frozenset[str] | None]) -> list[Step]:
     """Each item's :class:`Step`; ``declared(kind)`` names the fields a kind takes (``None`` for no
     such kind), and a default field is applied only to the items whose kind takes it."""
     if not items or len(items) > MAX_ITEMS:
@@ -148,7 +148,7 @@ def _after_linked(steps: list[Step]) -> list[Step]:
     return out
 
 
-def plan_each(verb: Literal["update", "delete"], items: Sequence[object], defaults: Mapping[str, Any]) -> list[Each]:
+def plan_each(verb: Literal["update", "delete"], items: Sequence[object], defaults: Mapping[str, object]) -> list[Each]:
     """Each item's :class:`Each`: ``defaults`` (the call's values beside ``items``) under the item's own.
     A call-wide fault (no items, too many, a ``ref`` or ``version`` beside them, a default no item takes) refuses the call."""
     if not items or len(items) > MAX_ITEMS:
@@ -167,11 +167,11 @@ def plan_each(verb: Literal["update", "delete"], items: Sequence[object], defaul
     return [_each(i, raw, defaults, model) for i, raw in enumerate(items)]
 
 
-def _each(index: int, raw: object, shared: Mapping[str, Any], model: type[_UpdateItem | _DeleteItem]) -> Each:
+def _each(index: int, raw: object, shared: Mapping[str, object], model: type[_UpdateItem | _DeleteItem]) -> Each:
     if not isinstance(raw, Mapping):
         return Each(index, refusal=InvalidArgumentError(f"invalid_argument: items[{index}] is not an object"))
     try:
-        item = model.model_validate({**shared, **cast("Mapping[str, Any]", raw)})
+        item = model.model_validate({**shared, **cast("Mapping[str, object]", raw)})
     except ValidationError as exc:
         return Each(index, refusal=invalid(f"items[{index}]", exc, model))
     if item.ref is None:
@@ -203,38 +203,43 @@ def order(steps: Sequence[Step]) -> tuple[list[int], dict[int, A2KayError]]:
     return done, looped
 
 
-def bind(value: Any, refs: Mapping[str, str]) -> Any:
-    """``value`` with each ``$name`` (a whole string, or a ``[[$name]]`` link) as the ref it names."""
+def bind[T](value: T, refs: Mapping[str, str]) -> T:
+    """``value`` with each ``$name`` (a whole string, or a ``[[$name]]`` link) as the ref it names: the same shape, so
+    a string stays a string, a list a list and a mapping a mapping."""
+    return cast("T", _bind(value, refs))
+
+
+def _bind(value: object, refs: Mapping[str, str]) -> object:
     if isinstance(value, str):
         whole = _WHOLE.fullmatch(value)
         if whole is not None:
             return refs[whole.group(1)]
         return _WIKILINK.sub(lambda m: f"[[{refs[m.group(1)]}{m.group(2) or ''}]]", value)
     if isinstance(value, list):
-        return [bind(v, refs) for v in cast("list[Any]", value)]
+        return [_bind(v, refs) for v in cast("list[object]", value)]
     if isinstance(value, dict):
-        return {k: bind(v, refs) for k, v in cast("dict[str, Any]", value).items()}
+        return {k: _bind(v, refs) for k, v in cast("dict[str, object]", value).items()}
     return value
 
 
-def without_names(fields: Mapping[str, Any], names: Sequence[str]) -> dict[str, Any]:
+def without_names(fields: Mapping[str, object], names: Sequence[str]) -> dict[str, object]:
     """``fields`` less each field whose value names one of ``names`` as ``$name``."""
     return {k: v for k, v in fields.items() if not set(names) & set(_names_in(v))}
 
 
-def _names_in(value: Any) -> list[str]:
+def _names_in(value: object) -> list[str]:
     """Every ``$name`` ``value`` refers to, in order."""
     if isinstance(value, str):
         whole = _WHOLE.fullmatch(value)
         return [whole.group(1)] if whole is not None else [m.group(1) for m in _WIKILINK.finditer(value)]
     if isinstance(value, list):
-        return [n for v in cast("list[Any]", value) for n in _names_in(v)]
+        return [n for v in cast("list[object]", value) for n in _names_in(v)]
     if isinstance(value, dict):
-        return [n for v in cast("dict[str, Any]", value).values() for n in _names_in(v)]
+        return [n for v in cast("dict[str, object]", value).values() for n in _names_in(v)]
     return []
 
 
-def _defaults(defaults: Mapping[str, Any] | None) -> _Defaults:
+def _defaults(defaults: Mapping[str, object] | None) -> _Defaults:
     try:
         return _Defaults.model_validate(defaults or {})
     except ValidationError as exc:
@@ -247,7 +252,7 @@ def _names(items: Sequence[object]) -> set[str]:
     that names it would be ambiguous."""
     seen: set[str] = set()
     for i, raw in enumerate(items):
-        name = cast("Mapping[str, Any]", raw).get("ref_as") if isinstance(raw, Mapping) else None
+        name = cast("Mapping[str, object]", raw).get("ref_as") if isinstance(raw, Mapping) else None
         if name is None:
             continue
         if not isinstance(name, str) or not _REF_AS.fullmatch(name):
@@ -289,7 +294,7 @@ def _step(index: int, raw: object, shared: _Defaults, named: set[str], declared:
     if mine & set(_names_in(parent)) and "parent" not in item.model_fields_set:
         parent = None
     attach = item.attach if "attach" in item.model_fields_set else shared.attach
-    create: dict[str, Any] = {
+    create: dict[str, object] = {
         "type_": kind,
         "title": title,
         "id_": item.id_,

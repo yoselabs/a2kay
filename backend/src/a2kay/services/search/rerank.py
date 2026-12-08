@@ -33,7 +33,7 @@ import platform
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from any_proc.cpus import available_cpus
 
@@ -42,6 +42,11 @@ from a2kay.services.search.embed import models_faked
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    import numpy as np
+    from numpy.typing import NDArray
+    from onnxruntime import InferenceSession
+    from tokenizers import Tokenizer
 
 
 @dataclass(frozen=True)
@@ -114,9 +119,9 @@ class LocalReranker:
         self._lock = threading.Lock()
         #: Held while the model runs: one batch at a time through the one session.
         self._run = threading.Lock()
-        self._loaded: tuple[Any, Any, frozenset[str], int] | None = None
+        self._loaded: tuple[Tokenizer, InferenceSession, frozenset[str], int] | None = None
         #: The tokenizer and its pad id, once parsed; see :meth:`load_tokenizer`.
-        self._tokenizer: tuple[Any, int] | None = None
+        self._tokenizer: tuple[Tokenizer, int] | None = None
         self._tokenizer_lock = threading.Lock()
 
     def load_tokenizer(self) -> None:
@@ -127,7 +132,7 @@ class LocalReranker:
         publishes the MCP surface, where no agent call waits on it (a2kay-6x01.48)."""
         _ = self._tokenizer_parsed()
 
-    def _tokenizer_parsed(self) -> tuple[Any, int]:
+    def _tokenizer_parsed(self) -> tuple[Tokenizer, int]:
         with self._tokenizer_lock:
             if self._tokenizer is None:
                 try:
@@ -137,7 +142,7 @@ class LocalReranker:
                     raise SearchAssetMissingError(msg, details={"asset": "rerank_model"}) from exc
             return self._tokenizer
 
-    def _parse_tokenizer(self) -> tuple[Any, int]:
+    def _parse_tokenizer(self) -> tuple[Tokenizer, int]:
         from huggingface_hub import hf_hub_download  # noqa: PLC0415
         from tokenizers import Tokenizer  # noqa: PLC0415
 
@@ -146,7 +151,7 @@ class LocalReranker:
 
         m = self.model
         path = hf_hub_download(m.repo, m.tokenizer, cache_dir=hub_cache_dir(), local_files_only=self._offline)
-        tok: Any = Tokenizer.from_file(path)
+        tok = Tokenizer.from_file(path)
         # The pair as the model was trained on it: the passage is what gets cut. `longest_first`
         # cuts only the passage while the question is under half the budget (any question a
         # `find` asks); a longer question is cut too, where `only_second` would fail the call.
@@ -159,7 +164,7 @@ class LocalReranker:
         """Load the model now (blocking), if it is not loaded."""
         _ = self._ensure()
 
-    def _ensure(self) -> tuple[Any, Any, frozenset[str], int]:
+    def _ensure(self) -> tuple[Tokenizer, InferenceSession, frozenset[str], int]:
         with self._lock:
             if self._loaded is not None:
                 return self._loaded
@@ -170,7 +175,7 @@ class LocalReranker:
                 raise SearchAssetMissingError(msg, details={"asset": "rerank_model"}) from exc
             return self._loaded
 
-    def _open(self) -> tuple[Any, Any, frozenset[str], int]:
+    def _open(self) -> tuple[Tokenizer, InferenceSession, frozenset[str], int]:
         import onnxruntime as ort  # noqa: PLC0415 — heavy, lazy
         from huggingface_hub import hf_hub_download  # noqa: PLC0415
 
@@ -182,7 +187,7 @@ class LocalReranker:
         options = ort.SessionOptions()
         options.intra_op_num_threads = min(MAX_THREADS, available_cpus())
         options.inter_op_num_threads = 1
-        session: Any = ort.InferenceSession(str(graph), options, providers=["CPUExecutionProvider"])
+        session = ort.InferenceSession(str(graph), options, providers=["CPUExecutionProvider"])
         return tok, session, frozenset(i.name for i in session.get_inputs()), pad_id
 
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
@@ -195,7 +200,7 @@ class LocalReranker:
         import numpy as np  # noqa: PLC0415 — onnxruntime's own dependency, lazy with it
 
         tok, session, inputs, pad = self._ensure()
-        encs: list[Any] = tok.encode_batch([(query, p) for p in passages])
+        encs = tok.encode_batch([(query, p) for p in passages])
         # Shortest first, so a batch is padded to its own longest pair and a long passage costs
         # only the batch it lands in. Each pair is scored on its own tokens under the attention
         # mask, so the order moves no score.
@@ -213,14 +218,14 @@ class LocalReranker:
                 }
                 if "token_type_ids" in inputs:
                     feed["token_type_ids"] = _pad([encs[j].type_ids for j in idx], width, 0)
-                result: list[Any] = session.run(None, feed)
-                logits: Any = np.asarray(result[0]).reshape(len(idx), -1)[:, 0]
+                result = session.run(None, feed)
+                logits = np.asarray(result[0]).reshape(len(idx), -1)[:, 0]
                 for j, x in zip(idx, logits, strict=True):
                     scores[j] = _sigmoid(float(x))
         return scores
 
 
-def _pad(rows: list[list[int]], width: int, value: int) -> Any:
+def _pad(rows: list[list[int]], width: int, value: int) -> NDArray[np.int64]:
     """``rows`` as one int64 array, each padded on the right with ``value`` to ``width``."""
     import numpy as np  # noqa: PLC0415 — onnxruntime's own dependency, lazy with it
 

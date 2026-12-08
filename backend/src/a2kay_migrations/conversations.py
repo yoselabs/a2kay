@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.bootstrap.install import kind_digest, read_ledger
 from a2kay_migrations.kind_rename import KindRenames, dump, load, notes, read, rename_kinds
@@ -87,15 +87,15 @@ def migrate_conversations(layout: VaultLayout, say: Callable[[str], None]) -> No
             say(f"  looks like a conversation: {rel}")
 
 
-def _shipped(kind: str) -> dict[str, Any]:
+def _shipped(kind: str) -> dict[str, object]:
     doc = load(Path(str(files("a2kay.bootstrap"))) / "plugins" / "kernel" / "ontology" / f"{kind}.yml")
     assert doc is not None  # noqa: S101 — the package ships it
     return doc
 
 
-def _specs(doc: dict[str, Any]) -> list[dict[str, Any]]:
+def _specs(doc: dict[str, object]) -> list[dict[str, object]]:
     held = doc.get("fields")
-    return [cast("dict[str, Any]", f) for f in cast("list[Any]", held) if isinstance(f, dict)] if isinstance(held, list) else []
+    return [cast("dict[str, object]", f) for f in cast("list[object]", held) if isinstance(f, dict)] if isinstance(held, list) else []
 
 
 def _add_fields(layout: VaultLayout) -> list[str]:
@@ -124,7 +124,7 @@ def _record_takes_email(layout: VaultLayout) -> bool:
     enum = kind.get("enum") if kind is not None else None
     if doc is None or not isinstance(enum, list) or "email" in enum:
         return False
-    cast("list[Any]", enum).append("email")
+    cast("list[object]", enum).append("email")
     dump(path, doc)
     return True
 

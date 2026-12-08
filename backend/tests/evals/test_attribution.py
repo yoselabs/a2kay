@@ -6,14 +6,14 @@ Every name is fictional. The live capture (``evals/attribution/capture.py``, ove
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.call_attribution import Known
 from evals.attribution.__main__ import main
 from evals.attribution.capture import predict
-from evals.attribution.score import Bar, load_gold, load_predictions, render, score
+from evals.attribution.score import Bar, Report, load_gold, load_predictions, render, score
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -84,7 +84,7 @@ def test_the_key_takes_the_last_answer_for_a_call(tmp_path: Path) -> None:
 
 
 @pytest.fixture
-def scored(tmp_path: Path) -> dict[str, Any]:
+def scored(tmp_path: Path) -> Report:
     gold = _write(
         tmp_path / "gold.jsonl",
         [
@@ -110,7 +110,7 @@ def scored(tmp_path: Path) -> dict[str, Any]:
     return score(load_gold(gold), load_predictions(predictions))
 
 
-def test_precision_and_recall_are_per_tier_over_call_project_pairs(scored: dict[str, Any]) -> None:
+def test_precision_and_recall_are_per_tier_over_call_project_pairs(scored: Report) -> None:
     projects = scored["kinds"]["projects"]
     # strong: northwind on c1 (right), northwind on c2 (wrong), contoso on c3 (wrong); 3 gold pairs.
     assert projects["tiers"]["strong"] == {"predicted": 3, "correct": 1, "precision": pytest.approx(1 / 3), "recall": pytest.approx(1 / 3)}
@@ -119,22 +119,22 @@ def test_precision_and_recall_are_per_tier_over_call_project_pairs(scored: dict[
     assert projects["tiers"]["strong+weak"]["recall"] == pytest.approx(2 / 3)
 
 
-def test_a_missed_project_says_whether_it_was_a_candidate(scored: dict[str, Any]) -> None:
+def test_a_missed_project_says_whether_it_was_a_candidate(scored: Report) -> None:
     misses = scored["kinds"]["projects"]["misses"]
     assert misses == {"candidate, tier none": 1, "not a candidate": 0, "call not captured": 0}
 
 
-def test_the_none_tier_is_per_call_against_the_calls_the_owner_left_empty(scored: dict[str, Any]) -> None:
+def test_the_none_tier_is_per_call_against_the_calls_the_owner_left_empty(scored: Report) -> None:
     # c4 predicted nothing and is empty (right); c3 predicted contoso but is empty.
     none = scored["kinds"]["projects"]["tiers"]["none"]
     assert none == {"predicted": 1, "correct": 1, "precision": 1.0, "recall": 0.5}
 
 
-def test_only_the_kinds_the_key_labels_are_scored(scored: dict[str, Any]) -> None:
+def test_only_the_kinds_the_key_labels_are_scored(scored: Report) -> None:
     assert set(scored["kinds"]) == {"projects"}  # fabrikam is no false positive
 
 
-def test_calls_split_by_whether_the_title_names_a_labelled_project(scored: dict[str, Any]) -> None:
+def test_calls_split_by_whether_the_title_names_a_labelled_project(scored: Report) -> None:
     slices = scored["kinds"]["projects"]["slices"]
     assert (slices["title names it"]["calls"], slices["transcript only"]["calls"], slices["no project"]["calls"]) == (1, 1, 2)
     assert slices["title names it"]["strong"]["recall"] == 1.0
@@ -151,7 +151,7 @@ def test_a_lower_strong_bar_moves_mentions_up_a_tier(tmp_path: Path) -> None:
     assert score(gold, predictions, Bar(mentions=2, turns=2))["kinds"]["projects"]["tiers"]["strong"]["correct"] == 1
 
 
-def test_the_report_states_the_title_bias_beside_the_numbers(scored: dict[str, Any]) -> None:
+def test_the_report_states_the_title_bias_beside_the_numbers(scored: Report) -> None:
     text = render(scored)
     assert "calendar title" in text
     assert "| strong |" in text

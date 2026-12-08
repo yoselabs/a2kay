@@ -25,7 +25,7 @@ import subprocess
 import tempfile
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from ruamel.yaml import YAML
 
@@ -34,6 +34,8 @@ from evals.filing.measure import hash_tree, read_entities
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from evals.filing import AnswerKey, TaskKey
 
 HERE = Path(__file__).parent
 REPO = HERE.parents[1]
@@ -63,9 +65,8 @@ _PROMPT_MCP = (
 )
 
 
-def load_key(path: Path | None = None) -> dict[str, Any]:
-    loaded: dict[str, Any] = YAML(typ="safe").load((path or HERE / "material" / "answer_key.yml").read_text(encoding="utf-8"))
-    return loaded
+def load_key(path: Path | None = None) -> AnswerKey:
+    return cast("AnswerKey", YAML(typ="safe").load((path or HERE / "material" / "answer_key.yml").read_text(encoding="utf-8")))
 
 
 def _env(cfg: Path) -> dict[str, str]:
@@ -103,14 +104,14 @@ def commit_housekeeping(vault: Path) -> bool:
 
 
 def _seed_conversation(
-    kay: Sequence[str], env: dict[str, str], *, vault: Path, material: Path, key: dict[str, Any], task: dict[str, Any]
+    kay: Sequence[str], env: dict[str, str], *, vault: Path, material: Path, key: AnswerKey, task: TaskKey, conversation: str
 ) -> None:
     """The call as the capture step leaves it: transcript attached, minutes pending, nothing else written."""
-    cid = task["conversation"].split("/", 1)[1]
+    cid = conversation.split("/", 1)[1]
     seed = task["seed"]
     transcript = vault / ".eval-seed-transcript.md"
     shutil.copyfile(material, transcript)
-    fields = {
+    fields: dict[str, object] = {
         **{k: v for k, v in seed.items() if k != "people"},
         "projects": [key["parent"]],
         "people": [f"person/{p}" for p in seed["people"]],
@@ -187,7 +188,7 @@ def prepare_run(
     cohort: str = "cli",
     index: str = "built",
     repo: Path = REPO,
-    key: dict[str, Any] | None = None,
+    key: AnswerKey | None = None,
     attach_scratch: bool = False,
 ) -> str:
     """Make `run` (a folder that does not exist yet) ready for one agent; return the exact prompt."""
@@ -206,8 +207,8 @@ def prepare_run(
     shutil.copyfile(HERE / "material" / task["material"], material)
     kay = _cli(repo, run / "vault")
     env = _env(run / "cfg")
-    if task.get("conversation"):
-        _seed_conversation(kay, env, vault=run / "vault", material=material, key=key, task=task)
+    if conversation := task["conversation"]:
+        _seed_conversation(kay, env, vault=run / "vault", material=material, key=key, task=task, conversation=conversation)
     if cohort == "mcp":  # `serve` runs the vault's jobs and refuses an untrusted vault; the trust is recorded in this run's cfg
         subprocess.run([*kay, "admin", "trust_vault"], env=env, check=True, capture_output=True)
     if index == "built":
@@ -230,7 +231,7 @@ def _write_baseline(run: Path) -> None:
     vault = run / "vault"
     (run / "baseline.json").write_text(json.dumps(hash_tree(vault), indent=0))
     snap = {
-        p: {"type": e.type, "id": e.id, "title": e.title, "aliases": [str(a) for a in e.fm.get("aliases") or []]}
+        p: {"type": e.type, "id": e.id, "title": e.title, "aliases": [str(a) for a in e.listed("aliases")]}
         for p, e in read_entities(vault).items()
     }
     (run / "baseline-entities.json").write_text(json.dumps(snap, ensure_ascii=False))

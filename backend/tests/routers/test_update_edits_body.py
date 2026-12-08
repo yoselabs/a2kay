@@ -8,7 +8,7 @@ An agent that edited what it was shown and sent it back deleted every part it wa
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
@@ -18,7 +18,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, VersionConflictError
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
 from a2kay.wire.models import BodyEdit
-from tests._helpers import run, structured
+from tests._helpers import as_str, dig, run, structured
 from tests._vault import init_and_build
 from tests.conftest import build_vault
 
@@ -148,13 +148,13 @@ def test_the_update_description_teaches_both_rules() -> None:
 def test_edits_over_the_mcp_wire(tmp_path: Path) -> None:
     server = fastmcp_server_from_components(init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config"))
 
-    async def _go() -> Any:
+    async def _go() -> object:
         async with Client(server) as client:
             await client.call_tool("create", {"type": "project", "id": "1", "title": "Acme", "body": _LONG})
-            read: Any = structured(await client.call_tool("read", {"ref": "project/1"}))
+            read = structured(await client.call_tool("read", {"ref": "project/1"}))
             edit = {"old_string": "Paragraph 19.", "new_string": "Done.", "replace_all": True}
-            await client.call_tool("update", {"ref": "project/1", "version": read["meta"]["version"], "edits": [edit]})
-            star: Any = structured(await client.call_tool("read", {"ref": "project/1", "section": "*"}))
+            await client.call_tool("update", {"ref": "project/1", "version": dig(read, "meta", "version"), "edits": [edit]})
+            star = structured(await client.call_tool("read", {"ref": "project/1", "section": "*"}))
             return star["body"]
 
     assert asyncio.run(_go()) == _LONG.replace("Paragraph 19.", "Done.")
@@ -181,7 +181,7 @@ def test_a_stale_part_token_says_so_and_the_current_version_works_for_edits(tmp_
     with pytest.raises(VersionConflictError) as caught:
         run(entity.update(ref="project/1", version=stale, edits=[_edit("## Part 19", "## Last part")]))
 
-    assert "stale" in caught.value.details["note"]
-    current = caught.value.details["current"]["meta"]["version"]
+    assert "stale" in as_str(caught.value.details["note"])
+    current = as_str(dig(caught.value.details, "current", "meta", "version"))
     run(entity.update(ref="project/1", version=current, edits=[_edit("## Part 19", "## Last part")]))
     assert "## Last part" in _body(entity)

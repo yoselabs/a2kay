@@ -22,7 +22,7 @@ from pytest_bdd import given, parsers, then, when
 
 from a2kay.__main__ import main as a2kay_main
 from a2kay.app import init_vault
-from tests._helpers import untsv
+from tests._helpers import as_map, dig, untsv
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -56,7 +56,8 @@ def place_path(agent: Agent, place: str, path: str) -> Path:
         return place_root(agent, place) / path
     ref, _, name = path.rpartition("/")
     entity = agent.entity(ref)
-    folder = agent.vault / str(entity["meta"]["attachments_dir"]) if "attachments_dir" in entity["meta"] else None
+    meta = as_map(entity["meta"])
+    folder = agent.vault / str(meta["attachments_dir"]) if "attachments_dir" in meta else None
     if folder is None:
         found = [p for p in agent.vault.rglob(name) if p.is_file() and ".git" not in p.parts]
         assert len(found) == 1, f"attachment {path}: {found}"
@@ -99,7 +100,7 @@ def _fake(agent: Agent, program: str, code: str, docstring: str | None = None) -
     fake.chmod(0o755)
     if program == "claude":
         # Only this explicitly installed fake may pass the suite's hermetic provider probe.
-        agent.monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
+        agent.monkeypatch.setattr("any_llm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
 
 
 @given(parsers.parse('a fake "codex" on the path that answers in turn:'))
@@ -123,7 +124,7 @@ def _fake_codex(agent: Agent, docstring: str) -> None:
         encoding="utf-8",
     )
     fake.chmod(0o755)
-    agent.monkeypatch.setattr("anyllm.providers.codex_cli.CodexCliAdapter.available", lambda _self: True)
+    agent.monkeypatch.setattr("any_llm.providers.codex_cli.CodexCliAdapter.available", lambda _self: True)
 
 
 # --- what the owner does ----------------------------------------------------------------
@@ -409,5 +410,5 @@ def _graph_holds_stale_key(agent: Agent, key: str, ref: str) -> None:
 @when(parsers.parse('the owner splits "{ref}" into parts:'))
 def _owner_splits(agent: Agent, ref: str, docstring: str) -> None:
     """The split verb is the owner's (CLI and API, never MCP): it takes the version the conversation reads at now."""
-    version = agent.ok("read", {"ref": ref}, actor="the owner")["meta"]["version"]
+    version = dig(agent.ok("read", {"ref": ref}, actor="the owner"), "meta", "version")
     run_owner(agent, f"a2kay entity split --ref {ref} --version {version} --parts {shlex.quote(json.dumps(json.loads(docstring)))}")

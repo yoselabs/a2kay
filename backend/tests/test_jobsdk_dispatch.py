@@ -10,7 +10,7 @@ existing in-process ``DirectCtx``.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import a2kay.app as app_mod
 import a2kay.services.jobs.spoke_client as spoke_client_mod
@@ -21,6 +21,8 @@ from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 _JOB_SRC = "__a2kay_job__ = {'name': 'probe'}\ndef run(ctx):\n    return type(ctx).__name__\n"
 
 
@@ -30,24 +32,24 @@ def _write_job(tmp_path: Path) -> Path:
     return job
 
 
-def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path, monkeypatch: Any) -> None:
+def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     job = _write_job(tmp_path)
 
     # Fail loudly if the harness ever opens the stores in loopback mode.
-    def _boom(*_a: Any, **_k: Any) -> Any:
+    def _boom(*_a: object, **_k: object) -> object:
         msg = "build_components must NOT be called in loopback mode"
         raise AssertionError(msg)
 
     monkeypatch.setattr(app_mod, "build_components", _boom)
 
-    captured: dict[str, Any] = {}
+    captured: dict[str, object] = {}
 
     class _FakeSpokeClient:
         def __init__(self, url: str, token: str) -> None:
             captured["url"] = url
             captured["token"] = token
 
-        def invoke(self, name: str, /, **kwargs: Any) -> Any:  # pragma: no cover - not exercised here
+        def invoke(self, name: str, /, **kwargs: object) -> object:  # pragma: no cover - not exercised here
             return {}
 
         def close(self) -> None: ...
@@ -67,7 +69,7 @@ def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path,
     assert captured == {"url": "http://spoke/mcp/", "token": "lease-xyz"}
 
 
-def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch: Any) -> None:
+def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     job = _write_job(tmp_path)
     monkeypatch.delenv("A2KAY_SPOKE_URL", raising=False)
     monkeypatch.delenv("A2KAY_SPOKE_TOKEN", raising=False)

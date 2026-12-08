@@ -16,7 +16,7 @@ through a helper in another module.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
@@ -64,7 +64,7 @@ class _WriteOnlyStore:
     def set_prop(self, node_uri: str, key: str, value: str, **_typed: object) -> None:
         self.props.append((node_uri, key, value))
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> NoReturn:
         if name in _READS:
             msg = f"extraction called GraphStore.{name}() — it must read nothing about other entities"
             raise _ReadRefusedError(msg)
@@ -72,7 +72,7 @@ class _WriteOnlyStore:
         raise _ReadRefusedError(msg)
 
 
-_FRONTMATTER: dict[str, Any] = {
+_FRONTMATTER: dict[str, object] = {
     "id": "acme",
     "type": "org",
     "title": "Acme Corp",

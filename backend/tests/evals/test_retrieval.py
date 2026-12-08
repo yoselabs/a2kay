@@ -10,12 +10,13 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from evals.retrieval import LENGTHS, Corpus, build_eval_vault
 from evals.retrieval.filler import LAST_DAY, RESERVED
+from evals.retrieval.metrics import ndcg_at, recall_at, reciprocal_rank
 from evals.retrieval.runner import (
     BASELINE,
     BASELINES,
@@ -26,9 +27,6 @@ from evals.retrieval.runner import (
     against_baseline,
     evaluate,
     load_queries,
-    ndcg_at,
-    recall_at,
-    reciprocal_rank,
 )
 from tests.coldvault import tree_hash
 
@@ -135,7 +133,10 @@ def _walk(corpus: Corpus, q: Query) -> set[str]:
     for e in corpus.anchors:
         if e.type != "project":
             continue
-        if spec["via"] == "owner" and any(s.get("person") == target and s.get("role") == "owner" for s in e.fields.get("stakeholders", [])):
+        if spec["via"] == "owner" and any(
+            s.get("person") == target and s.get("role") == "owner"
+            for s in cast("list[dict[str, object]]", e.fields.get("stakeholders", []))
+        ):
             homes.add(e.key)
         if spec["via"] == "client" and e.fields.get("client") == target:
             homes.add(e.key)

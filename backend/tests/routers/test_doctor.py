@@ -7,7 +7,7 @@ refused or warned about, plus files that do not parse, in one report.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph.indexer import index_vault
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
     import pytest
 
+    from a2kay.wire.models import SchemaFindingRow, ValidateVaultReport
     from tests.conftest import Vault
 
 _GOOD = "---\ntype: org\ntitle: Acme\n---\nA fictional supplier.\n"
@@ -41,8 +42,8 @@ def _tree(root: Path) -> dict[str, bytes]:
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-def _checks(report: Any) -> dict[str, list[Any]]:
-    out: dict[str, list[Any]] = {}
+def _checks(report: ValidateVaultReport) -> dict[str, list[SchemaFindingRow]]:
+    out: dict[str, list[SchemaFindingRow]] = {}
     for f in report.schema_findings:
         out.setdefault(f.check, []).append(f)
     return out

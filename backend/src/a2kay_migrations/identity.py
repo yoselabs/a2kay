@@ -21,7 +21,7 @@ from __future__ import annotations
 import io
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
@@ -233,8 +233,8 @@ def _notes(root: Path) -> list[Path]:
     return sorted(p for p, rel in rels.items() if not any(part.startswith(".") for part in rel.parts) and not is_attachment(rel))
 
 
-def _unconverted(root: Path, positions: dict[str, _Position]) -> dict[str, list[tuple[Path, dict[str, str], dict[str, Any]]]]:
-    out: dict[str, list[tuple[Path, dict[str, str], dict[str, Any]]]] = {}
+def _unconverted(root: Path, positions: dict[str, _Position]) -> dict[str, list[tuple[Path, dict[str, str], dict[str, object]]]]:
+    out: dict[str, list[tuple[Path, dict[str, str], dict[str, object]]]] = {}
     for path in _notes(root):
         split = _read(path)
         if split is None:
@@ -324,7 +324,7 @@ def _load(path: Path, *, needs: Callable[[str], bool] | None = None) -> Commente
         raw = _YAML.load(text)
     except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
         return None
-    return cast("CommentedMap", raw) if isinstance(raw, CommentedMap) else None
+    return raw if isinstance(raw, CommentedMap) else None
 
 
 #: A top-level ``id`` key written in block style, the way every kind file is.

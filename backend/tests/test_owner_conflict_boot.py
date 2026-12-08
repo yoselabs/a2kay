@@ -12,7 +12,7 @@ the stores is `a2kay.cli.verbs.main` via `build_components`; these patch it ther
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.cli import through_server, verbs
 from a2kay.cli.render import BUG_EXIT
@@ -31,7 +31,7 @@ def test_an_owner_with_no_cli_endpoint_is_a_clean_refusal(
     vault, config = tmp_path / "vault", tmp_path / "config"
     init_and_build("kay-demo", vault_root=vault, config_root=config).close()
 
-    def _owned_elsewhere(*_a: Any, **_k: Any) -> Any:
+    def _owned_elsewhere(*_a: object, **_k: object) -> object:
         msg = "a2kay is already serving vault /v in another session."
         raise OwnerConflictError(msg, details={"reason": "owner_conflict", "vault": "/v"})
 

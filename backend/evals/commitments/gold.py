@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ruamel.yaml import YAML
 
@@ -26,7 +26,7 @@ def norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
-def project_of(value: Any) -> str | None:
+def project_of(value: object) -> str | None:
     """The project, with root counted as unknown: None, "" and "root" are all None."""
     return None if value in (None, "", "root") else str(value)
 
@@ -60,7 +60,7 @@ class Gold:
     tasks: list[GoldTask]
 
 
-def _as_iso(value: Any) -> str | None:
+def _as_iso(value: object) -> str | None:
     return None if value is None else str(value)
 
 

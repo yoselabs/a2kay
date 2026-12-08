@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from partial_time import interval
 
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
 
 
-def dated_id(schema: EntityType, fields: Mapping[str, Any]) -> str | None:
+def dated_id(schema: EntityType, fields: Mapping[str, object]) -> str | None:
     """The id ``fields`` give a ``date`` or ``instant`` kind through its first non-empty ``time`` field, else ``None``."""
     for name in schema.time_fields:
         moment = _moment(fields.get(name))
@@ -33,7 +33,7 @@ def dated_id(schema: EntityType, fields: Mapping[str, Any]) -> str | None:
     return None
 
 
-def dated_folder(schema: EntityType, fields: Mapping[str, Any]) -> tuple[str, str] | None:
+def dated_folder(schema: EntityType, fields: Mapping[str, object]) -> tuple[str, str] | None:
     """``(yyyy, mm)`` of the first non-empty ``time`` field in ``fields``: the calendar month of the
     value as written, with no timezone shift (``2026-10-31T23:00-05:00`` is October). What places a
     kind whose id carries no date under the month it happened (ADR 0055); ``None`` when no time field holds one."""

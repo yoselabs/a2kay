@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.uri import inline_uri
-from tests._helpers import run
+from tests._helpers import maps, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -75,7 +75,7 @@ def test_employment_keeps_its_history(tmp_path: Path) -> None:
     items = [inline_uri("employment", _uri(person.ref), e["company"]) for e in employment]
     assert [_targets(c, uri, "company") for uri in items] == [["kay://entity/org/2"], ["kay://entity/org/1"]]
     stored = run(c.entity_router.read(ref=person.ref)).fields["employment"]
-    assert [e.get("until") for e in stored] == ["2025-11", None], "the item without until is the current one"
+    assert [e.get("until") for e in maps(stored)] == ["2025-11", None], "the item without until is the current one"
 
 
 def test_an_inline_statement_is_indexed_as_a_node_of_its_owner(tmp_path: Path) -> None:

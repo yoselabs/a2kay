@@ -30,7 +30,7 @@ import shutil
 from dataclasses import dataclass, field
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
@@ -142,18 +142,18 @@ def _kind_file(layout: VaultLayout, tally: _Tally) -> None:
         tally.kind_file.append("a root pattern")
     fields = doc.get("fields")
     specs: dict[str, CommentedMap] = (
-        {str(f.get("name")): f for f in cast("list[Any]", fields) if isinstance(f, CommentedMap)} if isinstance(fields, list) else {}
+        {str(f.get("name")): f for f in cast("list[object]", fields) if isinstance(f, CommentedMap)} if isinstance(fields, list) else {}
     )
     nature = specs.get("nature")
     enum = nature.get("enum") if nature is not None else None
-    if nature is not None and isinstance(enum, list) and any(str(v) in NATURE_REWRITES for v in cast("list[Any]", enum)):
+    if nature is not None and isinstance(enum, list) and any(str(v) in NATURE_REWRITES for v in cast("list[object]", enum)):
         nature["enum"] = _flow_seq(["said", "observed", "measured", "estimated", "simulated"])
         tally.kind_file.append("nature by method")
     speaker = specs.get("attributed_to")
     if speaker is not None and str(speaker.get("type", "")).startswith("link["):
         speaker["type"] = f"set[{speaker['type']}]"
         tally.kind_file.append("attributed_to a set")
-    shipped_fields: dict[str, Any] = {str(cast("CommentedMap", f)["name"]): f for f in cast("list[Any]", shipped["fields"])}
+    shipped_fields: dict[str, object] = {str(cast("CommentedMap", f)["name"]): f for f in cast("list[object]", shipped["fields"])}
     added = [name for name in _ADDED_FIELDS if name not in specs]
     if added and isinstance(fields, list):
         for name in added:
@@ -255,7 +255,7 @@ def _record_kinds(layout: VaultLayout) -> frozenset[str]:
     """The kinds the vault's ``derived_from`` on observation takes: the records an act lives in."""
     doc = _load(layout.ontology_dir / f"{KIND}.yml") if (layout.ontology_dir / f"{KIND}.yml").is_file() else None
     fields = doc.get("fields") if doc is not None else None
-    for spec in cast("list[Any]", fields) if isinstance(fields, list) else []:
+    for spec in cast("list[object]", fields) if isinstance(fields, list) else []:
         if isinstance(spec, CommentedMap) and spec.get("name") == "derived_from":
             found = _LINK_TYPE.search(str(spec.get("type", "")))
             if found and found["kinds"] != "any":
@@ -309,7 +309,7 @@ def _rewrite_baseline(path: Path, tally: _Tally) -> None:
     if not tally.moved or not path.is_file():
         return
     baseline = _load(path)
-    if baseline is None or not any(str(key) in tally.moved for key in cast("list[Any]", list(baseline))):
+    if baseline is None or not any(str(key) in tally.moved for key in cast("list[object]", list(baseline))):
         return
     for old, new in tally.moved.items():
         if old in baseline:

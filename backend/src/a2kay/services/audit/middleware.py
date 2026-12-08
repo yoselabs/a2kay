@@ -33,7 +33,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, ParamSpec, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, ParamSpec, Protocol, TypeVar, cast
 
 import verbs
 
@@ -52,6 +52,11 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 
+class _HasSessionId(Protocol):
+    @property
+    def session_id(self) -> str: ...
+
+
 class _VerbLock(Protocol):
     """What the audit emitter needs of a knowledge-base lock: refuse a verb while locked.
 
@@ -68,7 +73,7 @@ R = TypeVar("R")
 _DEFAULT_REDACT: frozenset[str] = frozenset({"body", "frontmatter", "file", "bytes", "binary"})
 
 
-def _redact_args(args: dict[str, Any], extra: frozenset[str]) -> dict[str, Any]:
+def _redact_args(args: dict[str, object], extra: frozenset[str]) -> dict[str, object]:
     drop = _DEFAULT_REDACT | extra
     return {k: v for k, v in args.items() if k not in drop}
 
@@ -147,14 +152,14 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     return Call(principal=principal, verb=verb, session_id=session_id)
 
 
-def _session_id(ctx: Any) -> str | None:
+def _session_id(ctx: _HasSessionId | None) -> str | None:
     try:
         return ctx.session_id if ctx is not None else None
     except Exception:  # noqa: BLE001 — stdio / no-session transports expose no session id
         return None
 
 
-def _result_label(value: Any, raised: BaseException | None) -> str:
+def _result_label(value: object, raised: BaseException | None) -> str:
     if raised is not None and not isinstance(raised, Exception):
         # `asyncio.CancelledError`, `KeyboardInterrupt`, `SystemExit` derive from
         # BaseException, not Exception. Labelling one `error:bug:CancelledError` reads
@@ -185,7 +190,7 @@ class _Flight:
 
     began: float
     verb: str
-    kwargs: dict[str, Any]
+    kwargs: dict[str, object]
     extra_redact: frozenset[str]
     call: Call
     announced: bool = False
@@ -223,7 +228,7 @@ class _AuditEmitter:
         # a refused call is audited like any other failure.
         self.lock = lock
 
-    def begin(self, verb: str, kwargs: dict[str, Any], extra_redact: frozenset[str], call: Call) -> int:
+    def begin(self, verb: str, kwargs: dict[str, object], extra_redact: frozenset[str], call: Call) -> int:
         """Note a verb call that has begun; ``end`` it when it returns. A watch thread looks for the slow ones."""
         flight = _Flight(self._clock(), verb, kwargs, extra_redact, call)
         with self._flights_lock:
@@ -267,7 +272,7 @@ class _AuditEmitter:
     def emit(
         self,
         verb: str,
-        args_redacted: dict[str, Any],
+        args_redacted: dict[str, object],
         result_label: str,
         latency_ms: int,
         call: Call,
@@ -317,11 +322,11 @@ def audited(
         if inspect.iscoroutinefunction(func):
 
             @functools.wraps(func)
-            async def _async_wrapper(*args: Any, **kwargs: Any) -> Any:
+            async def _async_wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
                 em = emitter or _emitter_from_self(args)
                 start = time.perf_counter()
                 raised: BaseException | None = None
-                value: Any = None
+                value: R | None = None
                 with entered(current_call() or _start(em, verb, _async_wrapper)) as call, _in_flight(em, verb, kwargs, extra_redact, call):
                     try:
                         _refuse_while_locked(em, verb)
@@ -331,7 +336,7 @@ def audited(
                         stamp_trace(exc, call)
                         raise
                     else:
-                        return value
+                        return cast("R", value)
                     finally:
                         latency_ms = int((time.perf_counter() - start) * 1000)
                         if em is not None:
@@ -346,11 +351,11 @@ def audited(
             return cast("Callable[P, R]", _async_wrapper)
 
         @functools.wraps(func)
-        def _sync_wrapper(*args: Any, **kwargs: Any) -> Any:
+        def _sync_wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             em = emitter or _emitter_from_self(args)
             start = time.perf_counter()
             raised: BaseException | None = None
-            value: Any = None
+            value: R | None = None
             with entered(current_call() or _start(em, verb, _sync_wrapper)) as call, _in_flight(em, verb, kwargs, extra_redact, call):
                 try:
                     _refuse_while_locked(em, verb)
@@ -378,7 +383,7 @@ def audited(
 
 
 @contextlib.contextmanager
-def _in_flight(em: _AuditEmitter | None, verb: str, kwargs: dict[str, Any], extra_redact: frozenset[str], call: Call) -> Generator[None]:
+def _in_flight(em: _AuditEmitter | None, verb: str, kwargs: dict[str, object], extra_redact: frozenset[str], call: Call) -> Generator[None]:
     """The verb call is in flight for the block: the watch may announce it when it runs long."""
     token = em.begin(verb, kwargs, extra_redact, call) if em is not None else None
     try:
@@ -401,7 +406,7 @@ def _refuse_while_locked(em: _AuditEmitter | None, verb: str) -> None:
         em.lock.refuse(verb)
 
 
-def _emitter_from_self(args: tuple[Any, ...]) -> _AuditEmitter | None:
+def _emitter_from_self(args: tuple[object, ...]) -> _AuditEmitter | None:
     """Look for an emitter on the wrapped function's first argument.
 
     Routers are constructed with an ``audit: _AuditEmitter`` attribute via

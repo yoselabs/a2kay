@@ -6,8 +6,6 @@ check's own edges: what it judges, what it leaves to other checks, and what it s
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
 from a2kay.core.field_schema import TIME_FORMS
@@ -65,7 +63,7 @@ def _check(**fields: object) -> list[tuple[str, str | None, str]]:
         pytest.param({"statements": [{"weight": 2}]}, [], id="a_missing_required_sub_field_is_not_a_wrong_type"),
     ],
 )
-def test_a_value_is_judged_against_its_fields_type(fields: dict[str, Any], expected: list[tuple[str, str | None, str]]) -> None:
+def test_a_value_is_judged_against_its_fields_type(fields: dict[str, object], expected: list[tuple[str, str | None, str]]) -> None:
     assert _check(**fields) == expected
 
 

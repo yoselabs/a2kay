@@ -13,7 +13,7 @@ that have one. A spurious task's values are wrong values. `dedupe` is the exact 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 from evals.commitments.gold import norm, project_of
 
@@ -21,6 +21,20 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from evals.commitments.gold import Gold, GoldTask
+
+
+class FiledTask(TypedDict, total=False):
+    """One predicted task, the fields the output contract above names."""
+
+    assignee: str | None
+    owed_to: list[str]
+    firmness: str | None
+    due: str | None
+    due_approximate: bool
+    project: str | None
+    derived_from: list[str]
+    excerpts: list[str]
+
 
 FIELDS = ("assignee", "owed_to", "firmness", "due", "due_approximate", "project", "dedupe")
 
@@ -41,7 +55,7 @@ def _overlap(a: str, b: str) -> bool:
     return bool(a) and bool(b) and (a in b or b in a)
 
 
-def _match(gold: Gold, predicted: list[dict[str, Any]]) -> dict[int, GoldTask | None]:
+def _match(gold: Gold, predicted: list[FiledTask]) -> dict[int, GoldTask | None]:
     """Predicted index -> its gold task, None when spurious."""
     out: dict[int, GoldTask | None] = {}
     for i, task in enumerate(predicted):
@@ -58,8 +72,8 @@ def _due_ok(gold_task: GoldTask, value: str | None) -> bool:
 # per field: (gold value is set, predicted value is set, predicted value is right for this gold task)
 _Spec = tuple[
     "Callable[[GoldTask], bool]",
-    "Callable[[dict[str, Any]], bool]",
-    "Callable[[GoldTask, dict[str, Any]], bool]",
+    "Callable[[FiledTask], bool]",
+    "Callable[[GoldTask, FiledTask], bool]",
 ]
 _SPECS: dict[str, _Spec] = {
     "assignee": (lambda g: g.assignee is not None, lambda p: bool(p.get("assignee")), lambda g, p: p.get("assignee") == g.assignee),
@@ -83,7 +97,7 @@ def _ratio(num: int, den: int) -> float | None:
     return None if den == 0 else num / den
 
 
-def score(gold: Gold, predicted: list[dict[str, Any]]) -> list[Row]:
+def score(gold: Gold, predicted: list[FiledTask]) -> list[Row]:
     """One row per field, `task` first: did the job find the commitments at all."""
     match = _match(gold, predicted)
     by_gold: dict[str, list[int]] = {}
@@ -101,14 +115,14 @@ def score(gold: Gold, predicted: list[dict[str, Any]]) -> list[Row]:
     return rows
 
 
-def _task_row(gold: Gold, predicted: list[dict[str, Any]], by_gold: dict[str, list[int]]) -> Row:
+def _task_row(gold: Gold, predicted: list[FiledTask], by_gold: dict[str, list[int]]) -> Row:
     found = sum(1 for g in gold.tasks if g.id in by_gold)
     right = sum(len(v) for v in by_gold.values())
     return Row("task", _ratio(found, len(gold.tasks)), _ratio(right, len(predicted)), found, len(gold.tasks), right, len(predicted))
 
 
-def _dedupe_row(gold: Gold, predicted: list[dict[str, Any]], match: dict[int, GoldTask | None], by_gold: dict[str, list[int]]) -> Row:
-    def exact(g: GoldTask, p: dict[str, Any]) -> bool:
+def _dedupe_row(gold: Gold, predicted: list[FiledTask], match: dict[int, GoldTask | None], by_gold: dict[str, list[int]]) -> Row:
+    def exact(g: GoldTask, p: FiledTask) -> bool:
         return set(p.get("derived_from") or []) == set(g.calls)
 
     found = sum(1 for g in gold.tasks if len(by_gold.get(g.id, [])) == 1 and exact(g, predicted[by_gold[g.id][0]]))

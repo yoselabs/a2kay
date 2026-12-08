@@ -11,17 +11,35 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from evals.commitments.gold import norm
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
     from evals.commitments.gold import Call, Gold, GoldTask
+    from evals.commitments.score import FiledTask
 
 _EVIDENCE = "Evidence follows as JSON:\n"
+
+
+class _Heard(TypedDict):
+    quote: str
+
+
+class _Option(TypedDict):
+    ref: str
+    said: list[str]
+
+
+class _Evidence(TypedDict, total=False):
+    """The slice of the job's evidence JSON the scripted model reads: an extract has `transcript`, a judge `heard` and options."""
+
+    transcript: str
+    heard: _Heard
+    open_tasks: list[_Option]
 
 
 def _title_of(ref: str) -> str:
@@ -40,9 +58,9 @@ class ScriptedModel:
         self.mode = mode
         self.prompts = 0
 
-    def complete(self, prompt: str, **_: Any) -> str:
+    def complete(self, prompt: str, **_: object) -> str:
         self.prompts += 1
-        evidence = json.loads(prompt[prompt.index(_EVIDENCE) + len(_EVIDENCE) :])
+        evidence: _Evidence = json.loads(prompt[prompt.index(_EVIDENCE) + len(_EVIDENCE) :])
         if "heard" in evidence:
             return self._judge(evidence)
         return self._extract(evidence)
@@ -50,12 +68,12 @@ class ScriptedModel:
     def _call_of(self, transcript: str) -> Call:
         return next(c for c in self.gold.calls.values() if c.transcript == transcript)
 
-    def _extract(self, evidence: dict[str, Any]) -> str:
+    def _extract(self, evidence: _Evidence) -> str:
         if self.mode == "blank":
             return json.dumps({"commitments": []})
         call = self._call_of(evidence["transcript"])
         names = {ref: label for label, ref in call.speakers.items() if ref}
-        out: list[dict[str, Any]] = []
+        out: list[dict[str, object]] = []
         for task in self.gold.tasks:
             if call.id not in task.calls:
                 continue
@@ -79,7 +97,7 @@ class ScriptedModel:
             )
         return json.dumps({"commitments": out})
 
-    def _judge(self, evidence: dict[str, Any]) -> str:
+    def _judge(self, evidence: _Evidence) -> str:
         task = _task_for(self.gold, evidence["heard"]["quote"])
         for option in evidence["open_tasks"]:
             if task and any(_task_for(self.gold, said) is task for said in option["said"]):
@@ -87,19 +105,19 @@ class ScriptedModel:
         return json.dumps({"verdict": "different"})
 
 
-def _ref_of(value: Any) -> str | None:
-    value = cast("dict[str, Any]", value).get("ref") if isinstance(value, dict) else getattr(value, "ref", value)
+def _ref_of(value: object) -> str | None:
+    value = value.get("ref") if isinstance(value, dict) else getattr(value, "ref", value)
     return str(value) if value else None
 
 
-def _links(value: Any) -> list[str]:
+def _links(value: object) -> list[str]:
     if not value:
         return []
-    items = [value] if isinstance(value, (str, dict)) else list(value)
+    items = [value] if isinstance(value, (str, dict)) else list(cast("Iterable[object]", value))
     return [r for r in map(_ref_of, items) if r]
 
 
-def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[FiledTask], dict[str, object]]:
     """Run `read-the-call` over every gold call in date order; return the filed tasks as predictions and the job's result."""
     os.environ.setdefault("A2KAY_FAKE_MODELS", "1")
     import asyncio  # noqa: PLC0415
@@ -113,7 +131,7 @@ def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[di
     init_vault("eval", vault_root=vault, config_root=cfg)
     router = build_components("eval", vault_root=vault, config_root=cfg)
 
-    def make(type_: str, id_: str, title: str, fields: dict[str, Any], *, body: str = "Notes.\n", transcript: str | None = None) -> None:
+    def make(type_: str, id_: str, title: str, fields: dict[str, object], *, body: str = "Notes.\n", transcript: str | None = None) -> None:
         asyncio.run(router.entity_router.create(type_=type_, id_=id_, title=title, fields=fields, body=body, transcript=transcript))
 
     people = {ref: label for c in gold.calls.values() for label, ref in c.speakers.items() if ref}
@@ -127,7 +145,7 @@ def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[di
         ref = f"conversation/{call.date.isoformat()}_10-00-00Z"
         ids[ref] = call.id
         speakers = [{"label": lb, **({"person": p} if p else {})} for lb, p in call.speakers.items()]
-        fields = {
+        fields: dict[str, object] = {
             "medium": "call",
             "started_at": f"{call.date.isoformat()}T10:00:00+00:00",
             "projects": list(call.projects),
@@ -151,7 +169,7 @@ def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[di
         job="read-the-call",
     )
     result = read_the_call.run(ctx, {"conversations": list(ids), "limit": len(ids)})
-    predicted: list[dict[str, Any]] = []
+    predicted: list[FiledTask] = []
     for row in ctx.list(type_="task", limit=200).items:
         held = ctx.read(ref=row.ref)
         f = held.fields
@@ -160,21 +178,21 @@ def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[di
             {
                 "assignee": _ref_of(f.get("assignee")),
                 "owed_to": _links(f.get("owed_to")),
-                "firmness": f.get("firmness"),
+                "firmness": cast("str | None", f.get("firmness")),
                 "due": str(f["due"]) if f.get("due") else None,
                 "due_approximate": bool(f.get("due_approximate")),
                 "project": parent if parent and parent.startswith("project/") else None,
                 "derived_from": [ids.get(r, r) for r in _links(f.get("derived_from"))],
-                "excerpts": [str(e.get("quote")) for e in f.get("excerpts") or [] if e.get("quote")],
+                "excerpts": [str(e.get("quote")) for e in cast("list[dict[str, object]]", f.get("excerpts") or []) if e.get("quote")],
             }
         )
     return predicted, result
 
 
-def job_filer(mode: str = "oracle") -> Callable[[Gold], list[dict[str, Any]]]:
+def job_filer(mode: str = "oracle") -> Callable[[Gold], list[FiledTask]]:
     """The real job, faked model in `mode`, as a filer: a temp vault per run."""
 
-    def filer(gold: Gold) -> list[dict[str, Any]]:
+    def filer(gold: Gold) -> list[FiledTask]:
         with tempfile.TemporaryDirectory(prefix="a2kay-commitments-eval-") as tmp:
             from pathlib import Path  # noqa: PLC0415
 

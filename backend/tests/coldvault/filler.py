@@ -13,7 +13,6 @@ from __future__ import annotations
 import itertools
 import random
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 
 from tests.coldvault.manifest import Bare, Entity, Manifest, stamped
 from tests.coldvault.names import FIRST_NAMES, LAST_NAMES, ORGS, WORDS
@@ -50,7 +49,7 @@ class Filler:
     def when(self) -> datetime:
         return _START + timedelta(days=self.rng.randrange(_SPAN_DAYS), seconds=self.rng.randrange(36_000))
 
-    def residue(self, fields: dict[str, Any], code: str) -> dict[str, Any]:
+    def residue(self, fields: dict[str, object], code: str) -> dict[str, object]:
         """Leave unmodelled leftovers (`extra`) on about 40% of nodes (Q3)."""
         if self.rng.random() < 0.4:
             fields["extra"] = {"id": code, "date": self.when().date().isoformat()}
@@ -96,7 +95,7 @@ class Filler:
         for pid, status in zip(ids, statuses, strict=True):
             title = self.title()
             slug = "-".join(title.lower().split()[:2])
-            more: dict[str, Any] = {} if status is None else {"status": status}
+            more: dict[str, object] = {} if status is None else {"status": status}
             fields = self.residue(stamped("project", title, **more), f"P{pid:03d}")
             stage = "\nStage: delivery\n" if pid in staged else ""
             body = f"# {title}\n\n## What\n\n{self.sentence()}\n{stage}"
@@ -111,7 +110,7 @@ class Filler:
         for rid in ids:
             title = self.title()
             slug = "-".join(title.lower().split()[:2])
-            more: dict[str, Any] = {"status": self.rng.choice(["open", "closed"])}
+            more: dict[str, object] = {"status": self.rng.choice(["open", "closed"])}
             heading = f"# {title}"
             if rid in renumbered:
                 code = f"R{renumbered[rid]}"
@@ -156,7 +155,7 @@ class Filler:
     def _slug(self) -> str:
         return f"{self.rng.choice(WORDS)}-{self.rng.choice(WORDS)}"
 
-    def _child(self, type_: str, id_: str, rel: str, **more: Any) -> None:
+    def _child(self, type_: str, id_: str, rel: str, **more: object) -> None:
         title = self.title()
         fields = self.residue(stamped(type_, title, **more), f"{type_[:3].upper()}{id_}")
         path = f"{self.rng.choice(self.project_dirs)}/{rel}"
@@ -196,7 +195,7 @@ class Filler:
         untriaged: list[tuple[date, str]] = []
         for n, (status, offset) in enumerate(zip(statuses, days, strict=True), start=1):
             arrived = (_START + timedelta(days=offset)).date()
-            more: dict[str, Any] = {} if status is None else {"status": status}
+            more: dict[str, object] = {} if status is None else {"status": status}
             if n in arrival_in_extra:
                 more["extra"] = {"date": arrived.isoformat()}
             else:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from git_porcelain.testing import git as _git
@@ -18,7 +18,7 @@ from tests._vault import init_and_build
 from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Coroutine
     from pathlib import Path
 
     from a2kay.app import Components
@@ -43,7 +43,7 @@ def _populated(tmp_path: Path) -> Components:
     return c
 
 
-def _read_calls(c: Components) -> dict[str, Callable[[], Any]]:
+def _read_calls(c: Components) -> dict[str, Callable[[], Coroutine[object, object, object]]]:
     """One valid call of every read and list verb, by `<slug>.<leaf>`."""
     admin, entity, graph, meta, onto = c.admin_router, c.entity_router, c.graph_router, c.meta_router, c.ontology_router
     return {

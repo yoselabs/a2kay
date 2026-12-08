@@ -15,10 +15,11 @@ import os
 import shutil
 import subprocess
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import git_porcelain.lfs as git_lfs
+import pytest
 from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 from watchfiles import Change
@@ -27,11 +28,18 @@ from a2kay.app import init_vault
 from a2kay.routers import admin
 from a2kay.services.history import sync as history_sync
 from a2kay.services.history.commits import commit_external_edits
-from a2kay.services.history.sync import head_commit_time, history_sync_for, make_history_sync_service, read_status
+from a2kay.services.history.sync import HistorySync, head_commit_time, history_sync_for, make_history_sync_service, read_status
 from a2kay.services.history.watcher import _apply_entity_burst
 from tests.usecases.steps.jobs import duration, wait_until
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from a2kay.core.layout import VaultLayout
+    from a2kay.core.write_scope import WriteScope
+    from a2kay.services.history.commits import History
     from tests.usecases.conftest import Agent
 
 
@@ -50,12 +58,12 @@ class _Gate:
             await asyncio.sleep(0.02)
         self.allowed -= 1
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         return getattr(asyncio, name)
 
 
-def _sync_service(agent: Agent) -> Any:
-    async def service(ctx: Any) -> None:
+def _sync_service(agent: Agent) -> Callable[[SimpleNamespace], Awaitable[None]]:
+    async def service(ctx: SimpleNamespace) -> None:
         # The server's one sync, which `a2kay sync` through the server acts on too.
         sync = agent.c.admin_router.history_sync
         agent.extra["sync"] = sync
@@ -67,8 +75,15 @@ def _sync_service(agent: Agent) -> Any:
 def _on_the_scenario_clock(agent: Agent) -> None:
     """The server's sync runs on the scenario's clock."""
 
-    def build(*args: Any, **kwargs: Any) -> Any:
-        return history_sync_for(*args, clock=agent.clock.now, **kwargs)
+    def build(
+        layout: VaultLayout,
+        *,
+        scope: WriteScope,
+        history: History,
+        reindex: Callable[[], Awaitable[object]] | None = None,
+        after_merge: Callable[[], Awaitable[object]] | None = None,
+    ) -> HistorySync:
+        return history_sync_for(layout, scope=scope, history=history, reindex=reindex, after_merge=after_merge, clock=agent.clock.now)
 
     agent.monkeypatch.setattr(admin, "history_sync_for", build)
 
@@ -208,7 +223,7 @@ def _sessions(agent: Agent, n: str) -> None:
     assert len(set(sessions)) == len(sessions), f"the sessions repeat: {sessions}"
 
 
-def _commit_format(vault: Any, value: int, message: str) -> None:
+def _commit_format(vault: Path, value: int, message: str) -> None:
     (vault / ".a2kay" / "vault-format.yml").write_text(f"format: {value}\n", encoding="utf-8")
     git(vault, "add", "-A")
     git(vault, "-c", "user.name=Robin Vale", "-c", "user.email=robin@example.test", "commit", "-qm", message)
@@ -239,10 +254,13 @@ def _another_server_races(agent: Agent) -> None:
     other, real = agent.root / "other", auto.upstream_format
     ident = ["-c", "user.name=Robin Vale", "-c", "user.email=robin@example.test"]
 
-    def read_then_race(vault: Any) -> int | None:
+    def read_then_race(vault: Path) -> int | None:
         seen = real(vault)
         agent.monkeypatch.setattr(auto, "upstream_format", real)
-        with contextlib.suppress(SystemExit):
+        # Its own date: two migrations made in the same second are one commit, and this server's push would find nothing to race.
+        with pytest.MonkeyPatch.context() as env, contextlib.suppress(SystemExit):
+            for var in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+                env.setenv(var, "2026-01-01T00:00:00Z")
             a2kay_main(["migrate", "--vault", str(other)])
         git(other, *ident, "push", "-q", "origin", "main")
         return seen

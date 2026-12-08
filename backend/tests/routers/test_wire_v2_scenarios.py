@@ -8,7 +8,7 @@ field refusals carrying the kind (self-correcting-errors).
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -23,13 +23,14 @@ from a2kay.core.typed_errors import (
 )
 from a2kay.core.uri import ref as entity_ref
 from a2kay.wire.models import ItemRefusal
-from tests._helpers import decider, run
+from tests._helpers import as_list, as_str, decider, dig, maps, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import CreateResult, FindPage
 
 
 @pytest.fixture
@@ -37,7 +38,7 @@ def c(tmp_path: Path) -> Components:
     return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
-def _refs(page: Any) -> list[str]:
+def _refs(page: FindPage) -> list[str]:
     return [row.ref for row in page.items]
 
 
@@ -52,7 +53,7 @@ def test_a_name_several_entities_answer_to_is_ambiguous(c: Components) -> None:
     details = caught.value.details
     assert details["argument"] == "backlinks_of"
     assert details["text"] == "Northwind"
-    assert {d["ref"] for d in details["candidates"]} == {"person/1", "org/2"}
+    assert {d["ref"] for d in maps(details["candidates"])} == {"person/1", "org/2"}
 
 
 def test_a_ref_that_names_nothing_is_not_retried_as_a_name(c: Components) -> None:
@@ -64,7 +65,7 @@ def test_a_ref_that_names_nothing_is_not_retried_as_a_name(c: Components) -> Non
 # --- the create dedupe --------------------------------------------------------------------
 
 
-def _inbox(c: Components, body: str = "Notes.\n") -> Any:
+def _inbox(c: Components, body: str = "Notes.\n") -> CreateResult:
     return run(c.entity_router.create(type_="project", title="Call Robin about the Fabrikam quote", body=body))
 
 
@@ -85,9 +86,9 @@ def test_different_content_under_the_same_title_is_refused_as_a_twin(c: Componen
     first = _inbox(c, body="One.")
     with pytest.raises(ValidationFailedError) as caught:
         _inbox(c, body="Two.")
-    (finding,) = caught.value.details["findings"]
+    (finding,) = maps(caught.value.details["findings"])
     assert (finding["check"], finding["existing"]) == ("duplicate_entity", [first.ref])
-    assert "update it" in finding["reason"]
+    assert "update it" in as_str(finding["reason"])
 
 
 def test_an_explicit_id_retry_is_the_same_no_op_and_other_content_collides(c: Components) -> None:
@@ -140,9 +141,9 @@ def test_edge_narrows_a_link_walk(c: Components) -> None:
     assert page.total == 2
     with pytest.raises(InvalidFilterError) as caught:
         run(c.graph_router.query(backlinks_of="person/12", edge="sponsor"))
-    (finding,) = caught.value.details["findings"]
+    (finding,) = maps(caught.value.details["findings"])
     assert finding["check"] == "undeclared_edge"
-    assert {"origin_party", "mention"} <= set(finding["allowed"])
+    assert {"origin_party", "mention"} <= set(as_list(finding["allowed"]))
     with pytest.raises(InvalidArgumentError) as no_walk:
         run(c.graph_router.query(type_="project", edge="origin_party"))
     assert no_walk.value.details["argument"] == "edge"
@@ -160,7 +161,7 @@ def test_facet_counts_the_whole_match_set(c: Components) -> None:
     with pytest.raises(InvalidArgumentError) as caught:
         run(c.graph_router.query(type_="project", counts=["mood"]))
     assert caught.value.details["argument"] == "counts"
-    assert "status" in caught.value.details["allowed"]
+    assert "status" in as_list(caught.value.details["allowed"])
 
 
 def test_a_link_facet_counts_by_ref(c: Components) -> None:
@@ -219,8 +220,8 @@ def test_a_lifecycle_class_matches_its_values(c: Components) -> None:
     assert set(_refs(run(c.graph_router.query(type_="inbox", where={"status": "@open"})))) == {"inbox/1", "inbox/2"}
     with pytest.raises(InvalidFilterError) as caught:
         run(c.graph_router.query(type_="inbox", where={"status": "@live"}))
-    assert caught.value.details["findings"][0]["check"] == "invalid_value"
-    assert caught.value.details["findings"][0]["allowed"] == ["@open", "@done"]
+    assert maps(caught.value.details["findings"])[0]["check"] == "invalid_value"
+    assert maps(caught.value.details["findings"])[0]["allowed"] == ["@open", "@done"]
 
 
 @pytest.mark.parametrize(
@@ -235,8 +236,8 @@ def test_an_at_value_on_a_free_text_field_is_refused_only_when_it_names_a_class_
         return
     with pytest.raises(InvalidFilterError) as caught:
         run(c.graph_router.query(type_="project", where={"status": value}))
-    assert caught.value.details["findings"][0]["check"] == "invalid_value"
-    assert "free text" in caught.value.details["findings"][0]["reason"]
+    assert maps(caught.value.details["findings"])[0]["check"] == "invalid_value"
+    assert "free text" in as_str(maps(caught.value.details["findings"])[0]["reason"])
 
 
 def test_path_is_not_a_filter_nor_an_order(c: Components) -> None:
@@ -244,8 +245,8 @@ def test_path_is_not_a_filter_nor_an_order(c: Components) -> None:
     path = c.entity_store.locate(entity_ref("project", "136"))
     with pytest.raises(InvalidFilterError) as caught:
         run(c.graph_router.query(type_="project", where={"path": path}))
-    assert caught.value.details["findings"][0]["check"] == "undeclared_field"
-    assert caught.value.details["findings"][0]["field"] == "path"
+    assert maps(caught.value.details["findings"])[0]["check"] == "undeclared_field"
+    assert maps(caught.value.details["findings"])[0]["field"] == "path"
     for order in ("path", "uri"):
         with pytest.raises(Exception, match=r"bad_order|cannot order"):
             run(c.graph_router.query(type_="project", order=order))
@@ -259,11 +260,11 @@ def test_a_field_refusal_is_lean_and_names_where_the_whole_contract_is(c: Compon
     with pytest.raises(ValidationFailedError) as caught:
         run(c.entity_router.create(type_="project", title="Call Robin", fields={"mood": "good", "horizon": "someday"}, body="Notes.\n"))
     details = caught.value.details
-    (undeclared,) = [f for f in details["findings"] if f["check"] == "undeclared_field"]
+    (undeclared,) = [f for f in maps(details["findings"]) if f["check"] == "undeclared_field"]
     assert undeclared["field"] == "mood"
-    assert "horizon" in undeclared["allowed"]
-    (horizon,) = [f for f in details["findings"] if f["check"] == "invalid_value"]
-    assert horizon["spec"]["name"] == "horizon"
+    assert "horizon" in as_list(undeclared["allowed"])
+    (horizon,) = [f for f in maps(details["findings"]) if f["check"] == "invalid_value"]
+    assert dig(horizon, "spec", "name") == "horizon"
     assert (details["kind"], details["contract"]) == ("project", 'intro(kinds=["project"], purpose="write")')
     assert len(json.dumps(details)) < 2_000, "a refusal carries the cause, not the kind"
 
@@ -337,9 +338,21 @@ def test_a_summary_leaves_out_the_field_the_rows_when_already_says(c: Components
 def _related_before_the_match(monkeypatch: pytest.MonkeyPatch, owners: list[str]) -> None:
     """The reranker rates every related row above the one text match: the head a question's ranking produced in a2kay-e20a."""
     from a2kay.services.search import retrieval  # noqa: PLC0415 — only this test reaches the head
+    from a2kay.services.search.retrieval.plan import ref_to_uri  # noqa: PLC0415
+    from a2kay.services.search.retrieval.rank import Match, Ranked  # noqa: PLC0415
 
-    def head(self: Any, text: str, phrasings: Any, vectors: Any, schemas: Any, *, base: Any, allowed: Any, visibility: Any) -> Any:
-        related = tuple(retrieval._Match(str(retrieval.ref_to_uri(u)), "related") for u in owners)
+    def head(
+        self: object,
+        text: str,
+        phrasings: object,
+        vectors: object,
+        schemas: object,
+        *,
+        base: Ranked,
+        allowed: object,
+        visibility: object,
+    ) -> tuple[Match, ...]:
+        related = tuple(Match(str(ref_to_uri(u)), "related") for u in owners)
         return (*related, *(m for m in base.matches if m.tier == "text"))
 
     monkeypatch.setattr(retrieval.Retrieval, "_head", head)

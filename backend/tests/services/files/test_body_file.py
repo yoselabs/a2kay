@@ -10,6 +10,7 @@ from a2kay.core.typed_errors import InvalidArgumentError, SecretFileNameError
 from a2kay.services.files import body_file
 from a2kay.services.files.attachments import ATTACH_DIRS_ENV
 from a2kay.services.files.body_file import read_body_file
+from tests._helpers import as_list
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -71,7 +72,7 @@ def test_a_path_outside_the_folders_is_refused(desk: Path, tmp_path: Path) -> No
         read_body_file(str(outside), tmp_path / "vault")
     assert "attachment_path_not_allowed" in str(err.value)
     assert err.value.details["argument"] == "body_file.local_file"
-    assert str(desk) in err.value.details["allowed"]
+    assert str(desk) in as_list(err.value.details["allowed"])
 
 
 def test_a_folder_is_refused(desk: Path, tmp_path: Path) -> None:

@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.typed_errors import AppError
 from a2kay.wire.models import BodyEdit
-from tests._helpers import run
+from tests._helpers import as_str, maps, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -73,7 +73,7 @@ def test_a_partial_version_still_takes_edits_and_fields(c: Components) -> None:
 def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     blog = run(c.entity_router.create(type_="source", title="Vendor blog", body="x")).ref
-    first = {"date": "2026-10-01", "derived_from": [blog]}
+    first: dict[str, object] = {"date": "2026-10-01", "derived_from": [blog]}
     sig = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
     assessment = run(
         c.entity_router.create(
@@ -81,7 +81,7 @@ def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Component
         )
     ).ref
     run(c.entity_router.delete(ref=sig, force=True))
-    later = {"date": "2026-10-02", "derived_from": [blog]}
+    later: dict[str, object] = {"date": "2026-10-02", "derived_from": [blog]}
     namesake = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=later, body="x")).ref
     assert namesake != sig  # a deleted slug is not given out again (a2kay-p0h0.86)
     assert run(c.graph_router.query(backlinks_of=namesake)).items == []
@@ -92,7 +92,7 @@ def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Component
 def test_a_refused_delete_says_whether_a_link_is_in_the_body_or_a_field(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
     blog = run(c.entity_router.create(type_="source", title="Vendor blog", body="x")).ref
-    first = {"date": "2026-10-01", "derived_from": [blog]}
+    first: dict[str, object] = {"date": "2026-10-01", "derived_from": [blog]}
     sig = run(c.entity_router.create(type_="observation", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
     run(
         c.entity_router.create(
@@ -105,7 +105,7 @@ def test_a_refused_delete_says_whether_a_link_is_in_the_body_or_a_field(c: Compo
     )
     with pytest.raises(AppError) as err:
         run(c.entity_router.delete(ref=sig))
-    vias = sorted(link["via"] for link in err.value.details["links"])
+    vias = sorted(as_str(link["via"]) for link in maps(err.value.details["links"]))
     assert vias == ["body", "field:evidence"]
     assert "remove" in (err.value.hint or "") and "edits" in (err.value.hint or "")
     assert "referrers" not in err.value.details

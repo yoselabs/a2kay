@@ -20,7 +20,7 @@ from tests._helpers import run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
@@ -49,6 +49,12 @@ class _SearchSpy:
     def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType], reader: object = None) -> None:
         del vault, schemas, reader
         self.updated.extend(rels)
+
+    def forget_files(self, is_gone: Callable[[str], bool]) -> None:  # pragma: no cover - unused here
+        del is_gone
+
+    def mark_rebuilt(self) -> None:  # pragma: no cover - unused here
+        return None
 
     def remove_files(self, rels: Sequence[str]) -> None:  # pragma: no cover - unused here
         self.removed.extend(rels)

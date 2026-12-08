@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from fastmcp import Client
 from fastmcp.client.elicitation import ElicitResult
@@ -20,13 +20,15 @@ from mcp.types import TextContent, TextResourceContents
 
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import decider, untsv
+from tests._helpers import as_map, as_str, decider, dig, maps, run, untsv
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from fastmcp import FastMCP
+    from fastmcp.client.transports import FastMCPTransport
 
     from a2kay.app import Components
 
@@ -53,20 +55,20 @@ class Rig:
     server: FastMCP
     prompts: list[str] = field(default_factory=list)
 
-    def call(self, tool: str, args: dict[str, Any], *, answer: str | list[str] | None = None) -> Reply:
+    def call(self, tool: str, args: Mapping[str, object], *, answer: str | list[str] | None = None) -> Reply:
         """One tool call. ``answer``: what the owner answers an elicitation (``approve``,
         ``deny``, ``cancel``); ``None`` is a client that cannot elicit."""
         return asyncio.run(self._call(tool, args, answer))
 
-    async def _call(self, tool: str, args: dict[str, Any], answer: str | list[str] | None) -> Reply:
+    async def _call(self, tool: str, args: Mapping[str, object], answer: str | list[str] | None) -> Reply:
         async with self.client(answer) as client:
-            result = await client.call_tool(tool, args, raise_on_error=False)
+            result = await client.call_tool(tool, dict(args), raise_on_error=False)
         texts = [b.text for b in result.content if isinstance(b, TextContent)]
         raw = texts[0] if texts else json.dumps(result.structured_content)
         data = result.structured_content if result.structured_content is not None else untsv(json.loads(raw))
-        return Reply(raw=raw, data=data, error=result.is_error)
+        return Reply(raw=raw, data=as_map(data), error=result.is_error)
 
-    def client(self, answer: str | list[str] | None = None) -> Client[Any]:
+    def client(self, answer: str | list[str] | None = None) -> Client[FastMCPTransport]:
         if answer is None:
             return Client(self.server)
 
@@ -95,20 +97,24 @@ class Rig:
 @dataclass(frozen=True)
 class Reply:
     raw: str
-    data: Any
+    data: dict[str, object]
     error: bool
 
     @property
     def code(self) -> str | None:
-        return self.data["error"]["code"] if self.error and isinstance(self.data, dict) else None
+        return as_str(dig(self.data, "error", "code")) if self.error else None
+
+    def rows(self, key: str) -> list[dict[str, object]]:
+        """The rows under ``key`` (``items``, ``results``, ``links``); none when the reply leaves it out."""
+        return maps(self.data.get(key, []))
+
+    def at(self, *path: str | int) -> object:
+        """The value at ``path`` under the reply."""
+        return dig(self.data, *path)
 
     def leaked(self) -> list[str]:
         blob = self.raw + json.dumps(self.data, ensure_ascii=False)
         return [c for c in CANARIES if c in blob]
-
-
-def _run(awaitable: Any) -> Any:
-    return asyncio.run(awaitable)
 
 
 def build(tmp_path: Path) -> Rig:
@@ -117,10 +123,18 @@ def build(tmp_path: Path) -> Rig:
     e = c.entity_router
     refs: dict[str, str] = {}
 
-    def make(key: str, **kwargs: Any) -> str:
-        if kwargs.get("type_") == "decision":
-            kwargs["fields"] = {**decider(e), **kwargs.get("fields", {})}
-        ref = str(_run(e.create(**kwargs)).ref)
+    def make(
+        key: str,
+        *,
+        type_: str,
+        title: str,
+        body: str,
+        parent: str | None = None,
+        fields: dict[str, object] | None = None,
+    ) -> str:
+        if type_ == "decision":
+            fields = {**decider(e), **(fields or {})}
+        ref = run(e.create(type_=type_, title=title, body=body, parent=parent, fields=fields)).ref
         refs[key] = ref
         return ref
 

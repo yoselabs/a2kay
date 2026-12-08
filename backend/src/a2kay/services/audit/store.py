@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Self
+from typing import Self
 
 from jsonl_log import JsonlLog, LogClosedError, read
 from pydantic import BaseModel, Field, field_validator
@@ -45,7 +45,7 @@ class AuditEntry(BaseModel):
     principal: str | None = None
     session_id: str | None = None
     verb: str
-    args_redacted: dict[str, Any]  # captured verb kwargs (wire envelope) — A2K-NO-DICT-STR-ANY disabled by design
+    args_redacted: dict[str, object]  # captured verb kwargs (wire envelope) — A2K-NO-DICT-STR-ANY disabled by design
     result: str  # 'ok' | 'warn:<reason>' | 'error:<reason>'
     latency_ms: int
     trace_id: str = Field(default_factory=lambda: str(uuid.uuid4()))

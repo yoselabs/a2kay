@@ -17,7 +17,7 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path  # noqa: TC003 — the shared options' annotation is read at run time
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated
 
 import verbs
 from a2effect import AppError
@@ -33,8 +33,14 @@ from a2kay.services.asks import open_count_line
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from contextlib import AbstractAsyncContextManager
 
     from verb_cli import FlagSpec
+
+    # `verbs` exports `CliHooks` but not the `Cli` that `App.cli` returns; the shelf follow-up is to export it.
+    from verbs._cli import Cli
+
+    from a2kay.app import Components
 
 
 @dataclass(frozen=True)
@@ -82,10 +88,10 @@ def _shortcuts(app: verbs.App) -> dict[str, tuple[str, str]]:
     return out
 
 
-def _payload(result: Any) -> Any:
+def _payload(result: object) -> object:
     """A verb result as JSON data (pydantic model, list of models, or plain value)."""
 
-    def dump(x: Any) -> Any:
+    def dump(x: object) -> object:
         return x.model_dump(mode="json") if isinstance(x, BaseModel) else x
 
     if isinstance(result, BaseModel):
@@ -95,20 +101,20 @@ def _payload(result: Any) -> Any:
     return result
 
 
-def _open_asks_notice(components: Any) -> list[str]:
+def _open_asks_notice(components: Components) -> list[str]:
     """The open-asks line an MCP result would carry, for the stderr of a verb run in this process."""
     line = open_count_line(components.graph)
     return [] if line is None else [line]
 
 
-def _spoke_for_run(components: Any) -> Any:
+def _spoke_for_run(components: Components) -> AbstractAsyncContextManager[str]:
     """The internal spoke over ``components``, served for one job run by hand."""
     from a2kay.serve import serve_internal_spoke  # noqa: PLC0415 — the server stack loads only for a job run
 
     return serve_internal_spoke(components)
 
 
-async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, Any]) -> Any:
+async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, object]) -> object:
     """Run ``name`` on the server that owns the vault; its value comes back, its notices go to stderr, its refusal is raised."""
     from a2kay.cli import through_server  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
@@ -125,7 +131,8 @@ async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, A
     text = blocks[0] if blocks else ""
     print_notices(blocks[1:])
     if result.is_error:
-        envelope = (result.structured_content or {}).get("error") or {}
+        raw_envelope = (result.structured_content or {}).get("error")
+        envelope: dict[str, object] = raw_envelope if isinstance(raw_envelope, dict) else {}
         exc = error_for(envelope)
         if exc is not None:
             raise exc
@@ -138,21 +145,23 @@ async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, A
 
 
 class _Runner:
-    """The hooks of one CLI: what runs a verb, prints its value, and says how it exits."""
+    """The hooks of one CLI: what runs a verb, prints its value, and says how it exits.
 
-    def __init__(self) -> None:
-        self.cli: verbs.Cli
+    `cli` is set by `_build` right after the hooks are bound: the hooks are the runner's methods, so the runner exists first.
+    """
+
+    cli: Cli
 
     def specs(self, name: str) -> list[FlagSpec]:
         slug, leaf = _split(name)
         specs: list[FlagSpec] = self.cli.groups[slug].specs(leaf)
         return specs
 
-    def checked(self, name: str, kwargs: dict[str, Any]) -> None:
+    def checked(self, name: str, kwargs: dict[str, object]) -> None:
         """The refusals a2kay makes before any vault opens: an object-typed argument that is not an object."""
         refuse_non_object(self.specs(name), kwargs)
 
-    async def call(self, name: str, kwargs: dict[str, Any]) -> Any:
+    async def call(self, name: str, kwargs: dict[str, object]) -> object:
         """Run one verb: in this process, which owns the vault for the one call; or on the server that owns it."""
         opts: GlobalOptions = verbs.shared()
         self.checked(name, kwargs)
@@ -181,11 +190,11 @@ class _Runner:
         print_notices(notices)
         return result
 
-    def render(self, _name: str, value: Any) -> str:
+    def render(self, _name: str, value: object) -> str:
         opts: GlobalOptions = verbs.shared()
         return render(_payload(value), tsv=not opts.as_json)
 
-    def exit_for(self, name: str, value: Any) -> int:
+    def exit_for(self, name: str, value: object) -> int:
         return exit_for(_split(name), _payload(value))
 
     def render_error(self, exc: Exception) -> str | None:
@@ -197,7 +206,7 @@ def _listing(title: str, rows: Mapping[str, str]) -> str:
     return f"{title}:\n" + "\n".join(f"  {name:<{width}}  {text}" for name, text in rows.items())
 
 
-async def _build(own_commands: Mapping[str, str] | None = None) -> tuple[verbs.Cli, _Runner]:
+async def _build(own_commands: Mapping[str, str] | None = None) -> tuple[Cli, _Runner]:
     app = _cli_app()
     shortcuts = _shortcuts(app)
     named = ", ".join(f"{name} ({slug} {leaf})" for name, (slug, leaf) in sorted(shortcuts.items()))
@@ -239,7 +248,7 @@ async def write_verb_table() -> None:
     verb_table.write(*await table())
 
 
-def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, Any]]:
+def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, object]]:
     """The verb a command line runs and the arguments it passes, without opening any vault: what a route's
     terminal spelling is checked against (ADR 0068). A usage error exits 2, as it would at the terminal."""
     cli, runner = asyncio.run(_build())

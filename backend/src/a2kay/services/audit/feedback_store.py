@@ -28,7 +28,6 @@ if TYPE_CHECKING:
     import builtins
     from collections.abc import Callable, Mapping
     from pathlib import Path
-    from typing import Any
 
     from a2kay.core.layout import VaultLayout
     from a2kay.services.audit.store import AuditEntry, AuditStore
@@ -72,13 +71,13 @@ class FeedbackRecord(BaseModel):
         return value if value is None or isinstance(value, str) else str(value)
 
     @classmethod
-    def from_frontmatter(cls, *, path: str, frontmatter: Mapping[str, Any]) -> FeedbackRecord:
+    def from_frontmatter(cls, *, path: str, frontmatter: Mapping[str, object]) -> FeedbackRecord:
         """Read a stored report. A key the author left empty falls back to its default
         rather than becoming the string `"None"`, under the shared absence rule."""
         present = {key: value for key, value in frontmatter.items() if not is_empty(value)}
         return cls.model_validate({**present, "path": path})
 
-    def frontmatter(self) -> dict[str, Any]:
+    def frontmatter(self) -> dict[str, object]:
         """The file's frontmatter: every field except `path`, empties dropped."""
         return prune_dict(self.model_dump(mode="json", exclude={"path"}))
 

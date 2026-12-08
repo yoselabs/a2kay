@@ -47,7 +47,7 @@ def client_statuses(
     env: Mapping[str, str] = os.environ,
     applications: Sequence[Path] | None = None,
 ) -> tuple[ClientStatus, ...]:
-    """Claude Code, Claude Desktop and OpenCode, in menu order."""
+    """Every client the shelf's mcp-clients knows (Claude Code, Claude Desktop, OpenCode, Codex), in menu order."""
     return tuple(
         ClientStatus(s.name, _WORDING[s.state]) for s in mcp_clients.client_statuses(_SERVER, home, applications=applications, env=env)
     )

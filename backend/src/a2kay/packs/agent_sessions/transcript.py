@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -86,7 +86,7 @@ def read_transcript(path: Path) -> Transcript:
     return Transcript(sid, entrypoint, cwd, branch, first_human, last_at, tuple(turns))
 
 
-def _turns(entry: dict[str, Any]) -> list[tuple[Role, str]]:
+def _turns(entry: dict[str, object]) -> list[tuple[Role, str]]:
     kind = entry.get("type")
     message = entry.get("message")
     content = message.get("content") if isinstance(message, dict) else None
@@ -99,7 +99,7 @@ def _turns(entry: dict[str, Any]) -> list[tuple[Role, str]]:
         for block in blocks:
             if not isinstance(block, dict):
                 continue
-            block = cast("dict[str, Any]", block)
+            block = cast("dict[str, object]", block)
             if block.get("type") == "text" and str(block.get("text", "")).strip():
                 out.append(("agent", clip(str(block["text"]), TURN_CHARS)))
             elif block.get("type") == "tool_use":
@@ -114,18 +114,19 @@ def _texts(content: object) -> list[str]:
     texts: list[str] = []
     for block in cast("list[object]", content):
         if isinstance(block, dict):
-            entry = cast("dict[str, Any]", block)
+            entry = cast("dict[str, object]", block)
             if entry.get("type") == "text":
                 texts.append(str(entry.get("text", "")))
     return texts
 
 
-def tool_line(block: dict[str, Any]) -> str:
+def tool_line(block: dict[str, object]) -> str:
     args = block.get("input")
     summary = ""
     if isinstance(args, dict):
         picked = next((args[k] for k in _SUMMARY_KEYS if isinstance(args.get(k), str)), None)
-        summary = picked if picked is not None else next((v for v in args.values() if isinstance(v, str)), "")
+        values: list[object] = list(args.values())
+        summary = picked if picked is not None else next((v for v in values if isinstance(v, str)), "")
     return f"{block.get('name', 'tool')}: {clip(' '.join(summary.split()), _TOOL_CHARS)}".rstrip(": ")
 
 
@@ -137,7 +138,7 @@ def text_or_none(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def json_line(raw: bytes) -> dict[str, Any]:
+def json_line(raw: bytes) -> dict[str, object]:
     try:
         value = json.loads(raw)
     except ValueError:

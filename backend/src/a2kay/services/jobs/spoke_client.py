@@ -27,7 +27,7 @@ import contextlib
 import dataclasses
 import json
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from pydantic import BaseModel
 
@@ -37,6 +37,8 @@ from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
+
+    from a2kay.transport.endpoint import Session, ToolResult
 
 # Opening the MCP session (connect + ``initialize`` handshake) over the loopback
 # spoke is sub-millisecond in the happy path. Under a burst of concurrent job
@@ -61,12 +63,12 @@ class JobSpokeError(RuntimeError):
     ``envelope`` is the error envelope the server sent, when it sent one.
     """
 
-    def __init__(self, msg: str, *, envelope: dict[str, Any] | None = None) -> None:
+    def __init__(self, msg: str, *, envelope: dict[str, object] | None = None) -> None:
         super().__init__(msg)
         self.envelope = envelope
 
 
-def rehydrate(envelope: dict[str, Any]) -> BaseException:
+def rehydrate(envelope: dict[str, object]) -> BaseException:
     """The typed error an envelope v2 stands for, as the verb raised it in-process
     (:func:`~a2kay.core.typed_errors.error_for`), so a job branches on a spoke failure the way
     an in-process caller does (self-correcting-errors). An unknown code is a
@@ -114,16 +116,16 @@ class SpokeClient:
         self._url = url
         self._token = token
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._client: Any = None
+        self._client: Session | None = None
 
-    def _run(self, coro: Coroutine[Any, Any, Any]) -> Any:
+    def _run(self, coro: Coroutine[object, object, object]) -> object:
         loop = self._loop
         if loop is None:
             msg = "spoke client has no loop — _ensure() was not called or close() already ran"
             raise RuntimeError(msg)
         return loop.run_until_complete(coro)
 
-    def _ensure(self) -> Any:
+    def _ensure(self) -> Session:
         if self._client is not None:
             return self._client
         last: BaseException | None = None
@@ -148,7 +150,7 @@ class SpokeClient:
         )
         raise JobSpokeError(msg)
 
-    def invoke(self, name: str, /, **kwargs: Any) -> Any:
+    def invoke(self, name: str, /, **kwargs: object) -> object:
         """Call verb ``name`` over the spoke; return its decoded result (a dict/list).
 
         Maps ``type_``/``id_`` onto their wire aliases, then calls the tool. A
@@ -159,14 +161,14 @@ class SpokeClient:
         return self._run(self._call(client, name, args))
 
     @staticmethod
-    async def _call(client: Any, name: str, args: dict[str, Any]) -> Any:
+    async def _call(client: Session, name: str, args: dict[str, object]) -> object:
         result = await client.call_tool(name, args, raise_on_error=False)
-        if getattr(result, "is_error", False):
-            structured = getattr(result, "structured_content", None) or {}
-            envelope = structured.get("error") if isinstance(structured, dict) else None
+        if result.is_error:
+            structured = result.structured_content or {}
+            envelope = structured.get("error")
             if isinstance(envelope, dict):
-                raise rehydrate(cast("dict[str, Any]", envelope))
-            prose = result.content[0].text if getattr(result, "content", None) else f"spoke call {name!r} failed"
+                raise rehydrate(cast("dict[str, object]", envelope))
+            prose = getattr(result.content[0], "text", "") if result.content else f"spoke call {name!r} failed"
             raise JobSpokeError(prose)
         return _decode(result)
 
@@ -182,7 +184,7 @@ class SpokeClient:
                 self._loop = None
 
 
-def _decode(result: Any) -> Any:
+def _decode(result: ToolResult) -> object:
     """The verb's JSON-native output, in the shape :func:`_rehydrate` expects.
 
     FastMCP exposes a call result two ways: ``data`` (deserialized to the natural
@@ -210,12 +212,12 @@ def _decode(result: Any) -> Any:
         # A list verb has no output schema (the shelf's servers leave it out): FastMCP answers the array as one text block,
         # and nothing for an empty one. No verb the spoke serves returns None, so no content is the empty list.
         texts = [getattr(block, "text", "") for block in result.content]
-        empty: list[Any] = []
+        empty: list[object] = []
         return _json_or_text(texts[0]) if texts else empty
     return data
 
 
-def _json_or_text(text: str) -> Any:
+def _json_or_text(text: str) -> object:
     try:
         return json.loads(text)
     except json.JSONDecodeError:
@@ -235,10 +237,10 @@ def _client_version() -> str:
         return "0.0.0"
 
 
-def _server_version(client: Any) -> str | None:
+def _server_version(client: Session) -> str | None:
     """The serve process's advertised version, if the handshake carried one."""
-    server_info = getattr(getattr(client, "initialize_result", None), "serverInfo", None)
-    return getattr(server_info, "version", None)
+    initialized = client.initialize_result
+    return initialized.serverInfo.version if initialized is not None else None
 
 
 __all__ = ["JobSpokeError", "JobVersionError", "SpokeClient", "check_version", "rehydrate"]

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from types import SimpleNamespace
-from typing import Any
+from typing import override
 
 import pytest
 
@@ -22,6 +21,8 @@ from a2kay.bootstrap.jobs.write_call_minutes import (
 )
 from a2kay.core.call_shortlist import Entry
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.wire.models import AttachmentInfo, AttachmentResult, EntityMeta, EntityRead
+from tests._helpers import FakeCtxBase
 
 _EMPTY = "## Summary\nA harbor call.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n"
 
@@ -48,20 +49,36 @@ def test_a_three_section_draft_is_kept_as_written() -> None:
     assert _draft(_EMPTY) == _EMPTY
 
 
-def _call(texts: dict[str, str], produced_at: dict[str, str]) -> tuple[Any, Any]:
+class _Ctx(FakeCtxBase):
+    """A context that serves the bytes of the attachments by name; nothing else is asked of it."""
+
+    def __init__(self, data: dict[str, bytes]) -> None:
+        self.data = data
+
+    @override
+    def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
+        assert name is not None
+        return AttachmentResult(ref=ref, name=name, bytes=self.data[name])
+
+
+def _call(texts: dict[str, str], produced_at: dict[str, str]) -> tuple[_Ctx, EntityRead]:
     """A pending call holding one transcript attachment per name, and a context that serves their bytes."""
     data = {name: text.encode() for name, text in texts.items()}
-    attachments = [SimpleNamespace(role="transcript", name=name, sha256=hashlib.sha256(raw).hexdigest()) for name, raw in data.items()]
+    attachments = [
+        AttachmentInfo(name=name, media_type="text/markdown", size=len(raw), role="transcript", sha256=hashlib.sha256(raw).hexdigest())
+        for name, raw in data.items()
+    ]
     records = [{"file": name, "kind": "transcript", "produced_at": at} for name, at in produced_at.items()]
-    held = SimpleNamespace(
+    held = EntityRead(
         ref="conversation/2026-03-13_09-38-42Z",
+        type="conversation",
+        id="2026-03-13_09-38-42Z",
         title="Call",
         body="",
         fields={"records": records, "speakers": []},
-        meta=SimpleNamespace(attachments=attachments),
+        meta=EntityMeta(version="v1", attachments=attachments),
     )
-    ctx = SimpleNamespace(attachment=lambda ref, name: SimpleNamespace(bytes=data[name]))
-    return ctx, held
+    return _Ctx(data), held
 
 
 def _sent(prompt: str) -> list[str]:

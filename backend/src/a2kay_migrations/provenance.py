@@ -22,7 +22,7 @@ rewritten (as flow lists), in place; every other line of the file stays.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
@@ -92,7 +92,7 @@ def _stamp(path: Path, *, skipped_into: list[str], rel: str) -> str | None:
     return kind
 
 
-def _judgement(text: str, kinds: Collection[str] = tuple(REQUIRES)) -> tuple[re.Match[str], str, dict[str, Any]] | None:
+def _judgement(text: str, kinds: Collection[str] = tuple(REQUIRES)) -> tuple[re.Match[str], str, dict[str, object]] | None:
     """The front matter match, kind and fields of a note that is a decision, question, assessment or option."""
     match = _FRONT.match(text)
     found = _TYPE.search(match["front"]) if match is not None else None
@@ -104,7 +104,7 @@ def _judgement(text: str, kinds: Collection[str] = tuple(REQUIRES)) -> tuple[re.
         return None
     if not isinstance(front, dict) or front.get("type") != found["kind"]:
         return None
-    return match, cast("str", found["kind"]), cast("dict[str, Any]", front)
+    return match, cast("str", found["kind"]), cast("dict[str, object]", front)
 
 
 def _notes(root: Path) -> list[Path]:

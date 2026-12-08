@@ -8,17 +8,14 @@ model load would pass whether or not the cold path touched it.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import itertools
-import logging
 import sqlite3
 import threading
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 from fastmcp import Client
 
-from a2kay.app import build_components
 from a2kay.core.sensitivity import FULL
 from a2kay.serve import build_serve_server
 from a2kay.services import indexes as indexes_module
@@ -28,13 +25,18 @@ from a2kay.services.search.find_gate import FindGate
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search.warm import make_search_warm_service
 from tests._helpers import run
-from tests._vault import init_and_build, init_plugin_vault, install_fixture_kinds
+from tests._vault import init_and_build
+from tests.services.search._warm_support import components, fake_documents, fake_vector, poll, refuse_model
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Coroutine, Iterator
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.core.schema import EntityType
+    from a2kay.core.sliced import Breather
+    from a2kay.services.search.index import BuildStats
+    from a2kay.services.search.index.vectors import CachedSlice, Coverage
 
 
 #: The real functions, taken before the autouse fixture replaces them: one test drives them over a counting fake model.
@@ -46,54 +48,30 @@ class _FakeLlama:
 
     loads: ClassVar[list[int]] = []
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, **kwargs: object) -> None:
         if not kwargs.get("vocab_only"):
             self.loads.append(1)
 
     def tokenize(self, text: bytes, add_bos: bool = True) -> list[int]:  # noqa: FBT002 — llama_cpp's signature
         return list(range(min(len(text), 8)))
 
+    def detokenize(self, tokens: list[int], /) -> bytes:  # the `LlamaModel` protocol; a text of 8 tokens is never cut
+        return bytes(tokens)
+
     def embed(self, texts: list[str], normalize: bool = True) -> list[list[float]]:  # noqa: FBT002
         return [[0.1] * embed.EMBED_DIM for _ in texts]
 
 
-def _no_model(*_args: object, **_kwargs: object) -> Any:
-    msg = "the embedding model must not load on this path"
-    raise AssertionError(msg)
-
-
-def _fake_vector(text: str) -> list[float]:
-    digest = hashlib.sha256(text.encode()).digest()
-    return [digest[i % len(digest)] / 255.0 for i in range(embed.EMBED_DIM)]
-
-
-def _fake_documents(texts: list[str]) -> list[list[float]]:
-    return [_fake_vector(t) for t in texts]
-
-
 @pytest.fixture(autouse=True)
 def no_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(embed, "embed_documents", _no_model)
-    monkeypatch.setattr(embed, "embed_query", _no_model)
+    monkeypatch.setattr(embed, "embed_documents", refuse_model)
+    monkeypatch.setattr(embed, "embed_query", refuse_model)
 
 
 @pytest.fixture
 def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(embed, "embed_documents", _fake_documents)
-    monkeypatch.setattr(embed, "embed_query", _fake_vector)
-
-
-def _components(tmp_path: Path) -> Components:
-    vault, config = tmp_path / "vault", tmp_path / "cfg"
-    layout = init_plugin_vault("kay-test", vault_root=vault, config_root=config, plugin="numbered")
-    install_fixture_kinds(layout.ontology_dir)
-    notes = layout.vault_root / "Notes"
-    notes.mkdir(parents=True, exist_ok=True)
-    # Written by hand before the process started: the older file a cold build must still find.
-    (notes / "zephyr-notes.md").write_text(
-        "---\ntype: note\ntitle: Zephyr notes\n---\n# Zephyr\nThe quorvex relay predates every entity.\n", encoding="utf-8"
-    )
-    return build_components("kay-test", vault_root=vault, config_root=config)
+    monkeypatch.setattr(embed, "embed_documents", fake_documents)
+    monkeypatch.setattr(embed, "embed_query", fake_vector)
 
 
 #: The hand-written note every vault here starts with.
@@ -126,7 +104,7 @@ def _counting(monkeypatch: pytest.MonkeyPatch, cls: type, name: str) -> list[int
 
 
 def test_cold_lex_search_never_loads_the_model(tmp_path: Path) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     assert c.search.is_built() is False
 
     res = run(c.search_router.search(query="quorvex", mode="lex"))
@@ -139,7 +117,7 @@ def test_cold_lex_search_never_loads_the_model(tmp_path: Path) -> None:
 
 
 def test_a_create_before_the_first_search_and_an_older_file_are_both_found(tmp_path: Path) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     _create(c, "21", "# Zephyr\nThe quorvex relay was also written through the verb.\n")
 
     refs = {h.ref for h in run(c.search_router.search(query="quorvex", mode="lex")).items}
@@ -151,7 +129,7 @@ def test_a_create_before_the_first_search_and_an_older_file_are_both_found(tmp_p
 
 
 def test_a_cold_search_does_not_rebuild_the_graph(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     graph_rebuilds = _counting(monkeypatch, indexes_module.GraphIndex, "walk")
     walks: list[object] = []
     monkeypatch.setattr(indexes_module, "index_vault", lambda *a, **k: walks.append(a))
@@ -179,7 +157,7 @@ def test_an_empty_vault_builds_once(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_a_different_marker_forces_a_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     run(c.search_router.search(query="quorvex", mode="lex"))
     c.search._conn.execute("UPDATE search_meta SET value = 'some/other-model:768:1' WHERE key = 'built'")
     assert c.search.is_built() is False
@@ -195,14 +173,14 @@ def test_a_different_marker_forces_a_rebuild(tmp_path: Path, monkeypatch: pytest
 
 
 def test_a_create_never_embeds_and_the_backlog_fills_later(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     run(c.search_router.search(query="quorvex", mode="lex"))  # built, model never loaded
 
     _create(c, "22", "# Zephyr\nThe blarnvex scheduler.\n")
 
     pending = "SELECT count(*) FROM search_chunks WHERE file LIKE ? AND emb IS NULL"
     assert _count(c.search, pending, ["%22-p22%"]) > 0
-    monkeypatch.setattr(embed, "embed_documents", _fake_documents)
+    monkeypatch.setattr(embed, "embed_documents", fake_documents)
     assert c.search.embed_pending() > 0
     assert _count(c.search, "SELECT count(*) FROM search_chunks WHERE emb IS NULL") == 0
 
@@ -212,16 +190,16 @@ def test_a_create_never_embeds_and_the_backlog_fills_later(tmp_path: Path, monke
 
 @pytest.mark.usefixtures("fake_model")
 def test_unembedded_rows_are_skipped_by_vec_and_found_by_lex(tmp_path: Path) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     c.search.build(c.layout.vault_root, c.ontology.schemas)
 
-    assert c.search.vec(_fake_vector("quorvex"), 10, visibility=FULL) == []
+    assert c.search.vec(fake_vector("quorvex"), 10, visibility=FULL) == []
     assert c.search.lex("quorvex", 10, visibility=FULL)
     hybrid = run(c.search_router.search(query="quorvex")).items
     assert [h.ref for h in hybrid] == [_OLDER]
 
     c.search.embed_pending()
-    assert c.search.vec(_fake_vector("quorvex"), 10, visibility=FULL)
+    assert c.search.vec(fake_vector("quorvex"), 10, visibility=FULL)
 
 
 # 8 ---------------------------------------------------------------------------
@@ -229,13 +207,13 @@ def test_unembedded_rows_are_skipped_by_vec_and_found_by_lex(tmp_path: Path) -> 
 
 @pytest.mark.usefixtures("fake_model")
 def test_the_warm_service_builds_and_drains_the_backlog(tmp_path: Path) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     service = make_search_warm_service(c, settle=0.0, tick=0.01)
 
     async def _drive() -> None:
         task = asyncio.create_task(service(None))
         try:
-            await _poll(lambda: c.search.is_built() and not c.search.pending(1))
+            await poll(lambda: c.search.is_built() and not c.search.pending(1))
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -248,22 +226,11 @@ def test_the_warm_service_builds_and_drains_the_backlog(tmp_path: Path) -> None:
 
 #: How long `_drive_until` waits for its condition. It returns the moment the condition holds, so the limit costs a passing
 #: run nothing; a count of 10 ms sleeps (500, 5 s of sleeping) ended early under a loaded gate and failed `[] == [1500]`.
-_DRIVE_LIMIT = 60.0
-
-
-async def _poll(done: Callable[[], bool]) -> None:
-    """Wait for ``done`` to hold, at most ``_DRIVE_LIMIT``; the caller's assertion says what failed."""
-    for _ in range(int(_DRIVE_LIMIT / 0.01)):  # each sleep lasts at least 10 ms, so a loaded host only lengthens the wait
-        if done():
-            return
-        await asyncio.sleep(0.01)
-
-
-def _drive_until(service: Callable[[Any], Any], done: Callable[[], bool]) -> None:
+def _drive_until(service: Callable[[object], Coroutine[object, object, None]], done: Callable[[], bool]) -> None:
     async def _drive() -> None:
         task = asyncio.create_task(service(None))
         try:
-            await _poll(done)
+            await poll(done)
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -272,12 +239,12 @@ def _drive_until(service: Callable[[Any], Any], done: Callable[[], bool]) -> Non
 
 
 def test_the_warm_service_loads_both_rerankers_once_before_the_embedder_settles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     events: list[str] = []
 
     def documents(texts: list[str]) -> list[list[float]]:
         events.append("embed")
-        return _fake_documents(texts)
+        return fake_documents(texts)
 
     def load(model: str = rerank.DEFAULT) -> None:
         assert rerank.warming(model), "a find during the load must see it claimed"
@@ -311,7 +278,7 @@ def test_warm_up_scores_once_per_reranker_at_a_finds_shape(monkeypatch: pytest.M
 
 
 def test_the_warm_service_loads_the_embedder_even_when_nothing_is_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     queries: list[str] = []
     monkeypatch.setattr(c.search, "pending", lambda _limit: [])  # a vault whose chunks all carry vectors already
     monkeypatch.setattr(embed, "embed_query", lambda text: queries.append(text) or [0.0])
@@ -320,7 +287,7 @@ def test_the_warm_service_loads_the_embedder_even_when_nothing_is_pending(tmp_pa
 
 
 def test_with_nothing_pending_the_embedder_loads_without_the_settle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     queries: list[str] = []
     monkeypatch.setattr(c.search, "pending", lambda _limit: [])
     monkeypatch.setattr(embed, "embed_query", lambda text: queries.append(text) or [0.0])
@@ -344,12 +311,19 @@ def test_the_embedder_loads_once_before_it_is_ready_even_when_every_vector_is_ca
 
     gguf = tmp_path / "model.gguf"
     gguf.write_bytes(b"")
-    settings = {k: v for k, v in embed._SETTINGS.items() if k not in {"repo_id", "filename"}}
     _FakeLlama.loads.clear()
     for name, tokens in (("_embedder", 512), ("_long_embedder", embed.LONG_MAX_TOKENS)):
-        monkeypatch.setattr(
-            embed, name, LlamaCppEmbedder(model_id=embed.MODEL_NAME, path=gguf, max_tokens=tokens, loader=_FakeLlama, **settings)
+        embedder = LlamaCppEmbedder(
+            model_id=embed.MODEL_NAME,
+            path=gguf,
+            max_tokens=tokens,
+            loader=_FakeLlama,
+            dim=embed._SETTINGS["dim"],
+            pooling=embed._SETTINGS["pooling"],
+            query_prefix=embed._SETTINGS["query_prefix"],
+            document_prefix=embed._SETTINGS["document_prefix"],
         )
+        monkeypatch.setattr(embed, name, embedder)
     monkeypatch.delenv(
         embed.FAKE_MODELS_ENV
     )  # the suite fakes models by env; this test counts loads of the real embedder over a fake Llama
@@ -357,7 +331,7 @@ def test_the_embedder_loads_once_before_it_is_ready_even_when_every_vector_is_ca
     monkeypatch.setattr(embed, "embed_query", _REAL_EMBED_QUERY)
     monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
     monkeypatch.setattr(rerank, "score", lambda _q, passages, model=rerank.DEFAULT: [0.5] * len(passages))
-    c = _components(tmp_path)
+    c = components(tmp_path)
     models = search_warm.rerank_models()
     # A first start embeds everything, which fills the embedding cache ...
     _drive_until(
@@ -386,9 +360,9 @@ def test_the_embedder_loads_once_before_it_is_ready_even_when_every_vector_is_ca
 
 
 def test_a_bulk_embed_pass_still_waits_out_the_settle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     calls: list[int] = []
-    monkeypatch.setattr(embed, "embed_documents", lambda texts: calls.append(len(texts)) or _fake_documents(texts))
+    monkeypatch.setattr(embed, "embed_documents", lambda texts: calls.append(len(texts)) or fake_documents(texts))
     monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
     monkeypatch.setattr(rerank, "score", lambda _q, passages, model=rerank.DEFAULT: [0.5] * len(passages))
     _create(c, "1", "Quorvex relay notes.")
@@ -404,7 +378,7 @@ def test_a_bulk_embed_pass_still_waits_out_the_settle(tmp_path: Path, monkeypatc
 
 
 def test_both_rerankers_are_claimed_from_the_start_and_released_on_shutdown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     seen: list[tuple[bool, bool]] = []
     release = threading.Event()
     monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: release.wait(10))
@@ -453,7 +427,7 @@ def test_a_reranker_load_that_blocks_its_thread_leaves_the_event_loop_turns(monk
 def test_a_missing_reranker_does_not_stop_the_warm_service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from a2kay.core.typed_errors import SearchAssetMissingError  # noqa: PLC0415
 
-    c = _components(tmp_path)
+    c = components(tmp_path)
     tried: list[str] = []
 
     def missing(model: str = rerank.DEFAULT) -> None:
@@ -475,12 +449,12 @@ def test_a_missing_reranker_does_not_stop_the_warm_service(tmp_path: Path, monke
 def blocked_build(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[threading.Event, threading.Event]]:
     """``SearchStore.build`` that signals it started and waits to be released."""
     started, release = threading.Event(), threading.Event()
-    original: Callable[..., Any] = SearchStore.build
+    original = SearchStore.build
 
-    def build(self: SearchStore, *args: object, **kwargs: object) -> object:
+    def build(self: SearchStore, vault: Path, schemas: dict[str, EntityType]) -> BuildStats:
         started.set()
         release.wait(timeout=30)
-        return original(self, *args, **kwargs)
+        return original(self, vault, schemas)
 
     monkeypatch.setattr(SearchStore, "build", build)
     yield started, release
@@ -489,7 +463,7 @@ def blocked_build(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[threading.E
 
 def test_serve_is_ready_before_the_index_is(tmp_path: Path, blocked_build: tuple[threading.Event, threading.Event]) -> None:
     started, release = blocked_build
-    c = _components(tmp_path)
+    c = components(tmp_path)
     server = build_serve_server(c)
 
     async def _drive() -> bool:
@@ -508,7 +482,7 @@ def test_serve_is_ready_before_the_index_is(tmp_path: Path, blocked_build: tuple
 
 def test_another_verb_completes_while_a_cold_search_builds(tmp_path: Path, blocked_build: tuple[threading.Event, threading.Event]) -> None:
     started, release = blocked_build
-    c = _components(tmp_path)
+    c = components(tmp_path)
 
     async def _drive() -> tuple[bool, list[str]]:
         search = asyncio.create_task(c.search_router.search(query="quorvex", mode="lex"))
@@ -537,7 +511,7 @@ def test_the_background_pass_defaults_to_small_batches_and_half_the_cores(monkey
 
 
 def test_the_embedder_loads_with_its_threads_capped(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[dict[str, Any]] = []
+    seen: list[dict[str, object]] = []
     fake = type("Llama", (), {"__init__": lambda _self, **kw: seen.append(kw)})
     monkeypatch.setattr("llama_cpp.Llama", fake)
     monkeypatch.setattr(embed, "available_cpus", lambda: 8)
@@ -575,7 +549,7 @@ def test_the_find_gate_waits_out_a_running_find_and_the_grace_after_it() -> None
 
 
 def _three_pending(tmp_path: Path) -> Components:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     for i in range(3):
         _create(c, str(i + 1), f"quorvex body {i}")
     run(c.retrieval.ensure_search(c.write_scope.guard))
@@ -596,7 +570,7 @@ def test_a_find_that_starts_mid_pass_holds_back_the_next_batch_until_it_ends(tmp
             assert release.wait(30)  # the first batch stays in flight until the find has started
         else:
             second.set()
-        return _fake_documents(texts)
+        return fake_documents(texts)
 
     monkeypatch.setattr(embed, "embed_documents", documents)
     waiting = len(c.search.pending(100))
@@ -607,12 +581,12 @@ def test_a_find_that_starts_mid_pass_holds_back_the_next_batch_until_it_ends(tmp
             assert await asyncio.to_thread(in_flight.wait, 30)
             with c.retrieval.finds.running():  # a find starts while batch 1 is in flight
                 release.set()  # the batch in flight finishes, and the pass comes back for the next one
-                await _poll(lambda: len(c.search.pending(100)) == waiting - 2)  # batch 1's two chunks are stored
+                await poll(lambda: len(c.search.pending(100)) == waiting - 2)  # batch 1's two chunks are stored
                 # The negative side: a window in which the next batch would have started were nothing holding it back.
                 assert not await asyncio.to_thread(second.wait, 0.5)
                 assert batches == [2]
             assert await asyncio.to_thread(second.wait, 30)  # the find is over: the pass goes on
-            await _poll(lambda: not c.search.pending(1))
+            await poll(lambda: not c.search.pending(1))
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -632,7 +606,7 @@ def test_a_real_find_runs_inside_the_gate_and_says_semantic_partial_while_chunks
 
     def query(text: str) -> list[float]:
         during.append(c.retrieval.finds.active)  # the find's own query embedding runs inside the gate
-        return _fake_vector(text)
+        return fake_vector(text)
 
     monkeypatch.setattr(embed, "embed_query", query)
     page = run(c.graph_router.query(text="quorvex"))
@@ -659,8 +633,8 @@ _COUNT_ERRORS = [sqlite3.ProgrammingError("Cannot operate on a closed database."
 def test_a_coverage_count_that_fails_does_not_end_the_warm_service_and_the_pass_goes_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
-    c = _components(tmp_path)
-    monkeypatch.setattr(embed, "embed_documents", _fake_documents)
+    c = components(tmp_path)
+    monkeypatch.setattr(embed, "embed_documents", fake_documents)
     monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
     c.search.build(c.layout.vault_root, c.ontology.schemas)
     monkeypatch.setattr(c.search, "coverage", _BrokenCounts(error))
@@ -680,7 +654,7 @@ def test_health_always_carries_coverage_in_one_shape_zeroed_until_the_first_coun
     assert set(before) == set(search_warm.COVERAGE_KEYS)  # type: ignore[arg-type]
     assert (before["total"], before["percent"], before["pass"]) == (0, 0, "waiting")  # type: ignore[index]
 
-    c = _components(tmp_path)
+    c = components(tmp_path)
     c.search.build(c.layout.vault_root, c.ontology.schemas)
     run(search_warm._pass.refresh(c.search))
     after = search_warm.status([])["coverage"]
@@ -695,12 +669,12 @@ def test_health_always_carries_coverage_in_one_shape_zeroed_until_the_first_coun
 def test_an_idle_pass_counts_at_most_once_a_minute_and_a_pass_with_work_counts_every_batch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    c = _components(tmp_path)
+    c = components(tmp_path)
     c.search.build(c.layout.vault_root, c.ontology.schemas)
     counts: list[int] = []
     real = c.search.coverage
 
-    def counted(skipped: int | None = None) -> Any:
+    def counted(skipped: int | None = None) -> Coverage:
         counts.append(1)
         return real(skipped)
 
@@ -714,315 +688,6 @@ def test_an_idle_pass_counts_at_most_once_a_minute_and_a_pass_with_work_counts_e
     assert len(counts) == 2
 
 
-# 9 keep-warm: an idle server touches what a find reads (a2kay-6x01.56) ---------
-
-
-class _Clock:
-    """A clock the test moves by hand."""
-
-    def __init__(self) -> None:
-        self.now = 1000.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
-class _Touches:
-    """Every call a keep-warm touch makes: the embedder, each reranker, the vector scan, the keyword read."""
-
-    def __init__(self, c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.calls: list[object] = []
-
-        def query(text: str) -> list[float]:
-            self.calls.append("embed")
-            return _fake_vector(text)
-
-        def score(_question: str, passages: list[str], model: str = rerank.DEFAULT) -> list[float]:
-            self.calls.append((model, len(passages)))
-            return [0.5] * len(passages)
-
-        real_vec, real_lex = c.search.vec, c.search.lex
-
-        def vec(*args: Any, **kwargs: Any) -> Any:
-            self.calls.append("vec")
-            return real_vec(*args, **kwargs)
-
-        def lex(*args: Any, **kwargs: Any) -> Any:
-            self.calls.append("lex")
-            return real_lex(*args, **kwargs)
-
-        monkeypatch.setattr(embed, "warm_query", query)
-        monkeypatch.setattr(rerank, "score", score)
-        monkeypatch.setattr(c.search, "vec", vec)
-        monkeypatch.setattr(c.search, "lex", lex)
-
-
-def _idle_server(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, keep_warm: float
-) -> tuple[Components, _Clock, _Touches, Callable[[Any], Any]]:
-    c = _components(tmp_path)
-    clock = _Clock()
-    c.retrieval.finds = FindGate(clock=clock)
-    touches = _Touches(c, monkeypatch)
-    service = make_search_warm_service(c, settle=0.0, tick=0.01, clock=clock, keep_warm=keep_warm)
-    return c, clock, touches, service
-
-
-async def _ticks(n: int = 15) -> None:
-    for _ in range(n):
-        await asyncio.sleep(0.01)
-
-
-async def _until(done: Callable[[], bool]) -> None:
-    await _poll(done)
-    if done():
-        return
-    msg = "the condition never held"
-    raise AssertionError(msg)
-
-
-async def _until_warm(c: Components) -> None:
-    await _until(lambda: search_warm.status([])["embedder"] == "ready" and not c.search.pending(1))
-
-
-@pytest.mark.usefixtures("fake_model")
-def test_an_idle_server_touches_its_models_and_index_once_the_cadence_has_passed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=120.0)
-
-    async def _drive() -> None:
-        task = asyncio.create_task(service(None))
-        try:
-            await _until_warm(c)
-            touches.calls.clear()
-            clock.now += 119
-            await _ticks()
-            assert touches.calls == []  # not yet: the warm-up itself just did all of this
-            clock.now += 2
-            await _until(lambda: "lex" in touches.calls)
-            await _ticks()
-            assert touches.calls == ["embed", ("mmarco-mminilm", 1), (rerank.DEFAULT, 1), "vec", "lex"]
-            clock.now += 10
-            await _ticks()
-            assert touches.calls.count("embed") == 1  # one touch per cadence, not one per tick
-        finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-
-    run(_drive())
-
-
-@pytest.mark.usefixtures("fake_model")
-def test_a_find_within_the_cadence_defers_the_touch_and_one_running_blocks_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=120.0)
-
-    async def _drive() -> None:
-        task = asyncio.create_task(service(None))
-        try:
-            await _until_warm(c)
-            touches.calls.clear()
-            clock.now += 100
-            with c.retrieval.finds.running():
-                clock.now += 30  # a find is running at the cadence
-                await _ticks()
-            assert touches.calls == []
-            clock.now += 50  # the find ended 50 s ago
-            await _ticks()
-            assert touches.calls == []
-            clock.now += 80  # 130 s of quiet
-            await _until(lambda: "lex" in touches.calls)
-        finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-
-    run(_drive())
-
-
-@pytest.mark.usefixtures("fake_model")
-def test_a_failed_touch_ends_nothing_and_is_tried_again_next_cadence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=60.0)
-
-    def broken(_text: str) -> list[float]:
-        touches.calls.append("embed")
-        msg = "the model went away"
-        raise RuntimeError(msg)
-
-    monkeypatch.setattr(embed, "warm_query", broken)
-
-    async def _drive() -> None:
-        task = asyncio.create_task(service(None))
-        try:
-            await _until_warm(c)
-            touches.calls.clear()
-            for round_ in (1, 2):
-                clock.now += 61
-                await _until(lambda n=round_: touches.calls.count("embed") >= n)
-            assert not task.done()
-        finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-
-    run(_drive())
-
-
-async def _idle_for_a_cadence(c: Components, clock: _Clock, touches: _Touches, *, seconds: float = 130.0) -> None:
-    await _until_warm(c)
-    touches.calls.clear()  # the warm-up's own calls
-    clock.now += seconds
-    await _ticks()
-
-
-def _drive_one(service: Callable[[Any], Any], scenario: Callable[[], Any]) -> None:
-    async def _drive() -> None:
-        task = asyncio.create_task(service(None))
-        try:
-            await scenario()
-        finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-
-    run(_drive())
-
-
-def test_a_touch_waits_for_the_embedder_to_be_ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The autouse ``no_model`` makes the embedder fail, so the pass never calls it ready; the index reads as embedded."""
-    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=120.0)
-    monkeypatch.setattr(c.search, "semantic", lambda: None)
-
-    async def scenario() -> None:
-        await _until(lambda: search_warm.status([])["embedder"] == "failed")
-        touches.calls.clear()  # the warm-up's own calls
-        clock.now += 500
-        await _ticks()
-        assert touches.calls == []
-
-    _drive_one(service, scenario)
-
-
-@pytest.mark.usefixtures("fake_model")
-def test_a_touch_waits_for_a_chunk_to_be_embedded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=120.0)
-    monkeypatch.setattr(c.search, "semantic", lambda: "off")
-
-    async def scenario() -> None:
-        await _idle_for_a_cadence(c, clock, touches)
-        assert touches.calls == []
-
-    _drive_one(service, scenario)
-
-
-@pytest.mark.usefixtures("fake_model")
-def test_a_reranker_whose_warm_up_failed_is_not_scored_by_a_touch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=120.0)
-
-    async def scenario() -> None:
-        await _until_warm(c)
-        monkeypatch.setattr(rerank, "_failed", {rerank.DEFAULT})
-        touches.calls.clear()
-        clock.now += 130
-        await _until(lambda: "lex" in touches.calls)
-        assert ("mmarco-mminilm", 1) in touches.calls
-        assert all(call != (rerank.DEFAULT, 1) for call in touches.calls)
-
-    _drive_one(service, scenario)
-
-
-@pytest.mark.usefixtures("fake_model")
-def test_a_failing_touch_logs_once_per_streak_and_again_after_a_success(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=60.0)
-    working = embed.warm_query
-
-    def broken(_text: str) -> list[float]:
-        touches.calls.append("embed")
-        msg = "the model went away"
-        raise RuntimeError(msg)
-
-    def failures() -> int:
-        return sum("idle keep-warm failed" in m for m in caplog.messages)
-
-    async def cadence(expect_embeds: int) -> None:
-        clock.now += 61
-        await _until(lambda: touches.calls.count("embed") >= expect_embeds)
-        await _ticks()
-
-    async def scenario() -> None:
-        await _until_warm(c)
-        touches.calls.clear()
-        monkeypatch.setattr(embed, "warm_query", broken)
-        await cadence(1)
-        await cadence(2)
-        assert failures() == 1  # two in a row: one line
-        monkeypatch.setattr(embed, "warm_query", working)
-        await cadence(3)  # a success ends the streak (the spy records the embed)
-        monkeypatch.setattr(embed, "warm_query", broken)
-        await cadence(4)
-        assert failures() == 2
-
-    with caplog.at_level(logging.INFO, logger="a2kay.startup"):
-        _drive_one(service, scenario)
-
-
-@pytest.mark.usefixtures("fake_model")
-def test_a_touch_that_finds_the_index_closed_logs_one_short_line_and_no_traceback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    c, clock, _touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=60.0)
-
-    def closed() -> None:
-        msg = "Cannot operate on a closed database."
-        raise sqlite3.ProgrammingError(msg)
-
-    async def scenario() -> None:
-        await _until_warm(c)
-        monkeypatch.setattr(c.search, "semantic", closed)
-        for _ in range(3):
-            clock.now += 61
-            await _ticks()
-
-    with caplog.at_level(logging.INFO, logger="a2kay.startup"):
-        _drive_one(service, scenario)
-    lines = [r for r in caplog.records if "keep-warm" in r.getMessage()]
-    assert [r.getMessage() for r in lines] == ["warm-up: the idle keep-warm stopped, the index is closed"]
-    assert lines[0].exc_info is None
-
-
-@pytest.mark.parametrize(
-    ("environ", "expected"),
-    [
-        ({}, search_warm.KEEP_WARM_EVERY),
-        ({"A2KAY_KEEP_WARM": ""}, search_warm.KEEP_WARM_EVERY),
-        ({"A2KAY_KEEP_WARM": "on"}, search_warm.KEEP_WARM_EVERY),
-        ({"A2KAY_KEEP_WARM": "TRUE"}, search_warm.KEEP_WARM_EVERY),
-        ({"A2KAY_KEEP_WARM": "off"}, None),
-        ({"A2KAY_KEEP_WARM": " OFF "}, None),
-        ({"A2KAY_KEEP_WARM": "false "}, None),
-        ({"A2KAY_KEEP_WARM": "no"}, None),
-        ({"A2KAY_KEEP_WARM": "0"}, None),
-        ({"A2KAY_KEEP_WARM": "0.0"}, None),
-        ({"A2KAY_KEEP_WARM": "300"}, 300.0),
-        ({"A2KAY_KEEP_WARM": "10"}, 10.0),
-        ({"A2KAY_KEEP_WARM": "3"}, search_warm.KEEP_WARM_FLOOR),
-        ({"A2KAY_KEEP_WARM": "0.5"}, search_warm.KEEP_WARM_FLOOR),
-    ],
-)
-def test_the_keep_warm_cadence_reads_the_environment_and_off_stops_it(
-    environ: dict[str, str], expected: float | None, caplog: pytest.LogCaptureFixture
-) -> None:
-    with caplog.at_level(logging.WARNING, logger="a2kay.startup"):
-        assert search_warm.keep_warm_every(environ) == expected
-    assert caplog.messages == []
-
-
-@pytest.mark.parametrize("value", ["disabled", "none", "-5", "nan", "inf", "1m"])
-def test_an_unrecognised_keep_warm_value_warns_once_and_uses_the_default(value: str, caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.WARNING, logger="a2kay.startup"):
-        assert search_warm.keep_warm_every({"A2KAY_KEEP_WARM": value}) == search_warm.KEEP_WARM_EVERY
-    assert len(caplog.messages) == 1
-    assert "A2KAY_KEEP_WARM" in caplog.messages[0]
-    assert repr(value) in caplog.messages[0]
-
-
 # cached vectors come back in bulk, not through the polite pass ----------------------------------------
 
 
@@ -1033,7 +698,7 @@ _SLICE = 500
 def _bulk_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, cached: Callable[[int], bool]) -> tuple[Components, list[int]]:
     """An index of ``_BULK`` one-sentence chunks of one kind, newest last-numbered; the embed cache holds the vector of every
     chunk ``cached`` says. Returns the components and the numbers of the texts the model is asked to compute."""
-    c = _components(tmp_path)
+    c = components(tmp_path)
     c.search.build(c.layout.vault_root, c.ontology.schemas)
     rows = [
         (f"note/b{i}", "note", f"Notes/b{i}.md", 1, f"Fictional harbor remark number {i:05d}.", f"B{i}", float(i)) for i in range(_BULK)
@@ -1044,12 +709,12 @@ def _bulk_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, cached: Call
     everything = c.search.pending(_BULK + 10)
     kept = [p.text for p in everything if cached(int(p.body.split()[-1].rstrip(".")))]
     assert c.search.cache is not None
-    c.search.cache.put(embed.MODEL_NAME, kept, _fake_documents(kept))
+    c.search.cache.put(embed.MODEL_NAME, kept, fake_documents(kept))
     computed: list[int] = []
     monkeypatch.setattr(
-        embed, "embed_documents", lambda texts: computed.extend(int(t.split()[-1].rstrip(".")) for t in texts) or _fake_documents(texts)
+        embed, "embed_documents", lambda texts: computed.extend(int(t.split()[-1].rstrip(".")) for t in texts) or fake_documents(texts)
     )
-    monkeypatch.setattr(embed, "embed_query", _fake_vector)
+    monkeypatch.setattr(embed, "embed_query", fake_vector)
     monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
     monkeypatch.setattr(rerank, "score", lambda _q, passages, model=rerank.DEFAULT: [0.5] * len(passages))
     monkeypatch.setattr(search_warm, "RESTORE_SLICE", _SLICE)
@@ -1065,9 +730,9 @@ def test_a_rebuilt_index_with_a_whole_cache_is_restored_in_a_few_steps_with_no_m
     seen_at: list[int] = []
     real = c.search.cached_vectors
 
-    def watched(*args: Any, **kwargs: Any) -> Any:
+    def watched(limit: int, offset: int = 0, breather: Breather | None = None) -> CachedSlice:
         seen_at.append(turns[0])
-        return real(*args, **kwargs)
+        return real(limit, offset, breather)
 
     monkeypatch.setattr(c.search, "cached_vectors", watched)
 
@@ -1080,7 +745,7 @@ def test_a_rebuilt_index_with_a_whole_cache_is_restored_in_a_few_steps_with_no_m
         beat = asyncio.create_task(ticker())
         task = asyncio.create_task(make_search_warm_service(c, settle=60.0, tick=0.01)(None))
         try:
-            await _poll(lambda: not c.search.pending(1))
+            await poll(lambda: not c.search.pending(1))
         finally:
             for t in (task, beat):
                 t.cancel()
@@ -1132,7 +797,7 @@ def test_a_find_that_is_running_holds_back_the_cache_restore_until_it_ends(tmp_p
             with c.retrieval.finds.running():
                 await asyncio.sleep(0.3)  # a window in which a step would have run were nothing holding it back
                 assert steps == []
-            await _poll(lambda: not c.search.pending(1))
+            await poll(lambda: not c.search.pending(1))
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)

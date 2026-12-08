@@ -15,19 +15,19 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 
-def result_text(message: dict[str, Any]) -> tuple[int, str]:
+def result_text(message: dict[str, object]) -> tuple[int, str]:
     """(rc, text) of a JSON-RPC response to `tools/call`: 1 when the result or the protocol said error."""
     if "error" in message:
         return 1, json.dumps(message["error"], ensure_ascii=False)
-    result = message.get("result") or {}
-    parts = [c.get("text", "") for c in result.get("content", []) if isinstance(c, dict)]
+    result = cast("dict[str, object]", message.get("result") or {})
+    parts = [c.get("text", "") for c in cast("list[object]", result.get("content", [])) if isinstance(c, dict)]
     return (1 if result.get("isError") else 0), "\n".join(parts)
 
 
-def call_line(name: str, arguments: dict[str, Any]) -> list[str]:
+def call_line(name: str, arguments: dict[str, object]) -> list[str]:
     return [name, json.dumps(arguments, ensure_ascii=False, separators=(",", ":"))]
 
 
