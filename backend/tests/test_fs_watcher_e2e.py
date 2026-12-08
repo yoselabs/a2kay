@@ -15,17 +15,23 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.services.history import watcher
-from a2kay.services.history.commits import commit_external_edits
+from a2kay.services.history.commits import DirtyResult, History, commit_external_edits
 from a2kay.services.history.watcher import make_fs_watcher_service
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     import pytest
+
+    from a2kay.app import Components
+    from a2kay.core.events import ChangeEvent
+    from a2kay.core.write_scope import WriteScope
+    from a2kay.wire.models import ReconcileResult
 
 
 def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
@@ -64,35 +70,36 @@ def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def _spy_reconciles(components: Any) -> list[tuple[str, list[str] | None]]:
+def _spy_reconciles(components: Components, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[str] | None]]:
     """Record every reconcile the watcher runs: ("full", None) or ("paths", [...])."""
     calls: list[tuple[str, list[str] | None]] = []
     admin = components.admin_router
     full, scoped = admin.reconcile, admin.reconcile_paths
 
-    async def spy_full() -> Any:
+    async def spy_full() -> ReconcileResult:
         calls.append(("full", None))
         return await full()
 
-    async def spy_scoped(paths: list[str]) -> Any:
+    async def spy_scoped(paths: Sequence[str]) -> ReconcileResult:
         calls.append(("paths", list(paths)))
         return await scoped(paths)
 
-    admin.reconcile, admin.reconcile_paths = spy_full, spy_scoped
+    monkeypatch.setattr(admin, "reconcile", spy_full)
+    monkeypatch.setattr(admin, "reconcile_paths", spy_scoped)
     return calls
 
 
 def test_own_create_runs_no_reconcile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """unblock-the-loop D1: a2kay's own write is its own echo; the watcher drops it."""
     components = init_and_build("fs-watcher-own", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    calls = _spy_reconciles(components)
+    calls = _spy_reconciles(components, monkeypatch)
     seen: list[str] = []
     components.events.subscribe(lambda e: seen.append(e.op))
     bursts: list[None] = []
 
-    async def counted_commit(*args: Any) -> Any:
+    async def counted_commit(scope: WriteScope, history: History) -> DirtyResult:
         bursts.append(None)
-        return await commit_external_edits(*args)
+        return await commit_external_edits(scope, history)
 
     monkeypatch.setattr(watcher, "commit_external_edits", counted_commit)
 
@@ -120,10 +127,10 @@ def test_own_create_runs_no_reconcile(tmp_path: Path, monkeypatch: pytest.Monkey
     assert seen and set(seen) == {"created"}, "the watcher published an echo of a2kay's own create"
 
 
-def test_hand_edit_reconciles_only_its_path(tmp_path: Path) -> None:
+def test_hand_edit_reconciles_only_its_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A hand edit is reconciled scoped to the edited file, never as a full-vault scan."""
     components = init_and_build("fs-watcher-scoped", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    calls = _spy_reconciles(components)
+    calls = _spy_reconciles(components, monkeypatch)
 
     async def scenario() -> None:
         for id_ in ("one", "two"):
@@ -152,7 +159,7 @@ def test_fs_watcher_service_is_inert_shape_without_edits(tmp_path: Path) -> None
     # A watcher over a quiet vault publishes nothing (no phantom reconcile events),
     # and cancels cleanly — the on-serve service must not churn on its own.
     components = init_and_build("fs-watcher-quiet", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    seen: list[Any] = []
+    seen: list[ChangeEvent] = []
     components.events.subscribe(seen.append)
 
     async def scenario() -> None:

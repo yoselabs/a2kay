@@ -8,12 +8,12 @@ the first page and carried in the cursor. The index is cold and the reranker is 
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.services.search import rerank
-from tests._helpers import run, walk_pages
+from tests._helpers import as_str, run, walk_pages
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import FindPage
 
 
 @pytest.fixture
@@ -28,7 +29,7 @@ def c(tmp_path: Path) -> Components:
     return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
-def _rows(page: Any) -> list[tuple[str, str | None]]:
+def _rows(page: FindPage) -> list[tuple[str, str | None]]:
     return [(row.ref, row.match) for row in page.items]
 
 
@@ -79,7 +80,7 @@ def test_a_question_is_reranked_once_and_walks_the_same_rows_at_any_limit(
         run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays."))
     rows = walk_pages(lambda cursor: run(c.graph_router.query(text="connection pool", limit=limit, cursor=cursor)), limit=limit)
     assert len(calls) == 1
-    refs = [r["ref"] for r in rows]
+    refs = [as_str(r["ref"]) for r in rows]
     assert sorted(refs) == [f"inbox/{i}" for i in range(1, 6)]
     # The reranker preferred them over the text rows; a page of two that would hold no text row gives its last slot to one (a2kay-e20a).
     assert set(refs[: 1 if limit == 2 else 2]) <= {"inbox/4", "inbox/5"}

@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import random
 import shutil
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -26,7 +26,7 @@ from a2kay.services.graph.indexer import index_vault
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.indexes import IndexSet
 from a2kay.services.search.index import SearchStore
-from tests._helpers import run
+from tests._helpers import as_int, run
 from tests._vault import init_and_build
 from tests.services.test_derivation_equivalence import (
     _ORGS,
@@ -42,9 +42,13 @@ from tests.services.test_derivation_equivalence import (
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable
+    from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.core.frontmatter_io import Document
+
+type _Hold = Callable[[], AbstractAsyncContextManager[object]]
 
 # Everything a chunk carries but its embedding: the container, the heading and section it sits in, its title and its attachment.
 _CHUNKS = "SELECT file, node_uri, type, line, body, sens, parent, title, heading, section, attachment FROM search_chunks"
@@ -64,10 +68,9 @@ def _slice_by_slice(
     """Make every item of a reindex a slice of its own, and after most of them let an agent write."""
     real = indexes.run_sliced
 
-    async def sliced(items: Iterable[Any], work: Callable[[Any], None], **kwargs: Any) -> None:
-        kwargs["budget"] = 0
+    async def sliced[T](items: Iterable[T], work: Callable[[T], None], *, hold: _Hold | None = None, budget: float | None = None) -> None:
         for item in list(items):
-            await real([item], work, **kwargs)
+            await real([item], work, hold=hold, budget=0)
             watch()
             if rng.random() < 0.6:
                 await agent()
@@ -253,11 +256,11 @@ def _no_node_or_chunk_below_a_fresh_index(c: Components, scratch: Path, seed: in
         whole = SearchStore.open(scratch)
         whole.levels = fresh.levels
         whole.build(vault, c.ontology.schemas)
-        sens = {(r[0], r[1], r[3], r[4]): int(r[5]) for r in whole._rows(_CHUNKS)}
+        sens = {(r[0], r[1], r[3], r[4]): as_int(r[5]) for r in whole._rows(_CHUNKS)}
     for node in c.graph.all_nodes(visibility=FULL):
         assert node.sensitivity_eff >= levels.get(node.uri, 0), f"seed {seed}: {node.uri} shown below its level"
     for row in c.search._rows(_CHUNKS):
-        assert int(row[5]) >= sens.get((row[0], row[1], row[3], row[4]), 0), f"seed {seed}: a chunk of {row[1]} stamped below its level"
+        assert as_int(row[5]) >= sens.get((row[0], row[1], row[3], row[4]), 0), f"seed {seed}: a chunk of {row[1]} stamped below its level"
     scratch.unlink()
 
 
@@ -315,10 +318,11 @@ def test_a_reindex_that_stops_midway_frees_the_guard_and_the_next_one_finishes_i
     built_at = c.search._rows(marker)
     real = indexes.run_sliced
 
-    async def stop_after_the_first_slice(items: Iterable[Any], work: Callable[[Any], None], **kwargs: Any) -> None:
-        kwargs["budget"] = 0
-        await real(list(items)[:1], work, **kwargs)
-        if kwargs.get("hold") is not None:
+    async def stop_after_the_first_slice[T](
+        items: Iterable[T], work: Callable[[T], None], *, hold: _Hold | None = None, budget: float | None = None
+    ) -> None:
+        await real(list(items)[:1], work, hold=hold, budget=0)
+        if hold is not None:
             raise RuntimeError("boom") if how == "raises" else asyncio.CancelledError
 
     monkeypatch.setattr(indexes, "run_sliced", stop_after_the_first_slice)
@@ -422,7 +426,7 @@ def test_each_file_of_a_batch_is_opened_once_for_all_the_models(tmp_path: Path, 
     opened: list[str] = []
     real = frontmatter_io.read
 
-    def counting(path: Path) -> Any:
+    def counting(path: Path) -> Document:
         opened.append(path.relative_to(live).as_posix())
         return real(path)
 

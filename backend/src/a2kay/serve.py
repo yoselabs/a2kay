@@ -29,7 +29,7 @@ import logging
 import os
 import sys
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, cast, override
 
 from async_scope import ResourceScope
 from atomic_io import atomic_write_text
@@ -79,14 +79,14 @@ from a2kay.transport.version import build_identity
 from a2kay_migrations.auto import migrate_older_vault
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
     from pathlib import Path
 
     import uvicorn
     from fastmcp import FastMCP
+    from starlette.types import ASGIApp
 
     from a2kay.app import Components
-    from a2kay.transport.healthz import ASGIApp
     from a2kay.transport.readiness import Blocker
 
 _log = logging.getLogger(__name__)
@@ -226,8 +226,17 @@ def is_same_host(transport: str, host: str) -> bool:
     return transport == "stdio" or host.strip().lower() in _LOOPBACK_HOSTS
 
 
-def default_services(c: Components) -> tuple[Callable[[Any], Coroutine[Any, Any, None]], ...]:
-    """The on-serve services a real server runs, in the frozen teardown order (Invariant D)."""
+async def _drive(service: Awaitable[None]) -> None:
+    """A service's awaitable as the coroutine ``ResourceScope.spawn`` takes."""
+    await service
+
+
+def default_services(
+    c: Components, *, warm_after: Callable[[], Awaitable[object]] | None = None
+) -> tuple[Callable[[SimpleNamespace], Awaitable[None]], ...]:
+    """The on-serve services a real server runs, in the frozen teardown order (Invariant D).
+
+    ``warm_after`` holds the search warm-up until it returns: HTTP serve passes its boot's readiness."""
     return (
         make_job_trigger_service(c),
         make_fs_watcher_service(c),
@@ -235,7 +244,7 @@ def default_services(c: Components) -> tuple[Callable[[Any], Coroutine[Any, Any,
         make_history_sync_service(c.admin_router.history_sync),
         # Never awaited before the lifespan yields: the handshake must not wait on the index.
         # Its threads finish before it returns, so the store close after it is safe.
-        make_search_warm_service(c),
+        make_search_warm_service(c, after=warm_after),
     )
 
 
@@ -245,7 +254,7 @@ def build_serve_server(
     transport: str = "stdio",
     host: str = "127.0.0.1",
     enable_spoke: bool = False,
-    services: Sequence[Callable[[Any], Coroutine[Any, Any, None]]] | None = None,
+    services: Sequence[Callable[[SimpleNamespace], Awaitable[None]]] | None = None,
     web_url: str | None = None,
 ) -> FastMCP:
     """FastMCP server for ``c``: tools + entity resources + an on-serve lifespan.
@@ -289,7 +298,7 @@ def build_serve_server(
             # the scheduler's factory used to be annotated ``-> object``, which this cast
             # existed to undo (a2kay-98d).
             for svc in services:
-                scope.spawn(svc(ctx))
+                scope.spawn(_drive(svc(ctx)))
             yield
         # Invariant D: services + spoke are down, and no index build is left running; only now
         # release the store handles.
@@ -308,7 +317,7 @@ def build_serve_server(
     return server
 
 
-def build_agent_http_app(server: FastMCP, hosts: Sequence[str] = ()) -> Any:
+def build_agent_http_app(server: FastMCP, hosts: Sequence[str] = ()) -> ResponseOnceMiddleware:
     """The agent-surface ASGI app: FastMCP Streamable HTTP with Host/Origin protection.
 
     Shared by :func:`serve` (run under uvicorn on a fixed port) and the owner-bridge
@@ -511,10 +520,14 @@ class HttpServer:
         with self.readiness.stage("opening", "opening the vault and its derived stores"):
             c = await self._open()
         remove_blocker = self.readiness.add_blocker(conflict_lock_blocker(MergeLock(c.layout.vault_root, c.layout.history_status_path)))
+        # The warm-up waits for the boot's own indexing stage, which builds the index and names its progress.
+        booted = asyncio.Event()
+        remove_listener = self.readiness.subscribe(lambda event, _stage: booted.set() if event == "ready" else None)
         try:
             c.search.progress = self.readiness.progress
             web_url = startup_web_url(self._host, self._port, override=os.environ.get(WEB_URL_ENV))
-            server = build_serve_server(c, transport="http", host=self._host, enable_spoke=True, web_url=web_url)
+            services = default_services(c, warm_after=booted.wait)
+            server = build_serve_server(c, transport="http", host=self._host, enable_spoke=True, web_url=web_url, services=services)
             # Host/Origin protection on in either mode; fastmcp's default is off (build_agent_http_app).
             http = server.http_app(path=MCP_PATH, host_origin_protection=True, allowed_hosts=list(self._hosts))
             async with contextlib.AsyncExitStack() as running:
@@ -536,6 +549,7 @@ class HttpServer:
                 self.readiness.ready()
                 await asyncio.Event().wait()
         finally:
+            remove_listener()
             remove_blocker()
             c.close()
 

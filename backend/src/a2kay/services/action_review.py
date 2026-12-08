@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.action_items import ActionItem, ReviewDecision, parse_section
 from a2kay.core.link import Link, parse_link
@@ -29,7 +29,7 @@ class ReviewedAction:
     changed: bool
 
 
-def _excerpt(record: Link | None, quote: str, at: str | None) -> dict[str, Any]:
+def _excerpt(record: Link | None, quote: str, at: str | None) -> dict[str, object]:
     """What the minutes line says and where in the call's note it stands; ``at`` is left out when the line is not found."""
     return {"record": record, "quote": quote, **({"at": at} if at is not None else {})}
 
@@ -96,7 +96,7 @@ def review_action(
         require_visible(entity_level(task, task_schema, graph), task.ref.anchor, visibility)
         return ReviewedAction(task, changed=False)
     link = parse_link(f"[[{conversation.ref.anchor}]]", {"conversation"})
-    fields: dict[str, Any] = {
+    fields: dict[str, object] = {
         "title": item.text,
         "owed_by": item.owner,
         "status": _STATUS[decision],

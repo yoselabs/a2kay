@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     import sqlite3
@@ -95,16 +95,16 @@ class SchemaSuggestions:
             """,
                 [min_sources],
             ).fetchall()
-        rows = cast("list[tuple[Any, ...]]", rows)
+        rows = cast("list[tuple[str, str, int, int, float, int, float]]", rows)
         return [
             MentionCluster(
                 source_type=r[0],
                 target_type=r[1],
-                sources=int(r[2]),
-                of_type=int(r[3]),
-                coverage=float(r[4]),
-                mentions=int(r[5]),
-                per_source=float(r[6]),
+                sources=r[2],
+                of_type=r[3],
+                coverage=r[4],
+                mentions=r[5],
+                per_source=r[6],
             )
             for r in rows
         ]

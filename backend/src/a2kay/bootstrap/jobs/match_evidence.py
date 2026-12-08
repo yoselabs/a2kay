@@ -40,13 +40,13 @@ from __future__ import annotations
 import random
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import EdgeRow, EntityRead, EntityRow
 
-__a2kay_job__: dict[str, Any] = {
+__a2kay_job__: dict[str, object] = {
     "name": "match-evidence",
     "kinds": ["ask", "assessment"],
     "schedule": "30m",
@@ -101,9 +101,14 @@ class _Candidate:
     reason: str
 
 
-def _get(obj: Any, key: str) -> Any:
+def _get(obj: object, key: str) -> object:
     """A field of a router model (direct ctx) or of its decoded dict (loopback ctx)."""
     return obj.get(key) if isinstance(obj, dict) else getattr(obj, key, None)
+
+
+def _get_text(obj: object, key: str) -> str | None:
+    value = _get(obj, key)
+    return value if isinstance(value, str) else None
 
 
 _URI = "kay://entity/"
@@ -216,7 +221,7 @@ def _my_asks(ctx: JobCtx) -> list[EntityRead]:
 
 def _apply(ctx: JobCtx, ask: EntityRead) -> None:
     raw = ask.fields.get("payload")
-    payload: dict[str, Any] = cast("dict[str, Any]", raw) if isinstance(raw, dict) else {}
+    payload: dict[str, object] = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
     field = _FIELD_FOR.get(str(ask.fields.get("answer")))
     assessment = _read(ctx, str(payload.get("assessment", ""))) if payload.get("assessment") else None
     if assessment is not None and field is not None:
@@ -245,8 +250,10 @@ def _related(ctx: JobCtx, document: EntityRead) -> dict[str, tuple[float, str]]:
             related[uri] = (bonus, why)
 
     walked = ctx.graph.walk(type_=document.type, id_=document.id, steps=1)
-    for edge in _get(walked, "edges") or []:
-        source, target, edge_type = _get(edge, "source_uri"), _get(edge, "target_uri"), _get(edge, "edge_type")
+    edges = _get(walked, "edges")
+    listed: list[object] = edges if isinstance(edges, list) else []
+    for edge in listed:
+        source, target, edge_type = _get_text(edge, "source_uri"), _get_text(edge, "target_uri"), _get_text(edge, "edge_type")
         if source == me:
             if edge_type == _CONTAINED_IN:
                 offer(target, _PARENT_BONUS, "it sits in the same place as the assessment")
@@ -325,12 +332,12 @@ def _asked(asks: list[EntityRead]) -> set[tuple[str, str]]:
         raw = ask.fields.get("payload")
         if ask.fields.get("answer") or not isinstance(raw, dict):
             continue
-        payload = cast("dict[str, Any]", raw)
+        payload = cast("dict[str, object]", raw)
         pairs.add((str(payload.get("assessment")), str(payload.get("document"))))
     return pairs
 
 
-def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
+def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     asks = _my_asks(ctx)
     applied = _apply_answers(ctx, asks)
     opens = _open_assessments(ctx)

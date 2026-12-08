@@ -10,25 +10,27 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 from fastmcp import Client
 from lean_wire import is_empty
+from mcp.types import TextContent
 
 from a2kay.app import init_vault
 from a2kay.cli.render import render
 from a2kay.cli.verbs import main
 from a2kay.mcp.server import build_cli_server, fastmcp_server_from_components
-from tests._helpers import structured
+from tests._helpers import as_list, as_map, dig, structured
 from tests.contracts._surface import components, seeded_calls
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
+    from fastmcp.client.client import CallToolResult
 
 
-def empties(value: Any, path: str = "") -> list[str]:
+def empties(value: object, path: str = "") -> list[str]:
     """The paths of every key in ``value`` (at any depth) that holds an empty value."""
     found: list[str] = []
     if isinstance(value, dict):
@@ -44,11 +46,18 @@ def empties(value: Any, path: str = "") -> list[str]:
     return found
 
 
+def _text(result: CallToolResult) -> str:
+    """The reply's first text block."""
+    block = result.content[0]
+    assert isinstance(block, TextContent), block
+    return block.text
+
+
 def test_an_agent_row_list_is_sent_as_tsv_and_the_cli_endpoint_keeps_objects(tmp_path: Path) -> None:
     """a2kay-6cwt.9: ``items`` is one TSV string (header line, a row a line) on the agent surface, in a find and in each
     question of a batch find; the CLI endpoint keeps its rows as objects. A nested value stays JSON in its cell."""
 
-    async def _call() -> dict[str, Any]:
+    async def _call() -> dict[str, CallToolResult]:
         c = components(tmp_path)
         async with Client(fastmcp_server_from_components(c)) as client:
             for n in range(3):
@@ -63,24 +72,25 @@ def test_an_agent_row_list_is_sent_as_tsv_and_the_cli_endpoint_keeps_objects(tmp
         return out
 
     calls = asyncio.run(_call())
-    page = json.loads(calls["find"].content[0].text)
+    page = json.loads(_text(calls["find"]))
     assert page["_items_format"] == "tsv"
     header, *rows = page["items"].rstrip("\n").split("\n")
     assert header.split("\t")[:2] == ["ref", "title"]
     assert [r.split("\t")[0] for r in rows] == ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
-    batch = json.loads(calls["batch"].content[0].text)["results"]
+    batch = json.loads(_text(calls["batch"]))["results"]
     assert [q["_items_format"] for q in batch] == ["tsv", "tsv"]
     assert len(batch[1]["items"].rstrip("\n").split("\n")) == 3  # a header and two rows
-    assert "items" not in json.loads(calls["empty"].content[0].text)
-    assert [r["ref"] for r in calls["cli"].structured_content["items"]] == ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
-    assert [r["ref"] for r in structured(calls["find"])["items"]] == ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
+    assert "items" not in json.loads(_text(calls["empty"]))
+    harbor = ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
+    assert [as_map(r)["ref"] for r in as_list(dig(calls["cli"].structured_content, "items"))] == harbor
+    assert [as_map(r)["ref"] for r in as_list(structured(calls["find"])["items"])] == harbor
 
 
 def test_every_batch_verb_says_a_shared_refusal_hint_once(tmp_path: Path) -> None:
     """a2kay-6cwt.13: items refused the same way share one ``hint`` beside ``results`` on the agent surface, in every batch verb
     (read, find, update, delete, create); results stay one per item, and no message repeats its code."""
 
-    async def _call() -> dict[str, Any]:
+    async def _call() -> dict[str, CallToolResult]:
         c = components(tmp_path)
         async with Client(fastmcp_server_from_components(c)) as client:
             made = await client.call_tool("create", {"type": "project", "title": "Harbor", "body": "Notes.\n"})
@@ -94,7 +104,7 @@ def test_every_batch_verb_says_a_shared_refusal_hint_once(tmp_path: Path) -> Non
             }
             return {name: await client.call_tool(tool, args, raise_on_error=False) for name, (tool, args) in calls.items()}
 
-    replies = {name: json.loads(r.content[0].text) for name, r in asyncio.run(_call()).items()}
+    replies = {name: json.loads(_text(r)) for name, r in asyncio.run(_call()).items()}
     for name, reply in replies.items():
         refusals = reply["results"]
         assert len(refusals) == 3, name
@@ -115,12 +125,12 @@ def test_an_agent_reply_is_sent_once_as_lean_text(tmp_path: Path) -> None:
     text drops ``retryable`` and cuts long details, which the structured envelope holds whole.
     """
 
-    async def _call() -> dict[str, Any]:
+    async def _call() -> dict[str, CallToolResult]:
         c = components(tmp_path)
-        out: dict[str, Any] = {}
+        out: dict[str, CallToolResult] = {}
         async with Client(fastmcp_server_from_components(c)) as client:
             ok = await client.call_tool("create", {"type": "project", "title": "Plain", "body": "Text."})
-            ref = json.loads(ok.content[0].text)["ref"]  # type: ignore[union-attr]
+            ref = json.loads(_text(ok))["ref"]
             out["agent_ok"] = ok
             out["agent_read"] = await client.call_tool("read", {"ref": ref})
             out["agent_find"] = await client.call_tool("find", {"text": "Plain"})
@@ -132,18 +142,18 @@ def test_an_agent_reply_is_sent_once_as_lean_text(tmp_path: Path) -> None:
     calls = asyncio.run(_call())
     for name in ("agent_ok", "agent_read", "agent_find"):
         assert calls[name].structured_content is None, name
-        reply = json.loads(calls[name].content[0].text)
+        reply = json.loads(_text(calls[name]))
         assert empties(reply) == [], name
-    assert json.loads(calls["agent_ok"].content[0].text)["changed"] is True
+    assert json.loads(_text(calls["agent_ok"]))["changed"] is True
     assert calls["agent_error"].is_error
-    assert calls["agent_error"].structured_content["error"]["code"] == "not_found"
-    assert calls["cli"].structured_content["ref"] == json.loads(calls["agent_read"].content[0].text)["ref"]
+    assert dig(calls["agent_error"].structured_content, "error", "code") == "not_found"
+    assert dig(calls["cli"].structured_content, "ref") == json.loads(_text(calls["agent_read"]))["ref"]
 
 
 def test_a_batch_create_replies_without_an_empty_value_in_any_item(tmp_path: Path) -> None:
     items = [{"type": "project", "title": f"Note {n}", "body": "Text."} for n in range(10)]
 
-    async def _call() -> Any:
+    async def _call() -> dict[str, object]:
         async with Client(fastmcp_server_from_components(components(tmp_path))) as client:
             return structured(await client.call_tool("create", {"items": items}))
 
@@ -153,12 +163,9 @@ def test_a_batch_create_replies_without_an_empty_value_in_any_item(tmp_path: Pat
 
 
 def test_a_false_flag_stays_a_value(tmp_path: Path) -> None:
-    async def _call() -> Any:
+    async def _call() -> dict[str, object]:
         async with Client(fastmcp_server_from_components(components(tmp_path))) as client:
-            made = cast(
-                "dict[str, Any]",
-                structured(await client.call_tool("create", {"type": "project", "title": "Same", "body": "Text."})),
-            )
+            made = structured(await client.call_tool("create", {"type": "project", "title": "Same", "body": "Text."}))
             args = {"ref": made["ref"], "version": made["version"], "body": "Text."}
             return structured(await client.call_tool("update", args))
 
@@ -168,7 +175,7 @@ def test_a_false_flag_stays_a_value(tmp_path: Path) -> None:
 def test_the_cli_endpoint_replies_without_an_empty_value(tmp_path: Path) -> None:
     c = components(tmp_path)
 
-    async def _call() -> list[Any]:
+    async def _call() -> list[object]:
         async with Client(build_cli_server(c)) as client:
             made = (await client.call_tool("entity_create", {"type": "project", "title": "Plain", "body": "Text."})).structured_content
             doctor = await client.call_tool("graph_doctor", {})

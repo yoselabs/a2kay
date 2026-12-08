@@ -14,7 +14,7 @@ import io
 import json
 import re
 from collections import Counter
-from typing import IO, TYPE_CHECKING, Any, cast
+from typing import IO, TYPE_CHECKING, cast
 
 import zstandard
 
@@ -31,13 +31,15 @@ _COMMAND = re.compile(r"<command-name>\s*(/[^<\s]+)\s*</command-name>")
 _DESKTOP_KEYS = ("model", "effort", "permissionMode", "title", "branch", "createdAt", "lastActivityAt", "completedTurns")
 
 
-def extract_facts(session: Session) -> dict[str, Any]:
+def extract_facts(session: Session) -> dict[str, object]:
     """The facts of ``session`` as the snapshot of it holds them (a plain JSON-able dict, key order fixed by ``put_facts``)."""
     acc = _Codex() if session.source == "codex" else _Claude()
     for file in session.files:
         acc.feed(file)
     facts = acc.facts(session)
-    facts["remote"] = remote_of(facts.get("cwd")) if session.machine is None else None  # another machine's folder is not on this disk
+    cwd = facts.get("cwd")
+    # another machine's folder is not on this disk
+    facts["remote"] = remote_of(cwd if isinstance(cwd, str) else None) if session.machine is None else None
     if session.machine is not None:
         facts["machine"] = session.machine
     return facts
@@ -46,7 +48,7 @@ def extract_facts(session: Session) -> dict[str, Any]:
 # --- shared helpers ------------------------------------------------------------------------------------------------
 
 
-def _lines(file: SessionFile) -> Iterator[dict[str, Any]]:
+def _lines(file: SessionFile) -> Iterator[dict[str, object]]:
     """The file's JSON lines, up to its recorded size; a line that is not JSON (a cut write) is skipped."""
     with file.path.open("rb") as raw:
         stream: IO[bytes]
@@ -66,7 +68,7 @@ def _lines(file: SessionFile) -> Iterator[dict[str, Any]]:
             except ValueError:
                 continue
             if isinstance(entry, dict):
-                yield cast("dict[str, Any]", entry)
+                yield cast("dict[str, object]", entry)
 
 
 def _int(value: object) -> int:
@@ -77,8 +79,8 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _dict(value: object) -> dict[str, Any]:
-    return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
+def _dict(value: object) -> dict[str, object]:
+    return cast("dict[str, object]", value) if isinstance(value, dict) else {}
 
 
 class _Acc:
@@ -101,7 +103,7 @@ class _Acc:
         self.models: dict[str, Counter[str]] = {}
         self.reasoning = Counter({"blocks": 0, "with_text": 0, "text_chars": 0, "opaque_chars": 0})
 
-    def stamp(self, entry: dict[str, Any]) -> None:
+    def stamp(self, entry: dict[str, object]) -> None:
         at = _text(entry.get("timestamp"))
         if at is not None:
             self.first_at = min(self.first_at or at, at)
@@ -113,7 +115,7 @@ class _Acc:
         for name, value in counts.items():
             bucket[name] += value
 
-    def _common(self, session: Session, harness: str) -> dict[str, Any]:
+    def _common(self, session: Session, harness: str) -> dict[str, object]:
         return {
             "facts_version": FACTS_VERSION,
             "session": session.id,
@@ -145,7 +147,7 @@ class _Claude(_Acc):
         self.compactions = 0
         self.api_errors = 0
         self.subagents = 0
-        self.desktop: dict[str, Any] = {}
+        self.desktop: dict[str, object] = {}
 
     def feed(self, file: SessionFile) -> None:
         if file.arcname.startswith("desktop/"):
@@ -163,7 +165,7 @@ class _Claude(_Acc):
             return
         self.desktop = {k: record[k] for k in _DESKTOP_KEYS if record.get(k) not in (None, "")}
 
-    def _entry(self, entry: dict[str, Any]) -> None:
+    def _entry(self, entry: dict[str, object]) -> None:
         self.stamp(entry)
         self.entrypoint = self.entrypoint or _text(entry.get("entrypoint"))
         self.cwd = self.cwd or _text(entry.get("cwd"))
@@ -183,7 +185,7 @@ class _Claude(_Acc):
         elif kind == "assistant":
             self._assistant(entry)
 
-    def _user(self, entry: dict[str, Any]) -> None:
+    def _user(self, entry: dict[str, object]) -> None:
         content = _dict(entry.get("message")).get("content")
         text = content if isinstance(content, str) else " ".join(_block_texts(content))
         for command in _COMMAND.findall(text):
@@ -191,7 +193,7 @@ class _Claude(_Acc):
         if text.strip() and not entry.get("isSidechain"):
             self.owner_turns += 1
 
-    def _assistant(self, entry: dict[str, Any]) -> None:
+    def _assistant(self, entry: dict[str, object]) -> None:
         message = _dict(entry.get("message"))
         mid, model = _text(message.get("id")), _text(message.get("model")) or "unknown"
         if mid is not None and isinstance(message.get("usage"), dict):
@@ -200,7 +202,7 @@ class _Claude(_Acc):
         for block in cast("list[object]", content) if isinstance(content, list) else []:
             self._block(_dict(block))
 
-    def _block(self, block: dict[str, Any]) -> None:
+    def _block(self, block: dict[str, object]) -> None:
         kind = block.get("type")
         if kind == "tool_use":
             name = _text(block.get("name")) or "tool"
@@ -215,7 +217,7 @@ class _Claude(_Acc):
             self.reasoning["text_chars"] += len(text)
             self.reasoning["opaque_chars"] += len(opaque) if isinstance(opaque, str) else 0
 
-    def facts(self, session: Session) -> dict[str, Any]:
+    def facts(self, session: Session) -> dict[str, object]:
         for model, counts in self.usage.values():
             self.tokens(model, counts)
         self.assistant_messages = len(self.usage)
@@ -233,7 +235,7 @@ def _block_texts(content: object) -> list[str]:
     return [str(_dict(b).get("text", "")) for b in cast("list[object]", content) if _dict(b).get("type") == "text"]
 
 
-def _claude_usage(usage: dict[str, Any]) -> dict[str, int]:
+def _claude_usage(usage: dict[str, object]) -> dict[str, int]:
     return {
         "input": _int(usage.get("input_tokens")),
         "output": _int(usage.get("output_tokens")),
@@ -255,7 +257,7 @@ class _Codex(_Acc):
         for entry in _lines(file):
             self._entry(entry)
 
-    def _entry(self, entry: dict[str, Any]) -> None:
+    def _entry(self, entry: dict[str, object]) -> None:
         self.stamp(entry)
         kind, payload = entry.get("type"), _dict(entry.get("payload"))
         item = payload.get("type")
@@ -276,13 +278,13 @@ class _Codex(_Acc):
         elif kind == "response_item":
             self._response(item, payload)
 
-    def _event(self, item: object, payload: dict[str, Any]) -> None:
+    def _event(self, item: object, payload: dict[str, object]) -> None:
         if item == "task_complete":
             self.active_ms += _int(payload.get("duration_ms"))
         elif item == "item_completed" and _dict(payload.get("item")).get("type") == "UserMessage":
             self.owner_turns += 1
 
-    def _response(self, item: object, payload: dict[str, Any]) -> None:
+    def _response(self, item: object, payload: dict[str, object]) -> None:
         if item == "message" and payload.get("role") == "assistant":
             self.assistant_messages += 1
         elif item in {"function_call", "custom_tool_call"}:
@@ -294,11 +296,11 @@ class _Codex(_Acc):
             self.reasoning["with_text"] += has_text
             self.reasoning["opaque_chars"] += len(encrypted) if isinstance(encrypted, str) else 0
 
-    def facts(self, session: Session) -> dict[str, Any]:
+    def facts(self, session: Session) -> dict[str, object]:
         return self._common(session, "codex")
 
 
-def _codex_usage(usage: dict[str, Any]) -> dict[str, int]:
+def _codex_usage(usage: dict[str, object]) -> dict[str, int]:
     return {
         "input": _int(usage.get("input_tokens")),
         "output": _int(usage.get("output_tokens")),
@@ -308,6 +310,6 @@ def _codex_usage(usage: dict[str, Any]) -> dict[str, int]:
     }
 
 
-def facts_json(facts: dict[str, Any]) -> bytes:
+def facts_json(facts: dict[str, object]) -> bytes:
     """The bytes put in the store: the same facts always make the same bytes."""
     return json.dumps(facts, sort_keys=True, ensure_ascii=False).encode()

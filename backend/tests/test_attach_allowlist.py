@@ -7,7 +7,7 @@ mcp-feedback r3 §5, r5: the server read any file it could, so one prompt-inject
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import CreateResult
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def c(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Components:
     return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
-def _inbox(c: Components, path: Path) -> Any:
+def _inbox(c: Components, path: Path) -> CreateResult:
     return run(c.entity_router.create(type_="inbox", title="Note", body="x", attach=Attach(local_file=str(path))))
 
 

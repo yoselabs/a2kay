@@ -9,7 +9,7 @@ import pytest
 from a2kay.core.call_context import Call, entered
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, TrustRaiseError
 from a2kay.services.validation import Entity, ValidationService
-from tests._helpers import decider, latest, run
+from tests._helpers import decider, dig, latest, run
 from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
@@ -100,7 +100,7 @@ def test_update_preserves_untouched_keys(vault: Vault) -> None:
     out = run(router.read(ref="project/1", section="*"))
     assert out.fields["status"] == "closed"
     assert out.title == "X"
-    assert out.fields["extra"]["owner"] == "Robin"
+    assert dig(out.fields, "extra", "owner") == "Robin"
 
 
 def _is_iso_utc(v: object) -> bool:

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from lean_wire import is_empty
 from pydantic import BaseModel, ValidationError
@@ -39,7 +39,7 @@ class CreateArgs:
     """A create's arguments, checked: the id as stored, and the fields as sent."""
 
     supplied_id: str | None
-    fields: dict[str, Any]
+    fields: dict[str, object]
     attach: Attach | None
     body_file: BodyFile | None
     transcript: str | None
@@ -60,12 +60,12 @@ class Patch:
     """An update's field arguments, checked: ``fields`` (the title among them), ``add`` and
     ``remove``."""
 
-    fields: dict[str, Any]
-    adding: dict[str, Any]
-    removing: dict[str, Any]
+    fields: dict[str, object]
+    adding: dict[str, object]
+    removing: dict[str, object]
 
 
-def split_title(title: str | None, fields: Mapping[str, Any] | None) -> tuple[str | None, dict[str, Any] | None]:
+def split_title(title: str | None, fields: Mapping[str, object] | None) -> tuple[str | None, dict[str, object] | None]:
     """A create's title wherever it was sent, and ``fields`` without it: beside ``fields`` or inside, both
     spellings of one thing. Sent twice and different, it is refused; the call does not pick one."""
     if fields is None or "title" not in fields:
@@ -82,10 +82,10 @@ def create_args(
     *,
     title: str,
     id_: str | None,
-    fields: Mapping[str, Any] | None,
+    fields: Mapping[str, object] | None,
     body: str | None,
-    attach: Attach | Mapping[str, Any] | str | None,
-    body_file: BodyFile | Mapping[str, Any] | str | None = None,
+    attach: Attach | Mapping[str, object] | str | None,
+    body_file: BodyFile | Mapping[str, object] | str | None = None,
     transcript: str | None = None,
 ) -> CreateArgs:
     """A create's arguments checked: a double-escaped body, a body sent both as text and as a file,
@@ -107,9 +107,9 @@ def create_args(
 
 def body_change(
     body: str | None,
-    edits: Sequence[BodyEdit | Mapping[str, Any]] | None,
+    edits: Sequence[BodyEdit | Mapping[str, object]] | None,
     version: str,
-    body_file: BodyFile | Mapping[str, Any] | str | None = None,
+    body_file: BodyFile | Mapping[str, object] | str | None = None,
 ) -> BodyChange:
     """An update's body arguments checked: two of ``body``, ``edits`` and ``body_file`` together,
     a double-escaped text, and a whole body (``body`` or ``body_file``) sent with the version of a
@@ -153,9 +153,9 @@ def patch_args(
     specs: Sequence[FieldSpec],
     *,
     title: str | None,
-    fields: Mapping[str, Any] | None,
-    add: Mapping[str, Any] | None,
-    remove: Mapping[str, Any] | None,
+    fields: Mapping[str, object] | None,
+    add: Mapping[str, object] | None,
+    remove: Mapping[str, object] | None,
 ) -> Patch:
     """An update's ``fields``, ``add`` and ``remove``, each refused for a server-owned key, and
     ``add``/``remove`` for naming anything but a set; ``title`` joins the fields, one line."""
@@ -170,7 +170,9 @@ def patch_args(
     return Patch(fields=given, adding=adding, removing=removing)
 
 
-def replace_sets(specs: Sequence[FieldSpec], held: Mapping[str, Any], patch: Patch, names: Sequence[str], kinds: Collection[str]) -> Patch:
+def replace_sets(
+    specs: Sequence[FieldSpec], held: Mapping[str, object], patch: Patch, names: Sequence[str], kinds: Collection[str]
+) -> Patch:
     """``patch`` with each set in ``names`` replaced whole: its members in ``fields`` become the set, by adding
     the new ones and removing the held ones the list leaves out (a2kay-wl94.7, ADR 0064). A name must be a
     top-level set and sit in ``fields``, a list; an empty list empties the set."""
@@ -185,9 +187,9 @@ def replace_sets(specs: Sequence[FieldSpec], held: Mapping[str, Any], patch: Pat
         if not isinstance(sent, list):
             msg = f"invalid_argument: replace names {name!r}, so `fields` must hold its new members as a list"
             raise InvalidArgumentError(msg, hint=f'fields={{"{name}": [<member>, …]}}', details={"argument": "replace", "field": name})
-        members = cast("list[Any]", sent)
+        members = cast("list[object]", sent)
         stored = held.get(name)
-        kept: list[Any] = cast("list[Any]", stored) if isinstance(stored, list) else []
+        kept: list[object] = cast("list[object]", stored) if isinstance(stored, list) else []
         gone = [m for m in kept if not any(same_member(m, n, spec, kinds) for n in members)]
         if gone:
             removing[name] = [member_label(m, spec, kinds) if spec.link_target is not None else m for m in gone]
@@ -196,7 +198,7 @@ def replace_sets(specs: Sequence[FieldSpec], held: Mapping[str, Any], patch: Pat
     return Patch(fields=fields, adding=adding, removing=removing)
 
 
-def fields_in(fields: Mapping[str, Any], *, argument: str) -> dict[str, Any]:
+def fields_in(fields: Mapping[str, object], *, argument: str) -> dict[str, object]:
     """``fields`` as the store takes them; a server-owned key is refused, never dropped."""
     owned = sorted(SERVER_OWNED & set(fields))
     if owned:
@@ -205,7 +207,7 @@ def fields_in(fields: Mapping[str, Any], *, argument: str) -> dict[str, Any]:
     return dict(fields)
 
 
-def refuse_members_outside_sets(specs: Sequence[FieldSpec], doc: Mapping[str, Any], *, argument: str, path: str = "") -> None:
+def refuse_members_outside_sets(specs: Sequence[FieldSpec], doc: Mapping[str, object], *, argument: str, path: str = "") -> None:
     """Refuse ``add``/``remove`` naming a field that is not a set, or a set's members not as a list."""
     for name, value in doc.items():
         spec = next((s for s in specs if s.name == name), None)
@@ -213,7 +215,7 @@ def refuse_members_outside_sets(specs: Sequence[FieldSpec], doc: Mapping[str, An
         if spec is not None and spec.is_set and isinstance(value, list):
             continue
         if spec is not None and spec.type == "object" and spec.fields and isinstance(value, Mapping):
-            refuse_members_outside_sets(spec.fields, cast("Mapping[str, Any]", value), argument=argument, path=f"{where}.")
+            refuse_members_outside_sets(spec.fields, cast("Mapping[str, object]", value), argument=argument, path=f"{where}.")
             continue
         if spec is not None and spec.is_set:
             msg = f"invalid_argument: `{argument}` takes {where}'s members as a list"
@@ -231,7 +233,7 @@ def refuse_line_break(title: str | None) -> None:
         raise InvalidArgumentError(msg, details={"argument": "title", "value": title})
 
 
-def attach_of(attach: Attach | Mapping[str, Any] | str | None) -> Attach | None:
+def attach_of(attach: Attach | Mapping[str, object] | str | None) -> Attach | None:
     """``attach`` as the model: a bare path is the file to store as it is, and a job calling the verb
     in-process may hand the mapping the wire would have validated. An empty path is none."""
     if isinstance(attach, str):
@@ -240,7 +242,7 @@ def attach_of(attach: Attach | Mapping[str, Any] | str | None) -> Attach | None:
     return _validated(Attach, attach, "attach", '{"local_file": "/path/a.pdf"}') if isinstance(attach, Mapping) else attach
 
 
-def _validated[M: BaseModel](model: type[M], value: Mapping[str, Any], argument: str, example: str) -> M:
+def _validated[M: BaseModel](model: type[M], value: Mapping[str, object], argument: str, example: str) -> M:
     """``value`` as ``model``; a mapping the model refuses (a missing or unknown key) is a typed refusal, not a traceback."""
     try:
         return model.model_validate(value)
@@ -258,7 +260,7 @@ def _refuse_sequence(value: object, argument: str, example: str) -> None:
         raise InvalidArgumentError(msg, hint=hint, details={"argument": argument, "value": "list"})
 
 
-def body_file_of(body_file: BodyFile | Mapping[str, Any] | str | None) -> BodyFile | None:
+def body_file_of(body_file: BodyFile | Mapping[str, object] | str | None) -> BodyFile | None:
     """``body_file`` as the model: a bare path is the file read whole, and a job calling the verb
     in-process may hand the mapping the wire would have validated. An empty path is none."""
     if isinstance(body_file, str):
@@ -267,7 +269,7 @@ def body_file_of(body_file: BodyFile | Mapping[str, Any] | str | None) -> BodyFi
     return _validated(BodyFile, body_file, "body_file", '{"local_file": "/path/body.md"}') if isinstance(body_file, Mapping) else body_file
 
 
-def _edit_of(edit: BodyEdit | Mapping[str, Any]) -> BodyEdit:
+def _edit_of(edit: BodyEdit | Mapping[str, object]) -> BodyEdit:
     """``edit`` as the model: a job calling the verb in-process may hand the mapping the wire
     would have validated."""
     return BodyEdit.model_validate(edit) if isinstance(edit, Mapping) else edit

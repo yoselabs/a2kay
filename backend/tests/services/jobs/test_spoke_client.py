@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
 from pydantic import BaseModel
@@ -25,6 +24,7 @@ from a2kay.services.jobs.spoke_client import (
     SpokeClient,
     check_version,
 )
+from tests._helpers import dig
 
 # --- the version handshake (Invariant A) -----------------------------------
 
@@ -43,17 +43,17 @@ def test_check_version_major_mismatch_raises_clear_message() -> None:
 
 
 class _FakeResult:
-    def __init__(self, *, data: Any = None, is_error: bool = False, prose: str | None = None) -> None:
+    def __init__(self, *, data: object = None, is_error: bool = False, prose: str | None = None) -> None:
         self.data = data
         self.is_error = is_error
         self.content = [SimpleNamespace(text=prose)] if prose is not None else []
-        self.structured_content: dict[str, Any] | None = {"error": {"kind": "_Boom"}} if is_error else None
+        self.structured_content: dict[str, object] | None = {"error": {"kind": "_Boom"}} if is_error else None
 
 
 class _FakeClient:
     def __init__(self, *, version: str = "0.1.0", result: _FakeResult | None = None) -> None:
         self.initialize_result = SimpleNamespace(serverInfo=SimpleNamespace(version=version))
-        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.calls: list[tuple[str, dict[str, object]]] = []
         self._result = result or _FakeResult(data={"ok": True})
 
     async def __aenter__(self) -> _FakeClient:
@@ -62,7 +62,7 @@ class _FakeClient:
     async def __aexit__(self, *_exc: object) -> None:
         return None
 
-    async def call_tool(self, name: str, args: dict[str, Any], *, raise_on_error: bool = True) -> _FakeResult:
+    async def call_tool(self, name: str, args: dict[str, object], *, raise_on_error: bool = True) -> _FakeResult:
         self.calls.append((name, args))
         return self._result
 
@@ -90,7 +90,7 @@ def _client_with(monkeypatch: pytest.MonkeyPatch, fake: _FakeClient) -> SpokeCli
     ],
 )
 def test_invoke_sends_kwargs_under_their_wire_names(
-    monkeypatch: pytest.MonkeyPatch, verb: str, kwargs: dict[str, Any], wire_args: dict[str, Any]
+    monkeypatch: pytest.MonkeyPatch, verb: str, kwargs: dict[str, object], wire_args: dict[str, object]
 ) -> None:
     fake = _FakeClient(result=_FakeResult(data={"ref": "note/x"}))
     client = _client_with(monkeypatch, fake)
@@ -111,7 +111,7 @@ class _Root(BaseModel):
 class _Page:
     """What FastMCP builds as `.data` for a verb with an output schema (search): a plain dataclass, not a pydantic model."""
 
-    items: list[dict[str, Any]]
+    items: list[dict[str, object]]
 
 
 @dataclass
@@ -120,7 +120,7 @@ class _Deleted:
     dangling_referrers: list[str]
 
 
-def _returning(data: Any, structured: dict[str, Any]) -> _FakeResult:
+def _returning(data: object, structured: dict[str, object]) -> _FakeResult:
     result = _FakeResult(data=data)
     result.structured_content = structured
     return result
@@ -169,7 +169,7 @@ def _returning(data: Any, structured: dict[str, Any]) -> _FakeResult:
     ],
 )
 def test_a_return_decodes_to_the_clean_value(
-    monkeypatch: pytest.MonkeyPatch, result: _FakeResult, verb: str, kwargs: dict[str, Any], expected: object
+    monkeypatch: pytest.MonkeyPatch, result: _FakeResult, verb: str, kwargs: dict[str, object], expected: object
 ) -> None:
     client = _client_with(monkeypatch, _FakeClient(result=result))
     try:
@@ -179,13 +179,13 @@ def test_a_return_decodes_to_the_clean_value(
     assert out == expected
 
 
-def _failing(envelope: dict[str, Any] | None, prose: str = "nope") -> _FakeResult:
+def _failing(envelope: dict[str, object] | None, prose: str = "nope") -> _FakeResult:
     result = _FakeResult(is_error=True, prose=prose)
     result.structured_content = {"error": envelope} if envelope is not None else None
     return result
 
 
-def _v2(code: str, **details: Any) -> dict[str, Any]:
+def _v2(code: str, **details: object) -> dict[str, object]:
     return {
         "code": code,
         "message": f"{code}: nope",
@@ -217,7 +217,7 @@ def test_a_stale_version_over_the_spoke_carries_current(monkeypatch: pytest.Monk
             client.invoke("entity_update", ref="note/acme", version="abc")
     finally:
         client.close()
-    assert exc.value.details["current"]["meta"]["version"] == "def"
+    assert dig(exc.value.details, "current", "meta", "version") == "def"
     assert exc.value.retryable is True
 
 

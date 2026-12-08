@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -67,7 +67,7 @@ def _vault(tmp_path: Path) -> tuple[Path, Path]:
     return tmp_path / "vault", graph_db
 
 
-def _rebuilt(tmp_path: Path) -> Any:
+def _rebuilt(tmp_path: Path) -> object:
     c = app.build_components("d", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
     try:
         return run(c.entity_router.read(ref="note/hello")).title
@@ -99,7 +99,7 @@ def test_corruption_found_while_indexing_on_start_rebuilds(tmp_path: Path, monke
     _vault_root, graph_db = _vault(tmp_path)
     damage = _corruption(tmp_path)
 
-    def damaged(*_a: Any, **_k: Any) -> None:
+    def damaged(*_a: object, **_k: object) -> None:
         raise damage
 
     monkeypatch.setattr(app, "reconcile", damaged)
@@ -116,7 +116,7 @@ def test_graph_damage_met_inside_the_boot_refresh_rebuilds(tmp_path: Path, monke
     note.write_text(note.read_text(encoding="utf-8") + "\nedited while no server ran\n", encoding="utf-8")
     damage = _corruption(tmp_path)
 
-    def damaged(*_a: Any, **_k: Any) -> None:
+    def damaged(*_a: object, **_k: object) -> None:
         raise damage
 
     monkeypatch.setattr("a2kay.services.indexes.index_vault", damaged)
@@ -129,7 +129,7 @@ def test_graph_damage_met_inside_the_boot_refresh_rebuilds(tmp_path: Path, monke
 def test_a_busy_graph_on_start_is_not_damage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _vault(tmp_path)
 
-    def busy(*_a: Any, **_k: Any) -> None:
+    def busy(*_a: object, **_k: object) -> None:
         msg = "database is locked"
         raise sqlite3.OperationalError(msg)
 
@@ -143,7 +143,7 @@ def test_corruption_while_serving_marks_the_store_and_says_restart(tmp_path: Pat
     damage = _corruption(tmp_path)
     try:
 
-        def damaged(*_a: Any, **_k: Any) -> None:
+        def damaged(*_a: object, **_k: object) -> None:
             raise damage
 
         monkeypatch.setattr("a2kay.services.indexes.index_vault", damaged)

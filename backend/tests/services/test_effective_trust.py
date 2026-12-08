@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
 from a2kay.services.effective_trust import MAX_DEPTH, effective_trust
@@ -20,16 +20,16 @@ _OBS = {"nature": "said", "date": "2026-10-09"}
 class _Counting:
     """A graph that counts the calls the walk makes to it."""
 
-    def __init__(self, graph: Any) -> None:
+    def __init__(self, graph: object) -> None:
         self._graph = graph
         self.calls = 0
 
-    def __getattr__(self, name: str) -> Any:
+    def __getattr__(self, name: str) -> object:
         target = getattr(self._graph, name)
         if not callable(target):
             return target
 
-        def counted(*args: Any, **kwargs: Any) -> Any:
+        def counted(*args: object, **kwargs: object) -> object:
             self.calls += 1
             return target(*args, **kwargs)
 
@@ -40,7 +40,7 @@ def _vault(tmp_path: Path) -> EntityRouter:
     return build_vault(tmp_path, plugin="kernel").entity_router()
 
 
-def _source(entity: EntityRouter, id_: str, **fields: Any) -> None:
+def _source(entity: EntityRouter, id_: str, **fields: object) -> None:
     run(entity.create(type_="source", id_=id_, title=id_, fields=fields))
 
 

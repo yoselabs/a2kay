@@ -9,7 +9,7 @@ a2kay's one policy folded in (the vault is a closed world: `open_world=False`). 
 from __future__ import annotations
 
 import functools
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import verbs
 
@@ -35,6 +35,6 @@ class Router:
     #: `audited` reads it off `self` and no-ops when it is absent (CLI / unit tests).
     audit: AuditEmitter | None = None
 
-    def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+    def __init__(self, *_args: object, **_kwargs: object) -> None:
         # a2kay routers call bare super().__init__(); the base has nothing to wire.
         pass

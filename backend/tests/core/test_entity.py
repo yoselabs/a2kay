@@ -67,6 +67,6 @@ def test_server_owned_names_eight_keys() -> None:
 
 
 def test_a_version_over_fields_and_body_equals_the_document_version() -> None:
-    fm = {"title": "X", "status": "open"}
+    fm: dict[str, object] = {"title": "X", "status": "open"}
 
     assert version_of(fm, "body\n") == compute_version(Document(frontmatter=fm, body="body\n"))

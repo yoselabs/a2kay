@@ -3,14 +3,27 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 import pytest
 
 from a2kay.core.lean_reply import refusals_once, tsv_rows
-from tests._helpers import rows_of_tsv
+from tests._helpers import as_map, as_str, dig, maps, rows_of_tsv
 
-_ROWS: list[dict[str, Any]] = [
+
+def _tsv(value: object) -> dict[str, object]:
+    return as_map(tsv_rows(value))
+
+
+def _once(value: object) -> dict[str, object]:
+    return as_map(refusals_once(value))
+
+
+def _rows(value: object) -> list[dict[str, object]]:
+    """The rows a page-tsv string holds."""
+    return rows_of_tsv(as_str(value))
+
+
+_ROWS: list[dict[str, object]] = [
     {"ref": "decision/7", "type": "decision", "title": "Cache the tide tables", "match": "text", "status": "accepted"},
     {"ref": "project/tide", "type": "project", "title": "Tide", "match": "name"},
     {"ref": "research/12", "type": "research", "title": "Tide gauges", "match": "partial", "missing": ["tables"]},
@@ -18,9 +31,9 @@ _ROWS: list[dict[str, Any]] = [
 ]
 
 
-def _sent(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    page = tsv_rows({"items": rows})
-    return rows_of_tsv(page["items"])
+def _sent(rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    page = _tsv({"items": rows})
+    return _rows(page["items"])
 
 
 def test_a_row_list_leaves_out_the_type_its_ref_says_and_a_match_that_is_a_full_one() -> None:
@@ -39,21 +52,21 @@ def test_a_row_list_leaves_out_the_type_its_ref_says_and_a_match_that_is_a_full_
         {"ref": "statement/1#statement-000", "type": "org", "title": "Inline item of another kind"},
     ],
 )
-def test_a_type_the_ref_does_not_say_is_sent(row: dict[str, Any]) -> None:
+def test_a_type_the_ref_does_not_say_is_sent(row: dict[str, object]) -> None:
     assert _sent([row]) == [row]
 
 
 def test_a_batch_leaves_out_the_same_in_each_question() -> None:
-    sent = tsv_rows({"results": [{"items": _ROWS[:1]}, {"code": "invalid_filter"}, {"items": _ROWS[2:3]}]})
-    assert [rows_of_tsv(q["items"]) if "items" in q else q for q in sent["results"]] == [
+    sent = _tsv({"results": [{"items": _ROWS[:1]}, {"code": "invalid_filter"}, {"items": _ROWS[2:3]}]})
+    assert [_rows(q["items"]) if "items" in q else q for q in maps(sent["results"])] == [
         [{"ref": "decision/7", "title": "Cache the tide tables", "status": "accepted"}],
         {"code": "invalid_filter"},
         [{"ref": "research/12", "title": "Tide gauges", "match": "partial", "missing": ["tables"]}],
     ]
 
 
-def _refused(n: int, hint: str | None = "an item is flat: {ref, digest}") -> dict[str, Any]:
-    row: dict[str, Any] = {
+def _refused(n: int, hint: str | None = "an item is flat: {ref, digest}") -> dict[str, object]:
+    row: dict[str, object] = {
         "code": "invalid_argument",
         "message": f"invalid_argument: refs[{n}].options is not an argument",
         "details": {"argument": f"refs[{n}].options"},
@@ -65,7 +78,7 @@ _OK = {"ref": "project/1", "title": "Harbor"}
 
 
 def test_a_batch_says_a_hint_once_when_every_refusal_shares_it_and_no_message_repeats_its_code() -> None:
-    sent = refusals_once({"results": [_refused(0), _OK, _refused(2)]})
+    sent = _once({"results": [_refused(0), _OK, _refused(2)]})
     assert sent == {
         "results": [
             {"code": "invalid_argument", "message": "refs[0].options is not an argument", "details": {"argument": "refs[0].options"}},
@@ -85,20 +98,20 @@ def test_a_batch_says_a_hint_once_when_every_refusal_shares_it_and_no_message_re
     ],
 )
 def test_a_hint_stays_on_its_refusal_unless_every_refusal_shares_it_and_there_are_two(
-    results: list[dict[str, Any]], kept_hints: list[str | None]
+    results: list[dict[str, object]], kept_hints: list[str | None]
 ) -> None:
-    sent = refusals_once({"results": results})
+    sent = _once({"results": results})
     assert "hint" not in sent
-    assert [r.get("hint") for r in sent["results"] if "code" in r] == kept_hints
+    assert [r.get("hint") for r in maps(sent["results"]) if "code" in r] == kept_hints
 
 
 def test_a_reply_that_is_not_a_batch_is_left_alone() -> None:
     reply = {"code": "invalid_argument", "message": "invalid_argument: x", "hint": "h"}
-    assert refusals_once(reply) == reply
-    assert refusals_once({"results": [_OK, _OK]}) == {"results": [_OK, _OK]}
+    assert _once(reply) == reply
+    assert _once({"results": [_OK, _OK]}) == {"results": [_OK, _OK]}
 
 
-_OUTLINE: list[dict[str, Any]] = [
+_OUTLINE: list[dict[str, object]] = [
     {"id": "plan", "heading": "Plan", "level": 1, "chars": 410},
     {"id": "risks-and-costs", "heading": "Risks and costs", "level": 2, "chars": 120},
     {"id": "notes-2", "heading": "Notes", "level": 2, "chars": 50},
@@ -108,9 +121,9 @@ _OUTLINE: list[dict[str, Any]] = [
 
 def test_an_outline_is_one_tsv_string_and_names_an_id_only_where_the_heading_does_not() -> None:
     """a2kay-6cwt.19: a heading addresses a section (``read(section=<heading>)``, any case), so an id that is its slug is blank."""
-    sent = tsv_rows({"ref": "project/1", "outline": _OUTLINE})
+    sent = _tsv({"ref": "project/1", "outline": _OUTLINE})
     assert sent["_outline_format"] == "tsv"
-    assert rows_of_tsv(sent["outline"]) == [
+    assert _rows(sent["outline"]) == [
         {"heading": "Plan", "level": 1, "chars": 410},
         {"heading": "Risks and costs", "level": 2, "chars": 120},
         {"heading": "Notes", "level": 2, "chars": 50, "id": "notes-2"},
@@ -119,9 +132,9 @@ def test_an_outline_is_one_tsv_string_and_names_an_id_only_where_the_heading_doe
 
 
 def test_a_batch_read_sends_each_outline_the_same_way() -> None:
-    sent = tsv_rows({"results": [{"ref": "project/1", "outline": _OUTLINE[:1]}, {"code": "not_found", "message": "x"}]})
-    assert rows_of_tsv(sent["results"][0]["outline"]) == [{"heading": "Plan", "level": 1, "chars": 410}]
-    assert sent["results"][1] == {"code": "not_found", "message": "x"}
+    sent = _tsv({"results": [{"ref": "project/1", "outline": _OUTLINE[:1]}, {"code": "not_found", "message": "x"}]})
+    assert _rows(dig(sent, "results", 0, "outline")) == [{"heading": "Plan", "level": 1, "chars": 410}]
+    assert dig(sent, "results", 1) == {"code": "not_found", "message": "x"}
 
 
 _THREE = [{"ref": f"project/{n}", "type": "project", "title": f"P{n}"} for n in range(3)]
@@ -139,33 +152,33 @@ _THREE = [{"ref": f"project/{n}", "type": "project", "title": f"P{n}"} for n in 
     ],
     ids=["complete", "complete-beside-another-key", "truncated", "fewer-rows-than-total", "none-says-so", "none-beside-related-rows"],
 )
-def test_a_page_says_its_total_only_where_there_are_more_rows_than_it_shows(page: dict[str, Any], kept: dict[str, Any]) -> None:
+def test_a_page_says_its_total_only_where_there_are_more_rows_than_it_shows(page: dict[str, object], kept: dict[str, object]) -> None:
     """a2kay-6cwt.11: ``total`` beside a complete list repeats what the reader counts; a page with rows left, or none, keeps it."""
-    sent = tsv_rows(page)
+    sent = _tsv(page)
     assert {k: v for k, v in sent.items() if k not in {"items", "_items_format"}} == kept
 
 
 def test_a_related_count_is_left_out_because_the_related_rows_say_so() -> None:
     """a2kay-6cwt.11: ``related: 1`` beside nine rows is unexplained; the row with ``match: related`` already is the answer."""
-    sent = tsv_rows({"items": _ROWS, "total": 3, "related": 1})
+    sent = _tsv({"items": _ROWS, "total": 3, "related": 1})
     assert "related" not in sent
-    assert [r.get("match") for r in rows_of_tsv(sent["items"])] == [None, None, "partial", "related"]
+    assert [r.get("match") for r in _rows(sent["items"])] == [None, None, "partial", "related"]
 
 
 def test_a_batch_leaves_out_the_same_counters_in_each_question() -> None:
-    sent = tsv_rows({"results": [{"items": _THREE, "total": 3}, {"total": 0, "filter": {"text": "zzz"}}]})
-    assert "total" not in sent["results"][0]
-    assert sent["results"][1] == {"total": 0, "filter": {"text": "zzz"}}
+    sent = _tsv({"results": [{"items": _THREE, "total": 3}, {"total": 0, "filter": {"text": "zzz"}}]})
+    assert "total" not in as_map(dig(sent, "results", 0))
+    assert dig(sent, "results", 1) == {"total": 0, "filter": {"text": "zzz"}}
 
 
 def test_a_catalog_and_an_empty_asks_section_count_nothing_the_reader_cannot_see() -> None:
-    sent = tsv_rows({"catalog": {"items": [{"name": "core"}, {"name": "kernel"}], "total": 2}, "asks": {"total": 0}})
+    sent = _tsv({"catalog": {"items": [{"name": "core"}, {"name": "kernel"}], "total": 2}, "asks": {"total": 0}})
     assert sent == {"catalog": {"items": [{"name": "core"}, {"name": "kernel"}]}}
-    assert tsv_rows({"asks": {"total": 2}}) == {"asks": {"total": 2}}
-    assert tsv_rows({"catalog": {"items": [{"name": "core"}], "total": 9}}) == {"catalog": {"items": [{"name": "core"}], "total": 9}}
+    assert _tsv({"asks": {"total": 2}}) == {"asks": {"total": 2}}
+    assert _tsv({"catalog": {"items": [{"name": "core"}], "total": 9}}) == {"catalog": {"items": [{"name": "core"}], "total": 9}}
 
 
-_LINKS: list[dict[str, Any]] = [
+_LINKS: list[dict[str, object]] = [
     {"ref": "person/robin", "title": "Robin Vale", "edge": "mention", "dir": "out", "text": "person/robin|Robin"},
     {"ref": "project/harbor", "title": "Harbor", "edge": "mention", "dir": "out", "text": "project/harbor", "children": 2},
     {"ref": "person/ana", "title": "Ana Ortiz", "edge": "mention", "dir": "out", "text": "Ana"},
@@ -182,9 +195,9 @@ def test_links_are_one_tsv_string_and_a_mention_text_is_sent_only_where_the_ref_
     ref is the body's own and is left out. On an incoming row the text names the entity READ (a2kay-nyu8: the other body links
     to it), so it is compared with the read's ref. An alias (``Ana``) or a pending target's text is the only way to match it, so
     it stays."""
-    sent = tsv_rows({"ref": "decision/1", "links": _LINKS})
+    sent = _tsv({"ref": "decision/1", "links": _LINKS})
     assert sent["_links_format"] == "tsv"
-    assert rows_of_tsv(sent["links"]) == [
+    assert _rows(sent["links"]) == [
         {"ref": "person/robin", "title": "Robin Vale", "edge": "mention", "dir": "out"},
         {"ref": "project/harbor", "title": "Harbor", "edge": "mention", "dir": "out", "children": 2},
         {"ref": "person/ana", "title": "Ana Ortiz", "edge": "mention", "dir": "out", "text": "Ana"},
@@ -197,15 +210,15 @@ def test_links_are_one_tsv_string_and_a_mention_text_is_sent_only_where_the_ref_
 
 
 def test_a_batch_read_sends_each_links_list_the_same_way_and_a_read_without_links_is_left_alone() -> None:
-    sent = tsv_rows({"results": [{"ref": "decision/1", "links": _LINKS[:1]}, {"ref": "decision/2", "title": "No links"}]})
-    assert rows_of_tsv(sent["results"][0]["links"]) == [{"ref": "person/robin", "title": "Robin Vale", "edge": "mention", "dir": "out"}]
-    assert sent["results"][1] == {"ref": "decision/2", "title": "No links"}
+    sent = _tsv({"results": [{"ref": "decision/1", "links": _LINKS[:1]}, {"ref": "decision/2", "title": "No links"}]})
+    assert _rows(dig(sent, "results", 0, "links")) == [{"ref": "person/robin", "title": "Robin Vale", "edge": "mention", "dir": "out"}]
+    assert dig(sent, "results", 1) == {"ref": "decision/2", "title": "No links"}
 
 
 def test_a_related_neighbour_that_is_a_row_of_the_page_is_named_by_its_ref_alone() -> None:
     """a2kay-ztek: its title is in the row; one project's title repeated under 8 of 10 rows."""
-    project = {"ref": "project/harbor", "title": "Harbor migration", "match": "text"}
-    child = {
+    project: dict[str, object] = {"ref": "project/harbor", "title": "Harbor migration", "match": "text"}
+    child: dict[str, object] = {
         "ref": "decision/1",
         "title": "Cache the tide tables",
         "related": [
@@ -223,14 +236,14 @@ def test_a_related_neighbour_that_is_a_row_of_the_page_is_named_by_its_ref_alone
 def test_an_off_page_neighbour_is_titled_where_it_first_appears_and_by_its_ref_after() -> None:
     """a2kay-ztek: 14 related entries on one page repeated an off-page neighbour's title an earlier row already gave."""
 
-    def row(ref: str) -> dict[str, Any]:
+    def row(ref: str) -> dict[str, object]:
         return {"ref": ref, "title": ref, "related": [{"ref": "project/off", "title": "Off the page", "edge": "mention", "dir": "out"}]}
 
     sent = _sent([row("decision/1"), row("decision/2"), row("decision/3")])
-    assert [r["related"][0].get("title") for r in sent] == ["Off the page", None, None]
+    assert [as_map(dig(r, "related", 0)).get("title") for r in sent] == ["Off the page", None, None]
 
 
-_FIELDS: list[dict[str, Any]] = [
+_FIELDS: list[dict[str, object]] = [
     {"name": "title", "type": "string", "required": True},
     {"name": "status", "type": "string", "default": "accepted", "enum": ["tentative", "accepted"], "classes": {"live": ["tentative"]}},
     {"name": "evidence", "type": "set[link[assessment]]", "set": True},
@@ -241,10 +254,10 @@ _FIELDS: list[dict[str, Any]] = [
 def test_a_kinds_field_list_is_a_table_of_the_columns_its_fields_use() -> None:
     """a2kay-n0pj: 23 field objects repeated their key names, a third of the list; a nested value stays JSON in its cell."""
     reply = {"purpose": "write", "kinds": [{"kind": "decision", "fields": _FIELDS, "guidance": "Lead with the Y-statement."}]}
-    sent = tsv_rows(reply)
-    kind = sent["kinds"][0]
+    sent = _tsv(reply)
+    kind = as_map(dig(sent, "kinds", 0))
     assert kind["_fields_format"] == "tsv"
     assert kind["guidance"] == "Lead with the Y-statement."
-    assert kind["fields"].splitlines()[0] == "name\ttype\trequired\tdefault\tenum\tclasses\tset\tinherited_from"
-    assert rows_of_tsv(kind["fields"]) == _FIELDS
-    assert len(kind["fields"]) < len(json.dumps(_FIELDS, separators=(",", ":")))
+    assert as_str(kind["fields"]).splitlines()[0] == "name\ttype\trequired\tdefault\tenum\tclasses\tset\tinherited_from"
+    assert _rows(kind["fields"]) == _FIELDS
+    assert len(as_str(kind["fields"])) < len(json.dumps(_FIELDS, separators=(",", ":")))

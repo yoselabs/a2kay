@@ -9,22 +9,24 @@ calls over the real MCP server.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
+from fastmcp.client.client import CallToolResult
 
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.wire.models import KindField
-from tests._helpers import decider, run
+from tests._helpers import as_map, as_str, decider, dig, maps, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import CreateResult, WriteResult
 
 _TIME_FORMS = "YYYY, YYYY-MM, YYYY-MM-DD or an ISO instant"
 
@@ -70,13 +72,13 @@ class World:
     def version(self, ref: str) -> str:
         return run(self.c.entity_router.read(ref=ref)).meta.version
 
-    def update(self, ref: str, **fields: Any) -> Any:
+    def update(self, ref: str, **fields: object) -> WriteResult:
         return run(self.c.entity_router.update(ref=ref, version=self.version(ref), fields=fields))
 
-    def add(self, ref: str, **members: Any) -> Any:
+    def add(self, ref: str, **members: object) -> WriteResult:
         return run(self.c.entity_router.update(ref=ref, version=self.version(ref), add=members))
 
-    def gadget(self, **fields: Any) -> Any:
+    def gadget(self, **fields: object) -> CreateResult:
         return run(self.c.entity_router.create(type_="gadget", title="Widget", fields=fields))
 
     def inbox_text(self) -> str:
@@ -89,20 +91,22 @@ class World:
         path.write_text(path.read_text(encoding="utf-8").replace("---\n", f"---\n{lines}", 1), encoding="utf-8")
         run(self.c.admin_router.reconcile())
 
-    def refused(self, ref: str, *, via: str = "fields", **fields: Any) -> list[dict[str, Any]]:
+    def refused(self, ref: str, *, via: str = "fields", **fields: object) -> list[dict[str, object]]:
         before = self.inbox_text() if ref == "inbox/1" else None
         with pytest.raises(ValidationFailedError) as caught:
             (self.add if via == "add" else self.update)(ref, **fields)
         if before is not None:
             assert self.inbox_text() == before, "a refused write leaves the file as it was"
-        return list(caught.value.details["findings"])
+        return maps(caught.value.details["findings"])
 
-    def mcp(self, tool: str, args: dict[str, Any]) -> Any:
+    def mcp(self, tool: str, args: dict[str, object]) -> CallToolResult:
         server = fastmcp_server_from_components(self.c)
 
-        async def go() -> Any:
+        async def go() -> CallToolResult:
             async with Client(server) as client:
-                return await client.call_tool(tool, args, raise_on_error=False)
+                result = await client.call_tool(tool, args, raise_on_error=False)
+                assert isinstance(result, CallToolResult)
+                return result
 
         return asyncio.run(go())
 
@@ -112,7 +116,11 @@ def w(tmp_path: Path) -> World:
     return World(tmp_path)
 
 
-def _only(findings: list[dict[str, Any]], check: str) -> dict[str, Any]:
+def _error(res: CallToolResult) -> dict[str, object]:
+    return as_map(dig(res.structured_content, "error"))
+
+
+def _only(findings: list[dict[str, object]], check: str) -> dict[str, object]:
     (finding,) = [f for f in findings if f["check"] == check]
     return finding
 
@@ -125,15 +133,15 @@ def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
     res = w.mcp("update", {"ref": "inbox/1", "version": w.version("inbox/1"), "fields": {"arrived_at": 12345}})
 
     assert res.is_error
-    error = res.structured_content["error"]
+    error = _error(res)
     assert error["code"] == "validation_failed"
-    finding = _only(error["details"]["findings"], "wrong_type")
+    finding = _only(maps(dig(error, "details", "findings")), "wrong_type")
     assert finding["field"] == "arrived_at"
-    assert _TIME_FORMS in finding["expected"]
+    assert _TIME_FORMS in as_str(finding["expected"])
     # Lean (a2kay-6x01.6): the one field's spec rides on the finding; the kind is named, never echoed whole.
     assert finding["spec"] == {"name": "arrived_at", "type": "datetime"}
     assert KindField.model_validate(finding["spec"]).required is False
-    assert (error["details"]["kind"], error["details"]["contract"]) == ("inbox", 'intro(kinds=["inbox"], purpose="write")')
+    assert (dig(error, "details", "kind"), dig(error, "details", "contract")) == ("inbox", 'intro(kinds=["inbox"], purpose="write")')
     assert w.inbox_text() == before
 
 
@@ -141,22 +149,22 @@ def test_a_scalar_for_a_list_of_links_is_refused_over_mcp(w: World) -> None:
     res = w.mcp("create", {"type": "inbox", "title": "Second", "fields": {"about": "not-a-list"}})
 
     assert res.is_error
-    finding = _only(res.structured_content["error"]["details"]["findings"], "wrong_type")
+    finding = _only(maps(dig(_error(res), "details", "findings")), "wrong_type")
     assert finding["field"] == "about"
-    assert "list" in finding["expected"]
+    assert "list" in as_str(finding["expected"])
 
 
 def test_a_misspelled_kind_is_refused_with_what_it_meant_over_mcp(w: World) -> None:
     res = w.mcp("update", {"ref": "inbox/1", "version": w.version("inbox/1"), "fields": {"absorbed_into": "decisin/188"}})
 
     assert res.is_error
-    error = res.structured_content["error"]
+    error = _error(res)
     assert error["code"] == "validation_failed"
-    finding = _only(error["details"]["findings"], "link_not_found")
+    finding = _only(maps(dig(error, "details", "findings")), "link_not_found")
     assert finding["field"] == "absorbed_into"
     assert finding["text"] == "decisin/188"
-    assert "decision" in finding["reason"]
-    assert [c["ref"] for c in finding["candidates"]] == ["decision/188"]
+    assert "decision" in as_str(finding["reason"])
+    assert [c["ref"] for c in maps(finding["candidates"])] == ["decision/188"]
 
 
 # --- validation-service: a value a write sends fits its field's declared type --------
@@ -184,9 +192,9 @@ def test_partial_dates_are_accepted(w: World, when: str) -> None:
 def test_a_value_is_held_to_its_declared_type(w: World, field: str, value: object, expected: str) -> None:
     with pytest.raises(ValidationFailedError) as caught:
         w.gadget(**{field: value})
-    finding = _only(caught.value.details["findings"], "wrong_type")
+    finding = _only(maps(caught.value.details["findings"]), "wrong_type")
     assert finding["field"] == field
-    assert expected in finding["expected"]
+    assert expected in as_str(finding["expected"])
     assert not (w.vault / "Gadgets").exists() or not list((w.vault / "Gadgets").iterdir())
 
 
@@ -198,7 +206,7 @@ def test_well_typed_values_are_written(w: World) -> None:
 def test_two_wrong_values_come_back_together(w: World) -> None:
     with pytest.raises(ValidationFailedError) as caught:
         w.gadget(born="banana", label=7)
-    assert {(f["check"], f["field"]) for f in caught.value.details["findings"]} == {("wrong_type", "born"), ("wrong_type", "label")}
+    assert {(f["check"], f["field"]) for f in maps(caught.value.details["findings"])} == {("wrong_type", "born"), ("wrong_type", "label")}
 
 
 def test_a_files_old_value_does_not_block_an_unrelated_update(w: World) -> None:
@@ -221,7 +229,7 @@ def test_an_explicit_ref_to_an_entity_not_created_yet_waits_and_names_the_neares
 
 def test_a_ref_whose_id_no_entity_of_its_kind_can_have_is_refused(w: World) -> None:
     finding = _only(w.refused("inbox/1", via="add", about=["[[project/Ghost|Ghost]]"]), "link_not_found")
-    assert "can never name an entity" in finding["reason"]
+    assert "can never name an entity" in as_str(finding["reason"])
 
 
 def test_a_name_matching_nothing_is_stored_as_plain_text_and_reported(w: World) -> None:

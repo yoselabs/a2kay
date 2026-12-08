@@ -19,13 +19,14 @@ import ast
 import asyncio
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.routes import mcp_call
 from a2kay.core.typed_errors import A2KayError
 from a2kay.services.discovery.sections import connect_pitch
+from tests._helpers import as_map, as_str
 from tests.contracts._surface import components, tool_list
 
 if TYPE_CHECKING:
@@ -41,26 +42,33 @@ _KEYWORD = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)=")
 _DOTTED_VERB = re.compile(r"\b(?:admin|entity|graph|meta|ontology|search)\.[a-z_]+\b")
 #: Names every kind answers to in a filter or an order, beside its declared fields.
 _STRUCTURAL = frozenset({"type", "id", "title", "when", "created", "updated"})
+#: The served surface: the components, the tools, every name that resolves, each tool's parameters.
+type Surface = tuple[Components, frozenset[str], frozenset[str], dict[str, frozenset[str]]]
 
 
-def _keys_within(properties: dict[str, Any]) -> Iterator[str]:
+def _keys_within(properties: dict[str, object]) -> Iterator[str]:
     """The property names of every object nested in ``properties``' schemas."""
-    stack: list[Any] = list(properties.values())
+    stack: list[object] = list(properties.values())
     while stack:
         node = stack.pop()
         if isinstance(node, dict):
-            yield from node.get("properties", {})
+            yield from as_map(node.get("properties", {}))
             stack.extend(node.values())
         elif isinstance(node, list):
             stack.extend(node)
 
 
+def _properties(tool: dict[str, object]) -> dict[str, object]:
+    """The parameters a tool's input schema declares."""
+    return as_map(as_map(tool["inputSchema"]).get("properties", {}))
+
+
 def _vocabulary(c: Components) -> tuple[frozenset[str], frozenset[str], dict[str, frozenset[str]]]:
     """(the tools, every name that resolves, each tool's parameters)."""
     listed = tool_list(c)
-    tools = {t["name"]: frozenset(t["inputSchema"].get("properties", {})) for t in listed}
+    tools = {as_str(t["name"]): frozenset(_properties(t)) for t in listed}
     # A key inside an object a parameter takes (an `edits` item's `old_string`) is sent too.
-    nested = {key for t in listed for key in _keys_within(t["inputSchema"].get("properties", {}))}
+    nested = {key for t in listed for key in _keys_within(_properties(t))}
     schemas = c.ontology.schemas
     kinds = {*schemas, *c.ontology.inline_kinds}
     fields = {f.name for s in schemas.values() for f in s.fields} | {f.name for k in c.ontology.inline_kinds.values() for f in k.fields}
@@ -111,14 +119,14 @@ def _class_hints() -> Iterator[tuple[str, str]]:
 
 
 @pytest.fixture
-def surface(tmp_path: Path) -> tuple[Components, frozenset[str], frozenset[str], dict[str, frozenset[str]]]:
+def surface(tmp_path: Path) -> Surface:
     c = components(tmp_path)  # the bundled kinds, no profile kernel
     return (c, *_vocabulary(c))
 
 
 def _strings(c: Components) -> Iterator[tuple[str, str]]:
     for tool in tool_list(c):
-        yield f"description of {tool['name']}", tool.get("description") or ""
+        yield f"description of {tool['name']}", as_str(tool.get("description") or "")
     yield "instructions", connect_pitch()
     intro = asyncio.run(c.meta_router.intro())
     user = asyncio.run(c.meta_router.intro(view="user")).user
@@ -133,13 +141,13 @@ def _strings(c: Components) -> Iterator[tuple[str, str]]:
     yield from (("hint " + where, text) for where, text in _literal_hints())
 
 
-def test_every_named_identifier_resolves(surface: Any) -> None:
+def test_every_named_identifier_resolves(surface: Surface) -> None:
     c, tools, names, params = surface
     found = {where: bad for where, text in _strings(c) if (bad := unresolved(text, tools, names, params))}
     assert found == {}
 
 
-def test_a_stale_name_fails_the_scan(surface: Any) -> None:
+def test_a_stale_name_fails_the_scan(surface: Surface) -> None:
     _c, tools, names, params = surface
     assert unresolved("Follow up with `query(type=...)`.", tools, names, params) == ["query("]
     assert unresolved("call entity.read or `entity_read`", tools, names, params) == ["entity.read", "entity_read"]

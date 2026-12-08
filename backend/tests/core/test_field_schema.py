@@ -11,6 +11,7 @@ from a2kay.core.field_schema import (
     format_checker,
 )
 from a2kay.core.schema import FieldSpec
+from tests._helpers import as_map, dig
 
 
 def _validator(fields: tuple[FieldSpec, ...]) -> Draft202012Validator:
@@ -27,7 +28,7 @@ def test_type_tokens_map_to_json_schema() -> None:
         FieldSpec(name="t", type="list[string]"),
     )
     schema = field_schema(fields)
-    props = schema["properties"]
+    props = as_map(schema["properties"])
     assert schema["type"] == "object"
     assert props["s"] == {"type": "string"}
     assert props["i"] == {"type": "integer"}
@@ -46,7 +47,7 @@ def test_required_flag_populates_required_array() -> None:
 def test_enum_compiles_to_enum_constraint() -> None:
     fields = (FieldSpec(name="status", type="string", enum=("active", "parked", "done")),)
     schema = field_schema(fields)
-    assert schema["properties"]["status"]["enum"] == ["active", "parked", "done"]
+    assert dig(schema, "properties", "status", "enum") == ["active", "parked", "done"]
 
 
 def test_allowed_type_tokens_are_the_supported_set() -> None:
@@ -110,21 +111,21 @@ def test_object_compiles_to_nested_schema() -> None:
             fields=(FieldSpec(name="email", type="string", required=True), FieldSpec(name="phone", type="string")),
         ),
     )
-    schema = field_schema(fields)["properties"]["contact"]
+    schema = as_map(dig(field_schema(fields), "properties", "contact"))
     assert schema["type"] == "object"
-    assert schema["properties"]["email"] == {"type": "string", "minLength": 1, "pattern": r"\S"}, "required means content"
+    assert dig(schema, "properties", "email") == {"type": "string", "minLength": 1, "pattern": r"\S"}, "required means content"
     assert schema["required"] == ["email"]
 
 
 def test_list_object_compiles_to_array_of_objects() -> None:
-    schema = field_schema(_STATEMENTS)["properties"]["statements"]
+    schema = as_map(dig(field_schema(_STATEMENTS), "properties", "statements"))
     assert schema["type"] == "array"
-    assert schema["items"]["type"] == "object"
-    assert schema["items"]["required"] == ["content"]
+    assert dig(schema, "items", "type") == "object"
+    assert dig(schema, "items", "required") == ["content"]
 
 
 def test_object_without_fields_is_open() -> None:
-    schema = field_schema((FieldSpec(name="blob", type="object"),))["properties"]["blob"]
+    schema = dig(field_schema((FieldSpec(name="blob", type="object"),)), "properties", "blob")
     assert schema == {"type": "object"}
 
 
@@ -167,7 +168,7 @@ def test_list_object_validates_each_element() -> None:
 
 def test_max_length_compiles_to_a_length_limit_on_a_string_field() -> None:
     schema = field_schema((FieldSpec(name="description", type="string", max_length=200),))
-    assert schema["properties"]["description"]["maxLength"] == 200
+    assert dig(schema, "properties", "description", "maxLength") == 200
     validator = _validator((FieldSpec(name="description", type="string", max_length=3),))
     assert not list(validator.iter_errors({"description": "abc"}))
     assert [e.validator for e in validator.iter_errors({"description": "abcd"})] == ["maxLength"]

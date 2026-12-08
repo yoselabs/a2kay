@@ -11,7 +11,7 @@ Two silent empties a cold agent hit on the real vault (2026-10-06 review):
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import FindPage
 
 
 @pytest.fixture
@@ -31,14 +32,14 @@ def c(tmp_path: Path) -> Components:
     return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
-def _refs(page: Any) -> list[str]:
+def _refs(page: FindPage) -> list[str]:
     return [row.ref for row in page.items]
 
 
 def _calls_with_robin(c: Components) -> None:
     run(c.entity_router.create(type_="person", id_="1", title="Robin Vale"))
     run(c.entity_router.create(type_="person", id_="2", title="Sam Okafor"))
-    fields = {"started_at": "2026-05-14T10:00:00Z", "people": ["[[person/1|Robin Vale]]"]}
+    fields: dict[str, object] = {"started_at": "2026-05-14T10:00:00Z", "people": ["[[person/1|Robin Vale]]"]}
     run(c.entity_router.create(type_="conversation", id_="2026-05-14_10-00-00Z", title="Harbor sync", fields=fields, body="Notes.\n"))
     fields = {"started_at": "2026-05-15T10:00:00Z", "people": ["[[person/2|Sam Okafor]]"]}
     run(c.entity_router.create(type_="conversation", id_="2026-05-15_10-00-00Z", title="Pricing", fields=fields, body="Notes.\n"))
@@ -64,7 +65,7 @@ def test_a_link_field_matches_the_entity_by_ref_or_by_name(c: Components) -> Non
         pytest.param({"people>=": "person/1"}, "invalid_filter", id="takes_only_equality"),
     ],
 )
-def test_a_link_field_filter_is_refused(c: Components, where: dict[str, str], code: str) -> None:
+def test_a_link_field_filter_is_refused(c: Components, where: dict[str, object], code: str) -> None:
     _calls_with_robin(c)
 
     with pytest.raises(A2KayError) as exc:

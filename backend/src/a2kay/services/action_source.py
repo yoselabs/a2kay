@@ -24,7 +24,9 @@ def action_origin(entity: Entity) -> tuple[str, str] | None:
     """
     if entity.type != "task":
         return None
-    for excerpt in entity.fields.get("excerpts") or []:
+    held = entity.fields.get("excerpts")
+    excerpts: list[object] = list(held) if isinstance(held, list) else []
+    for excerpt in excerpts:
         record, quote = (excerpt.get("record"), excerpt.get("quote")) if isinstance(excerpt, dict) else (None, None)
         if not isinstance(record, Link) or not record.anchor.startswith("conversation/") or not isinstance(quote, str):
             continue

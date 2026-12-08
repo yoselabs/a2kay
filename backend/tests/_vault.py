@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ruamel.yaml import YAML
 
@@ -47,18 +47,20 @@ def install_numbered_kinds(ontology_dir: Path, only: Collection[str] | None = No
             shutil.copyfile(src, ontology_dir / src.name)
 
 
-def install_plugin(layout: VaultLayout, *, plugin: str | Sequence[str], **kwargs: Any) -> dict[str, list[str]]:
+def install_plugin(layout: VaultLayout, *, plugin: str | Sequence[str], force: bool = False) -> dict[str, list[str]]:
     """`install_bootstrap`, which also knows the test-only ``numbered`` plugin (installed as the kernel plus its kinds)."""
-    installed = install_bootstrap(layout, plugin="kernel" if plugin == NUMBERED else plugin, **kwargs)
+    installed = install_bootstrap(layout, plugin="kernel" if plugin == NUMBERED else plugin, force=force)
     if plugin == NUMBERED:
         install_numbered_kinds(layout.ontology_dir, {rel.removeprefix("ontology/") for rel in installed["copied"]})
     return installed
 
 
-def init_plugin_vault(instance: str = "default", *, plugin: str | None = None, **kwargs: Any) -> VaultLayout:
+def init_plugin_vault(
+    instance: str = "default", *, plugin: str | None = None, vault_root: Path | None = None, config_root: Path | None = None
+) -> VaultLayout:
     """`init_vault`, which also knows the test-only ``numbered`` plugin."""
-    existed = VaultLayout.resolve(instance, kwargs.get("vault_root") or Path.cwd(), kwargs.get("config_root")).is_vault()
-    layout = init_vault(instance, plugin="kernel" if plugin == NUMBERED else plugin, **kwargs)
+    existed = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root).is_vault()
+    layout = init_vault(instance, plugin="kernel" if plugin == NUMBERED else plugin, vault_root=vault_root, config_root=config_root)
     if plugin == NUMBERED and not existed:
         install_numbered_kinds(layout.ontology_dir)
     return layout

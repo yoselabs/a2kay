@@ -25,7 +25,7 @@ a2kay keeps the partial-read token and turns the shelf's ``StaleVersionError`` i
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import any_frontmatter
 from any_frontmatter import (
@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 SHORT = 8
 
 
-def _blind(frontmatter: Mapping[str, Any]) -> Mapping[str, Any]:
+def _blind(frontmatter: Mapping[str, object]) -> Mapping[str, object]:
     """``frontmatter`` without the projection state of its attachments.
 
     A projection is written by the server seconds after the write that attached the file, so a
@@ -58,7 +58,10 @@ def _blind(frontmatter: Mapping[str, Any]) -> Mapping[str, Any]:
     held = frontmatter.get("attachments")
     if not isinstance(held, list):
         return frontmatter
-    kept = [{k: v for k, v in e.items() if k != "projection"} if isinstance(e, dict) else e for e in cast("list[object]", held)]
+    kept = [
+        {k: v for k, v in cast("dict[object, object]", e).items() if k != "projection"} if isinstance(e, dict) else e
+        for e in cast("list[object]", held)
+    ]
     return {**frontmatter, "attachments": kept}
 
 
@@ -72,7 +75,7 @@ def compute_version(doc: Document) -> str:
     return version_of(doc.frontmatter, doc.body)
 
 
-def version_of(frontmatter: Mapping[str, Any], body: str) -> str:
+def version_of(frontmatter: Mapping[str, object], body: str) -> str:
     """The version of a frontmatter mapping plus a body: :data:`SHORT` hex."""
     return any_frontmatter.version_of(_blind(frontmatter), body)[:SHORT]
 

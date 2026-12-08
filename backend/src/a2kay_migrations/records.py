@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
@@ -148,7 +148,7 @@ def _kind_files(layout: VaultLayout, tally: _Tally) -> None:
 def _installed(layout: VaultLayout) -> list[str]:
     doc = _load(layout.plugin_marker) if layout.plugin_marker.is_file() else None
     installed = doc.get("installed") if doc else None
-    return [str(name) for name in cast("list[Any]", installed)] if isinstance(installed, list) else []
+    return [str(name) for name in cast("list[object]", installed)] if isinstance(installed, list) else []
 
 
 # --- the notes -----------------------------------------------------------------------------
@@ -192,7 +192,7 @@ def _projection(front: CommentedMap, body: str, folder: Path, tally: _Tally) -> 
         name = str(source["name"])
         folder.mkdir(parents=True, exist_ok=True)
         atomic_write_text(folder / projection_name(name), text + "\n")
-        info = cast("dict[str, Any]", detail) if isinstance(detail, dict) else {}
+        info = cast("dict[str, object]", detail) if isinstance(detail, dict) else {}
         source["projection"] = _flow(
             {"status": "done", "file": projection_name(name), "engine": info.get("engine"), "fidelity": info.get("fidelity")}
         )
@@ -325,8 +325,8 @@ def _records(front: CommentedMap, call_id: str, entries: list[CommentedMap], tal
         return
     records = front.get("records")
     listed = cast("CommentedSeq", records) if isinstance(records, list) else CommentedSeq()
-    held = {str(r.get("file")) for r in listed if isinstance(r, dict)}
-    files_: list[str] = [str(a) for a in cast("list[Any]", audio)] if isinstance(audio, list) else ([str(audio)] if audio else [])
+    held = {str(r.get("file")) for r in cast("list[object]", listed) if isinstance(r, dict)}
+    files_: list[str] = [str(a) for a in cast("list[object]", audio)] if isinstance(audio, list) else ([str(audio)] if audio else [])
     added = [_flow({"file": f, "kind": "audio", "stored": False}) for f in files_ if f not in held]
     made = {"produced_by": producer, "produced_at": _text(produced_at)}
     if not transcripts and (producer is not None or produced_at is not None):
@@ -348,7 +348,7 @@ def _speakers(front: CommentedMap, tally: _Tally) -> None:
     extra = front.get("extra")
     if not isinstance(extra, dict) or not isinstance(extra.get("speakers"), dict) or "speakers" in front:
         return
-    labels = cast("dict[str, Any]", extra.pop("speakers"))
+    labels = cast("dict[str, object]", extra.pop("speakers"))
     front.insert(
         list(front).index("extra"), "speakers", CommentedSeq([_flow({"label": k, "basis": f"{v} channel"}) for k, v in labels.items()])
     )
@@ -392,10 +392,10 @@ def _attachments(front: CommentedMap) -> CommentedSeq:
 
 def _entries(front: CommentedMap) -> list[CommentedMap]:
     held = front.get("attachments")
-    return [e for e in cast("list[Any]", held) if isinstance(e, CommentedMap)] if isinstance(held, list) else []
+    return [e for e in cast("list[object]", held) if isinstance(e, CommentedMap)] if isinstance(held, list) else []
 
 
-def _flow(values: dict[str, Any]) -> CommentedMap:
+def _flow(values: dict[str, object]) -> CommentedMap:
     mapping = CommentedMap((k, v) for k, v in values.items() if v is not None)
     mapping.fa.set_flow_style()
     return mapping

@@ -19,7 +19,7 @@ none of the content), converts them through the ``project`` seam and records the
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
@@ -40,14 +40,14 @@ def _changed(args: object) -> list[str]:
     return [str(u) for u in cast("list[object]", many) if u] if isinstance(many, list) else []
 
 
-def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
+def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     import hashlib  # noqa: PLC0415 — kept local to the sandboxed job
     import tempfile  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.services.projection import project, render  # noqa: PLC0415
 
-    def _one(ref: str, found: AttachmentInfo) -> dict[str, Any]:
+    def _one(ref: str, found: AttachmentInfo) -> dict[str, object]:
         name, sha = found.name, found.sha256
         source = ctx.attachment(ref=ref, name=name)
         data = source.bytes or b""
@@ -73,7 +73,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         )
         return {"ref": ref, "name": name, "status": status, "engine": result.engine, "fidelity": result.fidelity}
 
-    def _entity(uri: str) -> list[dict[str, Any]]:
+    def _entity(uri: str) -> list[dict[str, object]]:
         ref = uri.removeprefix("kay://entity/")
         if "/" not in ref:
             return []
@@ -83,5 +83,5 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     uris = _changed(args)
     if uris:
         return {"mode": "reactive", "results": [r for u in uris for r in _entity(u)]}
-    rows = [cast("dict[str, object]", r) for r in ctx.graph.pending() or [] if isinstance(r, dict)]
+    rows = [r for r in ctx.graph.pending() or [] if isinstance(r, dict)]
     return {"mode": "backstop", "results": [r for row in rows if row.get("uri") for r in _entity(str(row["uri"]))]}

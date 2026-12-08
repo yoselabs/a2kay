@@ -8,12 +8,21 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 from any_objectstore import KeyExistsDifferentError
 
 if TYPE_CHECKING:
     from any_objectstore import ObjectStore
+
+
+class _MarkerBody(TypedDict):
+    """A marker object as it is stored."""
+
+    session: str
+    snapshot: str
+    size: int
+    transcript_bytes: int
 
 
 @dataclass(frozen=True)
@@ -56,8 +65,8 @@ def latest_marker(store: ObjectStore, session: str) -> Marker | None:
     """The session's most recent snapshot: the one whose transcript was longest (a session only grows)."""
     found: list[Marker] = []
     for info in store.list(f"sessions/{session}/"):
-        data: dict[str, Any] = json.loads(store.read(info.key))
-        found.append(Marker(str(data["session"]), str(data["snapshot"]), int(data["size"]), int(data["transcript_bytes"])))
+        data: _MarkerBody = json.loads(store.read(info.key))
+        found.append(Marker(data["session"], data["snapshot"], data["size"], data["transcript_bytes"]))
     if not found:
         return None
     return max(found, key=lambda m: (m.transcript_bytes, m.snapshot))

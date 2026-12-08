@@ -11,7 +11,7 @@ import asyncio
 import json
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 from any_markdown import slug
 
@@ -20,15 +20,41 @@ from a2kay.core.uri import inline_uri
 from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
+    import sqlite3
     from collections.abc import Callable, Coroutine, Sequence
 
+    from pydantic import BaseModel
+
     from a2kay.core.layout import VaultLayout
+    from a2kay.jobsdk.ctx import GraphFacadeLike
     from a2kay.routers.entity import EntityRouter
+    from a2kay.services.llm import LLMAdapter
+    from a2kay.wire.models import (
+        AttachmentResult,
+        CreateResult,
+        DeleteResult,
+        EntityRead,
+        FindPage,
+        SearchMode,
+        SearchPage,
+        SplitResult,
+        WriteResult,
+    )
 
 T = TypeVar("T")
 
+# What a test reads out of a reply: JSON the wire carries, of no shape the type checker knows. A test
+# narrows the part it reads (`as_map`, `as_list`, `dig`), so a wrong shape fails as an assertion.
+type Wire = object
 
-def run[T](coro: Coroutine[Any, Any, T]) -> T:
+
+def as_sent[R](call: Callable[..., R], **kwargs: object) -> R:
+    """``call`` with the arguments as an agent sent them: untyped, whatever they hold, so a test can pass a
+    value the signature refuses and see the verb's own refusal."""
+    return call(**kwargs)
+
+
+def run[T](coro: Coroutine[object, object, T]) -> T:
     """Drive one coroutine to completion on a fresh event loop.
 
     a2kay's verbs are `async def` and the suite drives them with `asyncio.run`
@@ -58,7 +84,7 @@ def write_job(layout: VaultLayout, name: str, src: str) -> Path:
 _UNESCAPE = {"t": "\t", "n": "\n", "r": "\r", "\\": "\\"}
 
 
-def _cell(text: str) -> Any:
+def _cell(text: str) -> Wire:
     """One TSV cell back to a value, as the codec wrote it: a JSON blob, an int, a bool or the text."""
     raw = re.sub(r"\\(.)", lambda m: _UNESCAPE.get(m.group(1), m.group(0)), text)
     if raw[:1] in "[{":
@@ -68,14 +94,14 @@ def _cell(text: str) -> Any:
     return {"True": True, "False": False}.get(raw, raw)
 
 
-def rows_of_tsv(tsv: str) -> list[dict[str, Any]]:
+def rows_of_tsv(tsv: str) -> list[dict[str, Wire]]:
     """The rows of a page-tsv ``items`` string (header line, one row per line); an empty cell is a key left out."""
     header, *lines = tsv.rstrip("\n").split("\n")
     columns = [re.sub(r"\\(.)", lambda m: _UNESCAPE.get(m.group(1), m.group(0)), c) for c in header.split("\t")]
     return [{col: _cell(cell) for col, cell in zip(columns, line.split("\t"), strict=False) if cell != ""} for line in lines]
 
 
-def untsv(reply: Any) -> Any:
+def untsv(reply: Wire) -> Wire:
     """``reply`` with every page-tsv string (``items``, ``outline``, ``links``), at any depth of a ``results`` list, read back as rows.
 
     An outline row with no ``id`` has its heading's slug, as the agent reads it (a2kay-6cwt.19)."""
@@ -83,15 +109,17 @@ def untsv(reply: Any) -> Any:
         out = {k: untsv(v) for k, v in reply.items() if not (k.startswith("_") and k.endswith("_format"))}
         for key in ("items", "outline", "links", "fields"):
             if reply.get(f"_{key}_format") == "tsv" and isinstance(reply.get(key), str):
-                rows = rows_of_tsv(reply[key])
-                out[key] = [{**r, "id": slug(r["heading"])} if key == "outline" and "id" not in r and "heading" in r else r for r in rows]
+                rows = rows_of_tsv(as_str(reply[key]))
+                out[key] = [
+                    {**r, "id": slug(as_str(r["heading"]))} if key == "outline" and "id" not in r and "heading" in r else r for r in rows
+                ]
         return out
     if isinstance(reply, list):
         return [untsv(v) for v in reply]
     return reply
 
 
-def structured(result: object) -> dict[str, Any]:
+def structured(result: object) -> dict[str, Wire]:
     """A tool call's reply as a dict: its `structured_content`, or the JSON of its first text block.
 
     The agent surface sends a successful reply once, as text (a2kay-6cwt.17), with a row list as TSV
@@ -109,7 +137,7 @@ def structured(result: object) -> dict[str, Any]:
     return content
 
 
-def reply_of(result: object) -> dict[str, Any]:
+def reply_of(result: object) -> dict[str, Wire]:
     """A successful call's reply as the use-case steps see it: `structured()` plus `notices`, the text blocks after the first."""
     out = dict(structured(result))
     blocks = getattr(result, "content", None) or []
@@ -117,14 +145,14 @@ def reply_of(result: object) -> dict[str, Any]:
     return out
 
 
-def one_row(conn: Any, sql: str, params: list[Any] | None = None) -> tuple[Any, ...]:
+def one_row(conn: sqlite3.Connection, sql: str, params: list[object] | None = None) -> tuple[object, ...]:
     """`conn.execute(...).fetchone()`, asserted present.
 
     A count query always returns a row, so `fetchone()`'s Optional is about the
     queries that do not — and a test that indexes it blind reports a TypeError
     instead of the query that came back empty.
     """
-    row: tuple[Any, ...] | None = conn.execute(sql, params or []).fetchone()
+    row: tuple[object, ...] | None = conn.execute(sql, params or []).fetchone()
     assert row is not None, f"query returned no row: {sql}"
     return row
 
@@ -138,7 +166,7 @@ def latest(router: EntityRouter, type_or_ref: str, id_: str | None = None) -> st
     return run(router.read(ref=ref)).meta.version
 
 
-def decider(router: EntityRouter) -> dict[str, str]:
+def decider(router: EntityRouter) -> dict[str, object]:
     """What a decision needs to be written: a ``decided_by`` person who exists, made on first use, and
     ``source_lost`` for the record it names none of (ADR 0065).
 
@@ -160,38 +188,38 @@ class FakeCtxBase:
 
     # Annotations, not properties: a subclass assigns these in `__init__`, and a
     # property with no setter would refuse that.
-    graph: Any
-    llm: Any
-    config: Any
+    graph: GraphFacadeLike
+    llm: LLMAdapter
+    config: BaseModel
 
-    def read(self, *, ref: str, section: str | None = None) -> Any:
+    def read(self, *, ref: str, section: str | None = None) -> EntityRead:
         raise NotImplementedError
 
-    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Any:
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         raise NotImplementedError
 
-    def create(self, **kwargs: Any) -> Any:
+    def create(self, **kwargs: object) -> CreateResult:
         raise NotImplementedError
 
-    def update(self, **kwargs: Any) -> Any:
+    def update(self, **kwargs: object) -> WriteResult:
         raise NotImplementedError
 
-    def delete(self, **kwargs: Any) -> Any:
+    def delete(self, **kwargs: object) -> DeleteResult:
         raise NotImplementedError
 
-    def attachment(self, *, ref: str, name: str | None = None) -> Any:
+    def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
         raise NotImplementedError
 
-    def write_distilled(self, **kwargs: Any) -> Any:
+    def write_distilled(self, **kwargs: object) -> WriteResult:
         raise NotImplementedError
 
-    def write_projection(self, **kwargs: Any) -> Any:
+    def write_projection(self, **kwargs: object) -> WriteResult:
         raise NotImplementedError
 
-    def split(self, **kwargs: Any) -> Any:
+    def split(self, **kwargs: object) -> SplitResult:
         raise NotImplementedError
 
-    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: Any = "hybrid", limit: int = 8) -> Any:
+    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> SearchPage:
         raise NotImplementedError
 
 
@@ -216,13 +244,13 @@ def assessment_uri(owner_uri: str, content: str) -> str:
 # --- page invariants (docs/research/result-aggregation-audit.md §4) -------------------------
 
 
-def _wire(page: object) -> dict[str, Any]:
+def _wire(page: object) -> dict[str, Wire]:
     """A ``find`` page as the wire carries it, whether a ``FindPage`` or its JSON."""
     if isinstance(page, dict):
         return page
     dump = getattr(page, "model_dump", None)
     assert dump is not None, f"not a page: {page!r}"
-    data: dict[str, Any] = dump(mode="json")
+    data: dict[str, Wire] = dump(mode="json")
     return data
 
 
@@ -236,12 +264,12 @@ def assert_page_invariants(page: object, *, offset: int, limit: int, single_valu
     unless ``truncated`` says values were cut).
     """
     data = _wire(page)
-    items = data.get("items", [])
+    items = maps(data.get("items", []))
     n = len(items)
     shown_related = sum(1 for row in items if row.get("match") == "related")
     # The agent wire leaves out a ``total`` that is the rows shown, and every ``related`` count (a2kay-6cwt.11).
-    total = data["total"] if "total" in data else n - shown_related
-    related = data.get("related") or shown_related
+    total = as_int(data["total"]) if "total" in data else n - shown_related
+    related = as_int(data.get("related") or shown_related)
     reach = total + related
     assert n <= limit, f"{n} rows over limit {limit}"
     assert offset + n <= reach, f"offset {offset} + {n} rows > total {total} + related {related}"
@@ -254,23 +282,24 @@ def assert_page_invariants(page: object, *, offset: int, limit: int, single_valu
     assert len(set(refs)) == n, f"an entity came back twice: {refs}"
     shown = sum(1 for row in items if row.get("match") == "related")
     assert shown <= related, f"{shown} related rows shown, over related {related}"
-    for facets in data.get("counts") or []:
-        counts = [v["count"] for v in facets["values"]]
+    for facets in maps(data.get("counts") or []):
+        counts = [as_int(v["count"]) for v in maps(facets["values"])]
         assert all(c <= total for c in counts), f"a facet count is over total {total}: {counts}"
         if single_valued_facet and not facets.get("truncated"):
             assert sum(counts) == total, f"facet counts sum {sum(counts)} != total {total}, and not truncated"
 
 
-def walk_pages(call: Callable[[str | None], object], *, limit: int, single_valued_facet: bool = False) -> list[dict[str, Any]]:
+def walk_pages(call: Callable[[str | None], object], *, limit: int, single_valued_facet: bool = False) -> list[dict[str, Wire]]:
     """Follow ``call``'s cursor to the end; every page keeps the invariants and no entity
     appears twice across pages. ``call(cursor)`` returns one page. Returns every row."""
-    rows: list[dict[str, Any]] = []
+    rows: list[dict[str, Wire]] = []
     cursor: str | None = None
     for _ in range(1000):
         data = _wire(call(cursor))
         assert_page_invariants(data, offset=len(rows), limit=limit, single_valued_facet=single_valued_facet)
-        rows += data.get("items", [])
-        cursor = data.get("next_cursor")
+        rows += maps(data.get("items", []))
+        next_cursor = data.get("next_cursor")
+        cursor = None if next_cursor is None else as_str(next_cursor)
         if cursor is None:
             refs = [r["ref"] for r in rows]
             assert len(set(refs)) == len(refs), f"an entity appeared on two pages: {refs}"
@@ -279,3 +308,45 @@ def walk_pages(call: Callable[[str | None], object], *, limit: int, single_value
             return rows
     msg = "the cursor never ended"
     raise AssertionError(msg)
+
+
+# --- reading untyped values: error details, frontmatter -------------------------------------------
+# `AppError.details` and `Document.frontmatter` are `dict[str, object]`: what a key holds is not typed.
+# These narrow one value to the shape the test expects, asserting it, so a wrong shape fails as an
+# assertion naming the value instead of a TypeError two lines later.
+
+
+def as_map(value: object) -> dict[str, object]:
+    """``value``, asserted a mapping (a dict, or ruamel's ``CommentedMap``)."""
+    assert isinstance(value, dict), f"expected a mapping, got {value!r}"
+    return value
+
+
+def as_list(value: object) -> list[object]:
+    """``value``, asserted a list (a list, or ruamel's ``CommentedSeq``)."""
+    assert isinstance(value, list), f"expected a list, got {value!r}"
+    return value
+
+
+def as_str(value: object) -> str:
+    """``value``, asserted a string."""
+    assert isinstance(value, str), f"expected a string, got {value!r}"
+    return value
+
+
+def maps(value: object) -> list[dict[str, object]]:
+    """``value``, asserted a list of mappings: a ``findings`` list, a manifest's ``attachments``."""
+    return [as_map(item) for item in as_list(value)]
+
+
+def as_int(value: object) -> int:
+    """``value``, asserted an int (a ``bool`` is not one)."""
+    assert isinstance(value, int) and not isinstance(value, bool), f"expected an int, got {value!r}"
+    return value
+
+
+def dig(value: object, *path: str | int) -> object:
+    """The value at ``path`` under ``value``: a string steps into a mapping, an int into a list."""
+    for step in path:
+        value = as_map(value)[step] if isinstance(step, str) else as_list(value)[step]
+    return value

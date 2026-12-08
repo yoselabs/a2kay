@@ -7,7 +7,7 @@ import pytest
 from a2kay.core.link import Link, iter_links, parse_link, parse_link_fields, render_link, render_link_fields
 from a2kay.core.schema import FieldSpec
 from a2kay.core.uri import EntityURI
-from tests._helpers import statements_field
+from tests._helpers import as_list, as_map, statements_field
 
 KINDS = frozenset({"org", "person", "source"})
 ACME = EntityURI(type="org", id="85")
@@ -123,8 +123,9 @@ def test_unquoted_yaml_wikilink_parses_for_a_scalar_and_a_list_field() -> None:
 def test_inline_item_link_fields_parse() -> None:
     item = {"content": "employer since 2017", "evidence": ["[[source/7|Acme contract]]"]}
     parsed = parse_link_fields(SPECS, {"statements": [item]}, KINDS)
-    assert parsed["statements"][0]["evidence"] == [Link(ref=EntityURI(type="source", id="7"), text="Acme contract")]
-    assert parsed["statements"][0]["content"] == "employer since 2017"
+    statement = as_map(as_list(parsed["statements"])[0])
+    assert statement["evidence"] == [Link(ref=EntityURI(type="source", id="7"), text="Acme contract")]
+    assert statement["content"] == "employer since 2017"
 
 
 def test_an_unreadable_value_is_left_as_it_was() -> None:

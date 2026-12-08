@@ -12,7 +12,7 @@ An item is a plain ref string, or an object: ``{"ref": …, "section": …}``.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, cast
+from typing import cast
 
 from lean_wire import is_empty
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -49,7 +49,7 @@ class _ReadItem(BaseModel):
     sensitive: Sensitive | None = None
 
 
-def plan(refs: Sequence[object], defaults: Mapping[str, Any]) -> list[Each]:
+def plan(refs: Sequence[object], defaults: Mapping[str, object]) -> list[Each]:
     """Each ref's :class:`Each`: ``defaults`` (the call's values beside ``refs``) under the item's own."""
     if not refs or len(refs) > MAX_REFS:
         msg = f"invalid_argument: refs takes 1 to {MAX_REFS} entries; send fewer per call, and the rest in further calls"
@@ -65,12 +65,12 @@ def plan(refs: Sequence[object], defaults: Mapping[str, Any]) -> list[Each]:
     return [_each(i, raw, defaults) for i, raw in enumerate(refs)]
 
 
-def _each(index: int, raw: object, shared: Mapping[str, Any]) -> Each:
+def _each(index: int, raw: object, shared: Mapping[str, object]) -> Each:
     item_: object = {"ref": raw} if isinstance(raw, str) else raw
     if not isinstance(item_, Mapping):
         return Each(index, refusal=InvalidArgumentError(f"invalid_argument: refs[{index}] is not a ref or an object"))
     try:
-        item = _ReadItem.model_validate({**shared, **cast("Mapping[str, Any]", item_)})
+        item = _ReadItem.model_validate({**shared, **cast("Mapping[str, object]", item_)})
     except ValidationError as exc:
         refusal = invalid(f"refs[{index}]", exc, _ReadItem, TRIM_ADVICE if "fields" in item_ else "")
         if "options" in item_:

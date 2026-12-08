@@ -11,13 +11,16 @@ import random
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 from a2kay.packs.agent_sessions.config import ArchiveConfig, open_store
 from a2kay.packs.agent_sessions.sources import discover_all
 from a2kay.packs.agent_sessions.verify import ArchiveCorruptError, corrupt_message, run_verify
 
-__a2kay_job__: dict[str, Any] = {
+if TYPE_CHECKING:
+    from a2kay.packs.agent_sessions.config import PackCtx
+
+__a2kay_job__: dict[str, object] = {
     "name": "verify-agent-sessions",
     "kinds": [],
     "needs": ["config"],
@@ -29,8 +32,8 @@ __a2kay_config__ = ArchiveConfig
 __a2kay_config_job__ = "archive-agent-sessions"
 
 
-def run(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - scheduled only; no triggers, so `args` is always empty
-    config: ArchiveConfig = ctx.config
+def run(ctx: PackCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG001 - scheduled only; no triggers, so `args` is always empty
+    config = cast("ArchiveConfig", ctx.config)  # the job declared `__a2kay_config__ = ArchiveConfig`
     if config.store is None:
         return {"skipped": "no store configured"}
     found, _unavailable = discover_all(config)  # a source that is down only skips the byte comparison with it; the archive job fails

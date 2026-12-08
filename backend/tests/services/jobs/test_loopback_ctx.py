@@ -10,7 +10,7 @@ returns, so ``.fields["status"]`` and attribute access both keep working.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -53,11 +53,11 @@ from a2kay.wire.models import (
 class FakeSpoke:
     """Records invocations and returns canned decoded-JSON payloads."""
 
-    def __init__(self, responses: dict[str, Any] | None = None) -> None:
-        self.calls: list[tuple[str, dict[str, Any]]] = []
+    def __init__(self, responses: dict[str, object] | None = None) -> None:
+        self.calls: list[tuple[str, dict[str, object]]] = []
         self._responses = responses or {}
 
-    def invoke(self, name: str, /, **kwargs: Any) -> Any:
+    def invoke(self, name: str, /, **kwargs: object) -> object:
         self.calls.append((name, kwargs))
         return self._responses.get(name, {})
 
@@ -147,7 +147,7 @@ def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> 
     ],
 )
 def test_a_verb_routes_to_its_canonical_spoke_name(
-    call: Callable[[LoopbackCtx], Any], spoke_name: str, response: dict[str, Any], sent: dict[str, Any]
+    call: Callable[[LoopbackCtx], object], spoke_name: str, response: dict[str, object], sent: dict[str, object]
 ) -> None:
     spoke = FakeSpoke({spoke_name: response})
 
@@ -294,34 +294,39 @@ _SEARCH = SearchPage(
 class _FakeRouter:
     """Every router a JobContext wraps, answering each verb with its canned model."""
 
-    async def read(self, **sent: Any) -> EntityRead | ReadBatchResult:
+    async def read(self, **sent: object) -> EntityRead | ReadBatchResult:
         return _REFS if "refs" in sent else _READ
 
-    async def create(self, **sent: Any) -> CreateResult | CreateBatchResult:
+    async def create(self, **sent: object) -> CreateResult | CreateBatchResult:
         return _CREATE_ITEMS if "items" in sent else _CREATE
 
-    async def update(self, **sent: Any) -> WriteResult | ChangeBatchResult:
+    async def update(self, **sent: object) -> WriteResult | ChangeBatchResult:
         return _WRITE_ITEMS if "items" in sent else _WRITE
 
-    async def delete(self, **sent: Any) -> DeleteResult | ChangeBatchResult:
+    async def delete(self, **sent: object) -> DeleteResult | ChangeBatchResult:
         return _DELETE_ITEMS if "items" in sent else _DELETE
 
-    async def attachment(self, **_: Any) -> AttachmentResult:
+    async def attachment(self, **_: object) -> AttachmentResult:
         return _ATTACHMENT
 
-    async def write_distilled(self, **_: Any) -> WriteResult:
+    async def write_distilled(self, **_: object) -> WriteResult:
         return _DISTILLED
 
-    async def query(self, **sent: Any) -> FindPage | FindBatchResult:
+    async def query(self, **sent: object) -> FindPage | FindBatchResult:
         return _QUERIES if "queries" in sent else _PAGE
 
-    async def search(self, **_: Any) -> SearchPage:
+    async def search(self, **_: object) -> SearchPage:
         return _SEARCH
 
 
-_CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], Any]]] = [
+_CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], object]]] = [
     ("read", "entity_read", _READ, lambda ctx: ctx.read(ref="assessment/c1")),
-    ("read refs", "entity_read", _REFS, lambda ctx: cast("Any", ctx).read(refs=["assessment/c1", {"ref": "note/n", "section": "plan"}])),
+    (
+        "read refs",
+        "entity_read",
+        _REFS,
+        lambda ctx: cast("JobContext | LoopbackCtx", ctx).read(refs=["assessment/c1", {"ref": "note/n", "section": "plan"}]),
+    ),
     ("list", "graph_query", _PAGE, lambda ctx: ctx.list(type_="note")),
     ("graph.query", "graph_query", _PAGE, lambda ctx: ctx.graph.query(type_="note", where={"status": "open"})),
     ("create", "entity_create", _CREATE, lambda ctx: ctx.create(type_="note", title="N")),
@@ -338,7 +343,7 @@ _CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], Any]]] = [
 
 
 @pytest.mark.parametrize(("verb", "spoke_name", "model", "call"), _CASES, ids=[c[0] for c in _CASES])
-def test_both_backends_return_the_same_model(verb: str, spoke_name: str, model: BaseModel, call: Callable[[JobCtx], Any]) -> None:
+def test_both_backends_return_the_same_model(verb: str, spoke_name: str, model: BaseModel, call: Callable[[JobCtx], object]) -> None:
     """Every ctx verb returns the same model type, equal field for field, in-process and over the spoke.
 
     The spoke payload is the model's JSON form — what the spoke's wire carries — so this

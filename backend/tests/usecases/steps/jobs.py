@@ -16,8 +16,8 @@ import inspect
 import json
 import re
 import sqlite3
-from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, override
+from datetime import datetime, timedelta, tzinfo
+from typing import TYPE_CHECKING, Self, override
 
 import httpx
 from pytest_bdd import given, parsers, then, when
@@ -32,14 +32,20 @@ from a2kay.services.jobs.manifest import bundled_jobs_dir, discover_all
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
+from tests._helpers import dig, maps
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+    from types import ModuleType, SimpleNamespace
+
+    from mcp_steps import JsonObject
+
     from tests.usecases.conftest import Agent
 
 _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
 
 
-def job_runs(agent: Agent, name: str) -> list[dict[str, Any]]:
+def job_runs(agent: Agent, name: str) -> list[JsonObject]:
     """Every recorded run of job `name`, oldest first: `status`, `result`, `error`."""
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
 
@@ -51,11 +57,11 @@ def job_runs(agent: Agent, name: str) -> list[dict[str, Any]]:
     return [{"status": s, "result": None if r is None else json.loads(r), "error": e} for s, r, e in rows]
 
 
-def _scheduler_service(agent: Agent) -> Any:
+def _scheduler_service(agent: Agent) -> Callable[[SimpleNamespace], Awaitable[None]]:
     """The job-trigger service as serve builds it (`make_job_trigger_service`), minus its
     poll loop: the scheduler is kept in the world, and the scenario ticks it."""
 
-    async def service(ctx: Any) -> None:
+    async def service(ctx: SimpleNamespace) -> None:
         c = agent.c
         history = RunHistoryStore.open(c.layout.runs_db)
         spawner = JobSpawner(c.layout, c.leases, registered=c.ontology.names)
@@ -79,7 +85,7 @@ def _scheduler_service(agent: Agent) -> Any:
     return service
 
 
-async def wait_until(predicate: Any, within: float = 30.0, step: float = 0.01) -> None:
+async def wait_until(predicate: Callable[[], object], within: float = 30.0, step: float = 0.01) -> None:
     """Poll `predicate` on the running loop until it holds, or fail after `within` seconds."""
     deadline = asyncio.get_running_loop().time() + within
     while not predicate():
@@ -112,6 +118,11 @@ def _scheduler_step(agent: Agent, step: str) -> None:
     agent.runner.run(go())
 
 
+def _instant(value: object) -> float:
+    assert isinstance(value, int | float), f"not a point in time: {value!r}"
+    return value
+
+
 def duration(text: str) -> timedelta:
     match = re.fullmatch(r"(\d+)([smhd])", text)
     assert match, f"not a duration: {text}"
@@ -125,14 +136,15 @@ class _ShiftedDatetime(datetime):
 
     @override
     @classmethod
-    def now(cls, tz: Any = None) -> Any:
-        return datetime.now(tz) + cls.offset
+    def now(cls, tz: tzinfo | None = None) -> Self:
+        moved = datetime.now(tz) + cls.offset
+        return cls.combine(moved.date(), moved.timetz())
 
 
 @given(parsers.parse('the clock moves on "{amount}"'))
 @when(parsers.parse('the clock moves on "{amount}"'))
 def _clock_moves(agent: Agent, amount: str) -> None:
-    import a2kay.routers.entity as entity_router  # noqa: PLC0415 — its timestamps follow the clock
+    import a2kay.routers.entity_create as entity_router  # noqa: PLC0415 — its timestamps follow the clock
     import a2kay.services.files.store as file_store  # noqa: PLC0415 — and so does the `updated` stamp of every write
 
     agent.clock.offset += duration(amount)
@@ -144,7 +156,7 @@ def _clock_moves(agent: Agent, amount: str) -> None:
 # --- a job run by hand, in this process -------------------------------------------------
 
 
-def _load_job(agent: Agent, name: str) -> Any:
+def _load_job(agent: Agent, name: str) -> ModuleType:
     for record in discover_all(agent.c.layout.jobs_dir):
         if record.meta is not None and record.meta.name == name:
             spec = importlib.util.spec_from_file_location(f"usecase_job_{name.replace('-', '_')}", record.path)
@@ -191,7 +203,8 @@ def _job_runs(agent: Agent, name: str, docstring: str) -> None:
         )
         out = module.run(ctx, args) if takes_args else module.run(ctx)
     except A2KayError as exc:  # what a run records as the job's error: the refusal the owner reads
-        agent.last, agent.error = None, {"code": exc.code, "message": str(exc)}
+        agent.last = None
+        agent.error = {"code": exc.code, "message": str(exc)}
         return
     agent.last, agent.error = out, None
 
@@ -204,7 +217,7 @@ def _reach_spoke(agent: Agent, token: str | None, job: str | None) -> None:
     if job is not None:
         runs = job_runs(agent, job)
         assert runs, f"{job} never ran"
-        token = str(runs[-1]["result"]["lease"])
+        token = str(dig(runs[-1], "result", "lease"))
     url = agent.extra["spoke_url"]
 
     async def post() -> int:
@@ -218,11 +231,11 @@ def _reach_spoke(agent: Agent, token: str | None, job: str | None) -> None:
 
 @then(parsers.re(r'at most (?P<n>\d+) of the jobs "(?P<names>[^"]+)" ran at the same time'))
 def _at_most(agent: Agent, n: str, names: str) -> None:
-    spans = []
+    spans: list[tuple[float, float]] = []
     for name in names.split(", "):
         runs = job_runs(agent, name)
         assert runs, f"{name} never ran"
-        spans.append((runs[-1]["result"]["start"], runs[-1]["result"]["end"]))
+        spans.append((_instant(dig(runs[-1], "result", "start")), _instant(dig(runs[-1], "result", "end"))))
     for start, _ in spans:
         inside = sum(1 for s, e in spans if s <= start < e)
         assert inside <= int(n), f"{inside} runs overlap at {start}: {spans}"
@@ -243,6 +256,6 @@ def _inbox(agent: Agent, inbox: str, which: str) -> None:
 def _answer(agent: Agent, title: str, answer: str) -> None:
     # The owner answers where asks are shown to them: their own session on the server.
     found = agent.ok("find", {"type": "ask"}, actor="the owner")
-    refs = [row["ref"] for row in found["items"] if row.get("title") == title]
+    refs = [row["ref"] for row in maps(found["items"]) if row.get("title") == title]
     assert len(refs) == 1, f"no single ask {title!r}: {found['items']}"
     agent.ok("update", agent.prepare("update", {"ref": refs[0], "fields": {"answer": answer}}), actor="the owner")

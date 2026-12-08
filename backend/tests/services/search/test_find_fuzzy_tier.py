@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.services.search import fuzzy, rerank
-from a2kay.services.search.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
-from tests._helpers import decider, run, walk_pages
+from a2kay.services.search.retrieval.rows import NEIGHBOUR_ROWS, PASSAGE_CHARS
+from tests._helpers import as_str, decider, run, walk_pages
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import EntityRead, FindPage
 
 
 @pytest.fixture
@@ -34,7 +35,7 @@ def c(tmp_path: Path) -> Components:
     return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
-def _rows(page: Any) -> list[tuple[str, str | None]]:
+def _rows(page: FindPage) -> list[tuple[str, str | None]]:
     return [(row.ref, row.match) for row in page.items]
 
 
@@ -162,7 +163,7 @@ def test_another_verb_completes_while_the_reranker_runs(c: Components, monkeypat
     run(c.entity_router.create(type_="inbox", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
     run(c.entity_router.create(type_="inbox", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
 
-    async def _both() -> tuple[Any, Any]:
+    async def _both() -> tuple[EntityRead, FindPage]:
         find = asyncio.create_task(c.graph_router.query(text="connection pool"))
         assert await asyncio.to_thread(started.wait, 30)
         other = await c.entity_router.read(ref="inbox/2")  # the loop is free while the model runs
@@ -404,13 +405,13 @@ def test_every_page_of_a_related_query_keeps_the_invariants(c: Components, text:
     for i in range(4, 6):
         run(c.entity_router.create(type_="inbox", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays."))
 
-    def walk(n: int) -> list[dict[str, Any]]:
+    def walk(n: int) -> list[dict[str, object]]:
         return walk_pages(lambda cursor: run(c.graph_router.query(text=text, limit=n, cursor=cursor)), limit=n)
 
     rows = walk(limit)
-    exact = sorted(r["ref"] for r in rows if r.get("match") != "related")
+    exact = sorted(as_str(r["ref"]) for r in rows if r.get("match") != "related")
     assert exact == (["inbox/1", "inbox/2", "inbox/3"] if text == "connection pool" else [])
-    assert sorted(r["ref"] for r in rows) == [f"inbox/{i}" for i in range(1, 6)]
+    assert sorted(as_str(r["ref"]) for r in rows) == [f"inbox/{i}" for i in range(1, 6)]
     assert [r["ref"] for r in rows] == [r["ref"] for r in walk(20)]
 
 

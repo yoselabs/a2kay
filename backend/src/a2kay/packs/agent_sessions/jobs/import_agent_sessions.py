@@ -8,13 +8,16 @@ A session that grew updates its conversation. Off until the config names a store
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 from a2kay.packs.agent_sessions.config import ArchiveConfig, open_store
 from a2kay.packs.agent_sessions.importer import run_import
 from a2kay.packs.agent_sessions.sources import discover_all
 
-__a2kay_job__: dict[str, Any] = {
+if TYPE_CHECKING:
+    from a2kay.packs.agent_sessions.importer import ImportCtx
+
+__a2kay_job__: dict[str, object] = {
     "name": "import-agent-sessions",
     "kinds": ["conversation"],
     "needs": ["config"],
@@ -27,8 +30,8 @@ __a2kay_config__ = ArchiveConfig
 __a2kay_config_job__ = "archive-agent-sessions"
 
 
-def run(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - scheduled only; no triggers, so `args` is always empty
-    config: ArchiveConfig = ctx.config
+def run(ctx: ImportCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG001 - scheduled only; no triggers, so `args` is always empty
+    config = cast("ArchiveConfig", ctx.config)  # the job declared `__a2kay_config__ = ArchiveConfig`
     if config.store is None:
         return {"skipped": "no store configured"}
     sessions, unavailable = discover_all(config)  # an unreadable source is the archive job's failure to report; its sessions wait

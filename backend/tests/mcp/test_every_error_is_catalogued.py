@@ -10,19 +10,23 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
+from fastmcp.client.client import CallToolResult
+from mcp.types import TextContent, Tool
 
 from a2kay.core.uri import ref as entity_ref
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import decider, run, structured
+from tests._helpers import as_map, as_str, decider, run, structured
 from tests._vault import init_and_build
 from tests.test_error_catalogue import CATALOGUE
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fastmcp.server import FastMCP
 
     from a2kay.app import Components
 
@@ -42,7 +46,7 @@ def c(tmp_path: Path) -> Components:
     return c
 
 
-def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, Any], str]]:
+def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, object], str]]:
     """``(tool, arguments, expected code)`` — at least one failure for every MCP tool."""
     return [
         ("read", {"ref": "starship/1"}, "not_found"),
@@ -91,29 +95,34 @@ async def _first_cursor(client: Client) -> str:
     return str(cursor)
 
 
-def _assert_catalogued(tool: str, result: Any, expected: str) -> dict[str, Any]:
+def _assert_catalogued(tool: str, result: CallToolResult, expected: str) -> dict[str, object]:
     assert result.is_error is True, f"{tool}: did not fail"
     envelope = (result.structured_content or {}).get("error")
     assert isinstance(envelope, dict), f"{tool}: no envelope — {result.content}"
+    first = result.content[0]
+    assert isinstance(first, TextContent)
+    details = as_map(envelope["details"])
     assert set(envelope) == _V2_KEYS
     assert envelope["envelope_version"] == "2"
     assert envelope["code"] in CATALOGUE
     assert envelope["code"] == expected, f"{tool}: {envelope['code']} ≠ {expected} — {envelope['message']}"
-    assert result.content[0].text.startswith(envelope["message"])
-    assert "reason" not in envelope["details"]
+    assert first.text.startswith(envelope["message"])
+    assert "reason" not in details
     return envelope
 
 
 def test_every_tool_failure_is_a_catalogued_envelope(c: Components) -> None:
     server = fastmcp_server_from_components(c)
 
-    async def scenario() -> list[tuple[str, Any, str]]:
+    async def scenario() -> list[tuple[str, CallToolResult, str]]:
         async with Client(server) as client:
             cursor = await _first_cursor(client)
             calls = _calls(c, cursor)
-            out = []
+            out: list[tuple[str, CallToolResult, str]] = []
             for tool, args, expected in calls:
-                out.append((tool, await client.call_tool(tool, args, raise_on_error=False), expected))
+                result = await client.call_tool(tool, args, raise_on_error=False)
+                assert isinstance(result, CallToolResult)
+                out.append((tool, result, expected))
             return out
 
     results = asyncio.run(scenario())
@@ -123,7 +132,7 @@ def test_every_tool_failure_is_a_catalogued_envelope(c: Components) -> None:
     assert {tool for tool, _, _ in results} == tools, "every MCP tool is driven into a failure"
 
 
-async def _tools(server: Any) -> list[Any]:
+async def _tools(server: FastMCP) -> list[Tool]:
     client = Client(server)
     async with client:
         return await client.list_tools()
@@ -141,19 +150,23 @@ def test_an_untyped_failure_is_internal_error_with_a_trace_id(
     monkeypatch.setattr(store, "get", broken_get)
     server = fastmcp_server_from_components(c)
 
-    async def call() -> Any:
+    async def call() -> CallToolResult:
         async with Client(server) as client:
-            return await client.call_tool("read", {"ref": "project/1"}, raise_on_error=False)
+            result = await client.call_tool("read", {"ref": "project/1"}, raise_on_error=False)
+            assert isinstance(result, CallToolResult)
+            return result
 
     with caplog.at_level(logging.ERROR, logger="a2kay.mcp.server"):
         result = asyncio.run(call())
 
     envelope = _assert_catalogued("read", result, "internal_error")
-    trace_id = envelope["details"]["trace_id"]
-    assert set(envelope["details"]) == {"trace_id"}
+    details = as_map(envelope["details"])
+    trace_id = as_str(details["trace_id"])
+    assert set(details) == {"trace_id"}
     assert envelope["retryable"] is False
     assert "secret-internal-detail" not in str(envelope)
     logged = [r for r in caplog.records if trace_id in r.getMessage()]
     assert logged, "the server log names the trace id"
-    assert logged[0].exc_info is not None
-    assert isinstance(logged[0].exc_info[1], KeyError)
+    exc_info = logged[0].exc_info
+    assert isinstance(exc_info, tuple)
+    assert isinstance(exc_info[1], KeyError)

@@ -7,7 +7,7 @@ these drive `LocalReranker` itself.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -16,6 +16,11 @@ from a2kay.services.search import rerank
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import numpy as np
+    from numpy.typing import NDArray
+    from onnxruntime import InferenceSession
+    from tokenizers import Tokenizer
 
 
 def test_a_missing_model_surfaces_as_a_missing_asset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -56,7 +61,7 @@ class _FakeSession:
     def __init__(self) -> None:
         self.widths: list[int] = []
 
-    def run(self, _outputs: object, feed: dict[str, Any]) -> list[Any]:
+    def run(self, _outputs: object, feed: dict[str, NDArray[np.int64]]) -> list[NDArray[np.floating]]:
         ids, mask = feed["input_ids"], feed["attention_mask"]
         self.widths.append(ids.shape[1])
         return [((ids * mask).sum(axis=1) % 7 - 3.0).reshape(-1, 1)]
@@ -65,7 +70,10 @@ class _FakeSession:
 def _reranker(batch: int) -> tuple[rerank.LocalReranker, _FakeSession]:
     reranker = rerank.LocalReranker(rerank.MODELS[rerank.DEFAULT], batch=batch)
     session = _FakeSession()
-    reranker._loaded = (_FakeTokenizer(), session, frozenset({"input_ids", "attention_mask"}), 1)
+    reranker._loaded = cast(
+        "tuple[Tokenizer, InferenceSession, frozenset[str], int]",
+        (_FakeTokenizer(), session, frozenset({"input_ids", "attention_mask"}), 1),
+    )
     return reranker, session
 
 
@@ -116,7 +124,7 @@ def test_the_tokenizer_parses_once_ahead_of_the_session_and_the_session_open_doe
         def __init__(self, *_args: object, **_kwargs: object) -> None:
             pass
 
-        def get_inputs(self) -> list[Any]:
+        def get_inputs(self) -> list[object]:
             return []
 
     parses: list[int] = []

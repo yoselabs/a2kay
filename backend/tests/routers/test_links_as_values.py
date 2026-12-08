@@ -7,19 +7,20 @@ from the graph. Each test maps to a scenario of the change's specs.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import A2KayError, LinkTargetKindError, ValidationFailedError
-from tests._helpers import run, statements_field
+from tests._helpers import as_map, as_str, maps, run, statements_field
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import CreateResult, EntityRead, WriteResult
 
 
 class World:
@@ -58,16 +59,16 @@ class World:
 
     # --- verbs ------------------------------------------------------------
 
-    def create(self, type_: str, id_: str, *, title: str, **fields: Any) -> Any:
+    def create(self, type_: str, id_: str, *, title: str, **fields: object) -> CreateResult:
         return run(self.c.entity_router.create(type_=type_, id_=id_, title=title, fields=fields))
 
-    def note(self, id_: str, body: str = "", **fields: Any) -> Any:
+    def note(self, id_: str, body: str = "", **fields: object) -> CreateResult:
         return run(self.c.entity_router.create(type_="note", id_=id_, title=id_, fields=fields, body=body))
 
-    def read(self, type_: str, id_: str) -> Any:
+    def read(self, type_: str, id_: str) -> EntityRead:
         return run(self.c.entity_router.read(ref=f"{type_}/{id_}"))
 
-    def update(self, type_: str, id_: str, body: str | None = None, title: str | None = None, **fields: Any) -> Any:
+    def update(self, type_: str, id_: str, body: str | None = None, title: str | None = None, **fields: object) -> WriteResult:
         version = self.read(type_, id_).meta.version
         return run(self.c.entity_router.update(ref=f"{type_}/{id_}", version=version, title=title, fields=fields, body=body))
 
@@ -132,8 +133,8 @@ def test_a_name_shared_by_two_entities_is_refused_with_candidates(w: World) -> N
     assert caught.value.code == "ambiguous_ref"
     assert details["field"] == "employers"
     assert details["text"] == "Acme"
-    assert sorted(c["ref"] for c in details["candidates"]) == ["org/acme", "org/acme-2"]
-    assert all(c["title"] == "Acme" for c in details["candidates"])
+    assert sorted(as_str(c["ref"]) for c in maps(details["candidates"])) == ["org/acme", "org/acme-2"]
+    assert all(c["title"] == "Acme" for c in maps(details["candidates"]))
     assert w.text(w.person_file("robin-vale")) == before
 
 
@@ -167,7 +168,7 @@ def test_a_slash_in_a_name_is_not_an_address(w: World) -> None:
     ["[[Acme]]", {"ref": "org/acme", "title": "Acme"}],
     ids=["legacy_wikilink_input_is_still_accepted", "read_mapping_input_is_accepted"],
 )
-def test_an_input_spelling_is_accepted(w: World, employers: Any) -> None:
+def test_an_input_spelling_is_accepted(w: World, employers: object) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employers=[employers])
     assert "[[org/acme|Acme]]" in w.text(w.person_file("robin-vale"))
@@ -192,7 +193,7 @@ def test_a_name_matching_only_another_kind_is_refused(w: World) -> None:
     details = dict(caught.value.details)
     # The refusal names the kind, the call that returns its whole contract, and the field's own spec.
     assert (details.pop("kind"), details.pop("contract")) == ("person", 'intro(kinds=["person"], purpose="write")')
-    assert details.pop("spec")["type"] == "list[link[org]]"
+    assert as_map(details.pop("spec"))["type"] == "list[link[org]]"
     assert details == {"field": "employers", "ref": "note/intro-call", "actual_kind": "note", "accepted_kinds": ["org"]}
 
 
@@ -327,7 +328,7 @@ def test_an_inline_items_link_reads_the_same_way(w: World) -> None:
     w.create("source", "acme-contract", title="Acme contract")
     w.create("person", "robin-vale", title="Robin Vale", statements=[{"content": "works at Acme", "evidence": ["source/acme-contract"]}])
 
-    (statement,) = w.read("person", "robin-vale").fields["statements"]
+    (statement,) = maps(w.read("person", "robin-vale").fields["statements"])
     assert statement["evidence"] == [{"ref": "source/acme-contract", "title": "Acme contract"}]
     assert "[[source/acme-contract|Acme contract]]" in w.text(w.person_file("robin-vale"))
 
@@ -338,7 +339,7 @@ def test_an_inline_items_link_reads_the_same_way(w: World) -> None:
 def test_a_mention_of_nothing_is_refused(w: World) -> None:
     with pytest.raises(ValidationFailedError) as caught:
         w.note("met", body="Met [[Fabrikam]] today")
-    (finding,) = caught.value.details["findings"]
+    (finding,) = maps(caught.value.details["findings"])
     assert (finding["check"], finding["text"]) == ("link_not_found", "Fabrikam")
 
 
@@ -349,9 +350,9 @@ def test_an_ambiguous_mention_is_refused_with_its_candidates(w: World) -> None:
     with pytest.raises(ValidationFailedError) as caught:
         w.update("note", "call", body="Call with [[Acme]]")
 
-    (finding,) = caught.value.details["findings"]
+    (finding,) = maps(caught.value.details["findings"])
     assert finding["text"] == "Acme"
-    assert sorted(c["ref"] for c in finding["candidates"]) == ["org/acme", "org/acme-2"]
+    assert sorted(as_str(c["ref"]) for c in maps(finding["candidates"])) == ["org/acme", "org/acme-2"]
 
 
 def test_a_resolved_mention_is_not_reported(w: World) -> None:

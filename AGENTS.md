@@ -159,7 +159,7 @@ so it is on you. Each names the defect that put it here.
   (declaration order), scalar conversion (`model_dump(mode="json")`), lenient reading
   (`field_validator(mode="before")`) and a derived shape (`model_serializer`) — so
   where it can state the shape, **the model IS the codec and the helper must not
-  exist**. `ontology_store._to_yaml`/`_from_yaml` restated what `core/schema.py`
+  exist**. `ontology_store._to_yaml`/`_from_yaml` restated what `core/schema/`
   already declared, and the two had already drifted: an unknown key raised `TypeError`
   on the way in, and a flag was dropped on the way out under an omit-falsy rule
   nothing else used. Where the library genuinely cannot — writing a model back into a
@@ -183,7 +183,7 @@ so it is on you. Each names the defect that put it here.
 ## §3. The shelf — shared micro-software you consume
 
 a2kay consumes **the shelf** (`github.com/yoselabs/shelf`) — the shared home of small, ownable,
-contract-guaranteed software pieces (`anyllm`, `anyembed`, `convert-md`, `git-porcelain`, …), pinned
+contract-guaranteed software pieces (`any-llm`, `anyembed`, `convert-md`, `git-porcelain`, …), pinned
 in `pyproject.toml` by git tag. It is a first-class part of how you build here, not an afterthought.
 Read the shelf's `AGENTS.md` + `constitution.md` before contributing to it.
 
@@ -348,10 +348,117 @@ Beads (`bd`) — the repo's own tracker. GitHub Issues are not used for task tra
 
 Single-context: `CONTEXT.md` carries the vocabulary, `docs/adr/` the decisions, the use-case features and unit tests the behavior. See `docs/agents/domain.md`.
 
+## Repo additions to docs/agents
+
+`docs/agents/*.md` is rendered by `blueprint gate render` from `[agents]` in `.config/blueprint.toml`; never edit those files.
+What a2kay adds to each lives here, under the file's name. Read a part when its file's trigger applies.
+
+### constitution.md: articles 11-13
+
+| | | |
+|---|---|---|
+| 11 | **Core is greenfield: no backward compatibility.** No shim, fallback, lenient reader for a retired shape, alias for an old name, or error aimed at old vaults in `backend/src/a2kay`. A design change is made everywhere at once. Converting an old vault is a migration in an isolated package that core never imports (an import-linter contract); it may ship in the same binary. | The `k` plugin, a compatibility layer for one K-era vault, shipped in the product and kept the owner's vault non-native (2026-10) |
+| 12 | **The owner's vault is a native a2kay vault.** It follows a2kay's own rules exactly, as if made from scratch today: same ids, layout, kinds and conventions any user gets. Never a vault-only convention: where the vault and a rule disagree, fix the vault, or, if the rule is wrong, change a2kay. | A cleanup set every link label to the full title, a rule made up for one vault rather than the one a2kay enforces (2026-10) |
+| 13 | **What a2kay enforces or ships agrees with the design, in writing.** A rule the code enforces is stated where agents read it (the engine constitution, `CONTEXT.md`); what `init` writes (kinds, seeds, jobs) matches today's ADRs. | Doctor's content rules lived only in code and the vault held 1,310 warnings; the seed constitution still taught the removed `statement` (2026-10) |
+
+### working-with-agents.md
+
+- No memory files for project facts: put them in ADRs, `CONTEXT.md` or a bead. Hidden memory forks the truth.
+
+### gate.md
+
+- prek owns the hooks, from `.config/pre-commit-config.yaml`. bd never installs its own (`bd init --skip-hooks`; `bd hooks install`
+  is never run): bd's hooks beside another manager's silently stop blocking commits.
+- Local gate only (ADR 0079): run the full `just check` before publishing and keep its commit and result in the bead. The pre-push
+  hook runs the same gate; no hosted check is evidence of Done. The one workflow builds, publishes and deploys the image on every
+  push to main (ADR 0094) and runs no check. `just eval` stays outside the gate.
+
+### architecture.md
+
+- Edit the map and its enforcer config together; plant a forbidden edge, see the gate fail, remove it; record an ADR.
+
+### issue-tracker.md
+
+- Issue ids are `a2kay-<n>`. `bd prime`: the full command reference and the session-close protocol.
+- Specs live in beads: `grill-with-docs` → `to-spec` → `to-tickets` (ADR 0048). A spec goes into the epic bead's description,
+  label `ready-for-agent`; tickets are child beads (`--parent=<epic>`). One ticket per commit.
+- Wayfinding (`/wayfinder`): the map is one epic (`bd create --title "..." --type=epic --labels=wayfinder:map`, body Notes /
+  Decisions-so-far / Fog); tickets are children (`bd create ... --parent=<map-id> --labels=wayfinder:<type>`, `<type>` one of
+  `research`, `prototype`, `grilling`, `task`; pass `--no-inherit-labels` or the child inherits `wayfinder:map`; `bd children <map-id>`).
+  Block with `bd dep add <blocked-id> <blocker-id>`; `bd blocked` and `bd dep cycles` check the graph. Frontier: `bd ready`, scoped
+  by `--parent` or labels, first in map order wins. Claim: `bd update <id> --claim`, the session's first write. Resolve:
+  `bd comment <id> "<answer>"` → `bd close <id>` (`--suggest-next` names what it unblocked) → a gist and link in the map's
+  Decisions-so-far.
+
+### domain.md
+
+Single-context: one set of domain docs at the root, no per-package contexts.
+
+| | | |
+|---|---|---|
+| Decisions | `docs/adr/NNNN-slug.md` | One file per decision topic, numbered, never renumbered (0001–0025 live in the owner's project vault, outside this repo). Living: rewritten when the decision changes |
+| Behavior | `backend/tests/usecases/**/*.feature` and the unit tests | What the system does, as scenarios that run. A change's spec lives in its epic bead (ADR 0048) until the epic closes |
+| Design docs | `docs/design/` | Longer-form design records (`docs/design/philosophy.md`, `docs/design/node-model-architecture.md`, `docs/design/primitive-shelf.md`, …) |
+
+### python.md
+
+| | |
+|---|---|
+| Suppress a lint rule per path in `backend/pyproject.toml` with a reason, not inline `# noqa` | Inline hides where the rule is weakened |
+| A CLI rejects flags it does not know: `parse_args`, not `parse_known_args`, and keep `--help` (`add_help=True`) | A swallowed `--help` runs the command (a2kay-1k99) |
+| Every command and subcommand describes itself and each option in `--help`; a verb's description is its whole docstring, the text its MCP tool carries. `backend/tests/test_main_routing.py` walks the tree | `--help` is how an agent discovers the CLI (a2kay-f971) |
+
+### compose.md
+
+One compose file, `deploy/compose.yml`, a deploy input: every push to main builds, publishes and deploys the image (ADR 0094)
+through `.github/workflows/image.yml`. Running the container: [docs/shared-server.md](docs/shared-server.md), "Run it in a
+container"; build caching: "Build speed" there.
+
+| | |
+|---|---|
+| a2kay's own image is `ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?…}`, never a digest | The operator sets the tag built and tested, so the compose and the image come from one commit; the image is built after the commit, so no digest exists to write. `image-pin-exempt` exempts exactly this reference |
+| The dependency layer reads only the `lock` stage's export, never `backend/pyproject.toml` or `backend/src/` | Anything else it reads rebuilds every dependency when that changes; read Docker's `CACHED` steps for the dependency layer |
+| A build arg that changes per commit (`A2KAY_BUILD_*`) is declared after the last layer | An `ARG` invalidates every step after its first use, on every commit |
+| Every deployment value is `${NAME:?<what breaks without it>}`; no value is written in the file | The file is published; `:?` fails the deploy when a value is missing |
+| The deploy key is `${A2KAY_VAULT_SSH_KEY:-}` beside `${A2KAY_VAULT_SSH_KEY_FILE:-}`, the one `:-` among them | An ssh remote needs one of the two (an https remote needs none), which `:?` cannot say; the server refuses an ssh remote with neither, both set, and an unreadable or empty file, at start. The file form keeps the key out of `docker inspect` |
+| The service has a `logging:` cap and `mem_limit` with `memswap_limit` | An unrotated stdout fills the disk; a server with no limit takes the host down with it. The numbers are measured in docs/shared-server.md, "Running on a VPS" |
+| The image's `HEALTHCHECK` start period outlasts the slowest rebuild | A healer restarts an `unhealthy` container, and a restart during a rebuild begins it again; see the same section |
+| No `build:`, no `ports:`, no bind mount | `compose publish` refuses `build:` and does not carry bind-mounted files; the homelab's overlay adds what names its fleet |
+| A volume is a named key (`vault`, `config`, `models`); the homelab names it `a2kay_<key>` | Renaming a key orphans the data in the old volume |
+| A new variable or volume is added to docs/shared-server.md's tables in the same change | That section is the contract the homelab placement is written against |
+
+### mcp.md
+
+- Pins: `fastmcp>=3.4,<4` and `mcp>=1.20,<2`, majors moved together. `mcp` is direct only for `mcp.types` content types. The
+  shelf's `mcp-arg-errors`, `mcp-bridge`, `mcp-clients` and (tests) `mcp-steps` ride on them.
+- Tools are declared, not hand-registered: each verb carries `verbs.read` / `verbs.write` on its router
+  (`backend/src/a2kay/routers/_base.py`, `open_world=False`), and `backend/src/a2kay/mcp/server.py` builds one `verbs.App` over
+  the routers. `verbs.lint` (`tests/test_mcp_surface_invariant.py`) fails a raw `.tool(`, `add_tool(` or `from_function(`.
+  Change a tool by changing its verb, never the server module.
+- No output schema, on purpose (`output_schema=None`, mcp-wire-v2 D18): the wire is lean text. This overrides mcp.md's "return a
+  model" rule.
+- Errors: `_WIRE.guard` and `ArgumentErrorMiddleware` (mcp-arg-errors) turn failures into `is_error` results with an actionable
+  message.
+- Two servers, one vault (owner decision 2026-10-29, confirmed 2026-11-11, a2kay-ba8o.39): the Mac is primary, Sol is for mobile;
+  both write and sync by git (ADR 0040): one commit per write, a push ~30 s later, a fetch at start, every ~10 min and after a
+  rejected push. A merge conflict locks the vault (every verb refuses except `admin.health`, `history_status`, `instance_info` and
+  `sync`; `intro` shows the lock) until the owner resolves it and runs `a2kay sync`.
+  - On the Mac, a Claude Code session uses the local a2kay (`mcp__a2kay__*`); disable the Sol connector there (Sol is the mobile
+    and claude.ai path only).
+  - Never write one entity through both before a sync has landed: the one case that locks the vault.
+
+| | |
+|---|---|
+| Server object, tool registration, error mapping, annotations | `backend/src/a2kay/mcp/server.py` (+ `resources.py`): an adapter, no domain rules |
+| Domain logic | `backend/src/a2kay/core`, `routers`, `services`: importable and testable without `fastmcp` (import-linter, `just arch`) |
+| Contract tests, snapshot | `backend/tests/contracts/` (`test_mcp_tool_list.py`, `mcp_tool_list.snapshot.json`, 13,978 B budget); in-memory `Client(fastmcp_server_from_components(...))` in `_surface.py` |
+| Stdio smoke test | `backend/tests/test_serve_stdio_e2e.py` |
+
 <!-- blueprint:begin -->
 ## Working agreement (managed by blueprint; do not edit between the markers)
 
 Done = the bead's scenarios green and `just check` green. Never `--no-verify`. Commit only on the owner's yes.
+Gate: `just check`, bare (no `|`, `>`). Run before `git push`; the hook then skips. Slow → background. Red → read its log, don't re-run. Never run parts alone.
 Read a file below when its trigger applies, not before.
 
 | file | read when |
@@ -363,7 +470,9 @@ Read a file below when its trigger applies, not before.
 | [docs/agents/architecture.md](docs/agents/architecture.md) | before adding a module, dependency or layer |
 | [docs/agents/health.md](docs/agents/health.md) | before planning a bead: the trends that say slicing is failing |
 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) | before creating, claiming or closing work (`bd`) |
+| [docs/agents/editing.md](docs/agents/editing.md) | before changing more than three sites at once |
 | [docs/agents/domain.md](docs/agents/domain.md) | before naming a concept or recording a decision; index: `docs/adr/INDEX.md` |
+| [docs/agents/writing-for-agents.md](docs/agents/writing-for-agents.md) | before writing text an agent reads: AGENTS.md, docs/agents, a skill, a prompt, a helper's brief |
 | [docs/agents/python.md](docs/agents/python.md) | before writing or changing python code |
 | [docs/agents/compose.md](docs/agents/compose.md) | before writing or changing compose code |
 | [docs/agents/mcp.md](docs/agents/mcp.md) | before writing or changing mcp code |

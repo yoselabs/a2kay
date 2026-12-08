@@ -19,9 +19,9 @@ vault or any synced/derived file (``job-spoke``: "tokens are not persisted").
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from asgi_token_gate import LeaseSet
+from asgi_gate import LeaseSet
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -41,13 +41,13 @@ class Principal:
 
     subject: str
     scopes: frozenset[str]
-    claims: Mapping[str, Any] = field(default_factory=dict)
+    claims: Mapping[str, object] = field(default_factory=dict)
     issued_by: str = ""
     raw_token: str | None = None
 
 
 class LeaseRegistry:
-    """The live ``token -> Principal`` set: the shelf's ``asgi-token-gate`` lease set, with
+    """The live ``token -> Principal`` set: the shelf's ``asgi-gate`` lease set, with
     a2kay's principal minted into it.
 
     One registry per ``serve`` process. Never serialized; dropping the process drops every
@@ -57,7 +57,7 @@ class LeaseRegistry:
     def __init__(self) -> None:
         self._leases: LeaseSet[Principal] = LeaseSet()
 
-    def mint(self, *, scopes: Iterable[str], subject: str, claims: Mapping[str, Any] | None = None) -> str:
+    def mint(self, *, scopes: Iterable[str], subject: str, claims: Mapping[str, object] | None = None) -> str:
         """Mint a lease for ``subject`` with least-privilege ``scopes``; return its token.
 
         The runner holds the token for the job's lifetime and calls :meth:`revoke` at exit.

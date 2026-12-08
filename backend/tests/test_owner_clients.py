@@ -27,5 +27,6 @@ def test_a_client_naming_a2kay_reads_connected_in_menu_wording(tmp_path: Path) -
         "Claude Code": ClientState.connected,
         "Claude Desktop": ClientState.not_installed,
         "OpenCode": ClientState.not_installed,
+        "Codex": ClientState.not_installed,
     }
     assert str(ClientState.connected) == "✓ connected"

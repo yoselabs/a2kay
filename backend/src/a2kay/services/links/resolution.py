@@ -40,7 +40,7 @@ import difflib
 import re
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from any_markdown import Markdown
 
@@ -83,10 +83,10 @@ class LinkResolver:
     def resolve_input(
         self,
         type_: str,
-        fields: Mapping[str, Any],
+        fields: Mapping[str, object],
         *,
         visibility: Visibility,
-        held: Mapping[str, Any] | None = None,
+        held: Mapping[str, object] | None = None,
         scope: str | None = None,
     ) -> Resolution:
         """``fields`` with each link field value the caller sent resolved to a ``Link``.
@@ -139,7 +139,9 @@ class LinkResolver:
         label = schema.handle_label(int(number[0])) or ""
         return Link(ref=bound.ref, text=written.text) if resolution_key(label) == resolution_key(written.text) else bound
 
-    def anchor_stored(self, type_: str, fields: Mapping[str, Any], sent: Collection[str], *, scope: str | None = None) -> dict[str, Any]:
+    def anchor_stored(
+        self, type_: str, fields: Mapping[str, object], sent: Collection[str], *, scope: str | None = None
+    ) -> dict[str, object]:
         """The link fields of ``fields`` the write did not send, where anchoring changes them.
 
         Only a name-only link, or a relative ref, that binds uniquely changes (D7a, ADR 0050);
@@ -179,7 +181,7 @@ class Resolution:
     """What a write's link values resolved to: the fields to store, the values refused
     (``link_not_found`` findings) and the plain names kept waiting (``unbound_link`` warnings)."""
 
-    fields: dict[str, Any]
+    fields: dict[str, object]
     findings: list[Finding] = dataclass_field(default_factory=list[Finding])
     waits: list[str] = dataclass_field(default_factory=list[str])
 
@@ -298,7 +300,7 @@ class _Run:
         reason = f"{where}: '{kind}' is no kind, and nothing answers to {link.text!r} as a name{hint}"
         self._refuse(where, link.text, reason, candidates)
 
-    def _refuse(self, where: str, text: str, reason: str, candidates: list[dict[str, Any]]) -> None:
+    def _refuse(self, where: str, text: str, reason: str, candidates: list[dict[str, object]]) -> None:
         facts = {"text": text, "candidates": candidates}
         self.findings.append(Finding("link_not_found", reason, field=where, facts=facts))
 
@@ -332,7 +334,7 @@ class _Run:
         meant = f" — did you mean {', '.join(list(shown)[:LIMIT])}?" if shown else ""
         self.waits.append(f"unbound_link: {where} holds {held}{meant}")
 
-    def _views(self, uris: Iterable[str]) -> list[dict[str, Any]]:
+    def _views(self, uris: Iterable[str]) -> list[dict[str, object]]:
         return [target_view(self._graph, uri, self._visibility, offered=True).model_dump() for uri in list(uris)[:LIMIT]]
 
     def _visible(self) -> list[Node]:
@@ -349,7 +351,7 @@ def _field_path(where: str) -> str:
     return ".".join(part for part in where.split(".") if part and not part.isdigit())
 
 
-def _held_links(schema: EntityType, held: Mapping[str, Any], kinds: Collection[str]) -> dict[str, list[Link]]:
+def _held_links(schema: EntityType, held: Mapping[str, object], kinds: Collection[str]) -> dict[str, list[Link]]:
     """The link values the entity holds, by field path."""
     out: dict[str, list[Link]] = {}
     for where, _spec, value in iter_links(schema.fields, parse_link_fields(schema.fields, held, kinds)):
@@ -374,8 +376,8 @@ def target_view(graph: GraphReads, uri: str, visibility: Visibility, *, offered:
 
 
 def read_view(
-    graph: GraphReads, owner_uri: str, schema: EntityType | None, fields: Mapping[str, Any], *, visibility: Visibility
-) -> dict[str, Any]:
+    graph: GraphReads, owner_uri: str, schema: EntityType | None, fields: Mapping[str, object], *, visibility: Visibility
+) -> dict[str, object]:
     """``fields`` with each ``Link`` shown as ``{ref, title}`` from the graph (D4).
 
     ``ref`` is the target its edge is bound to now, or ``None`` while it waits; ``title`` is
@@ -391,7 +393,7 @@ def read_view(
 class _ReadView:
     """One entity's link values, joined to the edges they became."""
 
-    def __init__(self, graph: GraphReads, owner_uri: str, schema: EntityType, fields: Mapping[str, Any], visibility: Visibility) -> None:
+    def __init__(self, graph: GraphReads, owner_uri: str, schema: EntityType, fields: Mapping[str, object], visibility: Visibility) -> None:
         self._graph = graph
         self._visibility = visibility
         # An inline item's links are its own node's edges; the item is found by identity
@@ -404,7 +406,7 @@ class _ReadView:
                 if edge.target_uri is not None:
                     self._targets[edge.source_uri, edge.edge_type, edge.key] = edge.target_uri
 
-    def one(self, link: Link, spec: FieldSpec, _where: str, holder: Mapping[str, Any]) -> object:
+    def one(self, link: Link, spec: FieldSpec, _where: str, holder: Mapping[str, object]) -> object:
         source = self._sources.get(id(holder), "")  # a malformed item is no node: unbound
         target = self._targets.get((source, spec.name, resolution_key(link.anchor)))
         if target is None and not source and link.ref is not None and isinstance(holder, dict):
@@ -419,16 +421,16 @@ class _ReadView:
         return LinkRead(ref=None, title=link.text or link.anchor).model_dump()
 
 
-def _plain(fields: Mapping[str, Any]) -> dict[str, Any]:
+def _plain(fields: Mapping[str, object]) -> dict[str, object]:
     """Links shown without a graph: each as what it names, unbound."""
 
-    def one(value: Any) -> Any:
+    def one(value: object) -> object:
         if isinstance(value, Link):
             return LinkRead(ref=None, title=value.text or value.anchor).model_dump()
         if isinstance(value, dict):
-            return {k: one(v) for k, v in cast("dict[str, Any]", value).items()}
+            return {k: one(v) for k, v in cast("dict[str, object]", value).items()}
         if isinstance(value, list):
-            return [one(v) for v in cast("list[Any]", value)]
+            return [one(v) for v in cast("list[object]", value)]
         return value
 
     return {k: one(v) for k, v in fields.items()}

@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import inspect
 import itertools
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -16,7 +16,7 @@ from a2kay.routers import read_batch
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.read_batch import MAX_REFS, _ReadItem, plan
 from a2kay.wire.models import EntityRead, ItemRefusal, ReadBatchResult, Sensitive
-from tests._helpers import run
+from tests._helpers import as_sent, as_str, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -34,10 +34,10 @@ if TYPE_CHECKING:
     ],
     ids=["no refs", "too many", "ref beside", "a default no ref takes", "a default of the wrong type"],
 )
-def test_a_call_wide_fault_refuses_the_whole_call(refs: list[Any], defaults: dict[str, Any], argument: str) -> None:
+def test_a_call_wide_fault_refuses_the_whole_call(refs: list[object], defaults: dict[str, object], argument: str) -> None:
     with pytest.raises(InvalidArgumentError) as refused:
         plan(refs, defaults)
-    assert refused.value.details["argument"].endswith(argument)
+    assert as_str(refused.value.details["argument"]).endswith(argument)
 
 
 def test_the_cap_is_twenty_refs_and_the_refusal_says_to_send_fewer() -> None:
@@ -60,7 +60,7 @@ def test_the_cap_is_twenty_refs_and_the_refusal_says_to_send_fewer() -> None:
     ],
     ids=["no ref", "empty ref", "empty string", "unknown argument", "a local file", "wrong type", "a number", "null"],
 )
-def test_a_fault_in_one_ref_refuses_that_ref(item: Any, message: str) -> None:
+def test_a_fault_in_one_ref_refuses_that_ref(item: object, message: str) -> None:
     (each,) = plan([item], {})
     assert each.refusal is not None
     assert message in str(each.refusal)
@@ -84,9 +84,9 @@ def test_the_verb_and_the_item_name_the_same_arguments() -> None:
 
 def test_the_defaults_the_verb_sends_are_the_ones_an_item_takes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    sent: dict[str, Any] = {}
+    sent: dict[str, object] = {}
 
-    def capture(refs: Any, defaults: dict[str, Any]) -> list[Any]:
+    def capture(refs: object, defaults: dict[str, object]) -> list[object]:
         sent.update(defaults)
         return []
 
@@ -103,7 +103,12 @@ def test_every_ref_reads_as_the_single_read_of_its_own(tmp_path: Path) -> None:
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     for n in range(1, 4):
         run(c.entity_router.create(type_="project", id_=str(n), title=f"Project {n}", body=f"## Plan\nStep {n}.\n\n## Risks\nRisk {n}.\n"))
-    refs = ["project/1", {"ref": "project/2", "section": "risks"}, {"ref": "project/3", "outline": True}, "project/404"]
+    refs: list[str | dict[str, object]] = [
+        "project/1",
+        {"ref": "project/2", "section": "risks"},
+        {"ref": "project/3", "outline": True},
+        "project/404",
+    ]
     batch = run(c.entity_router.read(refs=refs))
     assert isinstance(batch, ReadBatchResult)
     singles = [
@@ -121,7 +126,7 @@ def test_every_ref_reads_as_the_single_read_of_its_own(tmp_path: Path) -> None:
 def test_a_ref_that_is_neither_given_nor_refs_is_refused(tmp_path: Path) -> None:
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     with pytest.raises(InvalidArgumentError, match="read takes a `ref`, or `refs`"):
-        run(cast("Any", c.entity_router).read())
+        run(as_sent(c.entity_router.read))
 
 
 def test_reads_stop_at_the_reply_budget_and_the_rest_are_not_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,12 +139,12 @@ def test_reads_stop_at_the_reply_budget_and_the_rest_are_not_read(tmp_path: Path
     reads: list[str] = []
     real = c.entity_router.read
 
-    async def counting(**args: Any) -> Any:
-        reads.append(args["ref"])
-        return await real(**args)
+    async def counting(**args: object) -> object:
+        reads.append(as_str(args["ref"]))
+        return await as_sent(real, **args)
 
     monkeypatch.setattr(c.entity_router, "read", counting)
-    refs: list[str | dict[str, Any]] = ["project/1", "project/404", "project/2", "project/3", "project/4"]
+    refs: list[str | dict[str, object]] = ["project/1", "project/404", "project/2", "project/3", "project/4"]
     batch = run(real(refs=refs))
     assert isinstance(batch, ReadBatchResult)
     first, missing, second, third, fourth = batch.results
@@ -160,7 +165,7 @@ def test_the_loop_gets_a_turn_between_refs(tmp_path: Path, monkeypatch: pytest.M
     turns = 0
     seen: list[int] = []
 
-    async def read_one(**_: Any) -> EntityRead:
+    async def read_one(**_: object) -> EntityRead:
         seen.append(turns)  # no await in here: a store read runs inline on the loop
         return EntityRead(ref="project/1")
 
@@ -187,8 +192,8 @@ def test_a_refused_item_names_its_own_place_in_the_call(tmp_path: Path) -> None:
     """a2kay-6cwt readability run 2: ``aspect`` for the third ref could not be told from the first's; it is ``refs[2].aspect``."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     run(c.entity_router.create(type_="project", id_="1", title="Harbor", body="Notes.\n"))
-    refs: list[str | dict[str, Any]] = ["project/1", {"ref": "project/1", "digets": True}, {"ref": "project/1", "aspect": "nope"}]
-    batch = run(cast("Any", c.entity_router).read(refs=refs))
+    refs: list[str | dict[str, object]] = ["project/1", {"ref": "project/1", "digets": True}, {"ref": "project/1", "aspect": "nope"}]
+    batch = run(c.entity_router.read(refs=refs))
     assert isinstance(batch, ReadBatchResult)
     _ok, typo, aspect = batch.results
     assert isinstance(typo, ItemRefusal)

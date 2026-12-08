@@ -24,7 +24,7 @@ from a2kay.services.graph.indexer import index_vault
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
-from tests._helpers import one_row
+from tests._helpers import as_int, one_row
 from tests._vault import install_plugin
 
 VAULT = Path(os.environ.get("KAY_VAULT", "")).expanduser() if os.environ.get("KAY_VAULT") else None
@@ -54,7 +54,7 @@ def test_bootstrap_indexes_real_vault_without_crashing(tmp_path: Path) -> None:
 
     with GraphStore.open(":memory:") as gs:
         stats = index_vault(VAULT, schemas, gs)
-        counts = {t: one_row(gs._conn, "SELECT count(*) FROM node WHERE type = ?", [t])[0] for t in schemas}
+        counts = {t: as_int(one_row(gs._conn, "SELECT count(*) FROM node WHERE type = ?", [t])[0]) for t in schemas}
         pending = len(gs.broken_refs())
 
     assert counts["project"] > 0, f"no projects detected; counts={counts}"

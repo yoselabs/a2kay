@@ -37,13 +37,73 @@ import statistics
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Mapping, Sequence
+
+    from evals.retrieval.runner import EvalVault, QueryResult
 
 OUT = Path(".eval/rerank")
 BASELINE = Path(__file__).with_name("baseline.json")
+
+
+class _Call(TypedDict):
+    """One recorded reranker call: the question and the passages it was handed."""
+
+    q: str
+    passages: list[str]
+
+
+class _QueryRow(TypedDict):
+    """One query's page and scores, as `_rows` records it."""
+
+    text: str
+    lang: str
+    ranked: list[str]
+    ndcg10: float
+    mrr: float
+
+
+class _ScoreMeta(TypedDict):
+    """What one backend's score run records about itself."""
+
+    name: str
+    load_s: float
+    pairs: int
+    tokens: int
+    ms_per_pair: float
+    cpu_ms_per_pair: float
+    peak_rss_mb: int
+    load_avg_1m: float
+
+
+class _ScoreFile(TypedDict):
+    meta: _ScoreMeta
+    calls: list[_Call]
+    scores: list[list[float]]
+
+
+class _Run(TypedDict):
+    """One score file replayed through `find`."""
+
+    meta: _ScoreMeta
+    by_q: dict[str, list[float]]
+    rows: dict[str, _QueryRow]
+
+
+class _Entry(_ScoreMeta):
+    """One candidate's line of the report: quality, agreement with the reference, then its score run's own numbers."""
+
+    ndcg10: float
+    ndcg10_en: float
+    ndcg10_ru: float
+    mrr: float
+    top1_agree: float
+    top3_overlap: float
+    top10_overlap: float
+    pair_spearman: float
+    ndcg10_all_108: NotRequired[float]
 
 
 def _copy_db(src: Path, dst: Path) -> None:
@@ -55,7 +115,7 @@ def _copy_db(src: Path, dst: Path) -> None:
         a.backup(b)
 
 
-def _vault(out: Path) -> Generator[Any]:
+def _vault(out: Path) -> Generator[EvalVault]:
     """The eval vault, built and embedded; the embedding cache is seeded from and saved to ``out``."""
     import tempfile  # noqa: PLC0415
 
@@ -84,7 +144,7 @@ def _vault(out: Path) -> Generator[Any]:
             components.close()
 
 
-def _rows(results: Any) -> dict[str, dict[str, Any]]:
+def _rows(results: Sequence[QueryResult]) -> dict[str, _QueryRow]:
     return {
         r.id: {"text": r.text, "lang": r.lang, "ranked": [row.ref for row in r.rows], "ndcg10": r.ndcg10, "mrr": r.mrr} for r in results
     }
@@ -94,7 +154,7 @@ def capture(out: Path) -> None:
     from a2kay.services.search import fuzzy, rerank  # noqa: PLC0415
     from evals.retrieval.runner import load_queries, run_queries  # noqa: PLC0415
 
-    calls: list[dict[str, Any]] = []
+    calls: list[_Call] = []
 
     def record(query: str, passages: Sequence[str], model: str = rerank.DEFAULT) -> list[float]:
         del model  # one model is measured: the one each score file names
@@ -102,6 +162,7 @@ def capture(out: Path) -> None:
         return [0.5] * len(passages)
 
     queries = load_queries()
+    fused: list[QueryResult] = []
     for ev in _vault(out):
         rerank.score = record
         fuzzy.SETTINGS.rerank = None
@@ -119,7 +180,7 @@ def capture(out: Path) -> None:
 def score(name: str, calls_name: str, out: Path) -> None:
     from evals.rerank.backends import build  # noqa: PLC0415
 
-    calls = json.loads((out / f"{calls_name}.json").read_text(encoding="utf-8"))
+    calls: list[_Call] = json.loads((out / f"{calls_name}.json").read_text(encoding="utf-8"))
     t0 = time.perf_counter()
     scorer = build(name)
     load_s = time.perf_counter() - t0
@@ -133,7 +194,7 @@ def score(name: str, calls_name: str, out: Path) -> None:
         ntok += n
         pairs += len(c["passages"])
     wall, cpu = time.perf_counter() - w0, time.process_time() - c0
-    meta = {
+    meta: _ScoreMeta = {
         "name": name,
         "load_s": round(load_s, 1),
         "pairs": pairs,
@@ -149,16 +210,16 @@ def score(name: str, calls_name: str, out: Path) -> None:
     dest.write_text(json.dumps({"meta": meta, "calls": calls, "scores": scores}, ensure_ascii=False), encoding="utf-8")
 
 
-def replay(files: list[Path], out: Path) -> dict[str, Any]:
+def replay(files: list[Path], out: Path) -> dict[str, _Run]:
     """``find`` per query with the reranker answered from each file; an unscored pair reads 0.5."""
     from a2kay.services.search import rerank  # noqa: PLC0415
     from evals.retrieval.runner import load_queries, run_queries  # noqa: PLC0415
 
     queries = load_queries()
-    runs: dict[str, Any] = {}
+    runs: dict[str, _Run] = {}
     for ev in _vault(out):
         for path in files:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data: _ScoreFile = json.loads(path.read_text(encoding="utf-8"))
             table = {
                 (c["q"], p): s for c, ss in zip(data["calls"], data["scores"], strict=True) for p, s in zip(c["passages"], ss, strict=True)
             }
@@ -201,11 +262,11 @@ def _spearman(a: list[float], b: list[float]) -> float | None:
         return None
 
 
-def _mean(rows: list[dict[str, Any]], key: str) -> float:
+def _mean(rows: Sequence[_QueryRow], key: Literal["ndcg10", "mrr"]) -> float:
     return statistics.fmean(r[key] for r in rows) if rows else float("nan")
 
 
-def report(files: list[Path], out: Path) -> dict[str, Any]:
+def report(files: list[Path], out: Path) -> dict[str, Mapping[str, object]]:
     runs = replay(files, out)
     names = list(runs)
     ref = runs[names[0]]
@@ -213,8 +274,8 @@ def report(files: list[Path], out: Path) -> dict[str, Any]:
     reranked = {c["q"] for c in json.loads((out / "calls.json").read_text(encoding="utf-8"))}
     common = set.intersection(*(set(r["by_q"]) for r in runs.values()))
     keep = {qid for qid, row in ref["rows"].items() if row["text"] in common}
-    fused = json.loads((out / "capture.json").read_text(encoding="utf-8"))["fused"]
-    table: dict[str, Any] = {
+    fused: dict[str, _QueryRow] = json.loads((out / "capture.json").read_text(encoding="utf-8"))["fused"]
+    table: dict[str, Mapping[str, object]] = {
         "_queries": {"scored_by_all": len(keep), "reach_reranker": len(reranked), "en": sum(fused[q]["lang"] == "en" for q in keep)},
         "fused (no reranker)": {"ndcg10": _mean([fused[q] for q in keep], "ndcg10"), "mrr": _mean([fused[q] for q in keep], "mrr")},
     }
@@ -227,7 +288,8 @@ def report(files: list[Path], out: Path) -> dict[str, Any]:
             top1 += bool(m) and bool(b) and m[0] == b[0]
             top3 += len(set(m[:3]) & set(b[:3])) / max(1, min(3, len(b)))
             top10 += len(set(m[:10]) & set(b[:10])) / max(1, min(10, len(b)))
-        entry = {
+        meta = run["meta"]
+        entry: _Entry = {
             "ndcg10": _mean(rows, "ndcg10"),
             "ndcg10_en": _mean([r for r in rows if r["lang"] == "en"], "ndcg10"),
             "ndcg10_ru": _mean([r for r in rows if r["lang"] == "ru"], "ndcg10"),
@@ -236,7 +298,14 @@ def report(files: list[Path], out: Path) -> dict[str, Any]:
             "top3_overlap": top3 / len(keep),
             "top10_overlap": top10 / len(keep),
             "pair_spearman": statistics.fmean(rhos) if rhos else float("nan"),
-            **run["meta"],
+            "name": meta["name"],
+            "load_s": meta["load_s"],
+            "pairs": meta["pairs"],
+            "tokens": meta["tokens"],
+            "ms_per_pair": meta["ms_per_pair"],
+            "cpu_ms_per_pair": meta["cpu_ms_per_pair"],
+            "peak_rss_mb": meta["peak_rss_mb"],
+            "load_avg_1m": meta["load_avg_1m"],
         }
         if reranked <= set(run["by_q"]):
             entry["ndcg10_all_108"] = _mean(list(run["rows"].values()), "ndcg10")
@@ -282,17 +351,18 @@ def _found(out: Path) -> list[Path]:
     return ref + [f for f in files if f.stem != "torch-fp32"] if ref else []
 
 
-def _against_baseline(table: dict[str, Any]) -> str:
+def _against_baseline(table: Mapping[str, Mapping[str, object]]) -> str:
     """nDCG@10 and same-first-result per candidate, beside the recorded run's."""
     base = json.loads(BASELINE.read_text(encoding="utf-8"))["quality_on_subset"]
     lines = ["candidate: nDCG@10 (baseline) · same first result as torch (baseline)"]
     for name, row in table.items():
         if name.startswith("_") or "top1_agree" not in row:
             continue
+        entry = cast("_Entry", row)  # `top1_agree` marks a candidate's line
         was = base.get(name, {})
         lines.append(
-            f"  {name}: {row['ndcg10']:.3f} ({was.get('ndcg10', float('nan')):.3f}) · "
-            f"{row['top1_agree']:.0%} ({was.get('top1_agree', float('nan')):.0%})"
+            f"  {name}: {entry['ndcg10']:.3f} ({was.get('ndcg10', float('nan')):.3f}) · "
+            f"{entry['top1_agree']:.0%} ({was.get('top1_agree', float('nan')):.0%})"
         )
     return "\n".join(lines)
 

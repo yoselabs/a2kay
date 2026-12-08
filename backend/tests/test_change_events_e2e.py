@@ -18,7 +18,7 @@ per-run lease revoked.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -44,7 +44,7 @@ _TRIGGERED_JOB = (
 )
 
 
-def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     components = init_and_build("events-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 

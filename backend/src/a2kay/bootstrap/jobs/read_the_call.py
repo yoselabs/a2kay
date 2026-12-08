@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.call_commitments import (
     CallPack,
@@ -46,6 +46,8 @@ from a2kay.services.jobs.call_pack import closed_roster, read_pack
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import EntityRead
 
@@ -96,15 +98,17 @@ Say "same" only when you are sure; "different" when none of them is it; "unsure"
 # --- links as a read or a row gives them ----------------------------------------------------------------------------
 
 
-def _ref(value: Any) -> str:
-    return str(cast("dict[str, Any]", value)["ref"] if isinstance(value, dict) else value)
+def _ref(value: object) -> str:
+    return str(cast("dict[str, object]", value)["ref"] if isinstance(value, dict) else value)
 
 
-def _refs(value: Any) -> tuple[str, ...]:
+def _refs(value: object) -> tuple[str, ...]:
     """Refs from a link field as a row gives it: one is the bare ref, several a list (of refs, or of ``{ref}``)."""
     if value is None or value == "":
         return ()
-    return (_ref(value),) if isinstance(value, (str, dict)) else tuple(_ref(v) for v in value)
+    if isinstance(value, (str, dict)):
+        return (_ref(value),)
+    return tuple(_ref(v) for v in cast("Sequence[object]", value)) if isinstance(value, (list, tuple)) else ()
 
 
 def _surroundings(ctx: JobCtx, held: EntityRead) -> CallPack:
@@ -130,7 +134,8 @@ def _surroundings(ctx: JobCtx, held: EntityRead) -> CallPack:
 
 
 def _transcript(ctx: JobCtx, held: EntityRead) -> str:
-    produced = {r["file"]: r.get("produced_at") or "" for r in held.fields.get("records", []) if r.get("kind") == "transcript"}
+    records = cast("list[dict[str, object]]", held.fields.get("records", []))
+    produced = {str(r["file"]): str(r.get("produced_at") or "") for r in records if r.get("kind") == "transcript"}
     attachments = sorted((a for a in held.meta.attachments if a.role == "transcript"), key=lambda a: produced.get(a.name, ""))
     if not attachments:
         msg = f"{held.ref} has no transcript attachment"
@@ -142,7 +147,7 @@ def _transcript(ctx: JobCtx, held: EntityRead) -> str:
     return data.decode("utf-8", errors="replace")
 
 
-def _json_object(text: str) -> dict[str, Any]:
+def _json_object(text: str) -> dict[str, object]:
     """The one JSON object in the model's answer (a fence or a lead-in around it is ignored); a malformed one is refused."""
     start, end = text.find("{"), text.rfind("}")
     try:
@@ -152,7 +157,7 @@ def _json_object(text: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         msg = "the model's answer is not one JSON object"
         raise InvalidArgumentError(msg)
-    return cast("dict[str, Any]", value)
+    return cast("dict[str, object]", value)
 
 
 def _extract_prompt(held: EntityRead, around: CallPack, transcript: str) -> str:
@@ -175,24 +180,24 @@ def _extract_prompt(held: EntityRead, around: CallPack, transcript: str) -> str:
     return prompt
 
 
-def _commitments(answer: str) -> list[dict[str, Any]]:
+def _commitments(answer: str) -> list[dict[str, object]]:
     raw = _json_object(answer).get("commitments")
     if not isinstance(raw, list):
         msg = 'the model\'s answer has no "commitments" list'
         raise InvalidArgumentError(msg)
-    items = cast("list[Any]", raw)
+    items = cast("list[object]", raw)
     for item in items:
         if not isinstance(item, dict) or not isinstance(item.get("title"), str) or not isinstance(item.get("quote"), str):
             msg = "every commitment needs a title and a quote, as text"
             raise InvalidArgumentError(msg)
-        firm = cast("dict[str, Any]", item).get("firmness")
+        firm = cast("dict[str, object]", item).get("firmness")
         if firm not in _FIRMNESS:
             msg = f"firmness {firm!r} is none of {', '.join(_FIRMNESS)}"
             raise InvalidArgumentError(msg)
-    return cast("list[dict[str, Any]]", items)
+    return cast("list[dict[str, object]]", items)
 
 
-def _candidate(item: dict[str, Any], held: EntityRead, around: CallPack, transcript: str) -> Candidate | None:
+def _candidate(item: dict[str, object], held: EntityRead, around: CallPack, transcript: str) -> Candidate | None:
     """The commitment as it will be filed, or ``None`` when its quote is not in the transcript."""
     quote = str(item["quote"]).strip()
     at = locate(quote, transcript)
@@ -200,7 +205,7 @@ def _candidate(item: dict[str, Any], held: EntityRead, around: CallPack, transcr
         return None
     assignee, label = resolve_party(_text(item.get("assignee")), around)
     owed_to: list[str] = []
-    for said in item.get("owed_to") or []:
+    for said in cast("list[object]", item.get("owed_to") or []):
         ref, _ = resolve_party(_text(said), around)
         if ref is not None and ref not in owed_to:
             owed_to.append(ref)
@@ -223,7 +228,7 @@ def _candidate(item: dict[str, Any], held: EntityRead, around: CallPack, transcr
     )
 
 
-def _text(value: Any) -> str | None:
+def _text(value: object) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
@@ -254,7 +259,7 @@ def _loaded(ctx: JobCtx, task: Filed) -> Filed:
     held = ctx.read(ref=task.ref)
     excerpts = tuple(
         (_ref(e.get("record")), _text(e.get("at")), _text(e.get("quote")))
-        for e in cast("list[dict[str, Any]]", held.fields.get("excerpts") or [])
+        for e in cast("list[dict[str, object]]", held.fields.get("excerpts") or [])
         if e.get("record")
     )
     return Filed(task.ref, task.title, task.status, task.derived_from, excerpts, task.assignee)
@@ -266,7 +271,7 @@ def _saying(ctx: JobCtx, filed: list[Filed], cand: Candidate) -> Filed | None:
 
 
 def _file(ctx: JobCtx, cand: Candidate) -> str:
-    fields: dict[str, Any] = {
+    fields: dict[str, object] = {
         "status": "proposed",
         "trust": "low",
         "firmness": cand.firmness,
@@ -288,7 +293,7 @@ def _file(ctx: JobCtx, cand: Candidate) -> str:
 def _merge(ctx: JobCtx, ref: str, cand: Candidate) -> None:
     """Add this saying to an existing task: the call in ``derived_from`` and its excerpt. Nothing else of the task moves."""
     held = ctx.read(ref=ref)
-    excerpts = [{**e, "record": _ref(e["record"])} for e in cast("list[dict[str, Any]]", held.fields.get("excerpts") or [])]
+    excerpts = [{**e, "record": _ref(e["record"])} for e in cast("list[dict[str, object]]", held.fields.get("excerpts") or [])]
     excerpts.append({"record": cand.conversation, "at": cand.at, "quote": cand.quote})
     add: dict[str, list[str]] = {} if cand.conversation in _refs(held.fields.get("derived_from")) else {"derived_from": [cand.conversation]}
     ctx.update(ref=ref, version=held.meta.version, fields={"excerpts": excerpts}, **({"add": add} if add else {}))
@@ -350,16 +355,20 @@ def _ask(ctx: JobCtx, cand: Candidate, task: str | None, options: list[Filed]) -
     ).ref
 
 
+def _payload(ask: EntityRead) -> dict[str, object]:
+    return cast("dict[str, object]", ask.fields.get("payload") or {})
+
+
 def _apply_answers(ctx: JobCtx, filed: list[Filed], results: list[dict[str, str]]) -> None:
     """The owner's answers first: ``same`` merges the saying into the task it named, ``different`` files it. The ask goes
     after the write, so a stop between them leaves an answered ask the next run applies again (the excerpt's place then
     matches, so nothing is written twice)."""
     for ask in _match_asks(ctx):
         answer = ask.fields.get("answer")
-        payload: dict[str, Any] = ask.fields.get("payload") or {}
+        payload = _payload(ask)
         if answer not in {SAME, DIFFERENT} or not isinstance(payload.get("candidate"), dict):
             continue
-        cand = Candidate.from_payload(cast("dict[str, Any]", payload["candidate"]))
+        cand = Candidate.from_payload(cast("dict[str, object]", payload["candidate"]))
         try:
             if _saying(ctx, filed, cand) is not None:
                 pass  # applied before a stop; only the ask is left
@@ -412,10 +421,10 @@ def _read(ctx: JobCtx, ref: str, filed: list[Filed], asked: set[str], results: l
         filed[:] = _filed(ctx)
 
 
-def _targets(ctx: JobCtx, args: dict[str, Any]) -> list[str]:
+def _targets(ctx: JobCtx, args: dict[str, object]) -> list[str]:
     named = args.get("conversations")
     if isinstance(named, list) and named:
-        return [str(r) for r in cast("list[Any]", named)]
+        return [str(r) for r in cast("list[object]", named)]
     since = args.get("since")
     if not isinstance(since, str):
         msg = "name the calls to read: `conversations` (refs) or `since` (a date); the job does not sweep on its own"
@@ -433,14 +442,15 @@ def _targets(ctx: JobCtx, args: dict[str, Any]) -> list[str]:
     return refs
 
 
-def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
+def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     targets = _targets(ctx, args)
-    limit = int(args.get("limit") or _DEFAULT_LIMIT)
+    given = args.get("limit")
+    limit = int(given) if isinstance(given, int | str) and given else _DEFAULT_LIMIT
     results: list[dict[str, str]] = []
     prior = failure_asks(ctx, _JOB)
     filed = _filed(ctx)
     _apply_answers(ctx, filed, results)
-    asked = {str((a.fields.get("payload") or {}).get("key")) for a in _match_asks(ctx)}
+    asked = {str(_payload(a).get("key")) for a in _match_asks(ctx)}
     read = 0
     for ref in targets[:limit]:
         try:

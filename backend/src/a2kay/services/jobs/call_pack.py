@@ -11,7 +11,7 @@ an empty ``projects``. A call with no attributed project has an empty ``roster``
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from a2kay.services.jobs.call_candidates import paged
 
@@ -51,28 +51,32 @@ class CallPack(NamedTuple):
     speakers: tuple[SpeakerEntry, ...]
 
 
-def _aliases(fields: dict[str, Any]) -> tuple[str, ...]:
-    raw: Any = fields.get("aliases") or ()
-    return (raw,) if isinstance(raw, str) else tuple(str(a) for a in raw)
+def _items(value: object) -> list[object]:
+    """The entries of a list-shaped field value; anything else holds none."""
+    return list(value) if isinstance(value, (list, tuple)) else []
 
 
-def _ref(link: Any) -> str | None:
+def _aliases(fields: dict[str, object]) -> tuple[str, ...]:
+    raw = fields.get("aliases")
+    return (raw,) if isinstance(raw, str) else tuple(str(a) for a in _items(raw))
+
+
+def _ref(link: object) -> str | None:
     """A link as a read returns it: a ``{ref, title}`` object (a bare ref string is accepted too)."""
     if isinstance(link, dict):
         link = link.get("ref")
     return str(link) if link else None
 
 
-def _refs(value: Any) -> list[str]:
+def _refs(value: object) -> list[str]:
     if not value:
         return []
-    items = [value] if isinstance(value, (str, dict)) else list(value)
+    items = [value] if isinstance(value, (str, dict)) else _items(value)
     return [ref for ref in map(_ref, items) if ref]
 
 
-def _stakeholder_people(fields: dict[str, Any]) -> list[str]:
-    rows: Any = fields.get("stakeholders") or ()
-    return [ref for row in rows if isinstance(row, dict) and (ref := _ref(row.get("person")))]
+def _stakeholder_people(fields: dict[str, object]) -> list[str]:
+    return [ref for row in _items(fields.get("stakeholders")) if isinstance(row, dict) and (ref := _ref(row.get("person")))]
 
 
 def closed_roster(ctx: CandidateContext) -> list[ProjectEntry]:
@@ -99,7 +103,7 @@ def read_pack(ctx: CandidateContext, call_ref: str) -> CallPack:
     for ref in _refs(fields.get("projects")):
         project = ctx.read(ref=ref)
         roster.append(ProjectEntry(ref, project.title or ref.split("/", 1)[1], _aliases(dict(project.fields))))
-    rows = cast("list[dict[str, Any]]", [r for r in fields.get("speakers") or () if isinstance(r, dict)])
+    rows = cast("list[dict[str, object]]", [r for r in _items(fields.get("speakers")) if isinstance(r, dict)])
     speakers = tuple(SpeakerEntry(str(row["label"]), _ref(row.get("person"))) for row in rows if row.get("label"))
     person_refs = list(dict.fromkeys([*_refs(fields.get("people")), *(s.person for s in speakers if s.person)]))
     stakes = _stakes(ctx, [p.ref for p in roster])

@@ -1,13 +1,13 @@
-"""a2kay provider selection over anyllm — registry policy + error translation."""
+"""a2kay provider selection over any-llm — registry policy + error translation."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 import pytest
-from anyllm.providers._child import program
-from anyllm.providers.claude_code_cli import ClaudeCodeCliAdapter
-from anyllm.providers.codex_cli import CodexCliAdapter
+from any_llm.providers._child import program
+from any_llm.providers.claude_code_cli import ClaudeCodeCliAdapter
+from any_llm.providers.codex_cli import CodexCliAdapter
 
 from a2kay.core.typed_errors import NoProviderError
 from a2kay.services.llm import select_provider
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 def test_select_provider_default_is_claude_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # no registry → default provider; force it "available" (the suite's hermetic env reports it unavailable)
-    monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
+    monkeypatch.setattr("any_llm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
     adapter = select_provider(tmp_path / "registry.yml")
     assert adapter.name == "claude-code-cli"
 
@@ -26,7 +26,7 @@ def test_select_provider_default_is_claude_cli(tmp_path: Path, monkeypatch: pyte
 def test_select_provider_unknown_translates_to_no_provider(tmp_path: Path) -> None:
     reg = tmp_path / "registry.yml"
     reg.write_text("llm:\n  provider: made-up\n", encoding="utf-8")
-    # anyllm raises AnyLLMError; a2kay translates it to its typed NoProviderError.
+    # any-llm raises AnyLLMError; a2kay translates it to its typed NoProviderError.
     with pytest.raises(NoProviderError):
         select_provider(reg)
 
@@ -95,8 +95,8 @@ def test_select_provider_leaves_the_process_environment_alone(tmp_path: Path, mo
 
 
 def test_a_jobs_own_provider_wins_over_the_registrys(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("anyllm.providers.codex_cli.CodexCliAdapter.available", lambda _self: True)
-    monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
+    monkeypatch.setattr("any_llm.providers.codex_cli.CodexCliAdapter.available", lambda _self: True)
+    monkeypatch.setattr("any_llm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
     reg = tmp_path / "registry.yml"
     reg.write_text("llm:\n  provider: claude-code-cli\n", encoding="utf-8")
     assert select_provider(reg).name == "claude-code-cli"

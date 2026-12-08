@@ -105,7 +105,7 @@ def test_skills_empty_when_no_skill_entity(vault: Vault) -> None:
 def test_skills_lists_only_active_skill_entities_by_name(vault: Vault) -> None:
     entity = vault.entity_router()
     for id_, status in (("tidy", "active"), ("triage", "active"), ("old", "retired"), ("wip", "draft"), ("new-one", None)):
-        fields = {"description": f"Does {id_}. Use when asked."}
+        fields: dict[str, object] = {"description": f"Does {id_}. Use when asked."}
         if status is not None:
             fields["status"] = status
         run(entity.create(type_="skill", id_=id_, title=id_, fields=fields, body="Steps.\n"))

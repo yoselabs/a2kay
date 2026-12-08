@@ -25,15 +25,22 @@ endpoint path, and the client that speaks to it.
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from async_scope.asgi import LOOPBACK, serve_asgi
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Awaitable, Callable
     from datetime import timedelta
 
     from fastmcp import Client
+    from fastmcp.client.client import CallToolResult
+    from fastmcp.client.transports import StreamableHttpTransport
+
+    # What ``connect`` returns and what one of its tool calls answers, named here so a caller
+    # below the surface types them without importing the MCP framework itself.
+    type Session = Client[StreamableHttpTransport]
+    type ToolResult = CallToolResult
 
 # The MCP endpoint path. Kept identical to the old UDS transport so the wire URL
 # is ``http://<host>:<port>/mcp/`` for every client (CC, jobs, hosted).
@@ -41,7 +48,7 @@ MCP_PATH = "/mcp/"
 
 
 @contextlib.asynccontextmanager
-async def serve_mcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> AsyncGenerator[str]:
+async def serve_mcp(app: Callable[..., Awaitable[None]], *, host: str = LOOPBACK, port: int = 0) -> AsyncGenerator[str]:
     """Serve an ASGI ``app`` for the ``async with`` body, yielding its MCP URL.
 
     ``port=0`` takes a free port from the kernel. Yields
@@ -57,7 +64,7 @@ async def serve_mcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> AsyncGe
 INIT_TIMEOUT_S = 30.0
 
 
-def connect(url: str, *, headers: dict[str, str] | None = None, read_timeout: timedelta | None = None) -> Client[Any]:
+def connect(url: str, *, headers: dict[str, str] | None = None, read_timeout: timedelta | None = None) -> Session:
     """A FastMCP ``Client`` speaking Streamable HTTP to ``url``.
 
     ``headers`` ride every request (a2kay hangs its lease/bearer token here). The

@@ -14,7 +14,7 @@ import inspect
 import json
 import logging
 import re
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, cast, override
 
 import verbs
 from a2effect import UnexpectedDefect, codes
@@ -33,12 +33,12 @@ from a2kay.services.history.sync import stop_line
 from a2kay.wire.models import SENSITIVE_SHAPE
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
     from pathlib import Path
 
     import mcp.types as mt
     from fastmcp import FastMCP
-    from fastmcp.tools import Tool, ToolResult
+    from fastmcp.tools import FunctionTool, Tool, ToolResult
     from starlette.types import ASGIApp
 
     from a2kay.app import Components
@@ -91,7 +91,7 @@ class RenderMiddleware(Middleware):
     rendered.
     """
 
-    def __init__(self, renderer: Callable[[str, dict[str, Any]], str | None]) -> None:
+    def __init__(self, renderer: Callable[[str, dict[str, object]], str | None]) -> None:
         self._render = renderer
 
     @override
@@ -241,7 +241,7 @@ class CliAskNoticeMiddleware(Middleware):
         return result
 
 
-def _session_of(context: MiddlewareContext[Any]) -> str:
+def _session_of(context: MiddlewareContext[mt.CallToolRequestParams]) -> str:
     """The session a call belongs to: the one ``a2kay bridge`` names, whose proxy opens a fresh
     MCP session per request (a2kay-6x01.6); else the MCP session; one shared key when the
     transport has none."""
@@ -255,16 +255,16 @@ def _session_of(context: MiddlewareContext[Any]) -> str:
         return "local"
 
 
-def _without_nested_local_paths(fn: Callable[..., Any], tool: str) -> Callable[..., Any]:
+def _without_nested_local_paths(fn: Callable[..., Awaitable[object]], tool: str) -> Callable[..., Awaitable[object]]:
     """``fn`` refusing an ``attach`` or ``body_file`` inside a batch's ``items``: those are free-form
     objects, so dropping the top-level parameters from the schema does not keep them off-host, and
     silently dropping the file would change the entity without it."""
 
     @functools.wraps(fn)
-    async def _checked(**kwargs: Any) -> Any:
-        for i, item in enumerate(kwargs.get("items") or []):
+    async def _checked(**kwargs: object) -> object:
+        for i, item in enumerate(cast("list[object]", kwargs.get("items") or [])):
             for name in sorted(_LOCAL_PATH_PARAMS):
-                if isinstance(item, dict) and not is_empty(cast("dict[str, Any]", item).get(name)):
+                if isinstance(item, dict) and not is_empty(cast("dict[str, object]", item).get(name)):
                     argument = f"items.{i}.{name}"
                     msg = f"unknown_argument: {argument} is not offered: the server cannot read this caller's files"
                     raise UnknownArgumentError(msg, details={"argument": argument, "tool": tool})
@@ -386,9 +386,9 @@ def fastmcp_server_from_components(
     c: Components,
     *,
     instructions: str | None = None,
-    lifespan: Any = None,
+    lifespan: object = None,
     same_host: bool = True,
-    renderer: Callable[[str, dict[str, Any]], str | None] | None = None,
+    renderer: Callable[[str, dict[str, object]], str | None] | None = None,
 ) -> FastMCP:
     """Compose the a2kay agent server: `verbs.App.build_server` over the routers, with a2kay's middleware.
 
@@ -405,8 +405,7 @@ def fastmcp_server_from_components(
     ]
     if renderer is not None:
         middleware.append(RenderMiddleware(renderer))  # the optional HTML hook (mcp-surface): no renderer, no change to any result
-    kwargs: dict[str, Any] = {} if lifespan is None else {"lifespan": lifespan}
-    return build_app(c, instructions=instructions, same_host=same_host).build_server(middleware=middleware, **kwargs)
+    return build_app(c, instructions=instructions, same_host=same_host).build_server(middleware=middleware, lifespan=lifespan)
 
 
 def build_internal_server(c: Components) -> FastMCP:
@@ -416,10 +415,9 @@ def build_internal_server(c: Components) -> FastMCP:
     return build_app(c).build_server(surface="api", name="a2kay-spoke")
 
 
-def _fn_of(tool: Tool) -> Callable[..., Any]:
+def _fn_of(tool: Tool) -> Callable[..., Awaitable[object]]:
     """The function a verb's tool runs (every tool the app declares is a function tool)."""
-    fn: Callable[..., Any] = cast("Any", tool).fn
-    return fn
+    return cast("FunctionTool", tool).fn
 
 
 def owner_shape(tool: Tool) -> Tool:

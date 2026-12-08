@@ -13,7 +13,7 @@ A job that shares another job's settings names it in a module-level ``__a2kay_co
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, TomlConfigSettingsSource
@@ -72,6 +72,6 @@ def _describe(exc: ValidationError, job: str) -> str:
     """``job <job> config: <field> <reason>; ...`` — field names and reasons only, never the offending value."""
     parts: list[str] = []
     for error in exc.errors(include_input=False, include_url=False):
-        field: Any = ".".join(str(p) for p in error["loc"]) or "(root)"
+        field = ".".join(str(p) for p in error["loc"]) or "(root)"
         parts.append(f"{field} {error['msg']}")
     return f"job {job} config: " + "; ".join(parts)

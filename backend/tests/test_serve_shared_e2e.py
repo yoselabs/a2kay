@@ -18,7 +18,7 @@ also exercises Invariant-D teardown (services + stores closed in order on exit).
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
@@ -32,10 +32,12 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from fastmcp.client.client import CallToolResult
+
 pytestmark = pytest.mark.net
 
 
-async def _create(client: Any, id_: str, title: str) -> Any:
+async def _create(client: Client, id_: str, title: str) -> CallToolResult:
     return await client.call_tool(
         "create",
         {"type": "project", "body": "Notes.\n", "id": id_, "title": title},

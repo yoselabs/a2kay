@@ -17,18 +17,15 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, MutableMapping
+    from collections.abc import Awaitable, Callable
+
+    from starlette.types import ASGIApp, Receive, Scope, Send
 
     from a2kay.transport.readiness import Readiness
 
-    type Scope = MutableMapping[str, Any]
-    type Message = MutableMapping[str, Any]
-    type Receive = Callable[[], Awaitable[Message]]
-    type Send = Callable[[Message], Awaitable[None]]
-    type ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
     #: The boot: given ``publish``, it opens the server, publishes its app and runs until cancelled.
     type Boot = Callable[[Callable[[ASGIApp], None]], Awaitable[None]]
 

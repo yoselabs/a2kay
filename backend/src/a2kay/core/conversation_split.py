@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.entity import format_timestamp, parse_timestamp
 from a2kay.core.link import Link
@@ -126,7 +126,7 @@ class Later:
     id: str
     title: str
     started_at: str
-    fields: dict[str, Any]
+    fields: dict[str, object]
     #: Its transcript attachments by name: the cut of each of the original's.
     texts: dict[str, str]
 
@@ -136,17 +136,17 @@ class Plan:
     """What one split writes: the new conversations, and what the original keeps."""
 
     title: str | None
-    first_fields: dict[str, Any]
+    first_fields: dict[str, object]
     #: The original's transcript attachments by name, now cut to the first part.
     first_texts: dict[str, str]
     later: list[Later]
 
 
-def _clean(part: Mapping[str, Any]) -> dict[str, Any]:
+def _clean(part: Mapping[str, object]) -> dict[str, object]:
     return {k: v for k, v in part.items() if v is not None and v != ""}
 
 
-def _specs(parts: Sequence[Mapping[str, Any]]) -> tuple[list[dict[str, Any]], list[int]]:
+def _specs(parts: Sequence[Mapping[str, object]]) -> tuple[list[dict[str, object]], list[int]]:
     """The parts without their empty members, and the cut points of the ones after the first."""
     specs = [_clean(p) for p in parts]
     if len(specs) < 2:
@@ -165,9 +165,9 @@ def _specs(parts: Sequence[Mapping[str, Any]]) -> tuple[list[dict[str, Any]], li
     return specs, offsets
 
 
-def _first_records(records: list[dict[str, Any]], hashes: Mapping[str, str], cut_at: int) -> list[dict[str, Any]]:
+def _first_records(records: list[dict[str, object]], hashes: Mapping[str, str], cut_at: int) -> list[dict[str, object]]:
     """The original's records after the cut: the audio's range, and the hash each cut transcript was filed with."""
-    out: list[dict[str, Any]] = []
+    out: list[dict[str, object]] = []
     for record in records:
         if record.get("kind") == "audio":
             record = record | {"from_sec": 0, "to_sec": cut_at}  # noqa: PLW2901
@@ -178,17 +178,17 @@ def _first_records(records: list[dict[str, Any]], hashes: Mapping[str, str], cut
     return out + [{"file": n, "kind": "transcript", "sha256": h} for n, h in hashes.items() if n not in filed]
 
 
-def _later_records(records: list[dict[str, Any]], renamed: Mapping[str, str], span: tuple[int, int | None]) -> list[dict[str, Any]]:
+def _later_records(records: list[dict[str, object]], renamed: Mapping[str, str], span: tuple[int, int | None]) -> list[dict[str, object]]:
     """A later part's records: the first part's audio at this part's range (``stored: false``: the file stays whole
     there), and its own transcripts."""
     begin, end = span
-    out: list[dict[str, Any]] = [
+    out: list[dict[str, object]] = [
         {"file": r["file"], "kind": "audio", "stored": False, "from_sec": begin, **({} if end is None else {"to_sec": end})}
         for r in records
         if r.get("kind") == "audio"
     ]
     for new, name in renamed.items():
-        held: dict[str, Any] = next((r for r in records if r.get("kind") == "transcript" and r.get("file") == name), {})
+        held: dict[str, object] = next((r for r in records if r.get("kind") == "transcript" and r.get("file") == name), {})
         out.append({"file": new, "kind": "transcript"} | {k: held[k] for k in ("produced_by", "produced_at") if k in held})
     return out
 
@@ -204,15 +204,21 @@ def _target(value: object) -> str:
     return (match.group(1) if match else text).strip()
 
 
-def _unattributed(fields: Mapping[str, Any]) -> dict[str, Any]:
+def _rows(value: object) -> list[dict[str, object]]:
+    """The mapping members of a stored list field; an absent or non-list field holds none."""
+    return [dict(r) for r in cast("list[object]", value) if isinstance(r, dict)] if isinstance(value, list) else []
+
+
+def _unattributed(fields: Mapping[str, object]) -> dict[str, object]:
     """What the first part drops of the merged recording's attribution: the machine's guesses (``auto`` links and
     ``proposed`` rows), which described both calls. The owner's own decisions (``confirmed``, ``rejected``) stay."""
-    rows = [dict(r) for r in fields.get("attributions") or []]
+    rows = _rows(fields.get("attributions"))
     machine = {_target(r.get("target")) for r in rows if r.get("status") == "auto"}
     kept = [r for r in rows if r.get("status") in {"confirmed", "rejected"}]
-    out: dict[str, Any] = {"attributions": kept or None}
+    out: dict[str, object] = {"attributions": kept or None}
     for name in _ATTRIBUTED:
-        held = fields.get(name) or []
+        held = fields.get(name)
+        held = cast("list[object]", held) if isinstance(held, list) else []
         left = [link for link in held if _target(link) not in machine]
         if len(left) != len(held):
             out[name] = left or None
@@ -220,7 +226,12 @@ def _unattributed(fields: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def plan(
-    *, entity_id: str, fields: Mapping[str, Any], texts: Mapping[str, str], hashes: Mapping[str, str], parts: Sequence[Mapping[str, Any]]
+    *,
+    entity_id: str,
+    fields: Mapping[str, object],
+    texts: Mapping[str, str],
+    hashes: Mapping[str, str],
+    parts: Sequence[Mapping[str, object]],
 ) -> Plan:
     """The split of the conversation ``entity_id`` (its ``fields``, its transcript ``texts`` by attachment name and the
     sha256 of each as filed) into ``parts``: the first keeps the original, each next one starts at its ``at``."""
@@ -229,7 +240,8 @@ def plan(
     if started is None:
         msg = "invalid_argument: the conversation has no start time to place the later parts from"
         raise InvalidArgumentError(msg, details={"argument": "ref"})
-    total = fields.get("duration_sec") if isinstance(fields.get("duration_sec"), int) else None
+    duration = fields.get("duration_sec")
+    total = duration if isinstance(duration, int) else None
     if total is not None and offsets[-1] >= total:
         msg = f"invalid_argument: a cut at {format_offset(offsets[-1])} is not inside the recording ({format_offset(total)} long)"
         raise InvalidArgumentError(msg, details={"argument": "parts"})
@@ -238,13 +250,13 @@ def plan(
         raise InvalidArgumentError(msg, details={"argument": "ref"})
     cuts = {name: cut(text, offsets) for name, text in texts.items()}
     starts, ends = [0, *offsets], [*offsets, total]
-    records = [dict(r) for r in fields.get("records") or []]
-    speakers = [dict(s) for s in fields.get("speakers") or []]
+    records = _rows(fields.get("records"))
+    speakers = _rows(fields.get("speakers"))
 
-    def shared(index: int) -> dict[str, Any]:
+    def shared(index: int) -> dict[str, object]:
         """What every part carries: its speakers, its length, pending minutes and attribution, the record that it was split."""
         used = set().union(*(speakers_in(pieces[index]) for pieces in cuts.values()))
-        out: dict[str, Any] = {"speakers": [s for s in speakers if s.get("label") in used] or speakers}
+        out: dict[str, object] = {"speakers": [s for s in speakers if s.get("label") in used] or speakers}
         out |= {
             "minutes": "pending",
             "attribution": "pending",
@@ -267,10 +279,11 @@ def plan(
         body = {k: fields[k] for k in _INHERITED if fields.get(k) is not None}
         body |= shared(number) | {"started_at": stamp, "records": _later_records(records, renamed, (starts[number], ends[number]))}
         later.append(Later(new_id, str(spec["title"]), stamp, body, {new: cuts[old][number] for new, old in renamed.items()}))
-    return Plan(specs[0].get("title"), first, {n: p[0] for n, p in cuts.items()}, later)
+    first_title = specs[0].get("title")
+    return Plan(first_title if isinstance(first_title, str) else None, first, {n: p[0] for n, p in cuts.items()}, later)
 
 
-def starts_of(fields: Mapping[str, Any], parts: Sequence[Mapping[str, Any]]) -> list[tuple[str, str]]:
+def starts_of(fields: Mapping[str, object], parts: Sequence[Mapping[str, object]]) -> list[tuple[str, str]]:
     """``(id, started_at)`` of each part after the first, as a split at these cuts would make them."""
     _, offsets = _specs(parts)
     started = parse_timestamp(fields.get("started_at"))

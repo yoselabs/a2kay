@@ -12,12 +12,13 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import jsonschema
 import pytest
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[3]  # backend/
@@ -35,56 +36,65 @@ def _load() -> ModuleType:
     return module
 
 
+Schema = TypedDict("Schema", {"properties": dict[str, dict[str, object]], "$defs": dict[str, dict[str, object]]})
+
+
+class Built(TypedDict):
+    schema: Schema
+    kinds: list[str]
+    samples: dict[str, object]
+
+
 pytestmark = pytest.mark.bundled_jobs  # the shipped jobs are part of a real reply, as the script sees them
 contract = _load()
 
 
 @pytest.fixture(scope="module")
-def built() -> dict[str, Any]:
+def built() -> Built:
     """Everything the contract holds, built once from the code: schema, kinds, and a real reply per call."""
     return {"schema": contract.build_schema(), "kinds": contract.build_kinds(), "samples": contract.build_samples()}
 
 
-def _validate(schema: dict[str, Any], call: str, reply: Any) -> None:
+def _validate(schema: Schema, call: str, reply: object) -> None:
     jsonschema.validate(reply, {"$ref": f"#/properties/{call}", "$defs": schema["$defs"], "properties": schema["properties"]})
 
 
-def test_every_call_has_a_schema_entry_and_a_sample(built: dict[str, Any]) -> None:
+def test_every_call_has_a_schema_entry_and_a_sample(built: Built) -> None:
     calls = set(contract.CALLS)
     assert set(built["schema"]["properties"]) == calls
     assert set(built["samples"]) == calls
 
 
-def test_a_real_reply_validates_against_its_schema_entry(built: dict[str, Any]) -> None:
+def test_a_real_reply_validates_against_its_schema_entry(built: Built) -> None:
     for call, reply in built["samples"].items():
         _validate(built["schema"], call, reply)
 
 
-def test_the_schema_refuses_a_reply_of_the_wrong_shape(built: dict[str, Any]) -> None:
+def test_the_schema_refuses_a_reply_of_the_wrong_shape(built: Built) -> None:
     with pytest.raises(jsonschema.ValidationError):
         _validate(built["schema"], "graph_overview", {"nodes": "not a list"})
 
 
-def test_a_field_the_wire_can_leave_out_is_not_required(built: dict[str, Any]) -> None:
+def test_a_field_the_wire_can_leave_out_is_not_required(built: Built) -> None:
     """The reply leaves out an empty value; `0`, `false` and a word out of a fixed few are sent."""
     defs = built["schema"]["$defs"]
     assert "required" not in built["schema"]["properties"]["admin_history_status"]  # a report and a path list: each may be empty
-    kept = {name for node in defs.values() for name in node.get("required", [])}
+    kept = {name for node in defs.values() for name in cast("list[str]", node.get("required", []))}
     assert kept  # something is still required, or the schema checks nothing
 
 
-def test_the_kinds_are_the_shipped_ones_sorted(built: dict[str, Any]) -> None:
+def test_the_kinds_are_the_shipped_ones_sorted(built: Built) -> None:
     kinds = built["kinds"]
     assert kinds == sorted(set(kinds))
     assert {"project", "person", "decision", "ask", "profile"} <= set(kinds)
 
 
-def test_the_schema_is_the_same_every_time(built: dict[str, Any]) -> None:
+def test_the_schema_is_the_same_every_time(built: Built) -> None:
     """The samples are the same across runs too: the committed files, written by an earlier run in another folder, equal this build."""
     assert contract.build_schema() == built["schema"]
 
 
-def test_the_samples_hold_no_real_data(built: dict[str, Any]) -> None:
+def test_the_samples_hold_no_real_data(built: Built) -> None:
     text = json.dumps(built["samples"])
     assert "/Users/" not in text
     assert "/home/" not in text
@@ -112,7 +122,7 @@ OPEN_OBJECTS = {
 }
 
 
-def _walk(node: Any, path: str = "") -> Any:
+def _walk(node: object, path: str = "") -> Iterator[tuple[str, object]]:
     yield path, node
     if isinstance(node, dict):
         for key, value in node.items():
@@ -122,7 +132,7 @@ def _walk(node: Any, path: str = "") -> Any:
             yield from _walk(value, f"{path}/{index}")
 
 
-def test_no_union_of_objects_without_a_discriminator_and_no_open_object_unlisted(built: dict[str, Any]) -> None:
+def test_no_union_of_objects_without_a_discriminator_and_no_open_object_unlisted(built: Built) -> None:
     """A client cannot narrow `A | B` of two objects without a tag, and `additionalProperties: true` types a reply as anything
     (a2kay-rer8). `T | null` is no union of objects."""
     loose: list[str] = []
@@ -140,7 +150,7 @@ def test_no_union_of_objects_without_a_discriminator_and_no_open_object_unlisted
     assert open_ == set(OPEN_OBJECTS)  # also fails when an entry no longer matches anything: the list stays honest
 
 
-def test_a_reply_that_depends_on_the_arguments_is_not_one_opaque_schema(built: dict[str, Any]) -> None:
+def test_a_reply_that_depends_on_the_arguments_is_not_one_opaque_schema(built: Built) -> None:
     """`entity_read` and `graph_query` once had `{}` for a schema (a serializer annotated `-> Any` hides its model)."""
     for call in ("entity_read", "graph_query"):
         assert built["schema"]["properties"][call].get("properties"), call

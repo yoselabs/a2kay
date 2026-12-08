@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -120,7 +120,7 @@ def test_an_external_file_edit_moves_the_revision(tmp_path: Path) -> None:
         try:
             await asyncio.sleep(0.4)  # let the watch establish
             held = _revision(components)
-            note: Any = components.layout.vault_root / "Notes" / "orient.md"
+            note = components.layout.vault_root / "Notes" / "orient.md"
             note.write_text(note.read_text(encoding="utf-8") + "\n\nEdited out of band.\n", encoding="utf-8")
             for _ in range(120):
                 if _revision(components) != held:

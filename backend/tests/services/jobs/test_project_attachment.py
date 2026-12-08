@@ -10,11 +10,11 @@ reason. Driven against a fake ctx whose ``attachment`` serves bytes stored under
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, override
 
 from a2kay.bootstrap.jobs import project_attachment
 from a2kay.wire.models import AttachmentInfo, AttachmentResult, EntityMeta, EntityRead, ProjectionInfo, WriteResult
-from tests._helpers import FakeCtxBase
+from tests._helpers import FakeCtxBase, as_str, maps
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,7 +29,7 @@ class _FakeCtx(FakeCtxBase):
     def __init__(self, folder: Path, attachments: list[AttachmentInfo]) -> None:
         self._folder = folder
         self._read = EntityRead(ref=_REF, type="doc", id="deck", title="Deck", meta=EntityMeta(version="v1", attachments=attachments))
-        self.written: list[dict[str, Any]] = []
+        self.written: list[dict[str, object]] = []
 
     @override
     def read(self, *, ref: str, section: str | None = None) -> EntityRead:
@@ -42,9 +42,9 @@ class _FakeCtx(FakeCtxBase):
         return AttachmentResult(ref=ref, name=name, size=len(data), bytes=data)
 
     @override
-    def write_projection(self, **kwargs: Any) -> WriteResult:
+    def write_projection(self, **kwargs: object) -> WriteResult:
         self.written.append(kwargs)
-        return WriteResult(ref=kwargs["ref"], version="v2", changed=True)
+        return WriteResult(ref=as_str(kwargs["ref"]), version="v2", changed=True)
 
 
 def _stored(folder: Path, name: str, data: bytes, media_type: str, status: str | None) -> AttachmentInfo:
@@ -62,10 +62,10 @@ def test_only_the_pending_attachments_of_an_entity_are_converted(tmp_path: Path)
 
     result = project_attachment.run(ctx, {"node_uris": [_URI]})
 
-    assert [r["name"] for r in result["results"]] == ["deck.html"]
+    assert [r["name"] for r in maps(result["results"])] == ["deck.html"]
     (written,) = ctx.written
     assert (written["name"], written["status"], written["sha256"]) == ("deck.html", "done", deck.sha256)
-    assert "Berth four opens in May." in written["text"]
+    assert "Berth four opens in May." in as_str(written["text"])
 
 
 def test_a_file_the_converter_cannot_read_is_recorded_failed_with_its_reason(tmp_path: Path) -> None:
@@ -74,8 +74,8 @@ def test_a_file_the_converter_cannot_read_is_recorded_failed_with_its_reason(tmp
 
     result = project_attachment.run(ctx, {"node_uris": [_URI]})
 
-    assert result["results"][0]["status"] == "failed"
+    assert maps(result["results"])[0]["status"] == "failed"
     (written,) = ctx.written
     assert written["status"] == "failed"
     assert written["text"] is None
-    assert "scan.pdf" in written["reason"]
+    assert "scan.pdf" in as_str(written["reason"])

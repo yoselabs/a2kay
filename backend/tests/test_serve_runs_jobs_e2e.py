@@ -22,7 +22,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -36,6 +36,8 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.app import Components
+
 pytestmark = pytest.mark.net
 
 # Triggered by note.created; writes a *project* (distinct kind → no self-trigger).
@@ -48,7 +50,7 @@ _TRIGGERED_JOB = (
 )
 
 
-def _setup(tmp_path: Path) -> Any:
+def _setup(tmp_path: Path) -> Components:
     components = init_and_build("serve-jobs-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -56,7 +58,7 @@ def _setup(tmp_path: Path) -> Any:
     return components
 
 
-async def _run_service_and_trigger(components: Any, *, settle: float) -> None:
+async def _run_service_and_trigger(components: Components, *, settle: float) -> None:
     """Run the real registered on-serve service, publish note.created, let it settle."""
     async with serve_spoke(components) as uds:
         # The exact service the shipped `serve` co-resides — NOT a stand-in.

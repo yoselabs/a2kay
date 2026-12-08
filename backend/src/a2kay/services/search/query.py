@@ -35,7 +35,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence
 
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.search.index import GroupMatch, SearchStore
+    from a2kay.services.search.index import SearchStore
+    from a2kay.services.search.index.reads import GroupMatch
     from a2kay.wire.models import SearchMode
 
 #: Candidate chunks per leg for the related tier. The cosine leg is a full scan anyway.
@@ -227,7 +228,7 @@ def passage(store: SearchStore, cid: int, patterns: Sequence[str], *, width: int
     row = store.chunk(cid)
     if row is None:
         return None
-    body = str(row["body"])
+    body = row["body"]
     text = _LEADING_HEADINGS.sub("", body)
     return row["section"], _snippet(text if text.strip() else body, patterns, width), row["attachment"]
 

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import ValidationFailedError
-from tests._helpers import run
+from tests._helpers import as_list, as_map, maps, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ def c(tmp_path: Path) -> Components:
 
 
 def test_a_call_keeps_its_event_title_organiser_and_attendees_as_names(c: Components) -> None:
-    fields = {"event_title": "Quarterly planning", "organiser": "Robin Doe", "participants": ["Robin Doe", "Sam Roe"]}
+    fields: dict[str, object] = {"event_title": "Quarterly planning", "organiser": "Robin Doe", "participants": ["Robin Doe", "Sam Roe"]}
     ref = run(c.entity_router.create(type_="conversation", id_="2026-05-29_17-00-00Z", title="Planning", fields=fields, body="x")).ref
     assert {k: v for k, v in run(c.entity_router.read(ref=ref)).fields.items() if k in fields} == fields
 
@@ -35,7 +35,7 @@ def test_a_decision_says_who_decided(c: Components) -> None:
             type_="decision", title="Use SQLite", parent="project/1", fields={"decided_by": ada, "source_lost": "fixture"}, body="x"
         )
     ).ref
-    assert run(c.entity_router.read(ref=ref)).fields["decided_by"]["ref"] == ada
+    assert as_map(run(c.entity_router.read(ref=ref)).fields["decided_by"])["ref"] == ada
     found = run(c.graph_router.query(type_="decision", backlinks_of=ada, edge="decided_by"))
     assert [r.ref for r in found.items] == [ref]
 
@@ -55,10 +55,10 @@ def test_an_experiment_settles_several_questions(c: Components) -> None:
             type_="question", title="Q two", parent="project/1", fields={"source_lost": "fixture", "kind": "tension"}, body="x"
         )
     ).ref
-    fields = {"tests": [assessment], "settles": [q1, q2]}
+    fields: dict[str, object] = {"tests": [assessment], "settles": [q1, q2]}
     ref = run(c.entity_router.create(type_="experiment", title="Spike", parent="project/1", fields=fields, body="x")).ref
     settles = run(c.entity_router.read(ref=ref)).fields["settles"]
-    assert [s["ref"] if isinstance(s, dict) else s for s in settles] == [q1, q2]
+    assert [s["ref"] if isinstance(s, dict) else s for s in as_list(settles)] == [q1, q2]
 
 
 def test_validate_vault_reports_a_waiting_link_field(c: Components) -> None:
@@ -82,5 +82,5 @@ def test_a_second_entity_with_the_same_title_is_refused_naming_the_first(c: Comp
     first = run(c.entity_router.create(type_="inbox", title="Same", body="one"))
     with pytest.raises(ValidationFailedError) as caught:
         run(c.entity_router.create(type_="inbox", title="Same", body="two"))
-    (finding,) = caught.value.details["findings"]
+    (finding,) = maps(caught.value.details["findings"])
     assert (finding["check"], finding["existing"]) == ("duplicate_entity", [first.ref])

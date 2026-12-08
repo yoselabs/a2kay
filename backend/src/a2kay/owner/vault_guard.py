@@ -13,7 +13,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 #: The tools the hook watches, with the path argument each takes.
 _PATH_ARG: Final = {"Read": "file_path", "Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
@@ -44,13 +44,14 @@ def _inside(raw: str, vault: Path, cwd: str) -> bool:
     return where == base or where.startswith(base + os.sep)
 
 
-def decide(payload: dict[str, Any], vault: Path) -> str | None:
+def decide(payload: dict[str, object], vault: Path) -> str | None:
     """The reason to refuse this tool call, or ``None`` when it does not touch the vault."""
     tool = payload.get("tool_name")
     args = payload.get("tool_input")
     if not isinstance(tool, str) or not isinstance(args, dict):
         return None
-    cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else str(vault.parent)
+    given = payload.get("cwd")
+    cwd = given if isinstance(given, str) else str(vault.parent)
     if tool in _PATH_ARG:
         raw = args.get(_PATH_ARG[tool])
         hit = isinstance(raw, str) and _inside(raw, vault, cwd)

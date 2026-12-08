@@ -7,7 +7,7 @@ import contextlib
 import subprocess
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from git_porcelain.testing import git as _git
 
@@ -17,6 +17,7 @@ from a2kay.services.history.watcher import make_fs_watcher_service
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
     from pathlib import Path
 
     import pytest
@@ -104,7 +105,7 @@ _DEBOUNCE_S = 0.2
 _QUIET_S = 5 * _DEBOUNCE_S
 
 
-def _watch(c: Components, until: Any, *, act: Any) -> None:
+def _watch(c: Components, until: Callable[[], bool] | None, *, act: Callable[[], Awaitable[object]]) -> None:
     """Run the watcher, `act`, then wait for `until()` — or, with `until=None`, for the quiet
     period in which a batch that was going to land would have."""
 
@@ -213,7 +214,7 @@ def test_the_sweep_service_runs_on_first_start_and_then_waits_a_day(tmp_path: Pa
 
     service = make_workspace_sweep_service(c, stamp=stamp, clock=lambda: now[0], tick=0.01)
 
-    async def run_until(done: Any, *, settle: float = 0.2) -> None:
+    async def run_until(done: Callable[[], bool], *, settle: float = 0.2) -> None:
         """Run the service until ``done()`` holds (or 15 s pass), then a little longer so a
         second, unwanted sweep would have had its chance."""
         task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))

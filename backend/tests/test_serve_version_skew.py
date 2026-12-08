@@ -10,7 +10,7 @@ standard ``initialize`` lifecycle (``serverInfo.version``), so "newer" is decida
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
@@ -114,8 +114,9 @@ def test_server_advertises_orderable_identity_and_handshake_refuses_newer(tmp_pa
 
     async def scenario() -> None:
         async with serve_mcp(server.http_app(path=MCP_PATH)) as url:
-            client: Any = Client(StreamableHttpTransport(url))
+            client = Client(StreamableHttpTransport(url))
             async with client:
+                assert client.initialize_result is not None
                 advertised = client.initialize_result.serverInfo.version
                 assert advertised == build_identity()  # the orderable identity, over the real wire
                 # Same identity → attaches; a newer client → refused with a restart instruction.

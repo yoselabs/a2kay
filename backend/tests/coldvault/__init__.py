@@ -14,7 +14,7 @@ import os
 import random
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 from ruamel.yaml import YAML
 
@@ -58,29 +58,50 @@ def tree_hash(root: Path) -> str:
 # --- anchors ----------------------------------------------------------------------
 
 
-def _load_anchors() -> list[dict[str, Any]]:
+class _LongBody(TypedDict):
+    chars: int
+    headings: int
+
+
+class _Anchor(TypedDict, total=False):
+    """One entry of `anchors.yml`: the keys that file uses."""
+
+    type: str
+    id: str | int
+    slug: object
+    parent: object
+    fields: dict[str, object]
+    body: str
+    roles: list[str]
+    canaries: list[str]
+    transcript_chars: int
+    long_body: _LongBody
+
+
+def _load_anchors() -> list[_Anchor]:
     data = YAML(typ="safe").load(_ANCHORS.read_text(encoding="utf-8"))
-    return [dict(item) for item in data]
+    return [_Anchor(**item) for item in data]
 
 
-def _add_anchor(manifest: Manifest, spec: dict[str, Any], rng: random.Random) -> None:
-    type_ = str(spec["type"])
+def _add_anchor(manifest: Manifest, spec: _Anchor, rng: random.Random) -> None:
+    type_ = spec["type"]
     id_ = str(spec["id"])
     authored = dict(spec.get("fields") or {})
-    title = authored.pop("title", None)
+    raw_title = authored.pop("title", None)
+    title = None if raw_title is None else str(raw_title)
     fields = stamped(type_, title, **authored)
     if type_ in _SLUG_ID_KINDS:
         fields["id"] = id_
-    body = str(spec.get("body") or "")
+    body = spec.get("body") or ""
     if "transcript_chars" in spec:
-        body += _transcript(rng, int(spec["transcript_chars"]))
+        body += _transcript(rng, spec["transcript_chars"])
     if "long_body" in spec:
-        body = _long_body(rng, str(title), int(spec["long_body"]["chars"]), int(spec["long_body"]["headings"]))
+        body = _long_body(rng, str(title), spec["long_body"]["chars"], spec["long_body"]["headings"])
     path = _place(manifest, type_, id_, spec.get("slug"), spec.get("parent"), fields=fields)
     entity = manifest.add(Entity(type_, id_, path, fields, body))
     for role in spec.get("roles") or ():
-        manifest.role(str(role), entity.ref)
-    manifest.canaries.update(str(c) for c in spec.get("canaries") or ())
+        manifest.role(role, entity.ref)
+    manifest.canaries.update(spec.get("canaries") or ())
 
 
 #: Kinds whose path carries no `{id}`: the router writes `id:` into their frontmatter.
@@ -101,7 +122,7 @@ _PLACES = {
 }
 
 
-def _place(manifest: Manifest, type_: str, id_: str, slug: object, parent: object, *, fields: dict[str, Any]) -> str:
+def _place(manifest: Manifest, type_: str, id_: str, slug: object, parent: object, *, fields: dict[str, object]) -> str:
     if type_ not in _PLACES:
         msg = f"cold vault anchors: no placement for kind {type_!r}"
         raise ValueError(msg)
@@ -148,7 +169,7 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _frontmatter(fields: dict[str, Any]) -> str:
+def _frontmatter(fields: dict[str, object]) -> str:
     lines = ["---"]
     for key, value in fields.items():
         lines.extend(_emit(key, value, 0))
@@ -156,7 +177,7 @@ def _frontmatter(fields: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _emit(key: str, value: Any, depth: int) -> list[str]:
+def _emit(key: str, value: object, depth: int) -> list[str]:
     pad = "  " * depth
     if isinstance(value, dict):
         out = [f"{pad}{key}:"]
@@ -168,7 +189,7 @@ def _emit(key: str, value: Any, depth: int) -> list[str]:
     return [f"{pad}{key}: {_scalar(value)}"]
 
 
-def _scalar(value: Any) -> str:
+def _scalar(value: object) -> str:
     if isinstance(value, Bare):
         return value.text
     if isinstance(value, bool):

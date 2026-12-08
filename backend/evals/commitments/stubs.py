@@ -8,18 +8,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
-from typing import Any
 
 from evals.commitments.gold import Gold, GoldTask
 from evals.commitments.job import job_filer
+from evals.commitments.score import FiledTask
 
-Filer = Callable[[Gold], list[dict[str, Any]]]
+Filer = Callable[[Gold], list[FiledTask]]
 
 _NEXT_FIRMNESS = {"unaccepted": "hedged", "hedged": "firm", "firm": "unaccepted"}
 _PROJECTS = ("project/acme-portal", "project/fabrikam-migration", "project/internal-ops")
 
 
-def _row(task: GoldTask) -> dict[str, Any]:
+def _row(task: GoldTask) -> FiledTask:
     return {
         "assignee": task.assignee,
         "owed_to": list(task.owed_to),
@@ -32,7 +32,7 @@ def _row(task: GoldTask) -> dict[str, Any]:
     }
 
 
-def oracle(gold: Gold) -> list[dict[str, Any]]:
+def oracle(gold: Gold) -> list[FiledTask]:
     return [_row(t) for t in gold.tasks]
 
 
@@ -41,9 +41,9 @@ def _month_later(day: str | None) -> str:
     return date(when.year + (when.month == 12), when.month % 12 + 1, 1).isoformat()
 
 
-def wrong(gold: Gold) -> list[dict[str, Any]]:
+def wrong(gold: Gold) -> list[FiledTask]:
     """Right passages, wrong everything else, and every task filed twice with no sources."""
-    out: list[dict[str, Any]] = []
+    out: list[FiledTask] = []
     for task in gold.tasks:
         row = _row(task)
         row["assignee"] = "person/nobody-in-particular"
@@ -54,7 +54,7 @@ def wrong(gold: Gold) -> list[dict[str, Any]]:
         current = task.project if task.project in _PROJECTS else _PROJECTS[-1]
         row["project"] = _PROJECTS[(_PROJECTS.index(current) + 1) % len(_PROJECTS)] if task.project else _PROJECTS[0]
         row["derived_from"] = list[str]()
-        out += [row, dict(row)]
+        out += [row, row.copy()]
     return out
 
 

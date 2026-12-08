@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -13,21 +13,19 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import FindPage
 
 
 @pytest.fixture
 def c(tmp_path: Path) -> Components:
     comp = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
     for i in (1, 2, 10, 100):
-        run(
-            comp.entity_router.create(
-                type_="project", id_=str(i), title=f"P{i}", fields={"tags": ["kept"]} if i < 10 else {}, body="Notes.\n"
-            )
-        )
+        fields: dict[str, object] = {"tags": ["kept"]} if i < 10 else {}
+        run(comp.entity_router.create(type_="project", id_=str(i), title=f"P{i}", fields=fields, body="Notes.\n"))
     return comp
 
 
-def _refs(page: Any) -> list[str]:
+def _refs(page: FindPage) -> list[str]:
     return [r.ref for r in page.items]
 
 

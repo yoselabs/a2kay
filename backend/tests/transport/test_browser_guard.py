@@ -5,17 +5,17 @@ through (a2kay-qh19). The served surfaces behind it are the scenarios of
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.transport.browser_guard import BrowserGuard
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping
+    from starlette.types import Message, Receive, Scope, Send
 
 
-async def _inner(scope: Any, receive: Any, send: Any) -> None:
+async def _inner(scope: Scope, receive: Receive, send: Send) -> None:
     await send({"type": "http.response.start", "status": 200, "headers": []})
     await send({"type": "http.response.body", "body": b"inner"})
 
@@ -23,12 +23,12 @@ async def _inner(scope: Any, receive: Any, send: Any) -> None:
 def _status(
     headers: dict[str, str], *, bound: str = "127.0.0.1", hosts: tuple[str, ...] = (), method: str = "POST", path: str = "/v1/entity_read"
 ) -> int:
-    sent: list[MutableMapping[str, Any]] = []
+    sent: list[Message] = []
 
-    async def receive() -> MutableMapping[str, Any]:
+    async def receive() -> Message:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    async def send(message: MutableMapping[str, Any]) -> None:
+    async def send(message: Message) -> None:
         sent.append(message)
 
     scope = {
@@ -97,13 +97,13 @@ def test_a_listed_names_https_origin_is_its_own_behind_a_tls_proxy(headers: dict
 def test_a_lifespan_passes_through() -> None:
     seen: list[str] = []
 
-    async def inner(scope: Any, receive: Any, send: Any) -> None:
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
         seen.append(scope["type"])
 
-    async def nothing() -> dict[str, Any]:
+    async def nothing() -> Message:
         return {}
 
-    async def ignore(_message: Any) -> None:
+    async def ignore(_message: Message) -> None:
         return None
 
     asyncio.run(BrowserGuard(inner, ())({"type": "lifespan"}, nothing, ignore))

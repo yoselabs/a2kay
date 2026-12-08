@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import math
 import os
 import resource
 import statistics
@@ -28,17 +27,18 @@ import time
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 from ruamel.yaml import YAML
 
 from a2kay.app import build_components
 from a2kay.services.search import embed, fuzzy, rerank
 from evals.retrieval import Corpus, build_eval_vault
+from evals.retrieval.metrics import ANSWER, NDCG_K, RECALL_K, ndcg_at, percentile, recall_at, reciprocal_rank
 from tests._vault import init_plugin_vault
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
     from a2kay.app import Components
 
@@ -59,9 +59,6 @@ CATEGORIES = (
     "recency",
     "decoy",
 )
-ANSWER = 2  #: a grade at or above this is part of the answer set
-NDCG_K = 10
-RECALL_K = 20
 _INSTANCE = "kay-eval"
 
 
@@ -105,38 +102,6 @@ def load_queries(path: Path = QUERIES) -> list[Query]:
     ]
 
 
-# --- metrics -----------------------------------------------------------------------
-
-
-def dcg(grades: Sequence[int]) -> float:
-    return sum((2**g - 1) / math.log2(rank + 2) for rank, g in enumerate(grades))
-
-
-def ndcg_at(ranked: Sequence[str], grades: dict[str, int], k: int = NDCG_K) -> float:
-    ideal = dcg(sorted(grades.values(), reverse=True)[:k])
-    return 0.0 if ideal == 0 else dcg([grades.get(r, 0) for r in ranked[:k]]) / ideal
-
-
-def recall_at(ranked: Sequence[str], grades: dict[str, int], k: int = RECALL_K) -> float:
-    answers = {r for r, g in grades.items() if g >= ANSWER}
-    return 0.0 if not answers else len(answers & set(ranked[:k])) / len(answers)
-
-
-def reciprocal_rank(ranked: Sequence[str], grades: dict[str, int], k: int = RECALL_K) -> float:
-    for rank, ref in enumerate(ranked[:k], start=1):
-        if grades.get(ref, 0) >= ANSWER:
-            return 1.0 / rank
-    return 0.0
-
-
-def percentile(values: Sequence[float], pct: float) -> float:
-    ordered = sorted(values)
-    if not ordered:
-        return 0.0
-    index = min(len(ordered) - 1, max(0, math.ceil(pct / 100 * len(ordered)) - 1))
-    return ordered[index]
-
-
 # --- the vault -----------------------------------------------------------------------
 
 
@@ -162,7 +127,7 @@ def open_eval_vault(base: Path, *, warm: bool, length: str = "short") -> EvalVau
     stats = components.search.build(vault, components.ontology.schemas)
     if warm:
         components.search.embed_pending()
-    sizes = [len(row[0]) for row in components.search._rows("SELECT body FROM search_chunks", [])]  # noqa: SLF001 — the eval reads what the index holds
+    sizes = [len(str(row[0])) for row in components.search._rows("SELECT body FROM search_chunks", [])]  # noqa: SLF001 — the eval reads what the index holds
     return EvalVault(corpus, components, vault, stats.chunks, warm, length, sizes)
 
 
@@ -265,9 +230,50 @@ def summarize(results: Sequence[QueryResult]) -> Summary:
     )
 
 
+class Spread(TypedDict):
+    p10: int
+    p50: int
+    p90: int
+    max: int
+
+
+class RerankMeta(TypedDict):
+    max_tokens: int
+    finds: int
+    pairs_p50: int
+    pairs_max: int
+    passage_chars: Spread
+
+
+class LoadAverage(TypedDict):
+    start: float
+    end: float
+
+
+class Meta(TypedDict, total=False):
+    """What a run records about itself; a recorded baseline carries the same keys."""
+
+    warm: bool
+    corpus: str
+    phrasings: bool
+    git_sha: str
+    model: str
+    settings: Mapping[str, object]
+    entities: int
+    anchors: int
+    filler: int
+    chunks: int
+    chunk_chars: Spread
+    rerank: dict[str, RerankMeta]
+    load_1m: LoadAverage
+    setup_s: float
+    peak_rss_mb: int
+    runtime_s: float
+
+
 @dataclass
 class Report:
-    meta: dict[str, Any]
+    meta: Meta
     overall: Summary
     by_category: dict[str, Summary]
     results: list[QueryResult]
@@ -328,7 +334,7 @@ class Report:
         return min((r for r in self.results if r.category == category), key=lambda r: (r.ndcg10, r.recall20, r.id))
 
 
-def _length_lines(m: dict[str, Any]) -> list[str]:
+def _length_lines(m: Meta) -> list[str]:
     lines: list[str] = []
     if cc := m.get("chunk_chars"):
         lines.append(f"- Chunk characters: p10 {cc['p10']} · p50 {cc['p50']} · p90 {cc['p90']} · max {cc['max']}")
@@ -404,7 +410,7 @@ def evaluate(
     by_category = _by_category(results)
     by_lang = {lang: summarize([r for r in results if r.lang == lang]) for lang in ("en", "ru") if any(r.lang == lang for r in results)}
     by_category_en = _by_category([r for r in results if r.lang == "en"])
-    meta = {
+    meta: Meta = {
         "warm": warm,
         "corpus": length,
         "phrasings": phrasings,
@@ -426,7 +432,7 @@ def evaluate(
     return Report(meta, summarize(results), by_category, results, by_lang, by_category_en), corpus
 
 
-def _spread(values: Sequence[int]) -> dict[str, int]:
+def _spread(values: Sequence[int]) -> Spread:
     """p10, p50, p90 and max of ``values``."""
     return {
         "p10": int(percentile(values, 10)),
@@ -436,9 +442,9 @@ def _spread(values: Sequence[int]) -> dict[str, int]:
     }
 
 
-def _rerank_meta(results: Sequence[QueryResult]) -> dict[str, Any]:
+def _rerank_meta(results: Sequence[QueryResult]) -> dict[str, RerankMeta]:
     """What `find` handed the rerank models: the models' max_tokens, and per model the pairs per find and the passage size."""
-    out: dict[str, Any] = {}
+    out: dict[str, RerankMeta] = {}
     for model, spec in rerank.MODELS.items():
         calls = [lens for r in results for m, lens in r.rerank_calls if m == model]
         if calls:
@@ -503,10 +509,7 @@ __all__ = [
     "against_baseline",
     "evaluate",
     "load_queries",
-    "ndcg_at",
     "open_eval_vault",
-    "recall_at",
-    "reciprocal_rank",
     "run_queries",
     "write_report",
 ]

@@ -23,10 +23,10 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, TypedDict, override
 
 import pytest
-from anyllm.testing import hermetic_llm_env
+from any_llm.testing import hermetic_llm_env
 from git_porcelain import Identity
 from git_porcelain.testing import apply_hermetic_env
 from launchd_agent.testing import refusing_launchctl_bin
@@ -44,9 +44,15 @@ from a2kay.services.validation import ValidationService
 from tests._vault import NUMBERED, init_and_build, install_fixture_kinds, install_plugin
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
+
+    from _typeshed import SupportsLenAndGetItem
 
     from a2kay.app import Components
+    from a2kay.core.events import ChangeEventBus
+    from a2kay.core.write_scope import WriteScope
+    from a2kay.services.entity.store import EntityStore
+    from a2kay.services.indexes import SearchWriter
 
 #: The instance name 56 of 61 call sites already used. It is load-bearing in
 #: exactly two assertions (`routers/test_admin_router.py`,
@@ -121,12 +127,32 @@ class Vault:
         """A `ValidationService` over this vault's schemas and graph."""
         return ValidationService(schemas=self.ontology, ref_resolver=self.graph)
 
-    def entity_router(self, **wiring: Any) -> EntityRouter:
+    def entity_router(
+        self,
+        *,
+        validation: ValidationService | None = None,
+        search: SearchWriter | None = None,
+        write_scope: WriteScope | None = None,
+        events: ChangeEventBus | None = None,
+        store: EntityStore | None = None,
+        retrieval: Retrieval | None = None,
+    ) -> EntityRouter:
         """An `EntityRouter` over this vault; `wiring` passes `events`, `search`, `store`…
 
         36 modules built this by hand, each threading the default validation through.
         """
-        return EntityRouter(vault_root=self.root, ontology=self.ontology, graph=self.graph, instance=self.instance, **wiring)
+        return EntityRouter(
+            vault_root=self.root,
+            ontology=self.ontology,
+            graph=self.graph,
+            instance=self.instance,
+            validation=validation,
+            search=search,
+            write_scope=write_scope,
+            events=events,
+            store=store,
+            retrieval=retrieval,
+        )
 
     def write(self, rel: str, text: str) -> Path:
         """Write `text` to `rel` inside the vault, creating parents."""
@@ -177,14 +203,20 @@ def build_vault(
     )
 
 
-def _params(request: pytest.FixtureRequest) -> dict[str, Any]:
+class _VaultParams(TypedDict, total=False):
+    instance: str
+    plugin: str
+    git_files: bool
+
+
+def _params(request: pytest.FixtureRequest) -> _VaultParams:
     """Indirect-parameterization kwargs, or an empty dict.
 
     Used as `@pytest.mark.parametrize("vault", [{"plugin": "kernel"}], indirect=True)`.
     A kwargs dict rather than a bare value because there are three independent axes
     (`plugin`, `instance`, `git_files`) and a positional convention would not say which.
     """
-    return dict(getattr(request, "param", None) or {})
+    return _VaultParams(**(getattr(request, "param", None) or {}))
 
 
 @pytest.fixture
@@ -195,7 +227,13 @@ def vault(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Vault]:
     DuckDB sidecars hold a process-exclusive lock, and most consumers write to the
     vault and reindex — a shared one would leak entities between tests.
     """
-    built = build_vault(tmp_path, **_params(request))
+    params = _params(request)
+    built = build_vault(
+        tmp_path,
+        instance=params.get("instance", DEFAULT_INSTANCE),
+        plugin=params.get("plugin", DEFAULT_PLUGIN),
+        git_files=params.get("git_files", False),
+    )
     yield built
     built.close()
 
@@ -208,7 +246,10 @@ def git_vault(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Vault]
     three suites that use it: those two files are what make the seed `git commit`
     non-empty on a fresh vault, and without them the commit fails on an empty tree.
     """
-    built = build_vault(tmp_path, git_files=True, **_params(request))
+    params = _params(request)
+    built = build_vault(
+        tmp_path, instance=params.get("instance", DEFAULT_INSTANCE), plugin=params.get("plugin", DEFAULT_PLUGIN), git_files=True
+    )
     yield built
     built.close()
 
@@ -384,13 +425,14 @@ def _unflushed_sqlite(connect: Callable[..., sqlite3.Connection]) -> Callable[..
     its file and its folder, and every store opens three or four sidecars. That was ~40% of the
     wall time of a module that builds a vault per test. WAL, locking and every read stay real."""
 
-    def connect_unflushed(*args: Any, **kwargs: Any) -> sqlite3.Connection:
-        base: type[sqlite3.Connection] = kwargs.pop("factory", sqlite3.Connection)
+    def connect_unflushed(*args: object, **kwargs: object) -> sqlite3.Connection:
+        base = kwargs.pop("factory", sqlite3.Connection)
+        assert isinstance(base, type) and issubclass(base, sqlite3.Connection)
 
         class Unflushed(base):
             @override
-            def execute(self, sql: str, *params: Any) -> sqlite3.Cursor:
-                return super().execute("PRAGMA synchronous=OFF" if _SYNCHRONOUS.match(sql) else sql, *params)
+            def execute(self, sql: str, parameters: SupportsLenAndGetItem[object] | Mapping[str, object] = (), /) -> sqlite3.Cursor:
+                return super().execute("PRAGMA synchronous=OFF" if _SYNCHRONOUS.match(sql) else sql, parameters)
 
         conn = connect(*args, factory=Unflushed, **kwargs)
         # A file that is no database refuses even this; the store's own first statement then

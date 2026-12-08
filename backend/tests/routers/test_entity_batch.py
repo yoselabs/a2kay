@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 import pytest
 
@@ -28,7 +28,7 @@ def _declared(kind: str) -> frozenset[str] | None:
     ],
     ids=["no items", "too many", "a name twice", "not a name", "a shared field no kind takes"],
 )
-def test_a_call_wide_fault_refuses_the_whole_call(items: list[Any], defaults: dict[str, Any] | None, argument: str) -> None:
+def test_a_call_wide_fault_refuses_the_whole_call(items: list[object], defaults: dict[str, object] | None, argument: str) -> None:
     with pytest.raises(InvalidArgumentError) as refused:
         plan(items, defaults, _declared)
     assert refused.value.details["argument"] == argument
@@ -45,7 +45,7 @@ def test_a_call_wide_fault_refuses_the_whole_call(items: list[Any], defaults: di
     ],
     ids=["no type", "no title", "an unknown argument", "an attach without a file", "an unknown name"],
 )
-def test_a_fault_in_one_item_refuses_that_item(item: dict[str, Any], message: str) -> None:
+def test_a_fault_in_one_item_refuses_that_item(item: dict[str, object], message: str) -> None:
     (step,) = plan([item], None, _declared)
     assert step.refusal is not None
     assert message in str(step.refusal)
@@ -91,7 +91,7 @@ def test_the_order_puts_a_named_item_first_and_refuses_a_loop() -> None:
     ],
     ids=["whole", "links", "nested", "inside text", "not text"],
 )
-def test_bind_puts_the_ref_in_place_of_its_name(value: Any, bound: Any) -> None:
+def test_bind_puts_the_ref_in_place_of_its_name(value: object, bound: object) -> None:
     assert bind(value, {"s": "source/quay"}) == bound
 
 
@@ -137,7 +137,7 @@ def test_a_warning_every_written_item_earned_is_said_once_at_the_call(
     ids=["no items", "too many", "a single ref", "a shared version", "an argument no item takes"],
 )
 def test_a_fault_in_the_call_refuses_the_whole_each_batch(
-    verb: Literal["update", "delete"], items: list[Any], defaults: dict[str, Any], argument: str
+    verb: Literal["update", "delete"], items: list[object], defaults: dict[str, object], argument: str
 ) -> None:
     with pytest.raises(InvalidArgumentError) as refused:
         plan_each(verb, items, defaults)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from any_objectstore import LocalStore
 
@@ -12,9 +12,11 @@ from a2kay.packs.agent_sessions.archive import run_archive
 from a2kay.packs.agent_sessions.discover import discover_sessions
 from a2kay.packs.agent_sessions.facts import extract_facts
 from a2kay.packs.agent_sessions.markers import facts_key, put_facts
+from tests._helpers import as_map, dig
 from tests.packs.agent_sessions._tree import SLUG, codex_id, write_codex, write_desktop, write_subagent
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     import pytest
@@ -24,11 +26,11 @@ def _usage(i: int, o: int, read: int = 0, write: int = 0) -> dict[str, int]:
     return {"input_tokens": i, "output_tokens": o, "cache_read_input_tokens": read, "cache_creation_input_tokens": write}
 
 
-def _line(kind: str, **fields: Any) -> str:
+def _line(kind: str, **fields: object) -> str:
     return json.dumps({"type": kind, "timestamp": "2026-11-20T03:03:48.000Z", "cwd": "/work/acme", **fields}) + "\n"
 
 
-def _assistant(mid: str, model: str, blocks: list[dict[str, Any]], usage: dict[str, int]) -> str:
+def _assistant(mid: str, model: str, blocks: Sequence[Mapping[str, object]], usage: dict[str, int]) -> str:
     return _line("assistant", message={"id": mid, "model": model, "content": blocks, "usage": usage})
 
 
@@ -40,7 +42,7 @@ def _claude(tmp_path: Path, sid: str, *lines: str) -> Path:
     return home
 
 
-def _facts(home: Path, sid: str, **roots: Path) -> dict[str, Any]:
+def _facts(home: Path, sid: str, **roots: Path) -> dict[str, object]:
     sessions = discover_sessions(claude_home=home, desktop_dir=roots.get("desktop"), seed_dir=None, codex_home=roots.get("codex"))
     return extract_facts(next(s for s in sessions if s.id == sid))
 
@@ -95,7 +97,7 @@ def test_commands_skills_compactions_errors_and_active_time(tmp_path: Path) -> N
     assert facts["commands"] == {"/compact": 1, "/model": 2}
     assert facts["skills"] == {"my-language": 1}
     assert (facts["active_ms"], facts["compactions"], facts["api_errors"]) == (2000, 1, 2)
-    assert facts["turns"]["owner"] == 3
+    assert dig(facts, "turns", "owner") == 3
 
 
 def test_reasoning_is_counted_by_what_it_holds(tmp_path: Path) -> None:
@@ -122,7 +124,7 @@ def test_subagents_and_the_desktop_record_are_part_of_the_session(tmp_path: Path
     facts = _facts(home, "s-1", desktop=desktop)
 
     assert facts["subagents"] == 1
-    assert set(facts["models"]) == {"claude-opus-5-5", "claude-haiku-5-5"}
+    assert set(as_map(facts["models"])) == {"claude-opus-5-5", "claude-haiku-5-5"}
     assert facts["desktop"] == {"effort": "high", "model": "claude-opus-5-5", "title": "A fictional chat"}
 
 
@@ -146,10 +148,17 @@ def test_a_codex_session_counts_tokens_per_model_and_its_encrypted_reasoning(tmp
     facts = _facts(tmp_path / "none", codex_id(1), codex=codex)
 
     assert (facts["harness"], facts["entrypoint"], facts["efforts"], facts["active_ms"]) == ("codex", "Codex Desktop", ["medium"], 2500)
-    assert facts["models"]["gpt-6.1-sol"] == {"cache_read": 40, "cache_write": 0, "input": 100, "messages": 1, "output": 9, "reasoning": 4}
-    assert facts["models"]["gpt-6-luna"]["input"] == 5
+    assert dig(facts, "models", "gpt-6.1-sol") == {
+        "cache_read": 40,
+        "cache_write": 0,
+        "input": 100,
+        "messages": 1,
+        "output": 9,
+        "reasoning": 4,
+    }
+    assert dig(facts, "models", "gpt-6-luna", "input") == 5
     assert facts["reasoning"] == {"blocks": 1, "with_text": 0, "text_chars": 0, "opaque_chars": 30}
-    assert facts["turns"]["owner"] == 2
+    assert dig(facts, "turns", "owner") == 2
     assert facts["tools"] == {"shell": 2}
 
 
@@ -168,7 +177,7 @@ def _codex_home(root: Path, *, archived: bool = False) -> Path:
 def test_a_transcript_cut_mid_write_still_has_facts(tmp_path: Path) -> None:
     home = _claude(tmp_path, "s-1", _assistant("m1", "claude-opus-5-5", [], _usage(1, 1)), '{"type": "assistant", "mess')
 
-    assert _facts(home, "s-1")["turns"]["assistant"] == 1
+    assert dig(_facts(home, "s-1"), "turns", "assistant") == 1
 
 
 def test_the_archive_run_writes_one_facts_object_per_snapshot(tmp_path: Path) -> None:
@@ -190,7 +199,7 @@ def test_a_facts_failure_never_fails_the_snapshot(tmp_path: Path, monkeypatch: p
     home = _claude(tmp_path, "s-1", _assistant("m1", "claude-opus-5-5", [], _usage(1, 1)))
     store = LocalStore(tmp_path / "store")
 
-    def boom(_: object) -> dict[str, Any]:
+    def boom(_: object) -> dict[str, object]:
         msg = "unreadable"
         raise ValueError(msg)
 

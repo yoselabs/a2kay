@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.call_context import base_visibility, current_call, is_job
 from a2kay.core.typed_errors import ConsentDeclinedError, ConsentLimitError, ConsentUnavailableError
@@ -43,12 +43,12 @@ _AGAIN = {
 }
 
 
-def opt_in(sensitive: Sensitive | Mapping[str, Any] | None) -> Sensitive | None:
+def opt_in(sensitive: Sensitive | Mapping[str, object] | None) -> Sensitive | None:
     """``sensitive`` as the model: a caller in process may pass the mapping the wire validates."""
     return Sensitive.model_validate(sensitive) if isinstance(sensitive, Mapping) else sensitive
 
 
-async def visibility_for(sensitive: Sensitive | Mapping[str, Any] | None) -> Visibility:
+async def visibility_for(sensitive: Sensitive | Mapping[str, object] | None) -> Visibility:
     """The visibility of the call in progress, raised by ``sensitive`` where it may be."""
     call = current_call()
     base = base_visibility(call)

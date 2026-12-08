@@ -17,7 +17,7 @@ passes through.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.services.jobs.protocol import SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 from a2kay.services.jobs.runner import _child_env, execute_job_subprocess, resolve_trusted_record
@@ -43,7 +43,7 @@ class JobSpawner:
         self._registered = registered
 
     def run(
-        self, name: str, *, spoke_url: str, args: dict[str, Any] | None = None, env_overrides: dict[str, str] | None = None
+        self, name: str, *, spoke_url: str, args: dict[str, object] | None = None, env_overrides: dict[str, str] | None = None
     ) -> JobRunResult:
         """Run job ``name`` looped back over the spoke at ``spoke_url``.
 

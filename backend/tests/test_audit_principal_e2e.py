@@ -15,7 +15,7 @@ is a CLI-only surface, not an agent-surface tool.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
@@ -28,10 +28,14 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from fastmcp.client.client import CallToolResult
+
+    from a2kay.services.audit.store import AuditEntry
+
 pytestmark = pytest.mark.net
 
 
-async def _create(client: Any, id_: str) -> Any:
+async def _create(client: Client, id_: str) -> CallToolResult:
     return await client.call_tool(
         "create",
         {"type": "project", "body": "Notes.\n", "id": id_, "title": id_},
@@ -41,7 +45,7 @@ async def _create(client: Any, id_: str) -> Any:
 def test_concurrent_sessions_carry_distinct_principals(tmp_path: Path) -> None:
     c = init_and_build("audit-principal", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport="http", enable_spoke=False)
-    rows: list[Any] = []
+    rows: list[AuditEntry] = []
 
     async def scenario() -> None:
         async with serve_mcp(server.http_app(path=MCP_PATH)) as url:
@@ -61,4 +65,4 @@ def test_concurrent_sessions_carry_distinct_principals(tmp_path: Path) -> None:
     sessions = {r.session_id for r in rows}
     assert None not in sessions, sessions
     assert len(sessions) == 2, sessions
-    assert all(r.principal.startswith("mcp:") for r in rows)
+    assert all((r.principal or "").startswith("mcp:") for r in rows)

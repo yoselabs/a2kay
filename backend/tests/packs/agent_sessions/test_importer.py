@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from any_objectstore import LocalStore
 
 from a2kay.packs.agent_sessions.archive import run_archive
-from a2kay.packs.agent_sessions.config import ArchiveConfig, StoreConfig
+from a2kay.packs.agent_sessions.config import ArchiveConfig, SourceEntry, StoreConfig
 from a2kay.packs.agent_sessions.discover import discover_sessions
 from a2kay.packs.agent_sessions.importer import ImportAbortedError, run_import
 from tests.packs.agent_sessions._tree import SLUG, codex_id, write_codex
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.jobsdk import JobCtx
 
 
 class _MissingError(Exception):
@@ -39,11 +41,11 @@ class _Vault:
         part = SimpleNamespace(version=held.meta.version + "~part")  # a part read, as the real vault gives
         return SimpleNamespace(**{**vars(held), "meta": part})
 
-    def create(self, *, type_: str, id_: str, title: str, fields: dict[str, Any], body: str) -> None:
+    def create(self, *, type_: str, id_: str, title: str, fields: dict[str, object], body: str) -> None:
         ref = f"{type_}/{id_}"
         self.entities[ref] = SimpleNamespace(ref=ref, title=title, fields=dict(fields), body=body, meta=SimpleNamespace(version="v1"))
 
-    def update(self, *, ref: str, version: str, fields: dict[str, Any], body: str) -> None:
+    def update(self, *, ref: str, version: str, fields: dict[str, object], body: str) -> None:
         held = self.entities[ref]
         assert not version.endswith("~part"), "a whole body needs a whole read"
         assert version == held.meta.version
@@ -68,7 +70,7 @@ def _session(home: Path, sid: str, *lines: str) -> Path:
 
 
 class _World:
-    def __init__(self, tmp_path: Path, **config: Any) -> None:
+    def __init__(self, tmp_path: Path, projects: dict[str, str] | None = None, sources: list[SourceEntry] | None = None) -> None:
         self.home, self.state, self.codex = tmp_path / "h", tmp_path / "state", tmp_path / "codex"
         self.store = LocalStore(tmp_path / "store")
         self.vault = _Vault()
@@ -77,14 +79,15 @@ class _World:
             desktop_dir=tmp_path / "none",
             state_dir=self.state,
             store=StoreConfig(kind="local", path=tmp_path / "store"),
-            **config,
+            projects={} if projects is None else projects,
+            sources=[] if sources is None else sources,
         )
 
     def run(self, *, archive: bool = True):  # type: ignore[no-untyped-def]
         sessions = discover_sessions(claude_home=self.home, desktop_dir=None, seed_dir=None, codex_home=self.codex)
         if archive:
             run_archive(sessions, store=self.store, state_dir=self.state, batch=200)
-        return run_import(sessions, ctx=self.vault, store=self.store, config=self.config, state_dir=self.state)
+        return run_import(sessions, ctx=cast("JobCtx", self.vault), store=self.store, config=self.config, state_dir=self.state)
 
 
 def test_a_human_session_becomes_one_conversation_pointing_at_its_archive(tmp_path: Path) -> None:
@@ -219,24 +222,23 @@ def test_folders_no_project_claims_are_listed_with_their_count(tmp_path: Path) -
     assert world.run().unmapped == {"/elsewhere": 2}
 
 
-def test_a_vault_that_refuses_every_session_stops_the_run(tmp_path: Path) -> None:
+def test_a_vault_that_refuses_every_session_stops_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     world = _World(tmp_path)
     for i in range(6):
         (world.home / "projects" / SLUG).mkdir(parents=True, exist_ok=True)
         (world.home / "projects" / SLUG / f"s{i}.jsonl").write_text(_line("x", f"2026-11-2{i}T03:03:48Z"), encoding="utf-8")
 
-    def refuse(**_: Any) -> None:
+    def refuse(**_: object) -> None:
         message = "vault is read-only"
         raise RuntimeError(message)
 
-    world.vault.create = refuse
+    monkeypatch.setattr(world.vault, "create", refuse)
 
     with pytest.raises(ImportAbortedError):
         world.run()
 
 
 def test_one_session_id_on_two_machines_is_two_archives_and_one_conversation_with_two_records(tmp_path: Path) -> None:
-    from a2kay.packs.agent_sessions.config import SourceEntry  # noqa: PLC0415
     from a2kay.packs.agent_sessions.sources import discover_all  # noqa: PLC0415
 
     vm = tmp_path / "vm" / ".claude"
@@ -248,7 +250,7 @@ def test_one_session_id_on_two_machines_is_two_archives_and_one_conversation_wit
     sessions, _ = discover_all(world.config)
 
     run_archive(sessions, store=world.store, state_dir=world.state, batch=200)
-    run_import(sessions, ctx=world.vault, store=world.store, config=world.config, state_dir=world.state)
+    run_import(sessions, ctx=cast("JobCtx", world.vault), store=world.store, config=world.config, state_dir=world.state)
 
     (conversation,) = world.vault.entities.values()
     assert len(conversation.fields["records"]) == 2

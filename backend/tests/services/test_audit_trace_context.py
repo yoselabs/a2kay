@@ -8,7 +8,7 @@ from one place while it runs.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import mcp.types
 import pytest
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.events import ChangeEvent
+    from a2kay.services.audit.store import AuditEntry
 
 
 def _emitter(tmp_path: Path) -> tuple[AuditEmitter, AuditStore]:
@@ -62,7 +63,7 @@ def test_a_change_event_carries_the_calls_trace_and_principal(tmp_path: Path) ->
 def test_mcp_sessions_carry_the_client_name_and_their_own_session_id(tmp_path: Path) -> None:
     c = init_and_build("trace-mcp", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport="http", enable_spoke=False)
-    rows: list[Any] = []
+    rows: list[AuditEntry] = []
     info = mcp.types.Implementation(name="claude-code", version="1.0")
 
     async def scenario() -> None:
@@ -86,7 +87,7 @@ def test_mcp_sessions_carry_the_client_name_and_their_own_session_id(tmp_path: P
 def test_a_job_call_over_the_spoke_is_attributed_to_the_job_and_its_run(tmp_path: Path) -> None:
     c = init_and_build("trace-spoke", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     token = c.leases.mint(scopes={"jobs"}, subject="job:adopt_inbox", claims={"run_id": "run-7"})
-    seen: list[Any] = []
+    seen: list[ChangeEvent] = []
     c.events.subscribe(seen.append)
 
     async def scenario() -> None:

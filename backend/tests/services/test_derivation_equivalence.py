@@ -23,7 +23,7 @@ skip, so any derivation that depends on WHEN a unit ran shows up as a difference
 from __future__ import annotations
 
 import random
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -35,6 +35,7 @@ from a2kay.services.indexes import GraphIndex
 from tests._helpers import statements_field
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
 
@@ -96,7 +97,10 @@ def _write(vault: Path, rel: str, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _snapshot(store: GraphStore) -> dict[str, Any]:
+type _Snapshot = dict[str, Sequence[tuple[object, ...]]]
+
+
+def _snapshot(store: GraphStore) -> _Snapshot:
     """Everything derived, in a comparable shape."""
     # `str(...)` throughout: several columns are nullable, and `None` does not sort
     # against a string.
@@ -112,7 +116,7 @@ def _snapshot(store: GraphStore) -> dict[str, Any]:
     return {"nodes": nodes, "edges": edges, "props": props, "levels": levels}
 
 
-def _full(vault: Path) -> dict[str, Any]:
+def _full(vault: Path) -> _Snapshot:
     for rel, text in _FILES:
         _write(vault, rel, text)
     with GraphStore.open(":memory:") as store:
@@ -120,7 +124,7 @@ def _full(vault: Path) -> dict[str, Any]:
         return _snapshot(store)
 
 
-def _incremental(vault: Path) -> dict[str, Any]:
+def _incremental(vault: Path) -> _Snapshot:
     with GraphStore.open(":memory:") as store:
         for rel, text in _FILES:
             _write(vault, rel, text)
@@ -128,7 +132,7 @@ def _incremental(vault: Path) -> dict[str, Any]:
         return _snapshot(store)
 
 
-def _twice(vault: Path) -> dict[str, Any]:
+def _twice(vault: Path) -> _Snapshot:
     for rel, text in _FILES:
         _write(vault, rel, text)
     with GraphStore.open(":memory:") as store:
@@ -435,7 +439,7 @@ def test_a_pass_that_raises_midway_leaves_the_next_pass_to_finish_it(tmp_path: P
         real = getattr(GraphStore, step)
         failures = [RuntimeError("boom")]
 
-        def once(self: GraphStore, *args: Any, **kwargs: Any) -> Any:
+        def once(self: GraphStore, *args: object, **kwargs: object) -> object:
             if failures:
                 raise failures.pop()
             return real(self, *args, **kwargs)

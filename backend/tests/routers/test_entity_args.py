@@ -6,7 +6,7 @@ The verbs that compose these are checked by the scenarios in `tests/usecases/ent
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -15,6 +15,10 @@ from a2kay.core.schema import FieldSpec
 from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity_args import body_change, create_args, patch_args
 from a2kay.wire.models import Attach, BodyEdit
+from tests._helpers import as_sent
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: A double-escaped body: escape sequences and no real line break.
 _CORRUPT = r"# Notes\n\nThe clause says \"retention\" applies.\n\nSee the appendix.\n"
@@ -26,7 +30,7 @@ _SPECS = (
 )
 
 
-def _refusal(call: Any, **kwargs: Any) -> A2KayError:
+def _refusal(call: Callable[..., object], **kwargs: object) -> A2KayError:
     with pytest.raises(A2KayError) as caught:
         call(**kwargs)
     return caught.value
@@ -35,7 +39,7 @@ def _refusal(call: Any, **kwargs: Any) -> A2KayError:
 # --- create --------------------------------------------------------------------------
 
 
-def _create(**over: Any) -> dict[str, Any]:
+def _create(**over: object) -> dict[str, object]:
     return {"title": "Acme", "id_": None, "fields": None, "body": None, "attach": None, **over}
 
 
@@ -56,7 +60,7 @@ def _create(**over: Any) -> dict[str, Any]:
         ),
     ],
 )
-def test_create_args_refuses(over: dict[str, Any], code: str, details: dict[str, Any]) -> None:
+def test_create_args_refuses(over: dict[str, object], code: str, details: dict[str, object]) -> None:
     refusal = _refusal(create_args, **_create(**over))
     assert refusal.code == code
     assert refusal.details == details
@@ -74,8 +78,8 @@ def test_create_args_refuses(over: dict[str, Any], code: str, details: dict[str,
         ),
     ],
 )
-def test_create_args(over: dict[str, Any], supplied_id: str | None, fields: dict[str, Any], attach: Attach | None) -> None:
-    args = create_args(**_create(**over))
+def test_create_args(over: dict[str, object], supplied_id: str | None, fields: dict[str, object], attach: Attach | None) -> None:
+    args = as_sent(create_args, **_create(**over))
     assert (args.supplied_id, args.fields, args.attach) == (supplied_id, fields, attach)
 
 
@@ -100,7 +104,7 @@ def test_create_args(over: dict[str, Any], supplied_id: str | None, fields: dict
         ),
     ],
 )
-def test_body_change_refuses(body: str | None, edits: list[Any] | None, version: str, code: str, details: dict[str, Any]) -> None:
+def test_body_change_refuses(body: str | None, edits: list[object] | None, version: str, code: str, details: dict[str, object]) -> None:
     refusal = _refusal(body_change, body=body, edits=edits, version=version)
     assert refusal.code == code
     assert refusal.details == details
@@ -121,15 +125,15 @@ def test_body_change_refuses(body: str | None, edits: list[Any] | None, version:
         ),
     ],
 )
-def test_body_change(body: str | None, edits: list[Any] | None, version: str, expected_edits: list[Any] | None, part: bool) -> None:
-    change = body_change(body, edits, version)
+def test_body_change(body: str | None, edits: list[object] | None, version: str, expected_edits: list[object] | None, part: bool) -> None:
+    change = as_sent(body_change, body=body, edits=edits, version=version)
     assert (change.edits, change.part) == (expected_edits, part)
 
 
 # --- update: the fields ----------------------------------------------------------------
 
 
-def _patch(**over: Any) -> dict[str, Any]:
+def _patch(**over: object) -> dict[str, object]:
     return {"title": None, "fields": None, "add": None, "remove": None, **over}
 
 
@@ -157,15 +161,16 @@ def _patch(**over: Any) -> dict[str, Any]:
         pytest.param({"title": "a\nb"}, "invalid_argument", {"argument": "title", "value": "a\nb"}, id="title_over_two_lines"),
     ],
 )
-def test_patch_args_refuses(over: dict[str, Any], code: str, details: dict[str, Any]) -> None:
+def test_patch_args_refuses(over: dict[str, object], code: str, details: dict[str, object]) -> None:
     refusal = _refusal(patch_args, specs=_SPECS, **_patch(**over))
     assert refusal.code == code
     assert refusal.details == details
 
 
 def test_patch_args() -> None:
-    patch = patch_args(
-        _SPECS,
+    patch = as_sent(
+        patch_args,
+        specs=_SPECS,
         **_patch(
             title="Acme Ltd",
             fields={"status": None},

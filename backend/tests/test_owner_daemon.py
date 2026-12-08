@@ -13,13 +13,14 @@ import os
 import re
 import subprocess
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, override
 
 import pytest
 
 from a2kay.core.layout import VaultLayout
 from a2kay.core.ports import DEFAULT_PORT
 from a2kay.owner.daemon import LOG_MAX_BYTES, DaemonState, Health, OwnerDaemon, stage_health
+from tests._helpers import as_list
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -251,7 +252,7 @@ def test_the_probe_reads_the_stage_off_healthz_when_the_agent_surface_does_not_a
         do_GET = do_POST = _answer  # noqa: N815 — http.server's own spelling
 
         @override
-        def log_message(self, format: str, *args: Any) -> None:
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Stage)
@@ -299,11 +300,11 @@ def test_the_probe_gives_up_on_a_server_that_accepts_and_never_answers(tmp_path:
     assert took < 15, f"the probe waited {took:.0f} s on a silent server"
 
 
-def _spawn_with_fake_popen(d: OwnerDaemon, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    seen: dict[str, Any] = {}
+def _spawn_with_fake_popen(d: OwnerDaemon, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+    seen: dict[str, object] = {}
 
     class _Popen:
-        def __init__(self, cmd: list[str], **kw: Any) -> None:
+        def __init__(self, cmd: list[str], **kw: object) -> None:
             self.pid = 1
             seen["cmd"] = cmd
             seen.update(kw)
@@ -325,7 +326,8 @@ def test_the_server_writes_daemon_log_itself_and_the_tray_keeps_only_the_crash_l
     log.write_text("2026-10-22T09:00:00+00:00 a2kay: ready\n")
     d = OwnerDaemon(vault_root=vault, log_path=log)
     seen = _spawn_with_fake_popen(d, monkeypatch)
-    assert seen["cmd"][seen["cmd"].index("--log-file") + 1] == str(log)
+    cmd = as_list(seen["cmd"])
+    assert cmd[cmd.index("--log-file") + 1] == str(log)
     assert seen["stdout"] == subprocess.DEVNULL  # the logger's lines are in daemon.log, not twice
     assert log.read_text() == "2026-10-22T09:00:00+00:00 a2kay: ready\n"  # the tray never touches it
 

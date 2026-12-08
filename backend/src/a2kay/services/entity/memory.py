@@ -28,7 +28,7 @@ from __future__ import annotations
 import contextlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core import version
 from a2kay.core.aspects import attached
@@ -74,7 +74,7 @@ class _Held:
     type: str
     id: str
     parent: EntityURI | None
-    fields: dict[str, Any]
+    fields: dict[str, object]
     body: str
     created: datetime
     updated: datetime
@@ -117,7 +117,7 @@ class MemoryEntityStore:
         self._validation = validation
         self._instance = instance
         self._held: dict[str, _Held] = {}
-        self._overlays: dict[str, tuple[dict[str, Any], str]] = {}
+        self._overlays: dict[str, tuple[dict[str, object], str]] = {}
         self._lock: asyncio.Lock = _asyncio.Lock()
         self._minted: dict[str, int] = {}
 
@@ -159,7 +159,7 @@ class MemoryEntityStore:
         held = self._require(ref)
         schema = self._schema(ref.type)
         title = held.fields.get("title")
-        args: dict[str, Any] = {
+        args: dict[str, object] = {
             "id": held.id,
             "slug": slugify(str(title)) if title and "id" in schema.placement.placeholders else held.id,
         }
@@ -178,7 +178,7 @@ class MemoryEntityStore:
         *,
         id_: str | None = None,
         parent: EntityURI | None = None,
-        fields: Mapping[str, Any] = {},
+        fields: Mapping[str, object] = {},
         body: str | None = None,
         dry_run: bool = False,
     ) -> CreateOutcome:
@@ -208,7 +208,9 @@ class MemoryEntityStore:
         now = datetime.now(UTC)
         held_fields = self._links(type_, fields)
         if schema.handle is not None and parent is not None:
-            siblings = (int(h.fields.get("handle") or 0) for h in self._held.values() if h.parent == parent)
+            siblings = (
+                handle if isinstance(handle := h.fields.get("handle"), int) else 0 for h in self._held.values() if h.parent == parent
+            )
             held_fields = {**held_fields, "handle": 1 + max(siblings, default=0)}
         held = _Held(
             type=type_,
@@ -232,13 +234,13 @@ class MemoryEntityStore:
         self,
         ref: EntityURI,
         *,
-        fields: Mapping[str, Any] = {},
-        add: Mapping[str, Any] = {},
-        remove: Mapping[str, Any] = {},
+        fields: Mapping[str, object] = {},
+        add: Mapping[str, object] = {},
+        remove: Mapping[str, object] = {},
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
-        anchored: Mapping[str, Any] = {},
+        anchored: Mapping[str, object] = {},
         dry_run: bool = False,
     ) -> SaveOutcome:
         refuse_server_owned([*fields, *add, *remove, *anchored])
@@ -260,7 +262,7 @@ class MemoryEntityStore:
             dry_run=dry_run,
         )
 
-    def _links(self, type_: str, fields: Mapping[str, Any]) -> dict[str, Any]:
+    def _links(self, type_: str, fields: Mapping[str, object]) -> dict[str, object]:
         """``fields`` with link field values as ``Link`` — what the file storage's parse gives."""
         return parse_link_fields(self._schema(type_).fields, fields, self._ontology.schemas.keys())
 
@@ -292,12 +294,12 @@ class MemoryEntityStore:
         ref: EntityURI,
         held: _Held,
         *,
-        fields: dict[str, Any] | None = None,
+        fields: dict[str, object] | None = None,
         body: str | None = None,
         attachments: list[AttachmentEntry] | None = None,
         if_version: str | None = None,
         force: bool = False,
-        also: Mapping[str, Any] | None = None,
+        also: Mapping[str, object] | None = None,
         dry_run: bool = False,
     ) -> SaveOutcome:
         current = held.entity()
@@ -355,7 +357,7 @@ class MemoryEntityStore:
         self._check_version(ref, if_version, force=force)
         del self._held[str(ref)]
 
-    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, Any] = {}, body: str = "") -> OverlayOutcome:
+    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, object] = {}, body: str = "") -> OverlayOutcome:
         location = self.locate(ref)
         stem, _, _ext = location.rpartition(".")
         body = plain_quotes(body)

@@ -4,17 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.services.search.retrieval import (
+from a2kay.services.search.retrieval.rank import Match, Ranked, Tier, lead_with_a_match
+from a2kay.services.search.retrieval.rows import (
     PASSAGE_CHARS,
-    Tier,
-    _blind_guesses,
-    _day_if_midnight,
-    _lead_with_a_match,
-    _Match,
-    _miss_note,
-    _passage_width,
-    _Ranked,
-    _restates,
+    blind_guesses,
+    day_if_midnight,
+    miss_note,
+    passage_width,
+    restates,
 )
 from a2kay.wire.models import EntityRow
 
@@ -37,14 +34,14 @@ def _row(ref: str, *, weak: bool | None) -> EntityRow:
 def test_rows_that_are_only_weak_guesses_at_words_nobody_knows_are_not_sent(
     words: dict[str, int], rows: list[EntityRow], dropped: bool
 ) -> None:
-    assert (_blind_guesses(words, rows)) is dropped
+    assert (blind_guesses(words, rows)) is dropped
 
 
 def test_a_note_says_which_way_out_the_unknown_words_leave() -> None:
     """Dropping every word leaves no query: when none is known the note says to check the spelling."""
-    assert "check the spelling" in _miss_note("qwplk vorbax", [], {"qwplk": 0, "vorbax": 0}, rows=False)
-    assert "drop those words" in _miss_note("harbor zzqxv flarb", [], {"harbor": 1, "zzqxv": 0, "flarb": 0}, rows=False)
-    assert "drop that word" in _miss_note("harbor zzqxv", [], {"harbor": 1, "zzqxv": 0}, rows=False)
+    assert "check the spelling" in miss_note("qwplk vorbax", [], {"qwplk": 0, "vorbax": 0}, rows=False)
+    assert "drop those words" in miss_note("harbor zzqxv flarb", [], {"harbor": 1, "zzqxv": 0, "flarb": 0}, rows=False)
+    assert "drop that word" in miss_note("harbor zzqxv", [], {"harbor": 1, "zzqxv": 0}, rows=False)
 
 
 @pytest.mark.parametrize(
@@ -58,7 +55,7 @@ def test_a_note_says_which_way_out_the_unknown_words_leave() -> None:
     ids=["a midnight creation", "a creation with a time", "a time field's midnight is its own", "already a date"],
 )
 def test_a_creation_that_is_only_a_day_is_sent_as_the_day(when: str, source: str | None, sent: str) -> None:
-    assert _day_if_midnight(when, source) == sent
+    assert day_if_midnight(when, source) == sent
 
 
 _LONG = "Rockrider Race MIPS helmets, gloves, padded shorts, bottle cages, a saddle bag and a repair kit for the Alanya ride"
@@ -88,7 +85,7 @@ _LONG = "Rockrider Race MIPS helmets, gloves, padded shorts, bottle cages, a sad
     ],
 )
 def test_a_passage_that_says_nothing_the_title_does_not_is_no_passage(title: str | None, passage: str, same: bool) -> None:
-    assert _restates(title, passage) is same
+    assert restates(title, passage) is same
 
 
 @pytest.mark.parametrize(
@@ -96,16 +93,16 @@ def test_a_passage_that_says_nothing_the_title_does_not_is_no_passage(title: str
 )
 def test_a_related_row_gets_a_shorter_passage_than_a_match(tier: str, width: int) -> None:
     """a2kay-ztek: a related passage is the chunk nearest the question, with no match to keep, so it is the cheaper window."""
-    assert _passage_width(tier) == width
+    assert passage_width(tier) == width
     assert PASSAGE_CHARS == 120
 
 
-def _hit(uri: str, tier: Tier) -> _Match:
-    return _Match(uri, tier)
+def _hit(uri: str, tier: Tier) -> Match:
+    return Match(uri, tier)
 
 
-def _ranked(*matches: _Match) -> _Ranked:
-    return _Ranked.of(list(matches), withheld=0, named=())
+def _ranked(*matches: Match) -> Ranked:
+    return Ranked.of(list(matches), withheld=0, named=())
 
 
 @pytest.mark.parametrize(
@@ -131,10 +128,10 @@ def test_a_page_that_would_show_no_counted_row_gives_the_best_one_its_last_slot(
 ) -> None:
     rows = tuple(_hit(u, "text" if u in counted else "related") for u in head)
     base = _ranked(*(_hit(u, "text") for u in counted))
-    assert [m.uri for m in _lead_with_a_match(rows, base, limit)] == uris
+    assert [m.uri for m in lead_with_a_match(rows, base, limit)] == uris
 
 
 def test_a_name_row_is_a_counted_row_on_the_page() -> None:
     rows = (_hit("r1", "related"), _hit("r2", "related"))
     base = _ranked(_hit("n", "name"), _hit("t", "text"))
-    assert [m.uri for m in _lead_with_a_match(rows, base, 2)] == ["r1", "r2"]
+    assert [m.uri for m in lead_with_a_match(rows, base, 2)] == ["r1", "r2"]

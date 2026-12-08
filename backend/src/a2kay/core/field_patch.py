@@ -2,7 +2,7 @@
 
 - ``fields``: ``None`` removes the key. A mapping sent for an ``object`` field (``extra``
   is one) is merged into the stored mapping as a JSON merge patch (RFC 7396): a key with a
-  value sets it, ``None`` removes it, a key not sent is kept. Any other value replaces.
+  value sets it, ``None`` removes it, a key not sent is kept. object other value replaces.
 - ``remove``: drops each member of a ``set[…]`` field that a sent member matches.
 - ``add``: appends each sent member no stored one matches; a matched inline item has the
   sent fields replaced and keeps the rest.
@@ -17,7 +17,7 @@ that ``fields`` never names one, the update verb checks before anything reaches 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.link import Link, parse_link
 
@@ -26,17 +26,17 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import FieldSpec
 
-_Change = Callable[[list[Any], "Sequence[Any]", "FieldSpec", "Collection[str]"], list[Any]]
+_Change = Callable[[list[object], "Sequence[object]", "FieldSpec", "Collection[str]"], list[object]]
 
 
 def apply_patch(
-    target: dict[str, Any],
+    target: dict[str, object],
     specs: Sequence[FieldSpec],
     kinds: Collection[str],
     *,
-    fields: Mapping[str, Any] = {},
-    add: Mapping[str, Any] = {},
-    remove: Mapping[str, Any] = {},
+    fields: Mapping[str, object] = {},
+    add: Mapping[str, object] = {},
+    remove: Mapping[str, object] = {},
 ) -> None:
     """Apply ``fields``, then ``remove``, then ``add`` to ``target`` in place."""
     for name, value in fields.items():
@@ -55,8 +55,8 @@ def merge_patch(stored: object, patch: object) -> object:
     """RFC 7396: ``patch`` applied to ``stored``. A non-mapping patch replaces; ``None`` removes."""
     if not isinstance(patch, Mapping):
         return patch
-    out: dict[str, Any] = dict(cast("Mapping[str, Any]", stored)) if isinstance(stored, Mapping) else {}
-    for key, value in cast("Mapping[str, Any]", patch).items():
+    out: dict[str, object] = dict(cast("Mapping[str, object]", stored)) if isinstance(stored, Mapping) else {}
+    for key, value in cast("Mapping[str, object]", patch).items():
         if value is None:
             out.pop(key, None)
         else:
@@ -70,7 +70,7 @@ def same_member(stored: object, sent: object, spec: FieldSpec, kinds: Collection
     if spec.item_key is not None:
         if not isinstance(stored, Mapping) or not isinstance(sent, Mapping):
             return False
-        held, given = cast("Mapping[str, Any]", stored), cast("Mapping[str, Any]", sent)
+        held, given = cast("Mapping[str, object]", stored), cast("Mapping[str, object]", sent)
         if held.get("id") is not None and given.get("id") is not None:
             same: bool = held["id"] == given["id"]
             return same
@@ -84,7 +84,7 @@ def member_label(member: object, spec: FieldSpec, kinds: Collection[str]) -> str
     """How a result names one member: a link's ref (its text while unbound), an inline
     item's key value, a string as itself."""
     if spec.item_key is not None and isinstance(member, Mapping):
-        member = cast("Mapping[str, Any]", member).get(spec.item_key)
+        member = cast("Mapping[str, object]", member).get(spec.item_key)
         sub = _spec(spec.fields or (), spec.item_key)
         spec = sub if sub is not None else spec
     if spec.link_target is not None and (link := parse_link(member, kinds)) is not None:
@@ -104,40 +104,42 @@ def _same(stored: object, sent: object, spec: FieldSpec | None, kinds: Collectio
     return a.text == b.text or a.anchor == b.anchor
 
 
-def _members(target: dict[str, Any], specs: Sequence[FieldSpec], kinds: Collection[str], doc: Mapping[str, Any], change: _Change) -> None:
+def _members(
+    target: dict[str, object], specs: Sequence[FieldSpec], kinds: Collection[str], doc: Mapping[str, object], change: _Change
+) -> None:
     for name, value in doc.items():
         spec = _spec(specs, name)
         if spec is None:
             continue
         stored = target.get(name)
         if spec.is_set:
-            items = list(cast("list[Any]", stored)) if isinstance(stored, list) else []
-            out = change(list(items), cast("Sequence[Any]", value), spec, kinds)
+            items = list(cast("list[object]", stored)) if isinstance(stored, list) else []
+            out = change(list(items), cast("Sequence[object]", value), spec, kinds)
             if out != items or not out:
                 _put_or_drop(target, name, out)
         elif isinstance(value, Mapping):
-            inner: dict[str, Any] = dict(cast("Mapping[str, Any]", stored)) if isinstance(stored, Mapping) else {}
+            inner: dict[str, object] = dict(cast("Mapping[str, object]", stored)) if isinstance(stored, Mapping) else {}
             before = dict(inner)
-            _members(inner, spec.fields or (), kinds, cast("Mapping[str, Any]", value), change)
+            _members(inner, spec.fields or (), kinds, cast("Mapping[str, object]", value), change)
             if inner != before or not inner:
                 _put_or_drop(target, name, inner)
 
 
-def _without(items: list[Any], sent: Sequence[Any], spec: FieldSpec, kinds: Collection[str]) -> list[Any]:
+def _without(items: list[object], sent: Sequence[object], spec: FieldSpec, kinds: Collection[str]) -> list[object]:
     return [item for item in items if not any(same_member(item, member, spec, kinds) for member in sent)]
 
 
-def _with(items: list[Any], sent: Sequence[Any], spec: FieldSpec, kinds: Collection[str]) -> list[Any]:
+def _with(items: list[object], sent: Sequence[object], spec: FieldSpec, kinds: Collection[str]) -> list[object]:
     for member in sent:
         at = next((i for i, item in enumerate(items) if same_member(item, member, spec, kinds)), None)
         if at is None:
-            items.append(dict(cast("Mapping[str, Any]", member)) if isinstance(member, Mapping) else member)
+            items.append(dict(cast("Mapping[str, object]", member)) if isinstance(member, Mapping) else member)
         elif isinstance(member, Mapping):
-            items[at] = {**cast("Mapping[str, Any]", items[at]), **cast("Mapping[str, Any]", member)}
+            items[at] = {**cast("Mapping[str, object]", items[at]), **cast("Mapping[str, object]", member)}
     return items
 
 
-def _put_or_drop(target: dict[str, Any], name: str, value: object) -> None:
+def _put_or_drop(target: dict[str, object], name: str, value: object) -> None:
     if value in ({}, []):
         target.pop(name, None)
     else:

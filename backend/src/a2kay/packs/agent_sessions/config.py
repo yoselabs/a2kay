@@ -19,7 +19,7 @@ paths, e.g. ``/home/iorlas/acme``): a git remote cannot be read from another mac
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Self
+from typing import TYPE_CHECKING, Literal, Protocol, Self, cast
 
 from any_objectstore import LocalStore, S3Store
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
@@ -27,6 +27,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 if TYPE_CHECKING:
     from any_objectstore import ObjectStore
+
+
+class PackCtx(Protocol):
+    """The slice of a job's ``ctx`` every job of this pack reads: the validated config its ``__a2kay_config__`` names.
+
+    A pack imports nothing of a2kay's own (ADR 0097), so it names the collaborator it uses instead of the runtime's ``JobCtx``."""
+
+    @property
+    def config(self) -> object: ...
 
 
 class StoreConfig(BaseModel):
@@ -102,7 +111,10 @@ class ArchiveConfig(BaseSettings):
     @field_validator("sources", mode="before")
     @classmethod
     def _bare_paths(cls, value: object) -> object:
-        return [{"path": item} if isinstance(item, str) else item for item in value] if isinstance(value, list) else value
+        if not isinstance(value, list):
+            return value
+        items = cast("list[object]", value)
+        return [{"path": item} if isinstance(item, str) else item for item in items]
 
     @field_validator("projects", mode="after")
     @classmethod

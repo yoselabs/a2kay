@@ -7,7 +7,7 @@ here are the edges it does not reach.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ruamel.yaml import YAML
 
@@ -30,8 +30,8 @@ def _put(layout: VaultLayout, rel: str, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _front(layout: VaultLayout, rel: str) -> dict[str, Any]:
-    front: dict[str, Any] = YAML(typ="safe").load((layout.vault_root / rel).read_text(encoding="utf-8").split("---\n")[1])
+def _front(layout: VaultLayout, rel: str) -> dict[str, object]:
+    front: dict[str, object] = YAML(typ="safe").load((layout.vault_root / rel).read_text(encoding="utf-8").split("---\n")[1])
     return front
 
 

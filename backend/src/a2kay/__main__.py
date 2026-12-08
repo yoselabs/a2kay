@@ -5,17 +5,12 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
+from a2kay.cli.commands import OWN_COMMANDS, own_args
+from a2kay.cli.run_server import run_bridge, run_fastmcp_serve, run_health, run_models, run_snippet
+from a2kay.cli.run_vault import run_admin_reid, run_init, run_knowledge, run_vault_guard
 from a2kay.core.ports import DEFAULT_PORT
-from a2kay.core.typed_errors import (
-    GitError,
-    NotAVaultError,
-    OwnerConflictError,
-    SearchAssetMissingError,
-    StorageModeError,
-    VaultFormatError,
-)
 
 if TYPE_CHECKING:
     from http.client import HTTPResponse
@@ -23,30 +18,10 @@ if TYPE_CHECKING:
 
     from launchd_agent import Launchctl
 
-ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offline: stop the server first)."
 
-#: The commands a2kay runs before the verb parser, and what each does: their own ``--help``
-#: says it first, and ``a2kay --help`` lists them all (a2kay-f971).
 #: How long `a2kay status` waits for the server's MCP handshake. Unbounded, a server that accepts the
 #: connection and never answers (held at a startup stage, wedged) hung status, and a test run, forever.
 STATUS_PROBE_TIMEOUT_S = 10.0
-
-OWN_COMMANDS: dict[str, str] = {
-    "init": "Make the folder a vault.",
-    "migrate": "Bring an older vault's a2kay files up to date with this version.",
-    "serve": "Serve the vault to MCP clients.",
-    "bridge": "Relay MCP between stdio and the running server, for clients that only start programs.",
-    "snippet": "Print the .mcp.json entry that attaches a client to the shared server.",
-    "status": "Report whether the shared server is up, its version, and the vault history's state.",
-    "health": "Print what the shared server waits for (its /healthz); exit 0 only when it is ready.",
-    "models": "Pull the search models into the Hugging Face cache at their pinned revisions (`models pull`).",
-    "knowledge": "Create or refresh the knowledge folder: Vault/, Import/, AGENTS.md, CLAUDE.md and .mcp.json (safe to repeat).",
-    "vault-guard": "The hook that refuses a file tool aimed at the vault and names the MCP verb (reads a tool call on stdin).",
-    "owner-login-item": "Install, remove, report, stop or start the macOS login item that keeps the server running.",
-    "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
-    "doctor": "Same as `graph doctor`: lint every file with the write rules.",
-    "admin reid": ADMIN_REID_HELP,
-}
 
 # The global flags that take a value, so `a2kay --vault X doctor` names `doctor`, not `X`.
 _VALUE_FLAGS = frozenset({"--vault", "--config", "--instance"})
@@ -76,175 +51,7 @@ def _verb_after(argv: list[str], word: str) -> str | None:
     return next((tok for tok in rest if not tok.startswith("-")), None)
 
 
-def _own_args(argv: list[str], verb: str) -> list[str]:
-    """``argv`` without its one ``verb`` token, wherever it sits (flags may come before it).
-
-    Each owner verb parses the rest strictly (``parse_args``, ``--help`` kept): a flag it does
-    not know is refused, never swallowed, since a swallowed ``--help`` runs the verb (a2kay-1k99).
-    """
-    at = argv.index(verb) if verb in argv else len(argv)
-    return [*argv[:at], *argv[at + 1 :]]
-
-
-def _run_fastmcp_serve(argv: list[str]) -> None:
-    """Parse the ``serve`` flags and run a2kay's FastMCP server (blocking).
-
-    The ``serve`` option surface (``--transport`` / ``--host`` / ``--port``); the
-    internal spoke binds an ephemeral loopback port itself, so there is no
-    socket-path flag. A flag it does not know is refused (exit 2, naming it), and ``--help``
-    prints these options and starts nothing: a swallowed flag once turned ``serve --help``
-    into a running server (a2kay-1k99). ``build_components`` (inside ``serve``)
-    takes the owner lock eagerly, so an already-running session surfaces as
-    :class:`OwnerConflictError` — refused cleanly on stderr, never an opaque
-    ``-32000``.
-    """
-    parser = argparse.ArgumentParser(prog="a2kay serve", description=OWN_COMMANDS["serve"])
-    parser.add_argument("--transport", default="stdio", choices=["stdio", "http"], help="stdio (one client) or http (the shared server)")
-    parser.add_argument("--host", default="127.0.0.1", help="http: the address to bind")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="http: the port to bind")
-    # --vault pins the vault explicitly (cwd-independent); the supervisor passes it
-    # so a .app / uv-run cwd never decides which vault is served.
-    parser.add_argument("--vault", default=None, help="the vault to serve (default: $A2KAY_VAULT, else the current folder)")
-    parser.add_argument("--log-file", default=None, help="http: also write the log here, rolled daily, 30 days kept")
-    # The CLI's global options (the verbs read them too): serve honours them instead of dropping them.
-    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
-    parser.add_argument("--config", default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
-    args = parser.parse_args(_own_args(argv, "serve"))
-    from pathlib import Path  # noqa: PLC0415
-
-    from a2kay.serve import serve  # noqa: PLC0415 — deferred: the server costs seconds to import, and only `serve` needs it
-
-    vault_root = Path(args.vault) if args.vault else None
-    config_root = Path(args.config) if args.config else None
-    log_file = Path(args.log_file) if args.log_file else None
-    try:
-        serve(
-            args.instance,
-            transport=args.transport,
-            host=args.host,
-            port=args.port,
-            vault_root=vault_root,
-            config_root=config_root,
-            log_file=log_file,
-        )
-    except (NotAVaultError, OwnerConflictError, VaultFormatError, SearchAssetMissingError, GitError) as exc:
-        print(f"a2kay: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-
-
-def _run_models(argv: list[str]) -> None:
-    """Pull the embedder and the reranker into the Hugging Face cache, ahead of serving (ADR 0066).
-
-    ``a2kay models pull`` fetches what is missing at the pinned revisions into ``HF_HOME`` (the
-    models volume of a container), verifies each file and says so; a file already there is not
-    fetched again. The HTTP server does the same at start when a file is missing; search itself
-    never downloads. Exit 1, with the reason, when a file fails to fetch or to verify.
-    """
-    parser = argparse.ArgumentParser(prog="a2kay models", description=OWN_COMMANDS["models"])
-    actions = parser.add_subparsers(dest="action", required=True, metavar="ACTION", help="what to do with the models")
-    _ = actions.add_parser(
-        "pull",
-        help="fetch the missing model files at their pinned revisions, then verify them",
-        description="Fetch the missing model files into the Hugging Face cache at their pinned revisions, then verify them.",
-    )
-    _ = parser.parse_args(_own_args(argv, "models"))
-    import time  # noqa: PLC0415
-
-    from a2kay.services.search.model_cache import ModelCache  # noqa: PLC0415 — only this command needs it
-    from a2kay.transport.stage_log import PROGRESS_INTERVAL  # noqa: PLC0415
-
-    last = {"at": 0.0, "done": -1}
-
-    def progress(done: int, total: int) -> None:
-        # A line at the server log's rate, and the last one: a 2 GB file must not print a line per chunk.
-        if done != last["done"] and (done == total or time.monotonic() - last["at"] >= PROGRESS_INTERVAL):
-            last["at"], last["done"] = time.monotonic(), done
-            print(f"{done / 1_000_000:.1f} of {total / 1_000_000:.1f} MB")
-
-    models = ModelCache.from_env()
-    try:
-        models.pull(progress=progress, say=print)
-    except SearchAssetMissingError as exc:
-        print(f"a2kay: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-    print(f"models: present at their pinned revisions in {models.cache}")
-
-
-def _run_bridge(argv: list[str]) -> None:
-    """Relay MCP between stdio and the running server, for clients that only start programs.
-
-    Claude Desktop's Chat tab cannot reach an HTTP address; it starts ``a2kay bridge``. Starts
-    the login item and waits when the server is down. Usage:
-    ``a2kay bridge [--instance default] [--port 7842] [--wait 180]``.
-    """
-    import argparse  # noqa: PLC0415
-
-    from a2kay.owner import bridge  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(prog="a2kay bridge", description=OWN_COMMANDS["bridge"])
-    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
-    parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
-    parser.add_argument("--wait", type=float, default=bridge.DEFAULT_WAIT, help="seconds to wait for a server that is down to come up")
-    args = parser.parse_args(_own_args(argv, "bridge"))
-    url = f"http://{args.host}:{args.port}/mcp/"
-    try:
-        bridge.run(url=url, instance=args.instance, wait=args.wait)
-    except bridge.ServerUnreachableError as exc:
-        print(f"a2kay bridge: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-
-
-def _run_snippet(argv: list[str]) -> None:
-    """Print the `.mcp.json` entry a client pastes to attach to the shared server.
-
-    The canonical attach recipe (the server's url and port), so a session attaches with no
-    hand-editing. Opens no store, so it is safe with a server up.
-    Usage: ``a2kay snippet --port 7842``.
-    """
-    import argparse  # noqa: PLC0415
-
-    from a2kay.owner.attach_recipe import mcp_json_snippet  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(prog="a2kay snippet", description=OWN_COMMANDS["snippet"])
-    parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
-    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
-    args = parser.parse_args(_own_args(argv, "snippet"))
-    print(mcp_json_snippet(instance=args.instance, host=args.host, port=args.port))
-
-
-def _run_health(argv: list[str]) -> None:
-    """Print the shared server's ``/healthz`` and exit 0 only when it is ready (ADR 0066).
-
-    A container's healthcheck: the JSON names the readiness stage the server waits for and
-    its progress, so ``docker inspect`` shows it. Unauthenticated, as ``/healthz`` is; it
-    opens no store and reads no vault.
-    """
-    import argparse  # noqa: PLC0415
-    import urllib.error  # noqa: PLC0415
-    import urllib.request  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(prog="a2kay health", description=OWN_COMMANDS["health"])
-    parser.add_argument("--host", default="127.0.0.1", help="the server's address")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
-    parser.add_argument("--timeout", type=float, default=5.0, help="seconds to wait for an answer")
-    args = parser.parse_args(_own_args(argv, "health"))
-    url = f"http://{args.host}:{args.port}/healthz"
-    try:
-        # No proxy: the server is the one this host's healthcheck means, never a proxy's.
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        # `open` is typed loosely; for an http URL it is an HTTPResponse.
-        with cast("HTTPResponse", opener.open(url, timeout=args.timeout)) as reply:
-            body = reply.read().decode()
-    except urllib.error.HTTPError as exc:
-        # 503: the server answers but waits for a stage; the body says which.
-        print(exc.read().decode())
-        raise SystemExit(1) from exc
-    except OSError as exc:
-        print(f"a2kay: no server answers at {url} ({type(exc).__name__})", file=sys.stderr)
-        raise SystemExit(1) from exc
-    print(body)
+_Coverage = TypedDict("_Coverage", {"embedded": int, "pending": int, "percent": float, "pass": int, "skipped": int})
 
 
 def _search_coverage(host: str, port: int) -> str | None:
@@ -256,7 +63,7 @@ def _search_coverage(host: str, port: int) -> str | None:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with cast("HTTPResponse", opener.open(f"http://{host}:{port}/healthz", timeout=5)) as reply:
             body = json.loads(reply.read().decode())
-        c: dict[str, Any] = body["search"]["coverage"]
+        c = cast("_Coverage", body["search"]["coverage"])
         text = f"search: {c['embedded']} of {c['embedded'] + c['pending']} chunks embedded ({c['percent']}%), pass {c['pass']}"
         return text + (f", {c['skipped']} skipped by embed_skip" if c["skipped"] else "")
     except (OSError, ValueError, KeyError, TypeError):
@@ -286,7 +93,7 @@ def _run_status(argv: list[str]) -> None:
     parser.add_argument("--vault", type=Path, default=None, help="the vault to report on (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--host", default="127.0.0.1", help="the server's address")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the server's port")
-    args = parser.parse_args(_own_args(argv, "status"))
+    args = parser.parse_args(own_args(argv, "status"))
     url = f"http://{args.host}:{args.port}/mcp/"
     layout = VaultLayout.resolve("default", args.vault)
     # The vault's format first: a server that refused the vault is not up, and this says why (ADR 0051).
@@ -332,171 +139,6 @@ def _run_status(argv: list[str]) -> None:
         raise SystemExit(1) from exc
 
 
-def _run_init(argv: list[str]) -> None:
-    """Make the folder a vault (the only command that creates one; init-only-vaults D1-D3, D7).
-
-    Writes ``.a2kay/`` and the selected plugin, the ``.gitignore`` managed region and
-    ``.gitattributes``; safe to run again. Runs no git command. Usage:
-    ``a2kay init [--plugin kernel|none] [--vault PATH]``. An older vault is brought up to date by
-    ``a2kay migrate``, not by init.
-    """
-    from pathlib import Path  # noqa: PLC0415
-
-    import git_porcelain as git  # noqa: PLC0415
-
-    from a2kay.app import init_vault  # noqa: PLC0415
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(prog="a2kay init", description=OWN_COMMANDS["init"])
-    parser.add_argument("--plugin", action="append", default=None, help="plugin for a new vault: kernel (default) or none; repeatable")
-    parser.add_argument(
-        "--vault", type=Path, default=None, help="the folder to make a vault (default: $A2KAY_VAULT, else the current folder)"
-    )
-    parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
-    parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
-    args = parser.parse_args(_own_args(argv, "init"))
-    existed = VaultLayout.resolve(args.instance, args.vault, args.config).is_vault()
-    try:
-        layout = init_vault(
-            args.instance,
-            vault_root=args.vault,
-            config_root=args.config,
-            plugin=args.plugin,
-        )
-    except StorageModeError as exc:
-        print(f"a2kay: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-    print(f"a2kay: {'updated' if existed else 'created'} the knowledge base at {layout.vault_root}")
-    if not git.is_repo(layout.vault_root):
-        print("a2kay: not a git repository yet — history needs one: run `git init` there")
-
-
-def _run_admin_reid(argv: list[str]) -> None:
-    """Rename entity ids in the vault and rewrite every reference to them (offline owner tool).
-
-    ``a2kay admin reid OLD NEW`` or ``a2kay admin reid --map FILE`` (a JSON object of
-    ``{"type/old": "type/new"}``). Stop the server first: this edits files directly, runs no
-    version-control command, and takes the vault's owner lock. ``--dry-run`` prints the plan
-    and writes nothing.
-    """
-    import json  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
-
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.core.owner_lock import OwnerLock  # noqa: PLC0415
-    from a2kay.core.typed_errors import InvalidArgumentError  # noqa: PLC0415
-    from a2kay.services.files.reid import apply_reid, plan_reid  # noqa: PLC0415
-    from a2kay.services.ontology_store import OntologyStore  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(prog="a2kay admin reid", description=ADMIN_REID_HELP)
-    parser.add_argument("pair", nargs="*", help="OLD NEW: one rename, as type/id type/id")
-    parser.add_argument("--map", type=Path, default=None, help='a JSON file of {"type/old": "type/new"} pairs, applied in one pass')
-    parser.add_argument("--dry-run", action="store_true", help="print the plan (moves, rewrite counts per file); change nothing")
-    parser.add_argument("--vault", type=Path, default=None, help="the vault (default: $A2KAY_VAULT, else the current folder)")
-    parser.add_argument("--instance", default="default", help="the instance whose lock to take")
-    parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
-    args = parser.parse_args(_own_args(_own_args(argv, "admin"), "reid"))
-    if len(args.pair) not in {0, 2} or (args.map is None) == (len(args.pair) == 0):
-        parser.error("give one pair (OLD NEW) or --map FILE")
-    pairs: dict[str, str] = {args.pair[0]: args.pair[1]} if args.pair else {}
-    try:
-        if args.map is not None:
-            loaded: object = json.loads(Path(args.map).read_text(encoding="utf-8"))
-            if not isinstance(loaded, dict) or not all(isinstance(v, str) for v in cast("dict[object, object]", loaded).values()):
-                parser.error('--map must hold a JSON object of {"type/old": "type/new"}')
-            pairs = {str(k): str(v) for k, v in cast("dict[object, object]", loaded).items()}
-        layout = VaultLayout.resolve(args.instance, args.vault, args.config)
-        if not layout.is_vault():
-            msg = f"{layout.vault_root} is not an a2kay vault (run `a2kay init`)"
-            raise NotAVaultError(msg)  # noqa: TRY301
-        ontology = OntologyStore.for_layout(layout)
-        ontology.load()
-        lock = None if args.dry_run else OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
-        try:
-            plan = plan_reid(layout.vault_root, ontology.schemas, pairs)
-            for line in plan.report():
-                print(f"a2kay: {line}")
-            if args.dry_run:
-                print("a2kay: dry run: nothing was written")
-            elif plan.changes_anything:
-                apply_reid(layout.vault_root, plan, ontology.schemas)
-                print("a2kay: done; run `a2kay admin reindex` before the server starts again")
-            else:
-                print("a2kay: nothing to rename")
-        finally:
-            if lock is not None:
-                lock.release()
-    except (InvalidArgumentError, NotAVaultError, OwnerConflictError, OSError, ValueError) as exc:
-        print(f"a2kay: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-
-
-def _run_vault_guard(argv: list[str]) -> None:
-    """The PreToolUse hook ``a2kay knowledge`` puts in the folder's settings. Usage: ``a2kay vault-guard VAULT``."""
-    from pathlib import Path  # noqa: PLC0415
-
-    from a2kay.owner.vault_guard import run  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(prog="a2kay vault-guard", description=OWN_COMMANDS["vault-guard"])
-    parser.add_argument("vault", type=Path, help="the vault folder whose files are refused")
-    args = parser.parse_args(_own_args(argv, "vault-guard"))
-    raise SystemExit(run(sys.stdin.read(), args.vault))
-
-
-def _run_knowledge(argv: list[str]) -> None:
-    """Create or refresh the knowledge folder (ADR 0046 §1). Usage: ``a2kay knowledge FOLDER``.
-
-    ``--server URL`` points the folder at a remote server and leaves ``Vault/`` out;
-    ``--clone URL`` fills ``Vault/`` from the vault's repository, on a second machine.
-    Opens no store, so it is safe with a server up.
-    """
-    from pathlib import Path  # noqa: PLC0415
-
-    from a2kay.owner.knowledge_folder import KnowledgeFolderError, set_up  # noqa: PLC0415
-
-    parser = argparse.ArgumentParser(prog="a2kay knowledge", description=OWN_COMMANDS["knowledge"])
-    parser.add_argument("folder", type=Path, help="the knowledge folder, e.g. ~/Knowledge")
-    parser.add_argument("--server", default=None, help="a remote server's MCP address; the folder then has no Vault/")
-    parser.add_argument("--clone", default=None, help="a git repository to clone into Vault/ when it is empty")
-    parser.add_argument(
-        "--user-settings",
-        action="store_true",
-        help="also add the vault's deny rules to ~/.claude/settings.json, so sessions opened outside the folder cannot read it either",
-    )
-    parser.add_argument("--host", default="127.0.0.1", help="the local server's address")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the local server's port")
-    parser.add_argument("--instance", default="default", help="the instance whose server name to use")
-    args = parser.parse_args(_own_args(argv, "knowledge"))
-    if args.server is not None and args.clone is not None:
-        print("a2kay: --clone fills Vault/, which a remote server's folder does not have", file=sys.stderr)
-        raise SystemExit(1)
-    if args.server is None:
-        from a2kay.transport.endpoint import MCP_PATH  # noqa: PLC0415
-
-        url = f"http://{args.host}:{args.port}{MCP_PATH}"
-    else:
-        url = args.server
-    folder: Path = args.folder.expanduser()
-    user_settings = Path.home() / ".claude" / "settings.json" if args.user_settings else None
-    try:
-        lines = set_up(
-            folder,
-            instance=args.instance,
-            url=url,
-            remote=args.server is not None,
-            clone=args.clone,
-            user_settings=user_settings,
-        )
-    except KnowledgeFolderError as exc:
-        print(f"a2kay: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-    print(f"a2kay: knowledge folder {folder}")
-    for line in lines:
-        print(f"  {line}")
-    if args.server is None and args.clone is None and not (folder / "Vault" / ".a2kay").exists():
-        print(f"a2kay: Vault/ has no vault yet: run `a2kay init --vault {folder / 'Vault'}`")
-
-
 def _run_owner_login_item(argv: list[str]) -> None:
     """Install/remove/report the macOS LaunchAgent that keeps the owner app always-on.
 
@@ -518,7 +160,7 @@ def _run_owner_login_item(argv: list[str]) -> None:
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--vault", default=None, help="vault to serve (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--inbox", default=None, help="folder the adopt-inbox sweep copies into the vault (off when absent)")
-    args = parser.parse_args(_own_args(argv, "owner-login-item"))
+    args = parser.parse_args(own_args(argv, "owner-login-item"))
 
     agents_dir = Path.home() / "Library" / "LaunchAgents"
 
@@ -575,29 +217,29 @@ def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else list(argv)
     subcommand = _subcommand(argv)
     if subcommand == "serve":
-        _run_fastmcp_serve(argv)
+        run_fastmcp_serve(argv)
         return
     if subcommand == "init":
-        _run_init(argv)
+        run_init(argv)
         return
     if subcommand == "migrate":
         # The one door to the migrations package; core imports it nowhere else (import-linter contract).
         from a2kay_migrations.cli import run as run_migrate  # noqa: PLC0415
 
-        run_migrate(_own_args(argv, "migrate"))
+        run_migrate(own_args(argv, "migrate"))
         return
     if subcommand == "admin" and _verb_after(argv, "admin") == "reid":
-        _run_admin_reid(argv)
+        run_admin_reid(argv)
         return
     native = {
-        "bridge": _run_bridge,
+        "bridge": run_bridge,
         "status": _run_status,
-        "health": _run_health,
-        "models": _run_models,
-        "snippet": _run_snippet,
+        "health": run_health,
+        "models": run_models,
+        "snippet": run_snippet,
         "owner-login-item": _run_owner_login_item,
-        "knowledge": _run_knowledge,
-        "vault-guard": _run_vault_guard,
+        "knowledge": run_knowledge,
+        "vault-guard": run_vault_guard,
     }
     if subcommand in native:
         native[subcommand](argv)

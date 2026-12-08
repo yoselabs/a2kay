@@ -55,7 +55,7 @@ wrong fit under Apache-2.0.
 | primitive | import | stop caring about | call sites |
 |---|---|---|---|
 | `atomic-write` | `from atomic_io import atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
-| `sqlite-sidecar` | `import sqlite_sidecar` | the SQLite sidecar dance (mkdir parent · `":memory:"` passthrough · autocommit + explicit `BEGIN IMMEDIATE` · WAL · extension load) and what was learned, not read: busy is not corruption, an integrity check needs a fresh connection, `-wal`/`-shm` travel with the file, a time column is fixed-width text | `services/graph_store.py:open` · `services/search/index.py:_connect` · `services/jobs/history.py:open` · `services/derived_store.py:set_aside` · `services/indexes.py:_rebuilt_on_drift` · `app.py` |
+| `sqlite-sidecar` | `import sqlite_sidecar` | the SQLite sidecar dance (mkdir parent · `":memory:"` passthrough · autocommit + explicit `BEGIN IMMEDIATE` · WAL · extension load) and what was learned, not read: busy is not corruption, an integrity check needs a fresh connection, `-wal`/`-shm` travel with the file, a time column is fixed-width text | `services/graph_store.py:open` · `services/search/index/conn.py:connect` · `services/jobs/history.py:open` · `services/derived_store.py:set_aside` · `services/indexes.py:_rebuilt_on_drift` · `app.py` |
 | `managed-region` | `from managed_region import replace_region` | idempotent, prose-preserving machine-owned block between markers (direnv/terraform pattern) | `services/projection.py:replace_region` |
 | `slugify` (local) | `from a2kay.core.slug import slugify` | four copies of one filename convention — the length cap and the empty-input fallback are parameters, not forks | `a2kay_migrations/bibliography.py` · `services/feedback_store.py` · `bootstrap/jobs/adopt_inbox.py` · `services/migration/manifest.py` |
 | `derived-path` (local) | `from a2kay.core.vault_paths import is_derived, is_indexable` | "is this path machine-written?" — the predicate behind the indexer skip, the event-free rule and the sync exclusion | `services/graph_indexer.py` · `services/reconciler.py` · `services/watcher.py` · `services/discovery.py` · `routers/entity.py` · `core/layout.py` |
@@ -66,7 +66,7 @@ wrong fit under Apache-2.0.
 | `bdd-tags` | pytest plugin (installed = on) | `@spec:`/`@bug:` traceability, `@known_bug:` strict xfail, `@pending` skip | every `backend/tests/usecases` feature |
 | `temp-git-repo` (part) | `from git_porcelain.testing import apply_hermetic_env, git` | git that reads only what the test gives it, and a runner that fails with git's stderr | `backend/tests/conftest.py:_hermetic_env` · `backend/tests/usecases/conftest.py` · `backend/tests/usecases/steps/{history,owner}.py` (the unit tests' own `_git` copies are not moved yet) |
 | `fake-launchctl` | `from launchd_agent.testing import FakeLaunchctl, RefusingLaunchctl, refusing_launchctl_bin` | a `launchctl` that records, refuses, or refuses from `PATH` | `backend/tests/conftest.py:_refusing_bin` · `backend/tests/test_owner_login_item.py` |
-| `hermetic-llm-env` | `from anyllm.testing import hermetic_llm_env` | the machine's LLM providers leaking into a test | `backend/tests/conftest.py:_hermetic_env` |
+| `hermetic-llm-env` | `from any_llm.testing import hermetic_llm_env` | the machine's LLM providers leaking into a test | `backend/tests/conftest.py:_hermetic_env` |
 | `fake-embedder` | `from anyembed.testing import hash_vector` | a unit vector that depends only on its text, no model loaded | `backend/tests/conftest.py:_fake_vector` |
 
 `atomic-write` was **born now** (bug ① — `ontology_store._persist` truncated a type definition on a
@@ -86,7 +86,7 @@ promoted, as knowledge.
 
 **`duckdb-sidecar` retired 2026-10-05 (sqlite-graph-and-logs).** Every store moved to SQLite, so a2kay no longer depends on it; its row above became `sqlite-sidecar`, the same dance for SQLite with three consumers (two derived indexes that set aside and rebuild, one log that never does — run history; the audit log became JSON lines in lean-logs). The one-owner rule it used to imply is now `core/owner_lock.py` — an explicit re-entrant `flock`, the first sighting of a `process-lock` primitive (WATCH below).
 
-| `any-markdown` | `from any_markdown import Markdown, anchor_of, parse_one` | where markdown hides its code — reading a `[[wikilink]]` that is really a syntax example, and rewriting one inside backticks | `services/graph_indexer.py` (edge extraction) · `services/validation.py:_iter_wikilinks` (gate + report) · `services/graph_edge_rules.py:wikilink_anchor` · `services/link_names.py:_resync_body` (the write path) |
+| `any-markdown` | `from any_markdown import Markdown, anchor_of, parse_one` | where markdown hides its code — reading a `[[wikilink]]` that is really a syntax example, and rewriting one inside backticks | `services/graph_indexer.py` (edge extraction) · `services/validation/service.py:_iter_wikilinks` (gate + report) · `services/graph_edge_rules.py:wikilink_anchor` · `services/link_names.py:_resync_body` (the write path) |
 
 `any-markdown` retired `core/links.py` on 2026-09-18, under the shelf's resolution 0015 — an
 ergonomics gap is a promotion trigger. Nothing here was broken and no library was fought: wikilinks
@@ -117,7 +117,7 @@ this repo held — `force_exit` does not get `serve()` to return while a handler
 response, so every such teardown had been paying the full five-second timeout.
 
 **The rest of the shelf a2kay already consumes**, which this table used to omit while claiming to be
-the complete "left a2kay" set: `page-tsv`, `git-porcelain`, `anyllm`, `anyembed`, `convert-md`,
+the complete "left a2kay" set: `page-tsv`, `git-porcelain`, `any-llm`, `anyembed`, `convert-md`,
 `llm-wobble`, `lean-wire`, `a2effect`. They arrived by adoption rather than promotion, which is why
 they were never listed — but a reader asking "what does a2kay no longer own?" needs them here.
 
@@ -139,7 +139,7 @@ not the bar for reaching the shelf.
 
 | primitive | count | stop caring about | call sites |
 |---|---|---|---|
-| `frontmatter-coerce` | 5 | a malformed frontmatter value taking down a whole-vault walk — it is dropped, never raised | `services/graph_indexer.py:_identity_keys` (×2) · `graph_indexer.index_vault` · `services/search/index.py:_identity_rows` (×2) |
+| `frontmatter-coerce` | 5 | a malformed frontmatter value taking down a whole-vault walk — it is dropped, never raised | `services/graph_indexer.py:_identity_keys` (×2) · `graph_indexer.index_vault` · `services/search/index/` (×2) |
 
 `frontmatter-coerce` sits here, **not** in PROMOTED where this file used to list it: it still lives
 at `a2kay.core.coerce` and has never left the repo.

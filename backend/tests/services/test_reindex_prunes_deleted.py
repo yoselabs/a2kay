@@ -7,22 +7,26 @@ while a fresh index of the same vault found 13.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import EntityURI
 from a2kay.services import indexes
 from a2kay.services.graph.store import Node
-from tests._helpers import run
+from tests._helpers import as_int, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
+    from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
     import pytest
 
     from a2kay.app import Components
+
+
+type _Hold = Callable[[], AbstractAsyncContextManager[object]]
 
 
 def _setup(tmp_path: Path) -> tuple[Components, EntityURI]:
@@ -71,17 +75,18 @@ def test_a_write_landing_between_the_slices_of_a_reindex_survives_it(tmp_path: P
     real = indexes.run_sliced
     written: list[str] = []
 
-    async def agent_writes_after_the_first_slice(items: Iterable[Any], work: Callable[[Any], None], **kwargs: Any) -> None:
-        if kwargs.get("hold") is None:
-            await real(items, work, **kwargs)
+    async def agent_writes_after_the_first_slice[T](
+        items: Iterable[T], work: Callable[[T], None], *, hold: _Hold | None = None, budget: float | None = None
+    ) -> None:
+        if hold is None:
+            await real(items, work, hold=hold, budget=budget)
             return
         first, *rest = list(items)
-        kwargs["budget"] = 0
-        await real([first], work, **kwargs)
+        await real([first], work, hold=hold, budget=0)
         title = f"Written{len(written)}"
         written.append(title)
         await c.entity_router.create(type_="research", title=title, body=f"{title} lands between slices.\n")
-        await real(rest, work, **kwargs)
+        await real(rest, work, hold=hold, budget=0)
 
     monkeypatch.setattr(indexes, "run_sliced", agent_writes_after_the_first_slice)
 
@@ -113,9 +118,11 @@ def test_a_child_moved_out_of_a_container_marked_by_hand_takes_the_level_of_wher
     moved: list[bool] = []
     held: list[bool] = []
 
-    async def move_after_the_search_rows(items: Iterable[Any], work: Callable[[Any], None], **kwargs: Any) -> None:
-        await real(items, work, **kwargs)
-        if kwargs.get("hold") is not None:
+    async def move_after_the_search_rows[T](
+        items: Iterable[T], work: Callable[[T], None], *, hold: _Hold | None = None, budget: float | None = None
+    ) -> None:
+        await real(items, work, hold=hold, budget=budget)
+        if hold is not None:
             held.append(True)
         if len(held) == 1 and not moved:  # the rows are in; the levels wait for the end of the pass
             moved.append(True)
@@ -130,6 +137,6 @@ def test_a_child_moved_out_of_a_container_marked_by_hand_takes_the_level_of_wher
     node = c.graph.get_node(f"kay://entity/{option}")
     assert node is not None
     assert node.sensitivity_eff == 0
-    levels = {str(r[0]): int(r[1]) for r in c.search._rows("SELECT node_uri, sens FROM search_chunks")}
+    levels = {str(r[0]): as_int(r[1]) for r in c.search._rows("SELECT node_uri, sens FROM search_chunks")}
     assert levels[f"kay://entity/{option}"] == 0
     assert levels[f"kay://entity/{marked}"] == 2

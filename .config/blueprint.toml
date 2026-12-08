@@ -44,7 +44,7 @@ reason = "writes the markdown vault plus sqlite/duckdb sidecars (graph, search, 
 [[profile.classified]]
 claim = "llm-backed"
 decided_by = "agent"
-reason = "jobs call models through anyllm/anyembed and embeddings back hybrid search; optional, the core runs without a model"
+reason = "jobs call models through any-llm/anyembed and embeddings back hybrid search; optional, the core runs without a model"
 
 # onnxruntime (search) ships wheels for Python 3.11 to 3.14 only, so an uncapped range made
 # `uv tool install` on the Mac pick CPython 3.15 and fail to resolve. The cap goes when onnxruntime
@@ -73,3 +73,52 @@ scope = ".github/workflows/image.yml"
 reason = "image build and homelab deploy on every push to main (ADR 0094); no check runs in it"
 decided_by = "owner"
 expires = 2027-05-28
+
+# The UI is a node folder below the root: blueprint renders it as the just module `frontend` (`frontend::lint`, ...).
+[[module]]
+path = "frontend"
+stack = "node"
+
+# The Python stack (ADR 0034). The MCP server is built through the shelf's mcp-bridge
+# (`fastmcp_server_from_components`), never a literal `FastMCP(` call, so blueprint's detection misses it:
+# declared here so docs/agents/mcp.md stays linked.
+[[module]]
+path = "backend"
+stack = "python"
+frameworks = ["mcp"]
+
+[profile.frameworks]
+mcp = "backend"
+
+# The values docs/agents/*.md is rendered with (`blueprint gate render`; never edit those files).
+# a2kay's own additions to them live in AGENTS.md, "Repo additions to docs/agents".
+[agents]
+toolchain_tool = "uv"
+toolchain_run = "`uv sync` (from `backend/`; `just install` on a fresh clone)"
+formatter_tool = "ruff format"
+formatter_run = "`just check` (`lint-changed`)"
+linter_tool = "ruff check"
+linter_run = "`just check` (`lint-changed`); `just lint` over everything"
+types_tool = "pyrefly (preset `strict`)"
+types_run = "`just typecheck`"
+spelling_tool = "codespell"
+spelling_run = "`just check` (`lint-changed`)"
+dependencies_tool = "deptry, `uv lock --check`"
+dependencies_run = "`just deps`"
+tests_tool = "pytest through gate-runner, one unit per domain"
+tests_run = "`just test`"
+coverage_tool = "none"
+coverage_run = "no floor declared: a skipped unit passed on the same input (AGENTS.md §1)"
+architecture_tool = "import-linter"
+architecture_run = "`just arch`"
+hooks_tool = "prek"
+hooks_run = "`.config/pre-commit-config.yaml`"
+inner_loop = "uv run pytest -n auto -m \"not slow\" tests/usecases   # from backend/: the scenarios, no gate"
+scenario_dir = "backend/tests/usecases/"
+unit_dir = "backend/tests/"
+architecture_dir = "backend/pyproject.toml [tool.importlinter], guarded by backend/tests/test_layer_contract.py"
+layer_config = "backend/pyproject.toml [tool.importlinter]"
+glossary_file = "CONTEXT.md"
+hot_files = "backend/src/a2kay/app.py, backend/src/a2kay/serve.py, backend/pyproject.toml"
+core = "backend/src/a2kay/core/"
+mcp_root = "backend/"

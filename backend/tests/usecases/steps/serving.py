@@ -15,7 +15,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx
 from any_proc.testing import kill_group, start_child
@@ -36,7 +36,10 @@ from a2kay.transport.stage_log import log_stages
 from tests.usecases.steps.jobs import wait_until
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from mcp_steps import ClientSlice
 
     from a2kay.services.search.model_cache import FileProgress
     from a2kay.transport.readiness import Event, Stage
@@ -53,7 +56,7 @@ def _url(agent: Agent) -> str:
     return f"http://127.0.0.1:{agent.port}/mcp/"
 
 
-def _http_client(agent: Agent, name: str) -> Client[Any]:
+def _http_client(agent: Agent, name: str) -> Client[StreamableHttpTransport]:
     transport = StreamableHttpTransport(_url(agent))
     return Client(transport, client_info=Implementation(name=name, version="1"), init_timeout=_HANDSHAKE_WAIT)
 
@@ -107,10 +110,10 @@ def _ready(agent: Agent, *, starting: bool = False) -> bool:
 
 @given("the first HTTP health probe sees a closed listener")
 def _first_health_probe_refused(agent: Agent) -> None:
-    original = urllib.request.OpenerDirector.open
+    original: Callable[..., object] = urllib.request.OpenerDirector.open
     refused = False
 
-    def open_(opener: Any, url: Any, *args: Any, **kwargs: Any) -> Any:
+    def open_(opener: object, url: object, *args: object, **kwargs: object) -> object:
         nonlocal refused
         if not refused and url == f"http://127.0.0.1:{agent.port}/healthz":
             refused = True
@@ -321,12 +324,13 @@ def _browser_headers(agent: Agent, host: str | None, origin: str | None, page: s
     return headers
 
 
-def _owner_call(agent: Agent, verb: str, arguments: dict[str, Any], headers: dict[str, str]) -> httpx.Response:
+def _owner_call(agent: Agent, verb: str, arguments: dict[str, object], headers: dict[str, str]) -> httpx.Response:
     """One call of the owner API as the UI makes it: the document says whether the verb is a GET of flat arguments or a POST."""
     base = f"http://127.0.0.1:{agent.port}"
     operation = httpx.get(f"{base}/openapi.json").json()["paths"].get(f"/v1/{verb}", {})
-    if "get" in operation and not any(isinstance(value, dict | list) for value in arguments.values()):
-        return httpx.get(f"{base}/v1/{verb}", params=arguments, headers=headers)
+    flat = {key: value for key, value in arguments.items() if value is None or isinstance(value, str | int | float | bool)}
+    if "get" in operation and len(flat) == len(arguments):
+        return httpx.get(f"{base}/v1/{verb}", params=flat, headers=headers)
     return httpx.post(f"{base}/v1/{verb}", json=arguments, headers=headers)
 
 
@@ -395,7 +399,7 @@ _CONNECT_TIMEOUT_SECONDS = 60.0
 def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
     assert actor not in agent.sessions, f"{actor} is already connected"
 
-    def make() -> Client[Any]:
+    def make() -> ClientSlice:
         if route == "http":
             return _http_client(agent, client)
         argv = shlex.split(agent.substitute(route))
@@ -409,7 +413,6 @@ def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
         session = make()
         try:
             agent.runner.run(asyncio.wait_for(session.__aenter__(), timeout=_CONNECT_TIMEOUT_SECONDS))
-            break
         except (RuntimeError, McpError, TimeoutError):
             if attempt == _HANDSHAKE_TRIES - 1:
                 from sse_starlette import sse  # noqa: PLC0415
@@ -417,7 +420,9 @@ def _connects(agent: Agent, actor: str, client: str, route: str) -> None:
                 state = f"AppStatus.should_exit={sse.AppStatus.should_exit}, SIGTERM handler={signal.getsignal(signal.SIGTERM)!r}"
                 msg = f"{_HANDSHAKE_TRIES} handshakes failed ({state})"
                 raise AssertionError(msg) from None
-    agent.sessions[actor] = session
+        else:
+            agent.sessions[actor] = session
+            break
 
 
 @when(parsers.re(r"the server (?P<event>stops|starts)$"))

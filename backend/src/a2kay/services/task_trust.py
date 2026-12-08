@@ -8,7 +8,7 @@ a record from starting an agent, because the sentence has to be in the call's ow
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.call_context import CLI_PRINCIPAL, is_job
 from a2kay.core.typed_errors import TrustRaiseError
@@ -22,7 +22,7 @@ KIND = "task"
 PROPOSED = "proposed"
 
 
-def filed_by_job(call: Call | None, kind: str, sent: Mapping[str, Any], said: Mapping[str, Any]) -> dict[str, Any]:
+def filed_by_job(call: Call | None, kind: str, sent: Mapping[str, object], said: Mapping[str, object]) -> dict[str, object]:
     """``sent`` for a create: a job's task is ``proposed`` whether or not it said so; another status is refused."""
     if kind != KIND or not is_job(call):
         return dict(sent)
@@ -32,7 +32,9 @@ def filed_by_job(call: Call | None, kind: str, sent: Mapping[str, Any], said: Ma
     return {**sent, "status": PROPOSED}
 
 
-def refuse_undecided_move(call: Call | None, ref: str, held: Mapping[str, Any], changed: Mapping[str, Any], owner_said: str | None) -> None:
+def refuse_undecided_move(
+    call: Call | None, ref: str, held: Mapping[str, object], changed: Mapping[str, object], owner_said: str | None
+) -> None:
     """Refuse a status change nobody decided: a job's, or an agent's on a ``proposed`` task without the owner's words."""
     if not ref.startswith(f"{KIND}/") or "status" not in changed or call is None or call.principal == CLI_PRINCIPAL:
         return

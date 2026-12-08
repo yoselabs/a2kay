@@ -1,7 +1,7 @@
-"""Provider selection — a2kay's registry policy over the `anyllm` package (ADR 0019).
+"""Provider selection — a2kay's registry policy over the `any-llm` package (ADR 0019).
 
-The adapters + factory live in `anyllm`; a2kay owns two things here: reading its
-machine-local ``registry.yml`` (config policy) and translating `anyllm`'s
+The adapters + factory live in `any-llm`; a2kay owns two things here: reading its
+machine-local ``registry.yml`` (config policy) and translating `any-llm`'s
 ``AnyLLMError`` into a2kay's typed errors at the seam (so the error dispatcher and
 `ctx.llm` callers keep seeing ``NoProviderError`` / ``LLMError``).
 
@@ -20,21 +20,21 @@ import asyncio
 import os
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
-from anyllm import AnyLLMError, build_adapter
-from anyllm.select import DEFAULT_PROVIDER
+from any_llm import AnyLLMError, build_adapter
+from any_llm.select import DEFAULT_PROVIDER
 from ruamel.yaml import YAML
 
 from a2kay.core.typed_errors import LLMError, NoProviderError
 
 if TYPE_CHECKING:
-    from anyllm import LLMProvider
+    from any_llm import LLMProvider
 
 _yaml = YAML(typ="safe")
 
 
-def _read_llm_config(registry_path: Path) -> dict[str, Any]:
+def _read_llm_config(registry_path: Path) -> dict[str, object]:
     if not registry_path.exists():
         return {}
     data = _yaml.load(registry_path.read_text(encoding="utf-8"))
@@ -46,11 +46,11 @@ def _read_llm_config(registry_path: Path) -> dict[str, Any]:
 class LLMAdapter(Protocol):
     """a2kay's own LLM seam type — the *sync* contract ``ctx.llm`` exposes to jobs.
 
-    Previously this name was re-exported straight from `anyllm`. It is declared
-    here now because a2kay's seam is deliberately narrower than `anyllm`'s
+    Previously this name was re-exported straight from `any-llm`. It is declared
+    here now because a2kay's seam is deliberately narrower than `any-llm`'s
     provider protocol (sync, flat prompt, plain ``str``) and no longer coincides
-    with it: `anyllm` v0.2.0 went async + structured. Owning the type keeps the
-    job-facing contract stable across `anyllm` releases and keeps the sync/async
+    with it: `any-llm` (then named `anyllm`) v0.2.0 went async + structured. Owning the type keeps the
+    job-facing contract stable across `any-llm` releases and keeps the sync/async
     translation in exactly one place (:class:`_A2kayLLMAdapter`).
     """
 
@@ -66,9 +66,9 @@ class LLMAdapter(Protocol):
 
 
 class _A2kayLLMAdapter:
-    """Wrap an `anyllm` provider, translating ``AnyLLMError`` → a2kay ``LLMError``.
+    """Wrap an `any-llm` provider, translating ``AnyLLMError`` → a2kay ``LLMError``.
 
-    Also the sync/async bridge. `anyllm` v0.2.0 replaced the sync
+    Also the sync/async bridge. `any-llm` (then named `anyllm`) v0.2.0 replaced the sync
     ``LLMAdapter.complete(prompt) -> str`` with an async
     ``LLMProvider.complete(*, user, ...) -> Completion``. a2kay's job surface is
     deliberately synchronous (jobs are plain sync functions run in a subprocess;
@@ -99,13 +99,13 @@ _WELL_KNOWN_CLI_DIRS = ("~/.local/bin", "~/.claude/local", "/opt/homebrew/bin", 
 _CLI_PROGRAMS = {"claude-code-cli": "claude", "codex-cli": "codex"}
 
 
-def _cli_dirs(cfg: dict[str, Any]) -> list[str]:
+def _cli_dirs(cfg: dict[str, object]) -> list[str]:
     configured = cfg.get("cli_dirs")
     extra: list[str] = [str(d) for d in cast("list[object]", configured)] if isinstance(configured, list) else []
     return [str(Path(d).expanduser()) for d in (*extra, *_WELL_KNOWN_CLI_DIRS)]
 
 
-def _env_with_cli(cfg: dict[str, Any], cli: str) -> dict[str, str]:
+def _env_with_cli(cfg: dict[str, object], cli: str) -> dict[str, str]:
     """A copy of the process environment whose PATH reaches the provider's program (``cli``) when a2kay can find it.
 
     A server started by launchd or from a cron-like parent inherits a bare PATH; the CLI's folder is

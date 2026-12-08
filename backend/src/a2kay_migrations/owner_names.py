@@ -167,7 +167,7 @@ def _profile_names(profile: Path) -> list[str]:
             found.append(value)
     aliases = raw.get("aliases")
     if isinstance(aliases, list):
-        found.extend(a for a in aliases if isinstance(a, str))
+        found.extend(a for a in cast("list[object]", aliases) if isinstance(a, str))
     elif isinstance(aliases, str):
         found.append(aliases)
     return found
@@ -191,6 +191,6 @@ def _people(vault_root: Path) -> list[Person]:
             continue
         if isinstance(raw, dict) and raw.get("type") == "person" and isinstance(raw.get("title"), str):
             aliases = raw.get("aliases")
-            kept = tuple(a for a in aliases if isinstance(a, str)) if isinstance(aliases, list) else ()
+            kept = tuple(a for a in cast("list[object]", aliases) if isinstance(a, str)) if isinstance(aliases, list) else ()
             out.append(Person(path.parent.name, raw["title"], kept))
     return out

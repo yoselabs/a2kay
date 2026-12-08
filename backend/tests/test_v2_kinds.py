@@ -6,7 +6,7 @@ live and what links them, against the shipped plugins.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -36,7 +36,7 @@ class _Kb:
         )
         self.project = self.store.create("project", id_="7", fields={"title": "Acme"}, body="Notes.\n").entity
 
-    def make(self, type_: str, parent: Entity | None = None, **fields: Any) -> Entity:
+    def make(self, type_: str, parent: Entity | None = None, /, **fields: object) -> Entity:
         if type_ == "decision" and "decided_by" not in fields:
             fields["decided_by"] = _link(self.store.create("person", fields={"title": "Ada Quill"}).entity)
         if type_ in {"decision", "question", "assessment", "option"} and not {"derived_from", "source_lost"} & fields.keys():
@@ -46,7 +46,7 @@ class _Kb:
             fields["derived_from"] = [_link(self.store.create("source", fields={"title": f"Log for {fields.get('title')}"}).entity)]
         return self.store.create(type_, parent=parent.ref if parent else None, fields=fields, body="Notes.\n").entity
 
-    def refused(self, type_: str, parent: Entity | None = None, **fields: Any) -> str:
+    def refused(self, type_: str, parent: Entity | None = None, /, **fields: object) -> str:
         with pytest.raises(A2KayError) as exc:
             self.make(type_, parent, **fields)
         return str(exc.value)
@@ -110,7 +110,7 @@ def test_option_evidence_is_only_assessments(kb: _Kb) -> None:
 )
 def test_the_old_relation_names_are_undeclared(kb: _Kb, kind: str, old: str) -> None:
     assessment = kb.make("assessment", kb.project, title="Something holds")
-    fields: dict[str, Any] = {"title": "X", old: [_link(assessment)]}
+    fields: dict[str, object] = {"title": "X", old: [_link(assessment)]}
     if kind == "observation":
         fields["date"] = "2026-09-01"
     assert "undeclared_field" in kb.refused(kind, kb.project, **fields)
@@ -131,7 +131,7 @@ def test_the_old_relation_names_are_undeclared(kb: _Kb, kind: str, old: str) -> 
         "a-observation-needs-a-date",
     ],
 )
-def test_a_kind_refuses_a_write_breaking_its_rule(kb: _Kb, kind: str, in_project: bool, fields: dict[str, Any], code: str) -> None:
+def test_a_kind_refuses_a_write_breaking_its_rule(kb: _Kb, kind: str, in_project: bool, fields: dict[str, object], code: str) -> None:
     assert code in kb.refused(kind, kb.project if in_project else None, **fields)
 
 
@@ -191,7 +191,7 @@ def test_a_bounded_project_inside_an_ongoing_one(kb: _Kb) -> None:
     ],
     ids=["may-carry-a-relationship", "may-say-where-they-are"],
 )
-def test_a_person_keeps_an_optional_field(kb: _Kb, fields: dict[str, Any], key: str, expected: Any) -> None:
+def test_a_person_keeps_an_optional_field(kb: _Kb, fields: dict[str, object], key: str, expected: object) -> None:
     person = kb.make("person", title="Sam Okoro", **fields)
     assert kb.store.get(person.ref).fields[key] == expected
 
@@ -221,7 +221,7 @@ def test_an_org_relationship_is_one_of_four(kb: _Kb) -> None:
 @pytest.mark.parametrize("field", ["about", "related", "derived_from"])
 def test_a_base_link_field_is_an_edge_named_after_it(kb: _Kb, field: str) -> None:
     source = kb.make("source", title="Acme annual report")
-    fields: dict[str, Any] = {"title": "Sam Okoro", field: [_link(source)]}
+    fields: dict[str, object] = {"title": "Sam Okoro", field: [_link(source)]}
     person = kb.make("person", None, **fields)
     edges = [e for e in kb.v.graph.backlinks(str(source.ref)) if e.source_uri == str(person.ref)]
     assert [e.edge_type for e in edges] == [field]

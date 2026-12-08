@@ -25,7 +25,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, time
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2effect import AppError
 from partial_time import interval
@@ -247,11 +247,15 @@ class QueryShape:
         return root in self._opaque or ("." in name and name not in self._fields)
 
 
-def _finding(check: str, field: str, reason: str, **more: Any) -> dict[str, Any]:
+#: What a compiled ``Predicate`` carries: a span for a time, a float for a number, a tuple of class members, text otherwise.
+type _PredicateValue = str | float | tuple[datetime, datetime] | tuple[str, ...]
+
+
+def _finding(check: str, field: str, reason: str, **more: object) -> dict[str, object]:
     return {"check": check, "field": field, "reason": reason, **more}
 
 
-def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, object] | dict[str, Any]:  # noqa: PLR0911 — one exit per field kind
+def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, _PredicateValue] | dict[str, object]:  # noqa: PLR0911 — one exit per field kind
     """The value as the store compares it, or the finding that refuses it."""
     kind = field.kind
     if field.is_link:
@@ -284,14 +288,14 @@ def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
     return kind, value
 
 
-def _link_value(name: str, op: Operator, value: str) -> tuple[ValueKind, object] | dict[str, Any]:
+def _link_value(name: str, op: Operator, value: str) -> tuple[ValueKind, _PredicateValue] | dict[str, object]:
     """The entity a link field's value names; the caller resolves the ref or name to a uri, loudly."""
     if op not in {"=", "!="}:
         return _finding("bad_operator", name, f"{name} links to an entity; only = and != apply", value=value, allowed=["=", "!="])
     return "link", value
 
 
-def _class_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, object] | dict[str, Any]:
+def _class_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, _PredicateValue] | dict[str, object]:
     """``@<class>``: the class's values, or the finding naming the classes there are."""
     classes = field.classes or {}
     members = classes.get(value.removeprefix(CLASS_PREFIX))
@@ -304,18 +308,18 @@ def _class_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
     return "any", tuple(members)
 
 
-def _entries(where: Mapping[str, Any]) -> tuple[list[tuple[str, Operator, Any]], list[dict[str, Any]]]:
+def _entries(where: Mapping[str, object]) -> tuple[list[tuple[str, Operator, object]], list[dict[str, object]]]:
     """``where`` as ``(field, operator, value)``: ``{"when>=": v}`` and ``{"when": {">=": v}}``
     spell the same condition (mcp-feedback r3 §3: only the first was accepted)."""
-    out: list[tuple[str, Operator, Any]] = []
-    findings: list[dict[str, Any]] = []
+    out: list[tuple[str, Operator, object]] = []
+    findings: list[dict[str, object]] = []
     for key, value in where.items():
         m = _KEY.match(key)
         name, op = (m["field"], cast("Operator", m["op"] or "=")) if m else (key, cast("Operator", "="))
         if not isinstance(value, Mapping):
             out.append((name, op, value))
             continue
-        for inner, v in cast("Mapping[str, Any]", value).items():
+        for inner, v in cast("Mapping[str, object]", value).items():
             if m is None or m["op"] or inner not in _OPERATORS:
                 allowed = sorted(_OPERATORS)
                 reason = f"{inner!r} is not an operator; use one of {', '.join(allowed)}"
@@ -329,7 +333,7 @@ def _entries(where: Mapping[str, Any]) -> tuple[list[tuple[str, Operator, Any]],
 _OPERATORS = frozenset({"=", "!=", ">=", ">", "<=", "<"})
 
 
-def _as_text(value: Any) -> str | None:
+def _as_text(value: object) -> str | None:
     """A JSON scalar as the text the store compares; ``None`` for anything else."""
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -338,7 +342,7 @@ def _as_text(value: Any) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def compile_where(shape: QueryShape, where: Mapping[str, Any] | None) -> list[Predicate]:
+def compile_where(shape: QueryShape, where: Mapping[str, object] | None) -> list[Predicate]:
     """Each ``where`` entry as a typed predicate; every refusal at once, in one error.
 
     A value may be text, a number, true/false, or null: ``{"x": null}`` matches an entity
@@ -376,13 +380,13 @@ def compile_where(shape: QueryShape, where: Mapping[str, Any] | None) -> list[Pr
             findings.append(typed)
             continue
         kind, typed_value = typed
-        predicates.append(Predicate(name, op, kind, cast("str | float | tuple[Any, Any]", typed_value)))
+        predicates.append(Predicate(name, op, kind, typed_value))
     if findings:
         raise _invalid_filter(shape.type_, findings)
     return predicates
 
 
-def class_skipped_fields(shape: QueryShape, where: Mapping[str, Any] | None) -> dict[str, list[str]]:
+def class_skipped_fields(shape: QueryShape, where: Mapping[str, object] | None) -> dict[str, list[str]]:
     """Per field ``where`` gives a lifecycle class, the kinds in scope the class matches nothing of."""
     entries, _ = _entries(where or {})
     out: dict[str, list[str]] = {}
@@ -393,14 +397,14 @@ def class_skipped_fields(shape: QueryShape, where: Mapping[str, Any] | None) -> 
     return out
 
 
-def filtered_fields(where: Mapping[str, Any] | None) -> list[str]:
+def filtered_fields(where: Mapping[str, object] | None) -> list[str]:
     """The fields ``where`` needs an entity to hold, in order: every one it names but those
     it asks to be missing (``{"due": null}``), which an entity of a kind without them matches."""
     entries, _ = _entries(where or {})
     return list(dict.fromkeys(name for name, op, raw in entries if not (raw is None and op == "=")))
 
 
-def echo_where(where: Mapping[str, Any] | None, predicates: Sequence[Predicate]) -> list[str]:
+def echo_where(where: Mapping[str, object] | None, predicates: Sequence[Predicate]) -> list[str]:
     """How each ``where`` entry was read, one line each: what a page that found nothing says
     it looked for. ``predicates`` are :func:`compile_where`'s, in its order (a link's value
     resolved to the entity's uri): a lifecycle class reads as its values, a time as the
@@ -409,7 +413,7 @@ def echo_where(where: Mapping[str, Any] | None, predicates: Sequence[Predicate])
     return [_echo(name, op, raw, predicate) for (name, op, raw), predicate in zip(entries, predicates, strict=False)]
 
 
-def _echo(name: str, op: Operator, raw: Any, predicate: Predicate) -> str:
+def _echo(name: str, op: Operator, raw: object, predicate: Predicate) -> str:
     value = predicate.value
     if predicate.kind == "present":
         return f"{name} {'missing' if predicate.op == '!=' else 'present'}"
@@ -431,7 +435,7 @@ def _moment(at: datetime) -> str:
     return at.date().isoformat() if at.time() == time(0) else at.isoformat()
 
 
-def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> InvalidFilterError:
+def _invalid_filter(type_: str | None, findings: Sequence[dict[str, object]]) -> InvalidFilterError:
     first = findings[0]
     msg = f"{type_ or 'query'}: {first['reason']}"
     return InvalidFilterError(
@@ -445,6 +449,23 @@ def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> In
 ROUTE_VERBS = frozenset({"find", "intro", "read"})
 
 
+def _find_route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | None:
+    """A ``find`` route's arguments, each of the shape ``find`` takes, then through ``find``'s own checks (which raise)."""
+    type_, where, order = (route.args.get(key) for key in ("type", "where", "order"))
+    kinds = [type_] if isinstance(type_, str) else type_
+    names = [name for name in kinds if isinstance(name, str)] if isinstance(kinds, list) else None
+    if type_ is not None and (names is None or names != kinds):
+        return f"a find route's type must be a kind name or a list of them, not {type_!r}"
+    if where is not None and not isinstance(where, dict):
+        return f"a find route's where must be a mapping, not {where!r}"
+    if order is not None and not isinstance(order, str):
+        return f"a find route's order must be a string, not {order!r}"
+    shape = QueryShape(schemas, names)
+    compile_where(shape, where)
+    compile_order(shape, order)
+    return None
+
+
 def route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | None:
     """Why a kind's ``route`` would not run on these kinds, or ``None``: the closed world, applied to a
     declaration. A ``find`` route's ``type``, ``where`` and ``order`` go through the checks a ``find`` applies
@@ -453,10 +474,8 @@ def route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | 
         return f"{route.verb!r} is not a read verb ({', '.join(sorted(ROUTE_VERBS))})"
     try:
         if route.verb == "find":
-            shape = QueryShape(schemas, route.args.get("type"))
-            compile_where(shape, route.args.get("where"))
-            compile_order(shape, route.args.get("order"))
-        elif route.verb == "intro":
+            return _find_route_problem(schemas, route)
+        if route.verb == "intro":
             return _intro_route_problem(schemas, route)
     except AppError as exc:
         return str(exc)
@@ -471,7 +490,11 @@ def _intro_route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) ->
         ("kind" in route.args, "intro uses kinds arrays; singular kind is retired"),
         (
             named is not None
-            and (not isinstance(named, list) or not named or any(not isinstance(k, str) or k not in registered for k in named)),
+            and (
+                not isinstance(named, list)
+                or not named
+                or any(not isinstance(k, str) or k not in registered for k in cast("list[object]", named))
+            ),
             "intro kinds must be a nonempty array of canonical registered kinds",
         ),
         (sum(key in route.args for key in ("view", "plugin", "kinds")) > 1, "intro view, plugin and kinds are mutually exclusive"),

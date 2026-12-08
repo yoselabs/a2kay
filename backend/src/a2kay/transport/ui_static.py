@@ -13,20 +13,14 @@ Only the file kinds in :data:`TYPES` are served, and only from directly under ``
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import EntityURI
 from a2kay.core.web_base import forwarded_prefix
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, MutableMapping
-
-    type Scope = MutableMapping[str, Any]
-    type Message = MutableMapping[str, Any]
-    type Receive = Callable[[], Awaitable[Message]]
-    type Send = Callable[[Message], Awaitable[None]]
-    type ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
+    from starlette.types import ASGIApp, Receive, Scope, Send
 
 
 def ui_root() -> Path:

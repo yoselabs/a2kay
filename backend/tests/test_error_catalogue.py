@@ -13,6 +13,7 @@ import pytest
 from a2effect import codes
 
 from a2kay.core import typed_errors as te
+from tests._helpers import as_map
 
 #: The catalogue, as design D4 lists it. The consumer subset first, then operator codes.
 CONSUMER = frozenset(
@@ -168,4 +169,4 @@ def test_the_root_cannot_be_raised() -> None:
 def test_no_error_carries_a_reason_on_the_wire() -> None:
     env = te.IdExistsError("id_exists: person/robin-vale", details={"ref": "person/robin-vale"}).to_envelope_dict()
     assert env["code"] == "id_exists"
-    assert "reason" not in env["details"]
+    assert "reason" not in as_map(env["details"])

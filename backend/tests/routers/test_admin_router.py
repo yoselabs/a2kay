@@ -15,7 +15,7 @@ from a2kay.core.vault_format import VAULT_FORMAT
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditEntry, AuditStore
-from tests._helpers import run
+from tests._helpers import as_str, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -141,7 +141,7 @@ def test_audit_log_readback(tmp_path: Path) -> None:
     admin, entity, _ = _setup(tmp_path)
     run(entity.create(type_="project", id_="1", title="P", body="Notes.\n"))
     rows = run(admin.audit_log(verb="entity.create"))
-    assert any(r["verb"] == "entity.create" and r["result"].startswith(("ok", "warn")) for r in rows)
+    assert any(r["verb"] == "entity.create" and as_str(r["result"]).startswith(("ok", "warn")) for r in rows)
 
 
 def test_audit_log_lists_a_time_window(tmp_path: Path) -> None:
@@ -155,7 +155,7 @@ def test_audit_log_lists_a_time_window(tmp_path: Path) -> None:
     window = run(admin.audit_log(since="2026-07-01T09:30:00Z", until="2026-07-01T10:30:00Z"))
     assert [r["verb"] for r in window] == ["v10"]
     naive = run(admin.audit_log(since="2026-07-01T10:30:00"))
-    assert [r["verb"] for r in naive if r["verb"].startswith("v")] == ["v11"]
+    assert [r["verb"] for r in naive if as_str(r["verb"]).startswith("v")] == ["v11"]
     with pytest.raises(InvalidArgumentError):
         run(admin.audit_log(until="yesterday"))
 

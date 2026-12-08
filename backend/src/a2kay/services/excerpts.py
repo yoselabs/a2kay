@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from lean_wire import is_empty
 
@@ -96,29 +96,29 @@ def _excerpt_field(schema: EntityType) -> str | None:
     return next((f.name for f in schema.fields if f.node_kind == EXCERPT_KIND), None)
 
 
-def _items(fields: Mapping[str, Any], name: str) -> list[Mapping[str, Any]]:
+def _items(fields: Mapping[str, object], name: str) -> list[Mapping[str, object]]:
     raw = fields.get(name)
     items: list[object] = cast("list[object]", raw) if isinstance(raw, list) else []
-    return [cast("Mapping[str, Any]", i) for i in items if isinstance(i, dict)]
+    return [cast("Mapping[str, object]", i) for i in items if isinstance(i, dict)]
 
 
-def _cited(fields: Mapping[str, Any]) -> list[str]:
+def _cited(fields: Mapping[str, object]) -> list[str]:
     return _anchors(fields, CITED)
 
 
-def _anchors(fields: Mapping[str, Any], name: str) -> list[str]:
+def _anchors(fields: Mapping[str, object], name: str) -> list[str]:
     """The records ``name`` (a link field) holds, as the anchors a quote's ``record`` is compared with."""
     raw = fields.get(name)
     values = cast("list[object]", raw) if isinstance(raw, list) else [raw]
     return [a for v in values if (a := _anchor(v)) is not None]
 
 
-def _quotable(fields: Mapping[str, Any]) -> list[str]:
+def _quotable(fields: Mapping[str, object]) -> list[str]:
     """Every record an excerpt may name: the ones the entity was stated in, then the ones it rests on."""
     return list(dict.fromkeys([*_cited(fields), *(a for f in RESTED_ON for a in _anchors(fields, f))]))
 
 
-def refusals(schema: EntityType, fields: Mapping[str, Any]) -> list[Finding]:
+def refusals(schema: EntityType, fields: Mapping[str, object]) -> list[Finding]:
     """``invalid_value`` for an excerpt of a record the entity neither cites nor rests on, and for an ``at`` that is no position."""
     name = _excerpt_field(schema)
     if name is None:
@@ -146,7 +146,7 @@ def _escape_reasons(schema: EntityType) -> str:
     return ", ".join(spec.enum or ()) if spec is not None else ""
 
 
-def _received(name: str, items: Sequence[Mapping[str, Any]]) -> str:
+def _received(name: str, items: Sequence[Mapping[str, object]]) -> str:
     """What the write got in ``name``, so a refusal never reads as if the excerpts were not seen."""
     if not items:
         return f"no {name} given"

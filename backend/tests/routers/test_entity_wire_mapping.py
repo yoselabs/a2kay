@@ -9,7 +9,7 @@ rows of `tests/routers/test_entity_args.py`; what a write and a read carry is pi
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -21,11 +21,12 @@ from a2kay.core.typed_errors import VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import Attach, EntityRead, ProjectionInfo
-from tests._helpers import decider, run
+from tests._helpers import as_map, as_sent, as_str, decider, dig, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
 
 ACME = "Projects/007-acme/README.md"
 
@@ -48,9 +49,9 @@ def _read(router: EntityRouter, ref: str = "project/7") -> EntityRead:
 @pytest.mark.parametrize("argument", ["slug", "args", "frontmatter", "path", "file_path"])
 def test_create_takes_no_storage_arguments(tmp_path: Path, argument: str) -> None:
     router, _ = _router(tmp_path)
-    extra: dict[str, Any] = {argument: "x"}
+    extra: dict[str, object] = {argument: "x"}
     with pytest.raises(TypeError):
-        run(router.create(type_="decision", fields=decider(router), parent="project/7", title="X", **extra))
+        run(as_sent(router.create, type_="decision", fields=decider(router), parent="project/7", title="X", **extra))
 
 
 # --- out ----------------------------------------------------------------------------
@@ -140,7 +141,7 @@ def test_the_envelope_and_the_store_agree_on_an_attachments_projection(tmp_path:
     (att,) = _read(router).meta.attachments
     assert att.projection == ProjectionInfo(status="pending")
     stored = frontmatter_io.read(vault / ACME).frontmatter
-    assert stored["attachments"][0]["projection"] == {"status": "pending"}
+    assert dig(stored, "attachments", 0, "projection") == {"status": "pending"}
     assert "projection" not in _read(router).fields
 
 
@@ -153,12 +154,12 @@ def test_a_version_conflict_carries_the_current_entity_without_its_body(tmp_path
     run(router.update(ref="project/7", version=stale, fields={"status": "moved-on"}))
     with pytest.raises(VersionConflictError) as exc:
         run(router.update(ref="project/7", version=stale, fields={"status": "mine"}))
-    current = exc.value.details["current"]
+    current = as_map(exc.value.details["current"])
     now = _read(router).model_dump(mode="json")
     assert "body" not in current
     assert current["body_sha256"] == hashlib.sha256((now["body"] or "").encode()).hexdigest()
     assert {k: v for k, v in current.items() if k != "body_sha256"} == {k: v for k, v in now.items() if k != "body"}
-    assert current["meta"]["version"] == _read(router).meta.version
+    assert dig(current, "meta", "version") == _read(router).meta.version
 
 
 def test_a_version_sent_as_a_part_token_without_its_suffix_is_named(tmp_path: Path) -> None:
@@ -166,7 +167,7 @@ def test_a_version_sent_as_a_part_token_without_its_suffix_is_named(tmp_path: Pa
     token = version_.partial(_read(router).meta.version)
     with pytest.raises(VersionConflictError) as exc:
         run(router.update(ref="project/7", version=token.removesuffix("~part"), fields={"status": "mine"}))
-    assert "~part" in exc.value.details["note"]
+    assert "~part" in as_str(exc.value.details["note"])
     assert "~part" in (exc.value.hint or "")
 
 

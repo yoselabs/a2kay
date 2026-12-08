@@ -52,12 +52,12 @@ from typing import TYPE_CHECKING
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import structured
+from tests._helpers import as_map, as_str, dig, structured
 from tests._vault import init_and_build
 from tests.contracts._surface import TOOLS, compact, components, tool_list
 
 if TYPE_CHECKING:
-    from typing import Any
+    from fastmcp.client.client import CallToolResult
 
 SNAPSHOT = Path(__file__).parent / "mcp_tool_list.snapshot.json"
 #: The budget every agent context pays for a2kay's tool list.
@@ -76,8 +76,17 @@ HINTS: dict[str, tuple[bool, bool, bool]] = {
 }
 
 
-def _tools(tmp_path: Path) -> list[dict[str, Any]]:
+def _tools(tmp_path: Path) -> list[dict[str, object]]:
     return tool_list(components(tmp_path))
+
+
+def _properties(tool: dict[str, object]) -> dict[str, object]:
+    """The parameters a tool's input schema declares."""
+    return as_map(as_map(tool["inputSchema"])["properties"])
+
+
+def _description(tool: dict[str, object]) -> str:
+    return as_str(tool.get("description") or "")
 
 
 def test_exactly_the_eight_tools(tmp_path: Path) -> None:
@@ -86,7 +95,7 @@ def test_exactly_the_eight_tools(tmp_path: Path) -> None:
 
 def test_no_tool_name_carries_a_router_prefix(tmp_path: Path) -> None:
     prefixes = ("entity_", "graph_", "meta_", "search_", "admin_", "ontology_")
-    assert [t["name"] for t in _tools(tmp_path) if t["name"].startswith(prefixes)] == []
+    assert [t["name"] for t in _tools(tmp_path) if as_str(t["name"]).startswith(prefixes)] == []
 
 
 def test_no_tool_publishes_an_output_schema(tmp_path: Path) -> None:
@@ -95,8 +104,8 @@ def test_no_tool_publishes_an_output_schema(tmp_path: Path) -> None:
 
 def test_every_tool_carries_the_four_annotations(tmp_path: Path) -> None:
     for tool in _tools(tmp_path):
-        notes = tool["annotations"]
-        read_only, destructive, idempotent = HINTS[tool["name"]]
+        notes = as_map(tool["annotations"])
+        read_only, destructive, idempotent = HINTS[as_str(tool["name"])]
         assert notes["readOnlyHint"] is read_only, tool["name"]
         assert notes["destructiveHint"] is destructive, tool["name"]
         assert notes["idempotentHint"] is idempotent, tool["name"]
@@ -104,11 +113,11 @@ def test_every_tool_carries_the_four_annotations(tmp_path: Path) -> None:
 
 
 def test_every_tool_has_a_description(tmp_path: Path) -> None:
-    assert [t["name"] for t in _tools(tmp_path) if not (t.get("description") or "").strip()] == []
+    assert [t["name"] for t in _tools(tmp_path) if not _description(t).strip()] == []
 
 
 def test_find_says_what_a_degraded_or_compact_text_page_carries(tmp_path: Path) -> None:
-    find = next(t for t in _tools(tmp_path) if t["name"] == "find")["description"]
+    find = _description(next(t for t in _tools(tmp_path) if t["name"] == "find"))
     for phrase in ("semantic off|partial", "a text row adds match, missing"):
         assert phrase in find, phrase
 
@@ -121,21 +130,21 @@ def test_the_tool_list_fits_the_budget(tmp_path: Path) -> None:
 def test_a_vault_that_enforces_sensitivity_offers_the_opt_in_inside_the_same_budget(tmp_path: Path) -> None:
     # Off is the default (ADR 0077) and what the snapshot pins; on adds `sensitive` to find and read, and must fit the same 12,500 B.
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", sensitivity=True)
-    tools = {t["name"]: t for t in tool_list(c)}
-    assert all("sensitive" in tools[name]["inputSchema"]["properties"] for name in ("find", "read"))
+    tools = {as_str(t["name"]): t for t in tool_list(c)}
+    assert all("sensitive" in _properties(tools[name]) for name in ("find", "read"))
     assert len(compact(list(tools.values())).encode()) <= BUDGET
 
 
 def test_a_vault_that_does_not_enforce_sensitivity_offers_no_opt_in(tmp_path: Path) -> None:
-    tools = {t["name"]: t for t in _tools(tmp_path)}
+    tools = {as_str(t["name"]): t for t in _tools(tmp_path)}
     for name in ("find", "read"):
-        assert "sensitive" not in tools[name]["inputSchema"]["properties"]
-        assert "withheld" not in tools[name]["description"].lower().replace("a bad or withheld one", "")
-        assert "`sensitive`" not in tools[name]["description"]
+        assert "sensitive" not in _properties(tools[name])
+        assert "withheld" not in _description(tools[name]).lower().replace("a bad or withheld one", "")
+        assert "`sensitive`" not in _description(tools[name])
 
 
 def test_the_tool_list_is_the_committed_snapshot(tmp_path: Path) -> None:
-    served = json.loads(compact(sorted(_tools(tmp_path), key=lambda t: t["name"])))
+    served = json.loads(compact(sorted(_tools(tmp_path), key=lambda t: as_str(t["name"]))))
     if os.environ.get("A2KAY_UPDATE_SNAPSHOT"):
         SNAPSHOT.write_text(json.dumps(served, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     committed = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
@@ -144,16 +153,16 @@ def test_the_tool_list_is_the_committed_snapshot(tmp_path: Path) -> None:
 
 def test_a_routable_bind_hides_attach_and_keeps_the_tool_set(tmp_path: Path) -> None:
     c = components(tmp_path)
-    near = {t["name"]: t for t in tool_list(c, same_host=True)}
-    far = {t["name"]: t for t in tool_list(c, same_host=False)}
+    near = {as_str(t["name"]): t for t in tool_list(c, same_host=True)}
+    far = {as_str(t["name"]): t for t in tool_list(c, same_host=False)}
     assert set(near) == set(far) == TOOLS
     for name in ("create", "update"):
-        assert {"attach", "body_file"} <= set(near[name]["inputSchema"]["properties"])
-        assert not {"attach", "body_file"} & set(far[name]["inputSchema"]["properties"])
+        assert {"attach", "body_file"} <= set(_properties(near[name]))
+        assert not {"attach", "body_file"} & set(_properties(far[name]))
 
 
 def test_spoke_only_arguments_are_not_shown_to_an_agent(tmp_path: Path) -> None:
-    tools = {t["name"]: t["inputSchema"]["properties"] for t in _tools(tmp_path)}
+    tools = {as_str(t["name"]): _properties(t) for t in _tools(tmp_path)}
     assert "created" not in tools["create"]
     assert "projection" not in tools["update"]
     assert "bound" not in tools["attachment"]
@@ -164,23 +173,23 @@ def test_the_schemas_leave_out_the_open_object_default_but_keep_every_tool_close
     arguments stay closed: an unknown top-level argument is refused, the usual way."""
     c = components(tmp_path)
     for tool in tool_list(c):
-        assert tool["inputSchema"]["additionalProperties"] is False, tool["name"]
+        assert dig(tool, "inputSchema", "additionalProperties") is False, tool["name"]
         assert '"additionalProperties":true' not in compact(tool), tool["name"]
 
-    async def _call(name: str, args: dict[str, Any]) -> Any:
+    async def _call(name: str, args: dict[str, object]) -> CallToolResult:
         async with Client(fastmcp_server_from_components(c)) as client:
             return await client.call_tool(name, args, raise_on_error=False)
 
     refused = asyncio.run(_call("read", {"ref": "project/7", "refz": "project/7"}))
     assert refused.is_error
-    assert refused.structured_content["error"]["code"] == "unknown_argument"
+    assert dig(refused.structured_content, "error", "code") == "unknown_argument"
 
 
 def test_free_form_objects_still_accept_any_key_through_the_real_validator(tmp_path: Path) -> None:
     """Leaving `additionalProperties: true` out of the schema must not close `fields`, `where`, `add`, `remove`
     or an `items` / `refs` / `queries` entry: each is read by its verb, never refused by the tool's arguments."""
     c = components(tmp_path)
-    calls: list[tuple[str, dict[str, Any]]] = [
+    calls: list[tuple[str, dict[str, object]]] = [
         ("find", {"where": {"anything": 1}}),
         ("find", {"queries": [{"text": "tide", "anything": 1}]}),
         ("read", {"refs": [{"ref": "project/7", "anything": 1}]}),
@@ -194,13 +203,13 @@ def test_free_form_objects_still_accept_any_key_through_the_real_validator(tmp_p
         ("delete", {"items": [{"ref": "project/404", "anything": 1}]}),
     ]
 
-    async def _all() -> list[Any]:
+    async def _all() -> list[CallToolResult]:
         async with Client(fastmcp_server_from_components(c)) as client:
             return [await client.call_tool(name, args, raise_on_error=False) for name, args in calls]
 
     for (name, args), result in zip(calls, asyncio.run(_all()), strict=True):
         data = structured(result)
-        code = data["error"]["code"] if result.is_error else None
+        code = dig(data, "error", "code") if result.is_error else None
         # A refusal by the verb, or an item's own refusal inside a batch: never the argument wire's.
         assert code not in {"unknown_argument", "invalid_argument_wire"}, (name, args, data)
         if "queries" in args or "refs" in args or "items" in args:
@@ -213,7 +222,7 @@ def test_no_argument_advertises_a_null_alternative_yet_an_explicit_null_is_still
     c = components(tmp_path)
     assert '{"type":"null"}' not in compact([t["inputSchema"] for t in tool_list(c)])
 
-    async def _call() -> Any:
+    async def _call() -> CallToolResult:
         async with Client(fastmcp_server_from_components(c)) as client:
             return await client.call_tool("find", {"text": None, "type": "note", "limit": None})
 

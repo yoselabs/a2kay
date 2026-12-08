@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyError
 
@@ -36,7 +36,7 @@ _DETAILS_CHARS = 2_000
 _SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
 
 
-def render(payload: Any, *, tsv: bool = False) -> str:
+def render(payload: object, *, tsv: bool = False) -> str:
     """Compact JSON of a verb result, its empty values left out (a2kay-wl94.22).
 
     ``tsv`` is what an agent's MCP reply carries (a2kay-6cwt.16): a row list as one TSV string, a batch's shared refusal hint
@@ -50,12 +50,16 @@ def error_text(exc: AppError) -> str:
     label = _KIND_LABEL.get(kind, "Error")
     envelope = exc.to_envelope_dict()
     lines = [f"{label} ({envelope['code']}): {envelope['message']}"]
-    details = dict(envelope.get("details") or {})
-    candidates = details.pop("candidates", None) or []
+    raw = envelope.get("details")
+    details: dict[str, object] = dict(cast("dict[str, object]", raw)) if isinstance(raw, dict) else {}
+    found = details.pop("candidates", None)
+    candidates: list[object] = found if isinstance(found, list) else []
     if candidates:
         for key in ("field", "argument", "text"):
             details.pop(key, None)  # the message names them
-    lines += [f"  {candidate.get('ref')}  {candidate.get('title') or ''}".rstrip() for candidate in candidates]
+    lines += [
+        f"  {candidate.get('ref')}  {candidate.get('title') or ''}".rstrip() for candidate in candidates if isinstance(candidate, dict)
+    ]
     if envelope["hint"]:
         lines += ["", f"Hint: {envelope['hint']}"]
     if details:
@@ -96,15 +100,16 @@ WORK_DOWN = frozenset(
 )
 
 
-def exit_for(verb: tuple[str, str], payload: Any) -> int:
+def exit_for(verb: tuple[str, str], payload: object) -> int:
     """Non-zero when an owner command found something to fix, so scripts can act on it."""
-    found: dict[str, Any] = payload if isinstance(payload, dict) else {}
+    found: dict[str, object] = payload if isinstance(payload, dict) else {}
     if verb == ("admin", "sync"):
         return 1 if found.get("state") in _SYNC_NEEDS_OWNER else 0
     if verb == ("admin", "verify_attachments"):
         return 1 if found.get("problems") else 0
     if verb == ("graph", "doctor"):
-        findings: list[dict[str, Any]] = found.get("schema_findings") or []
+        raw = cast("list[object]", found.get("schema_findings") or [])
+        findings = [cast("dict[str, object]", f) for f in raw if isinstance(f, dict)]
         failing = [f for f in findings if f.get("severity") in {"warn", "block"} and f.get("check") not in WORK_DOWN]
         return 1 if failing or found.get("broken_refs") or found.get("dependency_mismatches") else 0
     return 0
@@ -117,7 +122,13 @@ def print_notices(notices: list[str]) -> None:
 
 
 def print_server_result(
-    verb: tuple[str, str], *, is_error: bool, structured: Any, text: str, notices: list[str] | None = None, as_json: bool = False
+    verb: tuple[str, str],
+    *,
+    is_error: bool,
+    structured: dict[str, object] | None,
+    text: str,
+    notices: list[str] | None = None,
+    as_json: bool = False,
 ) -> int:
     """Print what the server returned for ``verb`` and return the exit code, as the verb run
     here would: an error envelope becomes its typed error, a result its TSV form or, with ``as_json``, its JSON.
@@ -127,11 +138,12 @@ def print_server_result(
     return code
 
 
-def _print_result(verb: tuple[str, str], *, is_error: bool, structured: Any, text: str, as_json: bool) -> int:
+def _print_result(verb: tuple[str, str], *, is_error: bool, structured: dict[str, object] | None, text: str, as_json: bool) -> int:
     from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
 
     if is_error:
-        envelope = (structured or {}).get("error") or {}
+        raw_envelope = (structured or {}).get("error")
+        envelope: dict[str, object] = raw_envelope if isinstance(raw_envelope, dict) else {}
         exc = error_for(envelope)
         if exc is not None:
             return render_error(exc)

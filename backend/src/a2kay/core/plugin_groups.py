@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ruamel.yaml import YAML
@@ -44,7 +44,7 @@ def plugin_groups(plugins: Collection[str]) -> dict[str, str]:
             continue
         declared = raw.get("groups") if isinstance(raw, dict) else None
         if isinstance(declared, dict):
-            for group, about in cast("dict[Any, Any]", declared).items():
+            for group, about in cast("dict[object, object]", declared).items():
                 out.setdefault(str(group), str(about))
     return out
 

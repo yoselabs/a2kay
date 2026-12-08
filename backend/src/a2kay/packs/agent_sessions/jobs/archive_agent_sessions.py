@@ -10,13 +10,16 @@ job's config file names a ``store`` (see ``config.py``).
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 from a2kay.packs.agent_sessions.archive import run_archive
 from a2kay.packs.agent_sessions.config import ArchiveConfig, open_store
 from a2kay.packs.agent_sessions.sources import UnavailableSourceError, discover_all
 
-__a2kay_job__: dict[str, Any] = {
+if TYPE_CHECKING:
+    from a2kay.packs.agent_sessions.config import PackCtx
+
+__a2kay_job__: dict[str, object] = {
     "name": "archive-agent-sessions",
     "kinds": [],
     "needs": ["config"],
@@ -29,8 +32,8 @@ __a2kay_job__: dict[str, Any] = {
 __a2kay_config__ = ArchiveConfig
 
 
-def run(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 - scheduled only; no triggers, so `args` is always empty
-    config: ArchiveConfig = ctx.config
+def run(ctx: PackCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG001 - scheduled only; no triggers, so `args` is always empty
+    config = cast("ArchiveConfig", ctx.config)  # the job declared `__a2kay_config__ = ArchiveConfig`
     if config.store is None:
         return {"skipped": "no store configured"}
     # A folder that matches no shape, or two that are one, raises here: before any work, never a quiet gap in the archive.

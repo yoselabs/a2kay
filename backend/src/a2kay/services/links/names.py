@@ -15,7 +15,7 @@ writes bindings no agent confirmed into files nobody is editing through a2kay.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from any_markdown import Markdown, WikiLink
 
@@ -51,7 +51,7 @@ class _Plan:
 
     entity: Entity | None
     body: str | None
-    fields: dict[str, Any]
+    fields: dict[str, object]
     links: int
 
 
@@ -82,7 +82,7 @@ def _plan(
     new_body, in_body = _resync_body(doc.body, graph) if "|" in doc.body else (doc.body, 0)
     entity = entity_of(vault, rel, doc, schemas, containers)
     schema = schemas.get(entity.type) if entity is not None else None
-    fields: dict[str, Any] = {}
+    fields: dict[str, object] = {}
     in_fields = 0
     if entity is not None and schema is not None:
         fields, in_fields = _resync_fields(schema.fields, entity.fields, graph)
@@ -161,13 +161,13 @@ def _resync_body(body: str, graph: GraphStore) -> tuple[str, int]:
     return Markdown(body).replace_wikilinks(repl).text, count
 
 
-def _resync_fields(specs: Sequence[FieldSpec], values: Mapping[str, Any], graph: GraphStore) -> tuple[dict[str, Any], int]:
+def _resync_fields(specs: Sequence[FieldSpec], values: Mapping[str, object], graph: GraphStore) -> tuple[dict[str, object], int]:
     """The link fields of ``values`` whose anchored links show a stale title, rewritten, and
     how many links changed. Inline items' link fields included; a field that needs nothing
     is not in the result."""
     count = 0
 
-    def retitle(link: Link, _spec: FieldSpec, _where: str, _holder: Mapping[str, Any]) -> Link:
+    def retitle(link: Link, _spec: FieldSpec, _where: str, _holder: Mapping[str, object]) -> Link:
         nonlocal count
         if link.ref is None or link.bare:
             return link  # name-only or an old bare value: not anchored, so not this scan's

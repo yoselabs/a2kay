@@ -40,7 +40,7 @@ def test_a_kind_with_no_parents_lives_nowhere_but_the_root() -> None:
 
 
 def test_parents_pass_the_meta_schema() -> None:
-    raw = {
+    raw: dict[str, object] = {
         "name": "decision",
         "file_pattern": "{parent_path}/decisions/{slug}.md",
         "id": {"type": "slug"},

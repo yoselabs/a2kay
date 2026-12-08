@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from anyio import ClosedResourceError
@@ -36,13 +36,18 @@ from a2kay.transport.response_once import ResponseOnceMiddleware
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from starlette.types import Message, Receive, Scope, Send
+
+    from a2kay.app import Components
 
 # mcp-surface (mcp-wire-v2): exactly these eight, with no router prefix.
 _FROZEN_MCP_TOOLS = {"read", "find", "create", "update", "delete", "attachment", "intro", "feedback"}
 
 
-def _components(tmp_path: Path) -> Any:
+def _components(tmp_path: Path) -> Components:
     return init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
 
@@ -67,13 +72,13 @@ def test_serve_server_serves_tools_and_entity_resources(tmp_path: Path) -> None:
     assert "# a2kay entities" in index_text
 
 
-def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypatch: Any) -> None:
+def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Invariant D: on shutdown, on-serve services stop, THEN the DuckDB sidecars
     close — in graph→audit→search order — so no service races a closed handle.
     """
     events: list[str] = []
 
-    async def _forever(_ctx: Any) -> None:
+    async def _forever(_ctx: object) -> None:
         try:
             await asyncio.Event().wait()
         except asyncio.CancelledError:
@@ -89,7 +94,7 @@ def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypat
     for store, name in ((c.graph, "graph"), (c.audit, "audit"), (c.search, "search")):
         original = store.close
 
-        def _spy(original: Any = original, name: str = name) -> Any:
+        def _spy(original: Callable[[], object] = original, name: str = name) -> object:
             events.append(f"close-{name}")
             return original()
 
@@ -108,7 +113,7 @@ def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypat
     assert events == ["service-stopped", "service-stopped", "close-graph", "close-audit", "close-search"]
 
 
-def test_instructions_env_wins_over_default(tmp_path: Path, monkeypatch: Any) -> None:
+def test_instructions_env_wins_over_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _components(tmp_path)
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     assert resolve_instructions(c) == connect_pitch()
@@ -179,6 +184,9 @@ def test_a_post_to_a_session_that_just_ended_logs_no_traceback(close_how: str, c
     and sends a 500 on top, so every poll logged an ASGI "response already completed" traceback.
     Asserted for both ways a session can be gone: a clean answer and an empty error log."""
     import httpx  # noqa: PLC0415 — test-only transport
+    from fastmcp.server.http import StreamableHTTPASGIApp  # noqa: PLC0415
+    from starlette.applications import Starlette  # noqa: PLC0415
+    from starlette.routing import Route  # noqa: PLC0415
 
     app = build_agent_http_app(FastMCP("probe"))
     headers = _JSON_HEADERS
@@ -190,9 +198,17 @@ def test_a_post_to_a_session_that_just_ended_logs_no_traceback(close_how: str, c
         async with serve_mcp(app) as url, httpx.AsyncClient() as http:
             opened = await http.post(url, headers=headers, json=_INITIALIZE)
             session = {"mcp-session-id": opened.headers["mcp-session-id"], "mcp-protocol-version": "2025-06-18"}
-            manager = app._app.routes[0].app.session_manager
+            inner = app._app
+            assert isinstance(inner, Starlette)
+            route = inner.routes[0]
+            assert isinstance(route, Route)
+            handler = route.app
+            assert isinstance(handler, StreamableHTTPASGIApp)
+            manager = handler.session_manager
+            assert manager is not None
             transport = manager._server_instances[session["mcp-session-id"]]
             if close_how == "stream-closed-mid-request":
+                assert transport._read_stream_writer is not None
                 await transport._read_stream_writer.aclose()
             else:
                 await transport.terminate()  # the SDK's own 404: "Session has been terminated"
@@ -216,23 +232,23 @@ def test_a_post_to_a_session_that_just_ended_logs_no_traceback(close_how: str, c
 def test_response_once_drops_a_second_response_and_the_closed_stream_error_after_it() -> None:
     sent: list[str] = []
 
-    async def late_failure(scope: Any, receive: Any, send: Any) -> None:
+    async def late_failure(scope: Scope, receive: Receive, send: Send) -> None:
         await send({"type": "http.response.start", "status": 202, "headers": []})
         await send({"type": "http.response.body", "body": b""})
         await send({"type": "http.response.start", "status": 500, "headers": []})
         await send({"type": "http.response.body", "body": b"boom"})
         raise ClosedResourceError
 
-    async def record(message: Any) -> None:
+    async def record(message: Message) -> None:
         sent.append(f"{message['type']}:{message.get('status', message.get('body'))}")
 
-    async def never() -> Any:
+    async def never() -> Message:
         raise AssertionError
 
     asyncio.run(ResponseOnceMiddleware(late_failure)({"type": "http"}, never, record))
     assert sent == ["http.response.start:202", "http.response.body:b''"]
 
-    async def early_failure(scope: Any, receive: Any, send: Any) -> None:
+    async def early_failure(scope: Scope, receive: Receive, send: Send) -> None:
         raise ClosedResourceError
 
     # no response went out yet: the error is the caller's to see

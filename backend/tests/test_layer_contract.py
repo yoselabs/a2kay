@@ -17,7 +17,7 @@ import ast
 import importlib.util
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "src"  # REPO is backend/ here: pyproject.toml and src/ live there
@@ -26,13 +26,24 @@ TARGETS = ("a2kay.core.frontmatter_io", "a2kay.core.document", "a2kay.core.file_
 OWNER = "a2kay.services.files"
 
 
-def _contracts() -> list[dict[str, Any]]:
+class _Contract(TypedDict, total=False):
+    """The keys of an import-linter contract these tests read."""
+
+    name: str
+    type: str
+    layers: list[str]
+    ignore_imports: list[str]
+    source_modules: list[str]
+    forbidden_modules: list[str]
+
+
+def _contracts() -> list[_Contract]:
     data = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
-    contracts: list[dict[str, Any]] = data["tool"]["importlinter"]["contracts"]
+    contracts: list[_Contract] = data["tool"]["importlinter"]["contracts"]
     return contracts
 
 
-def _contract(fragment: str) -> dict[str, Any]:
+def _contract(fragment: str) -> _Contract:
     matches = [c for c in _contracts() if fragment in c["name"]]
     assert len(matches) == 1, f"expected exactly one contract naming {fragment!r}, found {len(matches)}"
     return matches[0]
@@ -124,8 +135,8 @@ def test_every_module_a_contract_names_exists() -> None:
     reports a stale ignore; it does not report a stale source or forbidden module."""
     named: set[str] = set()
     for contract in _contracts():
-        for key in ("source_modules", "forbidden_modules"):
-            named.update(contract.get(key, ()))
+        named.update(contract.get("source_modules", ()))
+        named.update(contract.get("forbidden_modules", ()))
     # A third-party name exists when it is installed: a contract over a dropped
     # dependency is as stale as one over a renamed module.
     missing = {

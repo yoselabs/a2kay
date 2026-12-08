@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any, Protocol, cast, overload
+from typing import TYPE_CHECKING, Protocol, cast, overload
 
 from page_tsv import Page
 
@@ -39,11 +39,12 @@ from a2kay.wire.models import (
     SearchMode,
     SearchPage,
     SplitResult,
+    WalkResult,
     WriteResult,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Coroutine, Sequence
+    from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 
     from pydantic import BaseModel
 
@@ -52,6 +53,10 @@ if TYPE_CHECKING:
     from a2kay.routers.meta import MetaRouter
     from a2kay.routers.search import SearchRouter
     from a2kay.services.llm import LLMAdapter
+
+# Read refs: a ref string or a `{ref, ...}` mapping. Named here because the contexts' own `list` verb shadows the builtin
+# inside their class bodies, where these annotations are read.
+type _Refs = list[str | dict[str, object]]
 
 
 def _run[T](awaitable: Awaitable[T], job: str) -> T:
@@ -63,7 +68,12 @@ def _run[T](awaitable: Awaitable[T], job: str) -> T:
     normal content only (entity-sensitivity D6).
     """
     with as_job(job):
-        return asyncio.run(cast("Coroutine[Any, Any, T]", awaitable))
+        return asyncio.run(cast("Coroutine[object, object, T]", awaitable))
+
+
+def _forward(verb: Callable[..., Awaitable[object]], kwargs: Mapping[str, object], job: str) -> object:
+    """Run a router verb with the keyword arguments a job sent, as job ``job``: the job's kwargs are the verb's own, checked by it."""
+    return _run(verb(**kwargs), job)
 
 
 class _LazyConfig:
@@ -87,7 +97,7 @@ class GraphFacade:
         self._g = graph_router
         self._job = job
 
-    def query(self, **kwargs: Any) -> FindPage:
+    def query(self, **kwargs: object) -> FindPage:
         """The structured graph read — `type`, `parent`, `backlinks_of`, `where`, `text`.
 
         The only `ctx.graph` call that returns a model rather than raw rows, because
@@ -95,18 +105,18 @@ class GraphFacade:
         bound method, which is not iterable.
         """
         # `queries` answers a `FindBatchResult` (a job sending it reads `.results`); a plain query, a page.
-        return _run(cast("Awaitable[FindPage]", self._g.query(**kwargs)), self._job)
+        return cast("FindPage", _forward(self._g.query, kwargs, self._job))
 
-    def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
+    def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> list[dict[str, object]]:
         return _run(self._g.backlinks(type_=type_, id_=id_, origin=origin), self._job)
 
-    def broken_refs(self) -> Any:
+    def broken_refs(self) -> list[dict[str, object]]:
         return _run(self._g.broken_refs(), self._job)
 
-    def walk(self, *, type_: str, id_: str, steps: int = 1) -> Any:
+    def walk(self, *, type_: str, id_: str, steps: int = 1) -> WalkResult:
         return _run(self._g.walk(type_=type_, id_=id_, steps=steps), self._job)
 
-    def pending(self) -> Any:
+    def pending(self) -> list[dict[str, object]]:
         """The projection queue: rows of ``{uri}`` for every entity holding an attachment whose projection is pending."""
         return _run(self._g.pending(), self._job)
 
@@ -143,21 +153,19 @@ class JobContext:
     @overload
     def read(self, *, ref: str, section: str | None = None, aspect: str | None = None, outline: bool = False) -> EntityRead: ...
     @overload
-    def read(
-        self, *, refs: list[str | dict[str, Any]], section: str | None = None, aspect: str | None = None, outline: bool = False
-    ) -> ReadBatchResult: ...
+    def read(self, *, refs: _Refs, section: str | None = None, aspect: str | None = None, outline: bool = False) -> ReadBatchResult: ...
     def read(
         self,
         *,
         ref: str | None = None,
-        refs: list[str | dict[str, Any]] | None = None,
+        refs: _Refs | None = None,
         section: str | None = None,
         aspect: str | None = None,
         outline: bool = False,
     ) -> EntityRead | ReadBatchResult:
         """One entity, or with ``refs`` a :class:`ReadBatchResult` (a job reads ``.results``)."""
         sent = _read_args(ref, refs, section, aspect, outline=outline)
-        return _run(cast("Awaitable[EntityRead | ReadBatchResult]", self._entity.read(**sent)), self._job)
+        return cast("EntityRead | ReadBatchResult", _forward(self._entity.read, sent, self._job))
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         """One page of a type's entities. A thin name over ``ctx.graph.query``.
@@ -168,30 +176,30 @@ class JobContext:
         """
         return self.graph.query(type_=type_, limit=limit, cursor=cursor)
 
-    def create(self, **kwargs: Any) -> CreateResult:
+    def create(self, **kwargs: object) -> CreateResult:
         # `create` answers a batch in another shape; a job sends one entity, so it gets a `CreateResult`.
-        return _run(cast("Awaitable[CreateResult]", self._entity.create(**kwargs)), self._job)
+        return cast("CreateResult", _forward(self._entity.create, kwargs, self._job))
 
-    def update(self, **kwargs: Any) -> WriteResult:
-        return _run(cast("Awaitable[WriteResult]", self._entity.update(**kwargs)), self._job)
+    def update(self, **kwargs: object) -> WriteResult:
+        return cast("WriteResult", _forward(self._entity.update, kwargs, self._job))
 
-    def delete(self, **kwargs: Any) -> DeleteResult:
-        return _run(cast("Awaitable[DeleteResult]", self._entity.delete(**kwargs)), self._job)
+    def delete(self, **kwargs: object) -> DeleteResult:
+        return cast("DeleteResult", _forward(self._entity.delete, kwargs, self._job))
 
     def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
         """One attachment's bytes, bounded by the attachment store cap (a job is not the wire)."""
         return _run(self._entity.attachment(ref=ref, name=name, bound="store"), self._job)
 
-    def split(self, **kwargs: Any) -> SplitResult:
+    def split(self, **kwargs: object) -> SplitResult:
         """Cut one recording into the conversations of its calls (ADR 0087), on the owner's answer `split`."""
-        return _run(cast("Awaitable[SplitResult]", self._entity.split(**kwargs)), self._job)
+        return cast("SplitResult", _forward(self._entity.split, kwargs, self._job))
 
-    def write_distilled(self, **kwargs: Any) -> Any:
-        return _run(self._entity.write_distilled(**kwargs), self._job)
+    def write_distilled(self, **kwargs: object) -> WriteResult:
+        return cast("WriteResult", _forward(self._entity.write_distilled, kwargs, self._job))
 
-    def write_projection(self, **kwargs: Any) -> WriteResult:
+    def write_projection(self, **kwargs: object) -> WriteResult:
         """Write one attachment's projection beside it (ADR 0054); publishes no change event."""
-        return _run(self._entity.write_projection(**kwargs), self._job)
+        return cast("WriteResult", _forward(self._entity.write_projection, kwargs, self._job))
 
     def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> SearchPage:
         """Ranked hits for ``query``, only of ``kinds`` when given; ``lex`` skips embeddings."""
@@ -228,7 +236,7 @@ class SpokeClient(Protocol):
     Python-name kwargs to a call over the internal spoke.
     """
 
-    def invoke(self, name: str, /, **kwargs: Any) -> Any: ...
+    def invoke(self, name: str, /, **kwargs: object) -> object: ...
 
 
 # Spoke verb → response model. Re-hydrating the decoded JSON into the same
@@ -239,7 +247,7 @@ class SpokeClient(Protocol):
 # on a raw decoded dict that is `dict.items`, the bound method, which is not iterable.
 # `graph_query` is the one `graph_*` verb here, because it is the one that returns a Page
 # — the rest of `ctx.graph` hands back raw rows a job indexes by key.
-_RESPONSE_MODELS: dict[str, Any] = {
+_RESPONSE_MODELS: dict[str, type[BaseModel]] = {
     "entity_read": EntityRead,
     "graph_query": FindPage,
     "entity_create": CreateResult,
@@ -254,7 +262,7 @@ _RESPONSE_MODELS: dict[str, Any] = {
 }
 
 
-_BATCH_MODELS: dict[str, Any] = {
+_BATCH_MODELS: dict[str, type[BaseModel]] = {
     "graph_query": FindBatchResult,
     "entity_create": CreateBatchResult,
     "entity_update": ChangeBatchResult,
@@ -263,11 +271,9 @@ _BATCH_MODELS: dict[str, Any] = {
 }
 
 
-def _read_args(
-    ref: str | None, refs: list[str | dict[str, Any]] | None, section: str | None, aspect: str | None, *, outline: bool
-) -> dict[str, Any]:
+def _read_args(ref: str | None, refs: _Refs | None, section: str | None, aspect: str | None, *, outline: bool) -> dict[str, object]:
     """What a ctx ``read`` sends the verb, the same in both backends: the one ref or the refs, and the options said."""
-    sent: dict[str, Any] = {"ref": ref, "section": section} if refs is None else {"refs": refs, "section": section}
+    sent: dict[str, object] = {"ref": ref, "section": section} if refs is None else {"refs": refs, "section": section}
     if aspect is not None:
         sent["aspect"] = aspect
     if outline:
@@ -275,7 +281,7 @@ def _read_args(
     return sent
 
 
-def _rehydrate(name: str, result: Any) -> Any:
+def _rehydrate(name: str, result: object) -> object:
     """The decoded spoke result as the model the in-process backend returns.
 
     Through JSON, not ``model(**result)``: a value the wire carries in its JSON form (an
@@ -296,21 +302,21 @@ class LoopbackGraphFacade:
     def __init__(self, spoke: SpokeClient) -> None:
         self._spoke = spoke
 
-    def query(self, **kwargs: Any) -> FindPage:
+    def query(self, **kwargs: object) -> FindPage:
         return cast("FindPage", _rehydrate("graph_query", self._spoke.invoke("graph_query", **kwargs)))
 
-    def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
-        return self._spoke.invoke("graph_backlinks", type_=type_, id_=id_, origin=origin)
+    def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> list[dict[str, object]]:
+        return cast("list[dict[str, object]]", self._spoke.invoke("graph_backlinks", type_=type_, id_=id_, origin=origin))
 
-    def broken_refs(self) -> Any:
-        return self._spoke.invoke("graph_broken_refs")
+    def broken_refs(self) -> list[dict[str, object]]:
+        return cast("list[dict[str, object]]", self._spoke.invoke("graph_broken_refs"))
 
-    def walk(self, *, type_: str, id_: str, steps: int = 1) -> Any:
+    def walk(self, *, type_: str, id_: str, steps: int = 1) -> object:
         return self._spoke.invoke("graph_walk", type_=type_, id_=id_, steps=steps)
 
-    def pending(self) -> Any:
+    def pending(self) -> list[dict[str, object]]:
         """The projection queue over the spoke — same surface as :class:`GraphFacade`."""
-        return self._spoke.invoke("graph_pending")
+        return cast("list[dict[str, object]]", self._spoke.invoke("graph_pending"))
 
     def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
         result = self._spoke.invoke("graph_edges", edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor)
@@ -336,7 +342,7 @@ class LoopbackCtx:
         self._llm = llm
         self._config = _LazyConfig(config_factory)
 
-    def _call(self, verb_name: str, /, **kwargs: Any) -> Any:
+    def _call(self, verb_name: str, /, **kwargs: object) -> object:
         """Invoke `verb_name` over the spoke, rehydrated into its response model."""
         return _rehydrate(verb_name, self._spoke.invoke(verb_name, **kwargs))
 
@@ -345,14 +351,12 @@ class LoopbackCtx:
     @overload
     def read(self, *, ref: str, section: str | None = None, aspect: str | None = None, outline: bool = False) -> EntityRead: ...
     @overload
-    def read(
-        self, *, refs: list[str | dict[str, Any]], section: str | None = None, aspect: str | None = None, outline: bool = False
-    ) -> ReadBatchResult: ...
+    def read(self, *, refs: _Refs, section: str | None = None, aspect: str | None = None, outline: bool = False) -> ReadBatchResult: ...
     def read(
         self,
         *,
         ref: str | None = None,
-        refs: list[str | dict[str, Any]] | None = None,
+        refs: _Refs | None = None,
         section: str | None = None,
         aspect: str | None = None,
         outline: bool = False,
@@ -362,25 +366,25 @@ class LoopbackCtx:
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         return self.graph.query(type_=type_, limit=limit, cursor=cursor)
 
-    def create(self, **kwargs: Any) -> CreateResult:
+    def create(self, **kwargs: object) -> CreateResult:
         return cast("CreateResult", self._call("entity_create", **kwargs))
 
-    def update(self, **kwargs: Any) -> WriteResult:
+    def update(self, **kwargs: object) -> WriteResult:
         return cast("WriteResult", self._call("entity_update", **kwargs))
 
-    def delete(self, **kwargs: Any) -> DeleteResult:
+    def delete(self, **kwargs: object) -> DeleteResult:
         return cast("DeleteResult", self._call("entity_delete", **kwargs))
 
     def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
         return cast("AttachmentResult", self._call("entity_attachment", ref=ref, name=name, bound="store"))
 
-    def split(self, **kwargs: Any) -> SplitResult:
+    def split(self, **kwargs: object) -> SplitResult:
         return cast("SplitResult", self._call("entity_split", **kwargs))
 
-    def write_distilled(self, **kwargs: Any) -> Any:
-        return self._call("entity_write_distilled", **kwargs)
+    def write_distilled(self, **kwargs: object) -> WriteResult:
+        return cast("WriteResult", self._call("entity_write_distilled", **kwargs))
 
-    def write_projection(self, **kwargs: Any) -> WriteResult:
+    def write_projection(self, **kwargs: object) -> WriteResult:
         return cast("WriteResult", self._call("entity_write_projection", **kwargs))
 
     def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> SearchPage:
@@ -410,11 +414,11 @@ class GraphFacadeLike(Protocol):
     iterates its ``.items``.
     """
 
-    def query(self, **kwargs: Any) -> FindPage: ...
-    def backlinks(self, *, type_: str, id_: str, origin: str | None = ...) -> list[dict[str, Any]]: ...
-    def broken_refs(self) -> list[dict[str, Any]]: ...
-    def walk(self, *, type_: str, id_: str, steps: int = ...) -> Any: ...
-    def pending(self) -> list[dict[str, Any]]: ...
+    def query(self, **kwargs: object) -> FindPage: ...
+    def backlinks(self, *, type_: str, id_: str, origin: str | None = ...) -> list[dict[str, object]]: ...
+    def broken_refs(self) -> list[dict[str, object]]: ...
+    def walk(self, *, type_: str, id_: str, steps: int = ...) -> object: ...
+    def pending(self) -> list[dict[str, object]]: ...
     def edges(self, *, edge_type: str, source_type: str | None = ..., limit: int = ..., cursor: str | None = ...) -> Page[EdgeRow]: ...
 
 
@@ -443,13 +447,13 @@ class JobCtx(Protocol):
 
     def read(self, *, ref: str, section: str | None = ...) -> EntityRead: ...
     def list(self, *, type_: str, limit: int = ..., cursor: str | None = ...) -> FindPage: ...
-    def create(self, **kwargs: Any) -> CreateResult: ...
-    def update(self, **kwargs: Any) -> WriteResult: ...
-    def delete(self, **kwargs: Any) -> DeleteResult: ...
+    def create(self, **kwargs: object) -> CreateResult: ...
+    def update(self, **kwargs: object) -> WriteResult: ...
+    def delete(self, **kwargs: object) -> DeleteResult: ...
     def attachment(self, *, ref: str, name: str | None = ...) -> AttachmentResult: ...
-    def write_distilled(self, **kwargs: Any) -> Any: ...
-    def write_projection(self, **kwargs: Any) -> WriteResult: ...
-    def split(self, **kwargs: Any) -> SplitResult: ...
+    def write_distilled(self, **kwargs: object) -> WriteResult: ...
+    def write_projection(self, **kwargs: object) -> WriteResult: ...
+    def split(self, **kwargs: object) -> SplitResult: ...
     def search(self, query: str, *, kinds: Sequence[str] | None = ..., mode: SearchMode = ..., limit: int = ...) -> SearchPage: ...
 
     @property

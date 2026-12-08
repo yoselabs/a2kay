@@ -17,7 +17,7 @@ import os
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from sqlite_sidecar import is_corruption, prepare
 
@@ -58,6 +58,7 @@ from a2kay.services.validation import ValidationService
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from a2kay.core.vault_config import VaultConfig
     from a2kay.routers._base import Router
 
 log = logging.getLogger(__name__)
@@ -221,6 +222,182 @@ def _first_light(
     return graph
 
 
+@dataclass(frozen=True)
+class _Opened:
+    """What `build_components` has opened and checked before it wires anything over it."""
+
+    layout: VaultLayout
+    instance: str
+    settings: VaultConfig
+    ontology: OntologyStore
+    graph: GraphStore
+    audit: AuditStore
+    search: SearchStore
+    validation: ValidationService
+    owner: OwnerLock
+
+
+class _WriteSide(NamedTuple):
+    history: GitHistory
+    write_scope: WriteScope
+    leases: LeaseRegistry
+    emitter: AuditEmitter
+
+
+def _write_side(opened: _Opened) -> _WriteSide:
+    """The write scope, the job lease registry and the audit emitter, wired over the vault's history."""
+    layout, instance, settings, audit = opened.layout, opened.instance, opened.settings, opened.audit
+    # One process-global write guard + lease registry shared across the wiring.
+    # The guard serializes all writes at the one set of store handles (ADR-0029);
+    # the registry is the live set behind the spoke's TokenAuth (job-spoke), and the
+    # audit emitter resolves a job's calls to the job through it.
+    # One write scope over that guard: every vault write runs in it, and it commits
+    # what each write touched to the vault's own git history (server-owned-history).
+    history = GitHistory(layout.vault_root)
+    write_scope = WriteScope(guard=WriteGuard(), history=history, vault=layout.vault_root)
+    leases = LeaseRegistry()
+    # While a merge of the remote waits on a person, every verb refuses (D34); the
+    # emitter runs before each verb, so it holds the lock.
+    emitter = AuditEmitter(
+        store=audit,
+        instance=instance,
+        leases=leases,
+        lock=MergeLock(layout.vault_root, layout.history_status_path),
+        sensitivity=settings.sensitivity_on,
+    )
+    return _WriteSide(history, write_scope, leases, emitter)
+
+
+def _entity_side(opened: _Opened, write: _WriteSide, events: ChangeEventBus) -> tuple[Retrieval, VaultEntityStore, EntityRouter]:
+    """The one retrieval and the one entity store, shared, and the entity router over them."""
+    layout, instance, ontology_store, graph, search, validation = (
+        opened.layout,
+        opened.instance,
+        opened.ontology,
+        opened.graph,
+        opened.search,
+        opened.validation,
+    )
+    write_scope = write.write_scope
+    # One Retrieval, shared. The metadata read path is a single thing — the graph and
+    # search routers asking the same index, with one cursor encoding and one
+    # search-build decision between them — so it is composed here like every other
+    # shared handle.
+    retrieval = Retrieval(graph=graph, search=search, indexes=IndexSet.of(layout.vault_root, ontology_store, graph, search))
+    # One EntityStore, shared. Documents and every write go through it, and it owns
+    # the write guard's critical section — so a second one would be a second writer
+    # and a second index refresher.
+    entity_store = VaultEntityStore(
+        vault_root=layout.vault_root,
+        ontology=ontology_store,
+        validation=validation,
+        graph=graph,
+        instance=instance,
+        search=search,
+        write_scope=write_scope,
+    )
+    entity_router = EntityRouter(
+        vault_root=layout.vault_root,
+        ontology=ontology_store,
+        validation=validation,
+        graph=graph,
+        instance=instance,
+        search=search,
+        write_scope=write_scope,
+        events=events,
+        store=entity_store,
+        retrieval=retrieval,
+        # Read-enricher pipeline registered in package code at app build
+        # (surface-hardening D5/D6) — first-party only, never vault-supplied.
+    )
+    return retrieval, entity_store, entity_router
+
+
+def _wire_components(opened: _Opened) -> Components:
+    """The routers wired over the opened stores: one retrieval, one entity store, one write scope, one emitter."""
+    layout, ontology_store, graph, audit, search, validation = (
+        opened.layout,
+        opened.ontology,
+        opened.graph,
+        opened.audit,
+        opened.search,
+        opened.validation,
+    )
+    write = _write_side(opened)
+    history, write_scope, leases, emitter = write
+    # Post-commit change bus (change-events): the entity write path publishes to
+    # it; under serve the job-trigger service subscribes a dispatcher.
+    events = ChangeEventBus()
+    ontology_router = OntologyRouter(
+        store=ontology_store, validation=validation, constitution_path=layout.constitution_path, write_scope=write_scope
+    )
+    retrieval, entity_store, entity_router = _entity_side(opened, write, events)
+    graph_router = GraphRouter(
+        graph=graph,
+        validation=validation,
+        vault=layout.vault_root,
+        retrieval=retrieval,
+        jobs_dir=layout.jobs_dir,
+        budget_status=lambda: job_budgets(layout),
+        guard=write_scope.guard,
+    )
+    # Feedback sink (feedback-loop): reads a recent window of the audit log at write
+    # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
+    feedback_store = FeedbackStore(layout=layout, audit=audit)
+    admin_router = AdminRouter(
+        layout=layout,
+        ontology=ontology_store,
+        graph=graph,
+        audit=audit,
+        search=search,
+        events=events,
+        write_scope=write_scope,
+        history=history,
+        validation=validation,
+        store=entity_store,
+        feedback=feedback_store,
+        leases=leases,
+    )
+    meta_router = MetaRouter(
+        layout=layout, ontology=ontology_store, graph=graph, write_scope=write_scope, feedback=feedback_store
+    )  # 5th of ≤6 (ADR 0015)
+    search_router = SearchRouter(
+        layout=layout, ontology=ontology_store, store=search, graph=graph, retrieval=retrieval, guard=write_scope.guard
+    )  # 6th of ≤6 (ADR 0023)
+
+    # Wire the @audited emitter on each concrete router (ADR 0011).
+    ontology_router.audit = emitter
+    entity_router.audit = emitter
+    graph_router.audit = emitter
+    admin_router.audit = emitter
+    admin_router.entities = entity_router
+    meta_router.audit = emitter
+    search_router.audit = emitter
+
+    return Components(
+        layout=layout,
+        ontology=ontology_store,
+        graph=graph,
+        audit=audit,
+        search=search,
+        retrieval=retrieval,
+        events=events,
+        validation=validation,
+        entity_store=entity_store,
+        emitter=emitter,
+        write_scope=write_scope,
+        history=history,
+        leases=leases,
+        ontology_router=ontology_router,
+        entity_router=entity_router,
+        graph_router=graph_router,
+        admin_router=admin_router,
+        meta_router=meta_router,
+        search_router=search_router,
+        owner=opened.owner,
+    )
+
+
 def build_components(
     instance: str = "default",
     vault_root: Path | None = None,
@@ -279,125 +456,7 @@ def build_components(
             baseline_path=layout.validation_baseline,
         )
 
-        # One process-global write guard + lease registry shared across the wiring.
-        # The guard serializes all writes at the one set of store handles (ADR-0029);
-        # the registry is the live set behind the spoke's TokenAuth (job-spoke), and the
-        # audit emitter resolves a job's calls to the job through it.
-        # One write scope over that guard: every vault write runs in it, and it commits
-        # what each write touched to the vault's own git history (server-owned-history).
-        history = GitHistory(layout.vault_root)
-        write_scope = WriteScope(guard=WriteGuard(), history=history, vault=layout.vault_root)
-        leases = LeaseRegistry()
-        # While a merge of the remote waits on a person, every verb refuses (D34); the
-        # emitter runs before each verb, so it holds the lock.
-        emitter = AuditEmitter(
-            store=audit,
-            instance=instance,
-            leases=leases,
-            lock=MergeLock(layout.vault_root, layout.history_status_path),
-            sensitivity=settings.sensitivity_on,
-        )
-        # Post-commit change bus (change-events): the entity write path publishes to
-        # it; under serve the job-trigger service subscribes a dispatcher.
-        events = ChangeEventBus()
-        ontology_router = OntologyRouter(
-            store=ontology_store, validation=validation, constitution_path=layout.constitution_path, write_scope=write_scope
-        )
-        # One Retrieval, shared. The metadata read path is a single thing — the graph and
-        # search routers asking the same index, with one cursor encoding and one
-        # search-build decision between them — so it is composed here like every other
-        # shared handle.
-        retrieval = Retrieval(graph=graph, search=search, indexes=IndexSet.of(layout.vault_root, ontology_store, graph, search))
-        # One EntityStore, shared. Documents and every write go through it, and it owns
-        # the write guard's critical section — so a second one would be a second writer
-        # and a second index refresher.
-        entity_store = VaultEntityStore(
-            vault_root=layout.vault_root,
-            ontology=ontology_store,
-            validation=validation,
-            graph=graph,
-            instance=instance,
-            search=search,
-            write_scope=write_scope,
-        )
-        entity_router = EntityRouter(
-            vault_root=layout.vault_root,
-            ontology=ontology_store,
-            validation=validation,
-            graph=graph,
-            instance=instance,
-            search=search,
-            write_scope=write_scope,
-            events=events,
-            store=entity_store,
-            retrieval=retrieval,
-            # Read-enricher pipeline registered in package code at app build
-            # (surface-hardening D5/D6) — first-party only, never vault-supplied.
-        )
-        graph_router = GraphRouter(
-            graph=graph,
-            validation=validation,
-            vault=layout.vault_root,
-            retrieval=retrieval,
-            jobs_dir=layout.jobs_dir,
-            budget_status=lambda: job_budgets(layout),
-            guard=write_scope.guard,
-        )
-        # Feedback sink (feedback-loop): reads a recent window of the audit log at write
-        # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
-        feedback_store = FeedbackStore(layout=layout, audit=audit)
-        admin_router = AdminRouter(
-            layout=layout,
-            ontology=ontology_store,
-            graph=graph,
-            audit=audit,
-            search=search,
-            events=events,
-            write_scope=write_scope,
-            history=history,
-            validation=validation,
-            store=entity_store,
-            feedback=feedback_store,
-            leases=leases,
-        )
-        meta_router = MetaRouter(
-            layout=layout, ontology=ontology_store, graph=graph, write_scope=write_scope, feedback=feedback_store
-        )  # 5th of ≤6 (ADR 0015)
-        search_router = SearchRouter(
-            layout=layout, ontology=ontology_store, store=search, graph=graph, retrieval=retrieval, guard=write_scope.guard
-        )  # 6th of ≤6 (ADR 0023)
-
-        # Wire the @audited emitter on each concrete router (ADR 0011).
-        ontology_router.audit = emitter
-        entity_router.audit = emitter
-        graph_router.audit = emitter
-        admin_router.audit = emitter
-        admin_router.entities = entity_router
-        meta_router.audit = emitter
-        search_router.audit = emitter
-
+        components = _wire_components(_Opened(layout, instance, settings, ontology_store, graph, audit, search, validation, owner))
         # Components now owns the handles; releasing them is `Components.close`.
         stores.pop_all()
-
-        return Components(
-            layout=layout,
-            ontology=ontology_store,
-            graph=graph,
-            audit=audit,
-            search=search,
-            retrieval=retrieval,
-            events=events,
-            validation=validation,
-            entity_store=entity_store,
-            emitter=emitter,
-            write_scope=write_scope,
-            history=history,
-            leases=leases,
-            ontology_router=ontology_router,
-            entity_router=entity_router,
-            graph_router=graph_router,
-            admin_router=admin_router,
-            meta_router=meta_router,
-            search_router=search_router,
-            owner=owner,
-        )
+        return components
