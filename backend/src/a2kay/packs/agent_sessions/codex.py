@@ -11,7 +11,7 @@ from __future__ import annotations
 import io
 import json
 from contextlib import contextmanager
-from typing import IO, TYPE_CHECKING, Any, cast
+from typing import IO, TYPE_CHECKING, cast
 
 import zstandard
 
@@ -59,7 +59,7 @@ def read_codex(path: Path) -> Transcript:
                 continue
             stamp = text_or_none(entry.get("timestamp"))
             last_at = stamp or last_at
-            payload: dict[str, Any] = entry.get("payload") if isinstance(entry.get("payload"), dict) else {}
+            payload: dict[str, object] = entry.get("payload") if isinstance(entry.get("payload"), dict) else {}
             if entry.get("type") == "session_meta":
                 sid = text_or_none(payload.get("id")) or sid
                 originator = originator or text_or_none(payload.get("originator"))
@@ -74,7 +74,7 @@ def read_codex(path: Path) -> Transcript:
     return Transcript(sid, originator, cwd, branch, first_human, last_at, tuple(turns))
 
 
-def _turns(kind: object, payload: dict[str, Any]) -> list[tuple[Role, str]]:
+def _turns(kind: object, payload: dict[str, object]) -> list[tuple[Role, str]]:
     item_kind = payload.get("type")
     turn: tuple[Role, str] | None = None
     if kind == "event_msg" and item_kind == "item_completed":
@@ -102,13 +102,14 @@ def _texts(content: object) -> list[str]:
     found: list[str] = []
     for block in cast("list[object]", content):
         if isinstance(block, dict):
-            entry = cast("dict[str, Any]", block)
-            if str(entry.get("type", "")).lower() in {"text", "input_text", "output_text"} and isinstance(entry.get("text"), str):
-                found.append(entry["text"])
+            entry = cast("dict[str, object]", block)
+            text = entry.get("text")
+            if str(entry.get("type", "")).lower() in {"text", "input_text", "output_text"} and isinstance(text, str):
+                found.append(text)
     return found
 
 
-def _arguments(raw: object) -> dict[str, Any]:
+def _arguments(raw: object) -> dict[str, object]:
     """A function call's arguments arrive as a JSON string; a command given as a list reads as one line."""
     try:
         value = json.loads(raw) if isinstance(raw, str) else raw
@@ -116,5 +117,5 @@ def _arguments(raw: object) -> dict[str, Any]:
         return {}
     if not isinstance(value, dict):
         return {}
-    args = cast("dict[str, Any]", value)
+    args = cast("dict[str, object]", value)
     return {k: " ".join(map(str, v)) if isinstance(v, list) else v for k, v in args.items()}

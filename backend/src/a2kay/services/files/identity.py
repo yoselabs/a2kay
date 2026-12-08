@@ -20,7 +20,7 @@ capture, then the file stem, canonicalized by :class:`EntityURI`.
 from __future__ import annotations
 
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from lean_wire import is_empty
 from pydantic import BaseModel, ConfigDict
@@ -45,7 +45,7 @@ class FileIdentity(BaseModel):
     captures: dict[str, str]
 
 
-def _match_type(rel: str, frontmatter: Mapping[str, Any], schemas: Mapping[str, EntityType]) -> tuple[str, dict[str, str]] | None:
+def _match_type(rel: str, frontmatter: Mapping[str, object], schemas: Mapping[str, EntityType]) -> tuple[str, dict[str, str]] | None:
     declared = frontmatter.get("type")
     if isinstance(declared, str) and declared in schemas:
         captures = schemas[declared].placement.match(rel)
@@ -62,7 +62,7 @@ def _match_type(rel: str, frontmatter: Mapping[str, Any], schemas: Mapping[str, 
     return name, captures
 
 
-def type_of(rel: str, frontmatter: Mapping[str, Any], schemas: Mapping[str, EntityType]) -> str | None:
+def type_of(rel: str, frontmatter: Mapping[str, object], schemas: Mapping[str, EntityType]) -> str | None:
     """The kind that places a file at ``rel``, by the same rule as :func:`identify`.
 
     For a caller that needs only the type — the reconciler's orphan test, the
@@ -72,14 +72,14 @@ def type_of(rel: str, frontmatter: Mapping[str, Any], schemas: Mapping[str, Enti
     return None if matched is None else matched[0]
 
 
-def _id_for(rel: str, captures: Mapping[str, str], frontmatter: Mapping[str, Any]) -> str:
+def _id_for(rel: str, captures: Mapping[str, str], frontmatter: Mapping[str, object]) -> str:
     for source in (captures.get("id"), frontmatter.get("id"), captures.get("slug")):
         if not is_empty(source):
             return str(source)
     return PurePosixPath(rel).stem
 
 
-def identify(rel: str, frontmatter: Mapping[str, Any], schemas: Mapping[str, EntityType]) -> FileIdentity | None:
+def identify(rel: str, frontmatter: Mapping[str, object], schemas: Mapping[str, EntityType]) -> FileIdentity | None:
     """The entity at vault-relative ``rel``, or ``None`` when no registered kind places it there."""
     matched = _match_type(rel, frontmatter, schemas)
     if matched is None:

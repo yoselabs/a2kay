@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import LinkTargetKindError, ValidationFailedError
-from tests._helpers import run
+from tests._helpers import as_map, as_str, maps, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ def c(tmp_path: Path) -> Components:
 
 
 def _checks(err: pytest.ExceptionInfo[ValidationFailedError]) -> list[tuple[str, str]]:
-    return [(f["check"], f.get("field", "")) for f in err.value.details["findings"]]
+    return [(as_str(f["check"]), as_str(f.get("field", ""))) for f in maps(err.value.details["findings"])]
 
 
 def _version(c: Components, ref: str) -> str:
@@ -109,7 +109,7 @@ def test_a_name_inside_an_object_binds_and_reads_as_a_link(c: Components, tmp_pa
     (path,) = (tmp_path / "vault").glob("People/*ana-lima/README.md")
     assert f"[[{robin}|Robin Vale]]" in path.read_text(encoding="utf-8")
     relationship = run(c.entity_router.read(ref=ref)).fields["relationship"]
-    assert relationship["influences"] == [{"ref": robin, "title": "Robin Vale"}]
+    assert as_map(relationship)["influences"] == [{"ref": robin, "title": "Robin Vale"}]
 
 
 def test_a_link_inside_an_object_is_no_backlink(c: Components) -> None:

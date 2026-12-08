@@ -16,7 +16,7 @@ from __future__ import annotations
 import contextlib
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -64,7 +64,7 @@ def level_of(value: int | None) -> Level | None:
     return "private" if value == 1 else "restricted"
 
 
-def parse_level(value: Any) -> Level | None:
+def parse_level(value: object) -> Level | None:
     """A frontmatter or schema value as a level; anything else is ``None`` (validation reports it)."""
     return cast("Level", value) if value in _RANK else None
 

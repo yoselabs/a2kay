@@ -20,7 +20,10 @@ from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.derived_store import needs_rebuild, set_aside
 from a2kay.services.indexes import SearchIndex
 from a2kay.services.search import embed
-from a2kay.services.search.index import LEX_TERMS, SearchStore, _Reader, _Row, integrity_ok
+from a2kay.services.search.index import SearchStore, integrity_ok
+from a2kay.services.search.index.chunk_rows import Row
+from a2kay.services.search.index.conn import Reader
+from a2kay.services.search.index.reads import LEX_TERMS
 from a2kay.services.search.query import _word_pattern, search
 
 if TYPE_CHECKING:
@@ -100,8 +103,8 @@ def test_a_failed_update_keeps_the_files_previous_chunks(tmp_path: Path, monkeyp
     store, v = _built(tmp_path)
     (v / "note.md").write_text("# Misc\nnew text wibblewob.\n", encoding="utf-8")
 
-    def broken(*_: object) -> list[_Row]:
-        return [_Row(None, None, "note.md", 1, None)]  # type: ignore[arg-type]  # body NOT NULL: the insert fails after the delete
+    def broken(*_: object) -> list[Row]:
+        return [Row(None, None, "note.md", 1, None)]  # type: ignore[arg-type]  # body NOT NULL: the insert fails after the delete
 
     monkeypatch.setattr(store, "_chunk_rows", broken)
     with pytest.raises(sqlite3.IntegrityError):
@@ -390,19 +393,19 @@ class _HeldRead:
         self.real.close()
 
 
-def test_closing_waits_for_a_read_in_flight_and_a_later_read_fails_cleanly(tmp_path: Path) -> None:
+def test_closing_waits_for_a_read_in_flight_and_a_later_read_fails_cleanly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Shutdown beside a find (a2kay-6x01.48, a2kay-6x01.38): closing a connection under a running statement crashes
     the process, so close waits for the statement; a read after it raises and touches nothing."""
     store, _ = _built(tmp_path)
     held: list[_HeldRead] = []
     open_reader = store._open_reader
 
-    def hold_the_reader() -> _Reader:
+    def hold_the_reader() -> Reader:
         real = open_reader()
         held.append(_HeldRead(real.conn))
-        return _Reader(held[0], real.lock)  # type: ignore[arg-type] — a stand-in connection that stops mid-statement
+        return Reader(held[0], real.lock)  # type: ignore[arg-type] — a stand-in connection that stops mid-statement
 
-    store._open_reader = hold_the_reader
+    monkeypatch.setattr(store, "_open_reader", hold_the_reader)
     seen: list[object] = []
 
     def read() -> None:

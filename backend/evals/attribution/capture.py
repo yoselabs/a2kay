@@ -16,7 +16,7 @@ uses the embeddings the server already holds.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Final, NotRequired, TypedDict, cast
 
 from mcp_call import McpEndpoint
 
@@ -29,6 +29,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from pathlib import Path
 
+    from evals.attribution.score import Candidate, Prediction
+
 #: The job's search: 5 hits per kind, the query cut to 500 characters (``attribute_calls._search``).
 PER_KIND: Final = 5
 SEARCH_CHARS: Final = 500
@@ -38,7 +40,7 @@ _TIMEOUT = 300.0
 
 def predict(
     *, call: str, event_title: str | None, transcript: str | None, known: Sequence[Known], search: Callable[[str, str], Sequence[str]]
-) -> dict[str, Any]:
+) -> Prediction:
     """One call's candidates with their raw evidence, as the job would find and score them."""
     turns: list[Turn] = parse_turns(transcript) if transcript else []
     opening = " ".join(turn.text for turn in turns)
@@ -48,12 +50,28 @@ def predict(
     def cut_search(text: str, kind: str) -> Sequence[str]:
         return list(search(text[:SEARCH_CHARS], kind))[:PER_KIND]
 
-    rows: list[dict[str, Any]] = []
+    rows: list[Candidate] = []
     for c in candidates(event_title=event_title, opening=opening, known=known, search=cut_search, per_kind=PER_KIND):
         if c.ref in by_ref:
             e = score(by_ref[c.ref], event_title=event_title, turns=turns, rivals=people)
             rows.append({"ref": c.ref, "via": list(c.via), "in_title": e.in_title, "mentions": e.mentions, "segments": e.segments})
     return {"call": call, "event_title": event_title, "transcript": transcript is not None, "candidates": rows}
+
+
+class _Row(TypedDict):
+    ref: str
+    title: NotRequired[str | None]
+    fields: NotRequired[dict[str, object] | None]
+
+
+class _Page(TypedDict):
+    items: list[_Row]
+    next_cursor: NotRequired[str | None]
+
+
+class _Held(TypedDict):
+    fields: NotRequired[dict[str, object] | None]
+    meta: dict[str, list[dict[str, str]]]
 
 
 class Server:
@@ -62,7 +80,7 @@ class Server:
     def __init__(self, endpoint: McpEndpoint) -> None:
         self._endpoint = endpoint
 
-    def _call(self, verb: str, **arguments: Any) -> dict[str, Any]:
+    def _call(self, verb: str, **arguments: object) -> dict[str, object]:
         result = self._endpoint.call(verb, arguments)
         if result.is_error or result.structured is None:
             text = " ".join(str(block.get("text", "")) for block in result.content)
@@ -76,11 +94,13 @@ class Server:
         for kind in KINDS:
             cursor: str | None = None
             while True:
-                page = self._call("graph_query", type=kind, fields=["aliases"], limit=_PAGE, **({"cursor": cursor} if cursor else {}))
+                page = cast(
+                    "_Page", self._call("graph_query", type=kind, fields=["aliases"], limit=_PAGE, **({"cursor": cursor} if cursor else {}))
+                )
                 for row in page["items"]:
-                    aliases: Any = (row.get("fields") or {}).get("aliases") or ()
+                    aliases = (row.get("fields") or {}).get("aliases") or ()
                     title = row.get("title") or row["ref"].split("/", 1)[1]
-                    found.append(Known(row["ref"], title, aliases if isinstance(aliases, str) else tuple(aliases)))
+                    found.append(Known(row["ref"], title, aliases if isinstance(aliases, str) else tuple(cast("list[str]", aliases))))
                 cursor = page.get("next_cursor")
                 if not cursor:
                     break
@@ -88,7 +108,7 @@ class Server:
 
     def call(self, ref: str) -> tuple[str | None, str | None, list[str]]:
         """A call's event title, its last transcript's text (``None`` without one) and its linked projects."""
-        held = self._call("entity_read", ref=ref, section="*")
+        held = cast("_Held", self._call("entity_read", ref=ref, section="*"))
         fields = held.get("fields") or {}
         transcripts = [a for a in held["meta"].get("attachments", []) if a.get("role") == "transcript"]
         text: str | None = None
@@ -96,11 +116,13 @@ class Server:
             data = self._call("entity_attachment", ref=ref, name=transcripts[-1]["name"])
             held_bytes = AttachmentResult.model_validate_json(json.dumps(data)).bytes or b""  # the wire model is the codec
             text = held_bytes.decode("utf-8", errors="replace")
-        projects = [link["ref"] if isinstance(link, dict) else str(link) for link in fields.get("projects") or []]
-        return fields.get("event_title"), text, projects
+        linked = cast("list[dict[str, str] | str]", fields.get("projects") or [])
+        projects = [link["ref"] if isinstance(link, dict) else link for link in linked]
+        return cast("str | None", fields.get("event_title")), text, projects
 
     def search(self, text: str, kind: str) -> list[str]:
-        return [hit["ref"] for hit in self._call("search_search", query=text, kinds=[kind], limit=PER_KIND)["items"]]
+        found = cast("_Page", self._call("search_search", query=text, kinds=[kind], limit=PER_KIND))
+        return [hit["ref"] for hit in found["items"]]
 
 
 def endpoint_url(instance: str = "default", config_root: Path | None = None) -> str:
@@ -120,7 +142,7 @@ def capture(calls: Iterable[str], *, url: str, out: Path, live_tags: Path | None
     """Write one prediction per call to ``out`` (JSON lines); return how many calls it captured.
 
     ``live_tags``, when given, gets each call's projects as the vault holds them now, to compare with the key."""
-    tags: list[dict[str, Any]] = []
+    tags: list[dict[str, object]] = []
     count = 0
     with McpEndpoint(url, timeout=_TIMEOUT, client_name="a2kay-eval-attribution") as endpoint, out.open("w", encoding="utf-8") as sink:
         server = Server(endpoint)

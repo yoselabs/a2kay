@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core import attachments as att
 from a2kay.core.entity import AttachmentEntry
@@ -38,7 +38,7 @@ class Findings:
     ok: int = 0
     problems: list[AttachmentProblem] = field(default_factory=list)
     lfs_bytes: int = 0
-    unhashed: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    unhashed: dict[str, list[dict[str, object]]] = field(default_factory=dict)
 
 
 def _sha256(path: Path) -> str:
@@ -75,11 +75,11 @@ def check(vault: Path, schemas: Mapping[str, EntityType], paths: Collection[str]
     for stored in iter_stored(vault, schemas, [rel for rel in holders if _holds_attachments(vault, rel)]):
         uri = str(stored.entity.ref)
         meta = stored.entity.meta
-        entries: list[dict[str, Any]] = [e.stored() for e in meta.attachments] if meta is not None else []
+        entries: list[dict[str, object]] = [e.stored() for e in meta.attachments] if meta is not None else []
         folder = att.attachments_dir(vault / stored.rel)
         if not entries and not folder.is_dir():
             continue
-        filled: list[dict[str, Any]] = []
+        filled: list[dict[str, object]] = []
         backfill = False
         for entry in entries:
             verdict, checked = _verdict(folder, entry, found)
@@ -136,7 +136,7 @@ def _projection_files(meta: Meta | None) -> set[str]:
     return {e.projection.file for e in entries if e.projection is not None and e.projection.file}
 
 
-def _verdict(folder: Path, entry: dict[str, Any], found: Findings) -> tuple[str | None, dict[str, Any]]:
+def _verdict(folder: Path, entry: dict[str, object], found: Findings) -> tuple[str | None, dict[str, object]]:
     """One entry's verdict (None = ok) and the entry, its hash filled in when it had none."""
     name = str(entry.get("name") or "")
     path = folder / name
@@ -157,7 +157,7 @@ def _verdict(folder: Path, entry: dict[str, Any], found: Findings) -> tuple[str 
 _KEY_ORDER = ("name", "media_type", "size", "sha256", "role")
 
 
-def _ordered(entry: dict[str, Any]) -> dict[str, Any]:
+def _ordered(entry: dict[str, object]) -> dict[str, object]:
     """The entry in the manifest's key order, with any other key kept after."""
     return {**{k: entry[k] for k in _KEY_ORDER if k in entry}, **{k: v for k, v in entry.items() if k not in _KEY_ORDER}}
 

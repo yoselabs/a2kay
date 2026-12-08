@@ -7,7 +7,6 @@ by the scenarios in `tests/usecases/entities/` and by `tests/routers/test_entity
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
 
 import pytest
 
@@ -54,7 +53,7 @@ _KINDS = ("note", "inbox")
         ),
     ],
 )
-def test_create_fields(kind: EntityType, given: dict[str, Any], expected: dict[str, Any]) -> None:
+def test_create_fields(kind: EntityType, given: dict[str, object], expected: dict[str, object]) -> None:
     sent = create_fields(kind, "Acme", given, now=_NOW)
     assert sent == expected
     assert list(sent) == list(expected)
@@ -90,7 +89,7 @@ _HELD = {"title": "Acme", "tags": ["a", "b"], "relationship": {"trust": "high", 
         pytest.param({"title": " Acme "}, ("Acme",), {"title": " Acme "}, {"title": " Acme "}, id="the_same_key_is_no_rename"),
     ],
 )
-def test_plan_update(given: dict[str, Any], linked: tuple[str, ...], sent: dict[str, Any], changed: dict[str, Any]) -> None:
+def test_plan_update(given: dict[str, object], linked: tuple[str, ...], sent: dict[str, object], changed: dict[str, object]) -> None:
     plan = plan_update(_NOTE, _HELD, given, _KINDS, linked_names={resolution_key(n) for n in linked})
     assert (plan.sent, plan.changed) == (sent, changed)
 
@@ -108,7 +107,7 @@ def test_a_rename_keeps_no_second_copy_of_an_old_title_already_an_alias() -> Non
         pytest.param({"relationship": {"influences": ["sam"]}}, "relationship.influences", id="a_set_inside_an_object"),
     ],
 )
-def test_plan_update_refuses_a_set_in_fields(given: dict[str, Any], field: str) -> None:
+def test_plan_update_refuses_a_set_in_fields(given: dict[str, object], field: str) -> None:
     with pytest.raises(InvalidArgumentError) as caught:
         plan_update(_NOTE, _HELD, given, _KINDS)
     assert caught.value.details == {"argument": "fields", "field": field}
@@ -125,7 +124,7 @@ def test_plan_update_refuses_a_set_in_fields(given: dict[str, Any], field: str) 
         pytest.param(_HELD, {"status": "x", "nope": "y"}, {}, id="not_a_set"),
     ],
 )
-def test_members(fields: dict[str, Any], doc: dict[str, Any], expected: dict[str, list[str]]) -> None:
+def test_members(fields: dict[str, object], doc: dict[str, object], expected: dict[str, list[str]]) -> None:
     assert members(_NOTE.fields, fields, doc, _KINDS) == expected
 
 
@@ -137,7 +136,7 @@ def test_members(fields: dict[str, Any], doc: dict[str, Any], expected: dict[str
         pytest.param(None, {}, set(), id="nothing"),
     ],
 )
-def test_own_keys(id_: str | None, fields: dict[str, Any], expected: set[str]) -> None:
+def test_own_keys(id_: str | None, fields: dict[str, object], expected: set[str]) -> None:
     assert own_keys("note", id_, fields) == expected
 
 

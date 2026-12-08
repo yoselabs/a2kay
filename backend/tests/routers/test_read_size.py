@@ -15,7 +15,7 @@ from a2kay.core.lean_reply import wire_json
 from a2kay.core.sections import LEAD_BYTES, READ_BYTES, wire_len
 from a2kay.core.typed_errors import A2KayError
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import run, untsv
+from tests._helpers import as_list, as_str, dig, run, untsv
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -98,8 +98,8 @@ def test_unknown_section_is_refused_with_the_outline_as_hint(vault: Vault) -> No
     with pytest.raises(A2KayError) as caught:
         run(router.read(ref="project/1", section="nope"))
     assert caught.value.code == "unknown_section"
-    assert caught.value.details["allowed"][:2] == ["big", "part-0"]
-    assert len(caught.value.details["allowed"]) == 20
+    assert as_list(caught.value.details["allowed"])[:2] == ["big", "part-0"]
+    assert len(as_list(caught.value.details["allowed"])) == 20
     assert caught.value.hint is not None
     assert "big" in caught.value.hint
 
@@ -249,8 +249,8 @@ def test_the_bytes_the_client_receives_are_what_the_budget_counts(tmp_path: Path
     model = run(c.entity_router.read(ref="project/1"))
     assert len(raw.encode()) <= _bytes(model)  # the agent wire is the budget's JSON with its outline as TSV: never more
     assert len(raw.encode()) <= READ_BYTES
-    first = untsv(json.loads(raw))["outline"][0]["id"]
-    section = json.loads(asyncio.run(call({"ref": "project/1", "section": first})))
+    first = dig(untsv(json.loads(raw)), "outline", 0, "id")
+    section = json.loads(asyncio.run(call({"ref": "project/1", "section": as_str(first)})))
     assert section["section"] == first
     assert "fields" not in section
 

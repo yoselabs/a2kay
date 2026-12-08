@@ -4,29 +4,30 @@ meets it is a scenario in `read_the_vault_over_the_owner_api.feature`."""
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.transport.ui_static import UiStatic, pick_root, ui_root
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping
     from pathlib import Path
 
+    from starlette.types import Message, Receive, Scope, Send
 
-async def _inner(scope: Any, receive: Any, send: Any) -> None:
+
+async def _inner(scope: Scope, receive: Receive, send: Send) -> None:
     await send({"type": "http.response.start", "status": 200, "headers": []})
     await send({"type": "http.response.body", "body": b"inner"})
 
 
 def _get(root: Path, path: str, method: str = "GET", headers: dict[str, str] | None = None) -> tuple[int, dict[bytes, bytes], bytes]:
-    sent: list[MutableMapping[str, Any]] = []
+    sent: list[Message] = []
 
-    async def receive() -> MutableMapping[str, Any]:
+    async def receive() -> Message:
         return {"type": "http.request", "body": b""}
 
-    async def send(message: MutableMapping[str, Any]) -> None:
+    async def send(message: Message) -> None:
         sent.append(message)
 
     raw = [(k.encode(), v.encode()) for k, v in (headers or {}).items()]

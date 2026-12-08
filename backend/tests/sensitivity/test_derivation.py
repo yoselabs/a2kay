@@ -9,7 +9,7 @@ import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE, Visibility, rank
-from tests._helpers import decider
+from tests._helpers import as_int, decider
 from tests.sensitivity._rig import build
 
 if TYPE_CHECKING:
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 def _chunk_levels(rig: Rig, ref: str) -> set[int]:
     rows = rig.c.search._rows("SELECT sens FROM search_chunks WHERE node_uri = ?", [f"kay://entity/{ref}"])
-    return {int(r[0]) for r in rows}
+    return {as_int(r[0]) for r in rows}
 
 
 def test_chunks_carry_the_effective_level_and_follow_a_re_mark(tmp_path: Path) -> None:

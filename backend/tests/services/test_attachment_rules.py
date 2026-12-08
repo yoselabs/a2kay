@@ -19,6 +19,7 @@ from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity.memory import MemoryEntityStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
+from tests._helpers import dig, maps
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -176,7 +177,7 @@ def test_identical_bytes_are_not_rewritten_on_disk(tmp_path: Path) -> None:
     vault.attach(REF, data=PDF, name="deck.pdf")
 
     assert (note.stat().st_mtime_ns, stored.stat().st_mtime_ns) == stamps
-    assert frontmatter_io.read(note).frontmatter["attachments"][0]["sha256"] == hashlib.sha256(PDF).hexdigest()
+    assert dig(frontmatter_io.read(note).frontmatter, "attachments", 0, "sha256") == hashlib.sha256(PDF).hexdigest()
 
 
 def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
@@ -184,7 +185,7 @@ def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
     vault.attach(REF, data=PDF, name="deck.pdf")
     note = tmp_path / "vault" / vault.locate(REF)
     doc = frontmatter_io.read(note)
-    old = [{k: v for k, v in e.items() if k != "sha256"} for e in doc.frontmatter["attachments"]]
+    old = [{k: v for k, v in e.items() if k != "sha256"} for e in maps(doc.frontmatter["attachments"])]
     frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": old}))
 
     assert vault.read_attachment(REF, "deck.pdf").data == PDF

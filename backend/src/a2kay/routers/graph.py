@@ -10,46 +10,33 @@ exact-id per ADR 0006.
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, overload
+from typing import TYPE_CHECKING, Annotated, Literal, cast, overload
 
 from async_scope import to_thread_joined
 from lean_wire import is_empty
 from page_tsv import Page
 from pydantic import Field
 
-from a2kay.core import lock_drift
 from a2kay.core import uri as kay_uri
-from a2kay.core.aspects import plugin_of, removed_keys
-from a2kay.core.attachments import attachments_dir
 from a2kay.core.call_context import base_visibility, current_call
-from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
-from a2kay.core.uri import canonical_id
-from a2kay.core.uri import parse as parse_uri
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch, find_batch
+from a2kay.routers.entity_support import forward
+from a2kay.routers.graph_checks import GraphChecks
+from a2kay.routers.graph_walk import walk_graph
 from a2kay.services.audit.middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
-from a2kay.services.content_checks import EntityNames, content_findings, short_ref
-from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
-from a2kay.services.gaps import gap_findings
-from a2kay.services.graph.indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph.store import CONTAINED_IN
-from a2kay.services.jobs.budgets import budget_findings
-from a2kay.services.jobs.manifest import discover_all as discover_jobs
-from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.schema_suggestions import SchemaSuggestions
 from a2kay.services.search import embed, stages
 from a2kay.services.search.retrieval import Retrieval
 from a2kay.wire.models import (
     ActivityResult,
-    BrokenRefRow,
     EdgeRow,
     FindBatchResult,
     FindPage,
@@ -59,7 +46,6 @@ from a2kay.wire.models import (
     MentionClusterRow,
     OverviewResult,
     RecentRow,
-    SchemaFindingRow,
     Sensitive,
     ValidateVaultReport,
     WalkEdge,
@@ -68,10 +54,9 @@ from a2kay.wire.models import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+    from pathlib import Path
 
-    from a2kay.core.entity import Entity
-    from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph.store import Edge, GraphReads, GraphStore
+    from a2kay.services.graph.store import GraphReads, GraphStore
     from a2kay.services.jobs.budgets import BudgetStatus
     from a2kay.services.validation import ValidationService
 
@@ -96,7 +81,7 @@ _CLI: tuple[verb.Surface, ...] = ("cli",)
 _SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 
-class GraphRouter(verb.Router):
+class GraphRouter(GraphChecks, verb.Router):
     """The links between entities: query and walk them, and check the vault for broken or pending ones."""
 
     slug = "graph"
@@ -129,7 +114,7 @@ class GraphRouter(verb.Router):
     @audited("graph.backlinks")
     async def backlinks(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")], origin: str | None = None
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, object]]:
         """List the entities that link to one entity: one row per source, edge type and origin.
 
         `origin` keeps only the links of that origin. A withheld source is not listed.
@@ -149,7 +134,7 @@ class GraphRouter(verb.Router):
 
     @verb.read(name="graph_broken_refs", surfaces=_SPOKE)
     @audited("graph.broken_refs")
-    async def broken_refs(self) -> list[dict[str, Any]]:
+    async def broken_refs(self) -> list[dict[str, object]]:
         """List the links whose target entity does not exist."""
         return self._retrieval.broken_refs(visibility=base_visibility(current_call()))
 
@@ -161,7 +146,7 @@ class GraphRouter(verb.Router):
         type_: Annotated[str, Field(alias="type")],
         id_: Annotated[str, Field(alias="id")],
         transitive: bool = True,
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, object]]:
         """Nested entities under ``(type, id)``, transitive by default (graph-index D-D).
 
         A top container reaches grandchildren through nested containers (a ``stage``,
@@ -183,7 +168,7 @@ class GraphRouter(verb.Router):
     @audited("graph.contained_in")
     async def contained_in(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, object]]:
         """List the containers one entity sits in (its `contained_in` edges)."""
         uri = str(kay_uri.ref(type_, id_))
         edges = [e for e in self._graph.outgoing(uri) if e.edge_type == CONTAINED_IN and e.target_uri is not None]
@@ -339,42 +324,9 @@ class GraphRouter(verb.Router):
         start = str(kay_uri.ref(type_, id_))
         visibility = base_visibility(current_call())
         # Reads run beside the event loop, not on it: a big hub's walk must not freeze every other request.
-        return await to_thread_joined(lambda: self._walk(start, steps, edge_filter, limit, visibility))
-
-    def _walk(self, start: str, steps: int, edge_filter: list[str] | None, limit: int, visibility: Visibility) -> WalkResult:
-        visited: set[str] = {start}
-        edges_seen: list[WalkEdge] = []
-        seen_keys: set[tuple[str | None, str | None, str]] = set()
-        frontier = [start]
-        truncated = False
-        for _ in range(max(1, steps)):
-            next_frontier: list[str] = []
-            for node_uri in frontier:
-                reached = [
-                    e
-                    for e in [*self._graph.outgoing(node_uri), *self._graph.backlinks(node_uri)]
-                    if not (edge_filter and e.edge_type not in edge_filter)
-                ]
-                ends = {end for e in reached if (end := e.target_uri if e.source_uri == node_uri else e.source_uri) is not None}
-                levels = self._graph.levels(sorted(ends))  # one read for the node's whole neighbourhood
-                for e in reached:
-                    neighbor = e.target_uri if e.source_uri == node_uri else e.source_uri
-                    if neighbor is None or not visibility.admits(levels.get(neighbor, 0)):
-                        continue
-                    if neighbor not in visited and len(visited) >= max(1, limit):
-                        truncated = True
-                        continue
-                    key = (e.source_uri, e.target_uri, e.edge_type)
-                    if key not in seen_keys:  # two spellings of one link are one edge walked
-                        seen_keys.add(key)
-                        edges_seen.append(WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type))
-                    if neighbor not in visited:
-                        visited.add(neighbor)
-                        next_frontier.append(neighbor)
-            frontier = next_frontier
-        named = self._graph.nodes_at_uris(sorted(visited), visibility=visibility)
-        titles = {n.uri: n.title or n.id for n in named}
-        return WalkResult(nodes=sorted(visited), titles=titles, edges=edges_seen, truncated=truncated)
+        return await to_thread_joined(
+            lambda: walk_graph(self._graph, start, steps=steps, edge_filter=edge_filter, limit=limit, visibility=visibility)
+        )
 
     @overload
     async def query(
@@ -386,7 +338,7 @@ class GraphRouter(verb.Router):
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
         edge: str | None = None,
-        where: dict[str, Any] | None = None,
+        where: dict[str, object] | None = None,
         aspect: str | None = None,
         order: str | None = None,
         counts: list[str] | None = None,
@@ -408,7 +360,7 @@ class GraphRouter(verb.Router):
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
         edge: str | None = None,
-        where: dict[str, Any] | None = None,
+        where: dict[str, object] | None = None,
         aspect: str | None = None,
         order: str | None = None,
         counts: list[str] | None = None,
@@ -418,7 +370,7 @@ class GraphRouter(verb.Router):
         transitive: bool = True,
         sensitive: Sensitive | None = None,
         rows: Literal["full", "compact"] | None = None,
-        queries: list[dict[str, Any] | str],
+        queries: list[dict[str, object] | str],
     ) -> FindBatchResult: ...
     @verb.read(name="graph_query")
     @audited("graph.query")
@@ -431,7 +383,7 @@ class GraphRouter(verb.Router):
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
         edge: str | None = None,
-        where: dict[str, Any] | None = None,
+        where: dict[str, object] | None = None,
         aspect: str | None = None,
         order: str | None = None,
         counts: list[str] | None = None,
@@ -441,7 +393,7 @@ class GraphRouter(verb.Router):
         transitive: bool = True,
         sensitive: Sensitive | None = None,
         rows: Literal["full", "compact"] | None = None,
-        queries: list[dict[str, Any] | str] | None = None,
+        queries: list[dict[str, object] | str] | None = None,
     ) -> FindPage | FindBatchResult:
         """Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names
         first; ids, dates, "quoted phrases" and one word are looked up whole. A row has no match when it is a name or
@@ -511,7 +463,7 @@ class GraphRouter(verb.Router):
             note_exposed([(row.ref, row.sensitivity) for row in page.items])
             return page
 
-    async def _ask_each(self, queries: Sequence[object], defaults: Mapping[str, Any]) -> FindBatchResult:
+    async def _ask_each(self, queries: Sequence[object], defaults: Mapping[str, object]) -> FindBatchResult:
         """``find(queries=…)``: each question an ordinary find of its own, one after another (the pipeline is
         async; the questions share the index and the embedder, so running them side by side buys nothing).
         A refused question refuses only itself."""
@@ -522,7 +474,7 @@ class GraphRouter(verb.Router):
                 results.append(_refusal(ask.refusal))
                 continue
             try:
-                results.append(cast("FindPage", await self.query(**ask.args)))
+                results.append(cast("FindPage", await forward(self.query, ask.args)))
             except A2KayError as exc:
                 results.append(_refusal(entity_batch.pointed(exc, f"queries[{ask.index}]")))
         return FindBatchResult(results=results)
@@ -535,107 +487,6 @@ class GraphRouter(verb.Router):
         """
         # A whole-vault walk: in a worker thread, or a vault of thousands holds the loop for seconds (a2kay-6x01.48).
         return await to_thread_joined(self._check_vault)
-
-    def _broken_row(self, edge: Edge) -> BrokenRefRow:
-        """A broken link as the report shows it: `ambiguous` with its candidates when several entities answer to the text."""
-        _, candidates = self._graph.resolve(edge.text or "", "unknown")
-        refs = sorted(uri.removeprefix("kay://entity/") for uri, _score in candidates)
-        if refs:
-            return BrokenRefRow(source_uri=edge.source_uri, link_text=edge.text, reason="ambiguous", candidates=refs)
-        return BrokenRefRow(source_uri=edge.source_uri, link_text=edge.text, reason="not_found")
-
-    def _check_vault(self) -> ValidateVaultReport:
-        broken = self._graph.broken_refs()
-        rows = [self._broken_row(e) for e in broken]
-        findings = self._validation.schema_consistency_findings()
-        finding_rows = [
-            SchemaFindingRow(
-                type=f.type_,
-                check=f.check,
-                reason=f.reason,
-                severity=self._validation.severity_for(f.check, f.type_),
-            )
-            for f in findings
-        ]
-        # An id written twice (ADR 0036): the name carries it, so a frontmatter copy is
-        # flagged for removal, agreeing or not. The name wins (ADR 0032).
-        for node, fm_id, path_id in ids_written_twice(self._graph.all_nodes(visibility=FULL), self._validation.schema_for):
-            disagree = "; they disagree" if canonical_id(fm_id) != canonical_id(path_id) else ""
-            finding_rows.append(
-                SchemaFindingRow(
-                    type=node.type,
-                    check="id_written_twice",
-                    reason=f"{node.uri}: frontmatter_id={fm_id} name_id={path_id}{disagree} (the name wins)",
-                    severity=self._validation.severity_for("id_written_twice", node.type),
-                ),
-            )
-        # A file that declares a kind but whose name fits none of that kind's patterns
-        # is not an entity at all (ADR 0036). Without this it drops out silently.
-        placed = {n.path for n in self._graph.all_nodes(visibility=FULL) if n.path}
-        for rel, type_, pattern in unplaced(self._vault, self._validation.schemas(), placed):
-            finding_rows.append(
-                SchemaFindingRow(
-                    type=type_,
-                    check="unplaced_file",
-                    reason=f"{rel}: declares type {type_} but its name fits no {type_} pattern ({pattern})",
-                    severity=self._validation.severity_for("unplaced_file", type_),
-                ),
-            )
-        # Declared-``type:``↔path-inferred type disagreements (okf-type-rename): the
-        # path is authoritative, so a disagreeing frontmatter ``type`` is flagged for
-        # cleanup (path wins). Absent ``type:`` is never a mismatch.
-        for node, fm_type, path_type in type_mismatches(self._graph.all_nodes(visibility=FULL), self._validation.schemas()):
-            finding_rows.append(
-                SchemaFindingRow(
-                    type=path_type,
-                    check="type_mismatch",
-                    reason=f"{node.uri}: frontmatter_type={fm_type} path_type={path_type} (path wins)",
-                    severity=self._validation.severity_for("type_mismatch", node.type),
-                ),
-            )
-        # A fact past its `expires` date (ontology-v2 D4): reported, never rewritten —
-        # the stored status stays what the author last said.
-        today = datetime.now(UTC).date().isoformat()
-        finding_rows.extend(
-            SchemaFindingRow(
-                type=node.type,
-                check="expired",
-                reason=f"{node.uri}: expired on {expires[:10]}",
-                severity=self._validation.severity_for("expired", node.type),
-            )
-            for node in self._graph.all_nodes(visibility=FULL)
-            for expires in self._graph.props_for(node.uri).get("expires", [])
-            if expires[:10] < today
-        )
-        # A link field naming no entity yet (a2kay-p0h0.70): kept on purpose, so a warning,
-        # not a broken ref; listed so a name that never binds does not wait unseen.
-        finding_rows.extend(
-            SchemaFindingRow(
-                type=parse_uri(e.source_uri).type,
-                check="waiting_link",
-                reason=f"{e.source_uri.removeprefix('kay://entity/')}: {e.edge_type} names {e.text!r}, which is no entity yet",
-                severity=self._validation.severity_for("waiting_link", parse_uri(e.source_uri).type),
-            )
-            for e in self._graph.waiting_refs()
-        )
-        # A job that declares a kind this vault does not register never runs (ADR 0037).
-        # `info`: the vault is valid; the job is waiting for a kind someone may add.
-        registered = set(self._validation.schemas())
-        for record in discover_jobs(self._jobs_dir) if self._jobs_dir is not None else ():
-            missing = missing_kinds(record.meta, registered) if record.meta is not None else ()
-            if missing:
-                finding_rows.append(
-                    SchemaFindingRow(
-                        type="job",
-                        check="job_kinds_missing",
-                        reason=f"{record.path.name}: needs {', '.join(missing)}, not registered — the job is skipped",
-                        severity=self._validation.severity_for("job_kinds_missing", "job"),
-                    ),
-                )
-        summary = {"broken_ref": len(broken)}
-        for row in finding_rows:
-            summary[row.check] = summary.get(row.check, 0) + 1
-        return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
     @verb.read(name="graph_doctor", surfaces=_SPOKE)
     @audited("graph.doctor")
@@ -652,105 +503,9 @@ class GraphRouter(verb.Router):
         report = await self.validate_vault()
         return await to_thread_joined(lambda: self._lint_every_file(report))
 
-    def _lint_every_file(self, report: ValidateVaultReport) -> ValidateVaultReport:
-        rows = list(report.schema_findings)
-        schemas = self._validation.schemas()
-        read: list[Entity] = []
-        folders: dict[str, Path] = {}
-        for path in iter_indexable(self._vault):
-            rel = path.relative_to(self._vault).as_posix()
-            doc = read_document(self._vault, rel)
-            if doc is None:
-                rows.append(
-                    SchemaFindingRow(
-                        type="file",
-                        check="frontmatter_parse",
-                        reason=f"{rel}: frontmatter does not parse",
-                        severity=self._validation.severity_for("frontmatter_parse", "file"),
-                    )
-                )
-                continue
-            entity = entity_of(self._vault, rel, doc, schemas)
-            if entity is None:
-                continue
-            read.append(entity)
-            folders[short_ref(entity)] = attachments_dir(self._vault / rel)
-        sits_in = {str(e.ref): e for e in read}
-        names = EntityNames(read, schemas, folders, self._vault)  # the label rule reads the files walked, as a write reads the store
-        missing: dict[str, dict[str, int]] = {}
-        for entity in read:
-            result = self._validation.validate_entity(entity, parent=sits_in.get(str(entity.parent)), names=names)
-            for lacking in {f.field for f in result.errors if f.check == "required_field" and f.field}:
-                held = missing.setdefault(entity.type, {})
-                held[lacking] = held.get(lacking, 0) + 1
-            rows.extend(
-                SchemaFindingRow(
-                    type=entity.type,
-                    check=f.check,
-                    reason=f"{entity.ref}: {f.reason}",
-                    severity=self._validation.severity_for(f.check, entity.type),
-                )
-                for f in (*result.warnings, *result.errors)
-            )
-        rows.extend(self._removed_plugin_notes(read))
-        rows.extend(budget_findings(self._budget_status()))
-        # The cross-entity content rules (content-homes D3, ADR 0052): over the same entities.
-        rows.extend(
-            SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
-            for f in (*content_findings(read, schemas), *gap_findings(read, schemas))
-        )
-        summary = {"broken_ref": len(report.broken_refs)}
-        for row in rows:
-            summary[row.check] = summary.get(row.check, 0) + 1
-        return ValidateVaultReport(
-            broken_refs=report.broken_refs,
-            schema_findings=rows,
-            summary=summary,
-            missing={k: dict(sorted(v.items())) for k, v in sorted(missing.items())},
-            dependency_mismatches=self._dependency_mismatches(),
-        )
-
-    @staticmethod
-    def _dependency_mismatches() -> list[str]:
-        """The installed dists that differ from ``uv.lock``: the startup log's check (a2kay-spf5), reported by the doctor too.
-
-        ``$A2KAY_LOCK_FILE`` names another lock, for a check made elsewhere than in a checkout.
-        """
-        named = os.environ.get("A2KAY_LOCK_FILE")
-        drift = lock_drift.check(Path(named) if named else lock_drift.find_lock())
-        return [f"{m.name}: installed {m.installed}, uv.lock pins {' or '.join(m.locked)}" for m in drift.mismatches]
-
-    def _removed_plugin_notes(self, entities: Sequence[Entity]) -> list[SchemaFindingRow]:
-        """One note per plugin that is gone but whose prefixed fields entities still hold (ADR 0042 item 11).
-
-        The fields are kept as written, hidden from a plain read and refused as writes; the note says
-        so once, however many entities hold them, and that reinstalling the plugin brings them back.
-        """
-        installed = self._validation.installed_plugins()
-        if installed is None:
-            return []
-        kept: dict[str, tuple[set[str], set[str]]] = {}
-        for entity in entities:
-            for key in removed_keys(entity.fields, installed):
-                fields, holders = kept.setdefault(plugin_of(key) or key, (set(), set()))
-                fields.add(key)
-                holders.add(str(entity.ref))
-        return [
-            SchemaFindingRow(
-                type="plugin",
-                check="plugin_not_installed",
-                reason=(
-                    f"{plugin}: not installed; {len(holders)} entit{'y' if len(holders) == 1 else 'ies'} keep its fields "
-                    f"({', '.join(sorted(fields))}), hidden from a plain read and not writable until it is installed again"
-                ),
-                severity=self._validation.severity_for("plugin_not_installed", "plugin"),
-            )
-            for plugin, (fields, holders) in sorted(kept.items())
-        ]
-
     @verb.read(name="graph_pending", surfaces=_SPOKE)
     @audited("graph.pending")
-    async def pending(self) -> list[dict[str, Any]]:
+    async def pending(self) -> list[dict[str, object]]:
         """The projection queue: uris of every entity holding an attachment whose projection is pending.
 
         The projection job's scheduled sweep enumerates it via ``ctx.graph.pending()`` (ADR 0054).

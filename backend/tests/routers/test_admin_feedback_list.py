@@ -16,7 +16,7 @@ from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
-from tests._helpers import run
+from tests._helpers import as_str, run
 from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
@@ -47,7 +47,7 @@ def test_feedback_list_filters_by_kind_most_recent_first(tmp_path: Path) -> None
     rows = run(admin.feedback_list(kind="ux"))
     assert [r["situation"] for r in rows] == ["newer ux", "older ux"]
     assert all(r["kind"] == "ux" for r in rows)
-    assert rows[0]["path"].startswith(".a2kay/feedback/")
+    assert as_str(rows[0]["path"]).startswith(".a2kay/feedback/")
 
 
 def test_feedback_list_is_cli_only_off_the_mcp_surface(tmp_path: Path) -> None:

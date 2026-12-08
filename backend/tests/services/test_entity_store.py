@@ -12,7 +12,7 @@ indexer that could disagree with the real one.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -107,10 +107,10 @@ def test_a_null_removes_only_what_it_names(store: EntityStore) -> None:
     assert after.fields["title"] == "First"
 
 
-_EXTRA = {"source": "Acme wiki", "rows": {"a": 1, "b": 2}, "topics": ["x", "y"]}
+_EXTRA: dict[str, object] = {"source": "Acme wiki", "rows": {"a": 1, "b": 2}, "topics": ["x", "y"]}
 
 
-def _with_extra(store: EntityStore, extra: dict[str, Any]) -> EntityURI:
+def _with_extra(store: EntityStore, extra: dict[str, object]) -> EntityURI:
     store.create("project", id_="1", fields={"title": "First", "extra": extra}, body="Notes.\n")
     return entity_ref("project", "1")
 
@@ -132,7 +132,7 @@ def _with_extra(store: EntityStore, extra: dict[str, Any]) -> EntityURI:
         pytest.param({"status": "closed"}, _EXTRA, id="a-write-without-extra-leaves-it-alone"),
     ],
 )
-def test_extra_merges_by_key_and_keeps_what_was_not_sent(store: EntityStore, sent: dict[str, Any], expected: dict[str, Any]) -> None:
+def test_extra_merges_by_key_and_keeps_what_was_not_sent(store: EntityStore, sent: dict[str, object], expected: dict[str, object]) -> None:
     ref = _with_extra(store, _EXTRA)
     store.save(ref, fields=sent)
     assert store.get(ref).fields["extra"] == expected

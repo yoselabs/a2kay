@@ -18,7 +18,7 @@ the machine is rather than of the code. It asks the registry what was minted ins
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, override
 
 import pytest
 
@@ -93,10 +93,10 @@ class _RecordingRegistry(LeaseRegistry):
     def __init__(self) -> None:
         super().__init__()
         self.minted: list[str] = []
-        self.claims: list[Mapping[str, Any]] = []
+        self.claims: list[Mapping[str, object]] = []
 
     @override
-    def mint(self, *, scopes: Iterable[str], subject: str, claims: Mapping[str, Any] | None = None) -> str:
+    def mint(self, *, scopes: Iterable[str], subject: str, claims: Mapping[str, object] | None = None) -> str:
         token = super().mint(scopes=scopes, subject=subject, claims=claims)
         self.minted.append(token)
         self.claims.append(dict(claims or {}))

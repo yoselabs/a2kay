@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 import verbs
@@ -16,11 +16,14 @@ from verbs.testing_degradation import Outcome, Surface
 
 from a2kay.core.call_context import Call, entered
 from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE
-from tests._helpers import decider
+from tests._helpers import as_map, as_str, decider, dig, maps
 from tests.sensitivity._rig import build
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
+
+    from fastmcp.tools import ToolResult
 
     from tests.sensitivity._rig import Rig
 
@@ -30,8 +33,8 @@ def rig(tmp_path: Path) -> Rig:
     return build(tmp_path)
 
 
-def _refs(rows: list[dict[str, Any]]) -> set[str]:
-    return {r["ref"] for r in rows}
+def _refs(rows: Sequence[Mapping[str, object]]) -> set[str]:
+    return {as_str(r["ref"]) for r in rows}
 
 
 # --- derivation --------------------------------------------------------------------
@@ -57,7 +60,7 @@ def test_re_marking_a_container_re_derives_its_subtree(rig: Rig) -> None:
     assert node is not None
     assert node.sensitivity == "private"
     reply = rig.call("find", {"type": "decision"})
-    assert rig.refs["decision"] not in _refs(reply.data.get("items", []))
+    assert rig.refs["decision"] not in _refs(reply.rows("items"))
 
 
 def test_moving_out_of_a_private_container_lowers_the_level(rig: Rig) -> None:
@@ -76,14 +79,14 @@ def test_moving_out_of_a_private_container_lowers_the_level(rig: Rig) -> None:
 def test_listing_registers_leaves_the_restricted_ones_out(rig: Rig) -> None:
     reply = rig.call("find", {"type": "list"})
     assert not reply.error, reply.raw
-    assert _refs(reply.data.get("items", [])) == {rig.refs["normal_register"]}
+    assert _refs(reply.rows("items")) == {rig.refs["normal_register"]}
     assert "withheld" not in reply.data  # restricted is never counted
     assert "total" not in reply.data  # one row beside a count of one
 
 
 def test_a_private_match_is_counted_not_shown(rig: Rig) -> None:
     reply = rig.call("find", {"type": "decision"})
-    shown = _refs(reply.data.get("items", []))
+    shown = _refs(reply.rows("items"))
     assert rig.refs["private_child"] not in shown
     assert rig.refs["restricted_child"] not in shown
     assert reply.data["withheld"] == 1
@@ -97,14 +100,14 @@ def test_naming_a_withheld_parent_is_refused(rig: Rig) -> None:
 
 def test_find_rows_name_no_withheld_neighbour_and_count_no_withheld_child(rig: Rig) -> None:
     reply = rig.call("find", {"type": "project"})
-    assert _refs(reply.data.get("items", [])) == {rig.refs["normal"]}
+    assert _refs(reply.rows("items")) == {rig.refs["normal"]}
     assert reply.data["withheld"] == 1
     assert reply.leaked() == []
 
 
 def test_text_search_never_ranks_a_withheld_entity(rig: Rig) -> None:
     reply = rig.call("find", {"text": "decided"})
-    shown = _refs(reply.data.get("items", []))
+    shown = _refs(reply.rows("items"))
     assert rig.refs["restricted_child"] not in shown
     assert rig.refs["private_child"] not in shown
     assert reply.data.get("withheld") == 1  # the private decision; the restricted one is not counted
@@ -127,7 +130,7 @@ def test_sensitive_chunks_do_not_crowd_out_normal_hits(tmp_path: Path) -> None:
     for n in range(3):
         asyncio.run(e.create(type_="decision", fields=decider(e), title=f"Plain {n}", parent=rig.refs["normal"], body="one zephyr here\n"))
     reply = rig.call("find", {"text": "zephyr", "limit": 5})
-    titles = {r.get("title") for r in reply.data["items"]}
+    titles = {r.get("title") for r in reply.rows("items")}
     assert titles == {"Plain 0", "Plain 1", "Plain 2"}
 
 
@@ -137,7 +140,7 @@ def test_sensitive_chunks_do_not_crowd_out_normal_hits(tmp_path: Path) -> None:
 def test_reading_a_restricted_ref_refuses_with_a_hint(rig: Rig) -> None:
     reply = rig.call("read", {"ref": rig.refs["restricted_child"]})
     assert reply.code == "restricted"
-    assert "sensitive" in reply.data["error"]["hint"]
+    assert "sensitive" in as_str(reply.at("error", "hint"))
     assert reply.leaked() == []
     assert rig.call("read", {"ref": rig.refs["private"]}).code == "private_withheld"
 
@@ -145,13 +148,13 @@ def test_reading_a_restricted_ref_refuses_with_a_hint(rig: Rig) -> None:
 def test_a_link_to_a_withheld_entity_is_a_stub_and_its_body_text_is_masked(rig: Rig) -> None:
     reply = rig.call("read", {"ref": rig.refs["note"]})
     assert not reply.error, reply.raw
-    links = {row["ref"]: row for row in reply.data["links"]}
+    links = {row["ref"]: row for row in reply.rows("links")}
     stub = links[rig.refs["restricted"]]
     assert stub["sensitivity"] == "restricted"
     assert "title" not in stub
     assert links[rig.refs["private"]]["sensitivity"] == "private"
     assert links[rig.refs["normal"]]["title"] == "Acme Rollout"
-    body = reply.data["body"]
+    body = as_str(reply.data["body"])
     assert f"[[{rig.refs['restricted']}]]" in body
     assert f"[[{rig.refs['normal']}|Acme]]" in body
     assert reply.leaked() == []
@@ -161,7 +164,7 @@ def test_ancestors_of_a_visible_child_of_nothing_withheld_keep_their_titles(rig:
     reply = rig.call("read", {"ref": rig.refs["decision"]})
     assert reply.data["ancestors"] == [{"ref": rig.refs["normal"], "title": "Acme Rollout", "children": 2}]
     # The decision links the restricted source: a stub, no title.
-    (src,) = [row for row in reply.data["links"] if row["ref"] == rig.refs["source"]]
+    (src,) = [row for row in reply.rows("links") if row["ref"] == rig.refs["source"]]
     # Its wikilink text is the ref and a label, which the body holds: the row leaves it out (a2kay-6cwt.21).
     assert src == {"ref": rig.refs["source"], "edge": "mention", "dir": "out", "sensitivity": "restricted"}
     assert reply.leaked() == []
@@ -169,11 +172,11 @@ def test_ancestors_of_a_visible_child_of_nothing_withheld_keep_their_titles(rig:
 
 def test_a_sensitive_field_is_withheld_from_a_visible_entity(rig: Rig) -> None:
     reply = rig.call("read", {"ref": rig.refs["person"]})
-    assert "relationship" not in reply.data.get("fields", {})
+    assert "relationship" not in as_map(reply.data.get("fields", {}))
     assert reply.data["withheld_fields"] == ["relationship"]
     assert reply.leaked() == []
     opted = rig.call("read", {"ref": rig.refs["person"], "sensitive": {"level": "private", "reason": "the user asked"}})
-    assert opted.data["fields"]["relationship"] == {"status": "CANARY-FIELD"}
+    assert opted.at("fields", "relationship") == {"status": "CANARY-FIELD"}
 
 
 def test_a_version_conflict_on_a_restricted_entity_carries_no_content(rig: Rig) -> None:
@@ -192,7 +195,7 @@ def test_intro_leaves_the_sensitive_set_out(rig: Rig) -> None:
     blob = json.dumps(reply.data)
     for key in ("restricted", "restricted_child", "private", "private_child", "source"):
         assert rig.refs[key] not in blob
-    assert reply.data["stats"]["sensitive"] == {"private": 2, "restricted": 4}
+    assert reply.at("stats", "sensitive") == {"private": 2, "restricted": 4}
 
 
 def test_resources_leave_the_sensitive_set_out(rig: Rig) -> None:
@@ -216,7 +219,7 @@ def test_a_private_opt_in_reads_a_private_entity_and_is_audited(rig: Rig) -> Non
     (line,) = rig.c.audit.query(verb="entity.read", limit=1)
     assert line.consent == "agent"
     assert line.exposed == [{"ref": rig.refs["private"], "level": "private"}]
-    assert line.args_redacted["sensitive"]["reason"] == "the user asked about the family"
+    assert dig(line.args_redacted, "sensitive", "reason") == "the user asked about the family"
 
 
 def test_a_private_opt_in_does_not_reach_restricted(rig: Rig) -> None:
@@ -228,7 +231,7 @@ def test_the_owner_approves_a_restricted_find(rig: Rig) -> None:
     args = {"parent": rig.refs["restricted"], "sensitive": {"level": "restricted", "reason": "lab results for the visit"}}
     reply = rig.call("find", args, answer="approve")
     assert not reply.error, reply.raw
-    rows = reply.data["items"]
+    rows = reply.rows("items")
     assert _refs(rows) == {rig.refs["restricted_child"], rig.refs["restricted_register"]}
     assert {r["sensitivity"] for r in rows} == {"restricted"}
     assert any("lab results for the visit" in p for p in rig.prompts)
@@ -265,7 +268,7 @@ def test_a_batch_read_withholds_each_sensitive_ref_as_a_single_read_does(rig: Ri
     refs = [rig.refs["normal"], rig.refs["private"], rig.refs["restricted_child"]]
     reply = rig.call("read", {"refs": refs})
     assert not reply.error, reply.raw
-    first, private, restricted = reply.data["results"]
+    first, private, restricted = reply.rows("results")
     assert first["ref"] == rig.refs["normal"]
     assert (private["code"], restricted["code"]) == ("private_withheld", "restricted")
     assert reply.leaked() == []
@@ -280,7 +283,7 @@ def test_a_private_opt_on_one_ref_exposes_only_that_ref_and_is_audited(rig: Rig)
     opt = {"level": "private", "reason": "the user asked about the family"}
     reply = rig.call("read", {"refs": [rig.refs["normal"], {"ref": rig.refs["private"], "sensitive": opt}, rig.refs["private_child"]]})
     assert not reply.error, reply.raw
-    first, opted, still = reply.data["results"]
+    first, opted, still = reply.rows("results")
     assert first["ref"] == rig.refs["normal"]
     assert opted["sensitivity"] == "private"
     assert still["code"] == "private_withheld"
@@ -294,8 +297,8 @@ def test_the_owner_approves_a_restricted_batch_read_for_each_ref(rig: Rig) -> No
     both = [rig.refs["restricted_child"], rig.refs["restricted_register"]]
     reply = rig.call("read", {"sensitive": default, "refs": both}, answer="approve")
     assert not reply.error, reply.raw
-    assert [r["ref"] for r in reply.data["results"]] == both
-    assert {r["sensitivity"] for r in reply.data["results"]} == {"restricted"}
+    assert [r["ref"] for r in reply.rows("results")] == both
+    assert {r["sensitivity"] for r in reply.rows("results")} == {"restricted"}
     assert len(rig.prompts) == len(both)
     (line,) = rig.c.audit.query(verb="entity.read", limit=1)
     assert {e["ref"] for e in line.exposed or []} == set(both)
@@ -305,7 +308,7 @@ def test_the_owner_approves_a_restricted_batch_read_for_each_ref(rig: Rig) -> No
 def test_a_declined_consent_is_asked_once_and_refuses_the_rest_of_the_call(rig: Rig) -> None:
     three = [rig.refs["restricted_child"], rig.refs["restricted_register"], rig.refs["restricted"]]
     reply = rig.call("read", {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": three}, answer="deny")
-    assert [r["code"] for r in reply.data["results"]] == ["consent_declined"] * 3
+    assert [r["code"] for r in reply.rows("results")] == ["consent_declined"] * 3
     assert len(rig.prompts) == 1
     assert reply.leaked() == []
     (line,) = rig.c.audit.query(verb="entity.read", limit=1)
@@ -316,7 +319,7 @@ def test_a_declined_consent_is_asked_once_and_refuses_the_rest_of_the_call(rig: 
 def test_an_unavailable_consent_refuses_each_ref_with_no_prompt(rig: Rig) -> None:
     both = [rig.refs["normal"], rig.refs["restricted_child"]]
     reply = rig.call("read", {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": both})
-    assert [r["code"] for r in reply.data["results"]] == ["consent_unavailable"] * 2
+    assert [r["code"] for r in reply.rows("results")] == ["consent_unavailable"] * 2
     assert reply.leaked() == []
     assert rig.prompts == []
 
@@ -325,7 +328,7 @@ def test_the_audit_row_records_the_worst_consent_not_the_last(rig: Rig) -> None:
     refs = [rig.refs["restricted_child"], rig.refs["restricted_register"], rig.refs["restricted"]]
     args = {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": refs}
     reply = rig.call("read", args, answer=["approve", "deny", "approve"])
-    codes = [r.get("code") for r in reply.data["results"]]
+    codes = [r.get("code") for r in reply.rows("results")]
     assert codes == [None, "consent_declined", "consent_declined"]
     assert len(rig.prompts) == 2
     (line,) = rig.c.audit.query(verb="entity.read", limit=1)
@@ -342,7 +345,7 @@ def test_the_audit_row_records_the_worst_consent_not_the_last(rig: Rig) -> None:
 def test_the_owner_is_asked_at_most_three_times_in_one_call(rig: Rig) -> None:
     five = [rig.refs["restricted_child"]] * 5
     reply = rig.call("read", {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": five}, answer="approve")
-    codes = [r.get("code") for r in reply.data["results"]]
+    codes = [r.get("code") for r in reply.rows("results")]
     assert codes == [None, None, None, "consent_limit", "consent_limit"]
     assert len(rig.prompts) == 3
 
@@ -417,21 +420,21 @@ def test_the_internal_spoke_sees_normal_only(rig: Rig) -> None:
 
     from a2kay.mcp.server import build_internal_server  # noqa: PLC0415
 
-    async def go() -> Any:
+    async def go() -> dict[str, object]:
         async with Client(build_internal_server(rig.c)) as client:
             result = await client.call_tool("graph_query", {"type": "decision"})
-        return result.structured_content
+        return as_map(result.structured_content)
 
     found = asyncio.run(go())
-    rows = {r["ref"] for r in found.get("result", found)["items"]}
+    rows = {as_str(r["ref"]) for r in maps(as_map(found.get("result", found))["items"])}
     assert rig.refs["private_child"] not in rows
     assert rig.refs["decision"] in rows
 
 
 def test_a_passage_masks_a_link_to_a_withheld_entity(rig: Rig) -> None:
     reply = rig.call("find", {"text": "Checked"})
-    (row,) = [r for r in reply.data["items"] if r["ref"] == rig.refs["note"]]
-    text = " ".join(p["text"] for p in row["passages"])
+    (row,) = [r for r in reply.rows("items") if r["ref"] == rig.refs["note"]]
+    text = " ".join(as_str(p["text"]) for p in maps(row["passages"]))
     assert f"[[{rig.refs['restricted']}]]" in text
     assert reply.leaked() == []
 
@@ -459,10 +462,10 @@ def test_a_sensitive_field_is_no_filter_facet_order_or_summary(rig: Rig) -> None
     assert rig.call("find", {"type": "note", "counts": ["mood"]}).code == "private_withheld"
     assert rig.call("find", {"type": "note", "order": "-mood"}).code == "private_withheld"
     listed = rig.call("find", {"type": "note"})
-    assert ref in _refs(listed.data["items"])
+    assert ref in _refs(listed.rows("items"))
     assert listed.leaked() == []
     opted = rig.call("find", {"type": "note", "where": {"mood": "CANARY-FIELD"}, "sensitive": {"level": "private", "reason": "asked"}})
-    assert _refs(opted.data["items"]) == {ref}
+    assert _refs(opted.rows("items")) == {ref}
 
 
 def test_items_of_a_sensitive_inline_field_are_withheld(rig: Rig) -> None:
@@ -479,9 +482,9 @@ def test_items_of_a_sensitive_inline_field_are_withheld(rig: Rig) -> None:
 def test_a_surface_that_cannot_ask_fails_the_call_never_the_mount(rig: Rig, verb: str, where: str) -> None:
     """A restricted read asks the owner (mcp-http's degradation, shelf ADR 0037): every surface lists the verb, and the one
     without a way to ask refuses that call with `consent_unavailable`, over MCP and over the HTTP route's own call path."""
-    args = {where: rig.refs["restricted"], "sensitive": {"level": "restricted", "reason": "asked"}}
+    args: dict[str, object] = {where: rig.refs["restricted"], "sensitive": {"level": "restricted", "reason": "asked"}}
 
-    async def run() -> tuple[list[bool], Outcome, Any]:
+    async def run() -> tuple[list[bool], Outcome, ToolResult]:
         # `Surface.HTTP.mounts` compares operation ids to tool names, which an overloaded tool (`read`, `read_2`) never equals.
         operations = {op["operationId"] for path in json.loads(await verbs.document(rig.server))["paths"].values() for op in path.values()}
         mounted = [await surface.mounts(rig.server) for surface in Surface if surface is not Surface.HTTP]
@@ -493,4 +496,5 @@ def test_a_surface_that_cannot_ask_fails_the_call_never_the_mount(rig: Rig, verb
     assert all(mounted)
     assert not plain.ok
     assert over_http.is_error
+    assert over_http.structured_content is not None
     assert over_http.structured_content["error"]["code"] == "consent_unavailable"

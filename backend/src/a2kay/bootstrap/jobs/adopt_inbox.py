@@ -45,7 +45,7 @@ import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.typed_errors import A2KayError, ValidationFailedError
 from a2kay.services.asks import ASK_KIND
@@ -64,7 +64,7 @@ if TYPE_CHECKING:
 INBOX_KIND = "inbox"
 ABSORBED = "absorbed"
 
-__a2kay_job__: dict[str, Any] = {
+__a2kay_job__: dict[str, object] = {
     "name": "adopt-inbox",
     "kinds": ["inbox", "ask"],
     "schedule": "2m",
@@ -193,7 +193,9 @@ def _inbox(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
     try:
         return ctx.create(type_=INBOX_KIND, title=entry.name, fields=fields, attach=attach).ref, entry.name
     except ValidationFailedError as exc:
-        if not any(f.get("check") == "duplicate_entity" for f in exc.details.get("findings", [])):
+        found = exc.details.get("findings")
+        findings: list[object] = found if isinstance(found, list) else []
+        if not any(isinstance(f, dict) and f.get("check") == "duplicate_entity" for f in findings):
             raise
     title = f"{entry.name} ({digest[:8]})"
     return ctx.create(type_=INBOX_KIND, title=title, fields=fields, attach=attach).ref, title
@@ -201,7 +203,8 @@ def _inbox(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
 
 def _about_inbox(about: object) -> str | None:
     """The id of the inbox item an ask is about, from the ``{ref, title}`` values a read returns."""
-    for value in about if isinstance(about, list) else []:
+    values: list[object] = about if isinstance(about, list) else []
+    for value in values:
         ref = value.get("ref") if isinstance(value, dict) else None
         if isinstance(ref, str) and ref.startswith(f"{INBOX_KIND}/"):
             return ref.split("/", 1)[1]
@@ -225,7 +228,7 @@ def _skip_reason(entry: Path, now: float) -> str | None:
     return None if _media_type_allowed(_resolve_media_type(entry.name, None)) else "type_not_allowed"
 
 
-def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 — backstop-only: no triggers, so `args` is always empty
+def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG001 — backstop-only: no triggers, so `args` is always empty
     # Answers first, and whether or not a drop folder is configured: an answered ask
     # outlives the folder it came from.
     applied = _apply_answers(ctx)
@@ -246,7 +249,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 �
             continue
         reason = _skip_reason(entry, now)
         if reason is not None:
-            result: dict[str, Any] = {"name": entry.name, "adopted": False, "reason": reason}
+            result: dict[str, object] = {"name": entry.name, "adopted": False, "reason": reason}
             if reason in _REFUSED:
                 result["moved_to"] = _move(entry, FAILED, reason=reason)
             results.append(result)

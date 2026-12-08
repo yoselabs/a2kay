@@ -7,15 +7,18 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import any_agent
 
 from a2kay.services.llm import select_provider
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import pytest
     from any_agent import LaunchSpec
+    from any_agent.protocol import Harness
 
 _SEALED_ARGV = [
     "-p",
@@ -36,8 +39,8 @@ _SEALED_ARGV = [
 ]
 
 
-def _fake_run(seen: list[LaunchSpec]) -> Any:
-    def run(harness: Any, spec: LaunchSpec, _limit: float, *_a: object, **_kw: object) -> SimpleNamespace:
+def _fake_run(seen: list[LaunchSpec]) -> Callable[..., SimpleNamespace]:
+    def run(harness: Harness, spec: LaunchSpec, _limit: float, *_a: object, **_kw: object) -> SimpleNamespace:
         seen.append(spec)
         harness.evidence.final = {"result": "minutes"}
         seen_cwd.append((Path(spec.cwd), sorted(Path(spec.cwd).iterdir())))
@@ -66,7 +69,7 @@ def _fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
 def test_completion_is_sealed_command_env_and_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[LaunchSpec] = []
     seen_cwd.clear()
-    monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
+    monkeypatch.setattr("any_llm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
     claude = _fake_claude(tmp_path, monkeypatch)
     monkeypatch.setattr(any_agent, "run", _fake_run(seen))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-never-used")
@@ -96,7 +99,7 @@ def test_completion_is_sealed_command_env_and_cwd(tmp_path: Path, monkeypatch: p
 def test_a_named_model_is_the_only_flag_added(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[LaunchSpec] = []
     seen_cwd.clear()
-    monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
+    monkeypatch.setattr("any_llm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
     claude = _fake_claude(tmp_path, monkeypatch)
     monkeypatch.setattr(any_agent, "run", _fake_run(seen))
 

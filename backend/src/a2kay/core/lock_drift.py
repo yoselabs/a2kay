@@ -19,13 +19,21 @@ import tomllib
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
 #: The one command that makes the environment the locked set (justfile, tools/owner_install/owner_install.py).
 FIX = "just install-owner"
+
+
+class _Package(TypedDict, total=False):
+    """The members of a ``[[package]]`` row of ``uv.lock`` this module reads."""
+
+    name: str
+    version: str
+    source: dict[str, object]
 
 
 @dataclass(frozen=True)
@@ -85,12 +93,13 @@ def check(lock: Path | None, *, installed: Callable[[], Mapping[str, str]] = ins
     if lock is None:
         return LockDrift("unchecked", ())
     try:
-        packages = cast("list[dict[str, Any]]", tomllib.loads(lock.read_text(encoding="utf-8")).get("package", []))
+        packages = cast("list[_Package]", tomllib.loads(lock.read_text(encoding="utf-8")).get("package", []))
     except (OSError, tomllib.TOMLDecodeError):
         return LockDrift("unchecked", ())
     pinned: dict[str, set[str]] = {}
     for package in packages:
-        if "version" in package and "editable" not in package.get("source", {}) and "virtual" not in package.get("source", {}):
+        source = package.get("source", {})
+        if "version" in package and "editable" not in source and "virtual" not in source:
             pinned.setdefault(package["name"], set()).add(package["version"])
     have = installed()
     mismatches = tuple(

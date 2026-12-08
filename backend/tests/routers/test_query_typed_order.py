@@ -7,7 +7,7 @@ Every byte lands under `tmp_path`; every name is a fictional stand-in.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from sqlite_sidecar import from_text
@@ -16,7 +16,7 @@ from a2kay.core import cursor as cursor_codec
 from a2kay.core.typed_errors import A2KayError, UnknownTypeError
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import as_list, as_sent, dig, maps, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -34,14 +34,14 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, GraphStore]:
     return entity, GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root), v.graph
 
 
-def _inbox(entity: EntityRouter, n: int, **fields: Any) -> None:
+def _inbox(entity: EntityRouter, n: int, **fields: object) -> None:
     made = run(entity.create(type_="inbox", id_=str(n), title=f"Inbox {n}", fields=fields))
     if "arrived_at" not in fields:
         # A create stamps arrived_at now (r3 W9); these tests need an inbox item without one.
         run(entity.update(ref=made.ref, version=made.version, fields={"arrived_at": None}))
 
 
-def _call(entity: EntityRouter, slug: str, started_at: str, **fields: Any) -> None:
+def _call(entity: EntityRouter, slug: str, started_at: str, **fields: object) -> None:
     # A call is named by its start time; the id only has to be unique here.
     id_ = f"2026-07-01_10-00-{ord(slug[0]) % 60:02d}Z"
     run(entity.create(type_="conversation", id_=id_, title=f"Call {slug}", fields={"started_at": started_at, **fields}, body="Notes.\n"))
@@ -51,8 +51,8 @@ def _ids(page: FindPage) -> list[str]:
     return [it.id for it in page.items]
 
 
-def _query(graph: GraphRouter, **kwargs: Any) -> FindPage:
-    return run(graph.query(**kwargs))
+def _query(graph: GraphRouter, **kwargs: object) -> FindPage:
+    return run(as_sent(graph.query, **kwargs))
 
 
 # --- the typed index ----------------------------------------------------------
@@ -189,7 +189,7 @@ def test_when_crosses_kinds(tmp_path: Path) -> None:
         pytest.param("duration_sec", [100, 9, 20], {"duration_sec>": "15"}, ["Call a", "Call c"], id="int_field"),
     ],
 )
-def test_range_on_a_field(tmp_path: Path, field: str, values: list[Any], where: dict[str, str], expected: list[str]) -> None:
+def test_range_on_a_field(tmp_path: Path, field: str, values: list[object], where: dict[str, str], expected: list[str]) -> None:
     entity, graph, _ = _setup(tmp_path)
     for slug, value in zip(["a", "b", "c"], values, strict=True):
         _call(entity, slug, "2026-07-01T10:00:00Z", **{field: value})
@@ -222,7 +222,7 @@ def test_an_old_style_cursor_is_refused(tmp_path: Path) -> None:
 # --- loud refusals (04-loud-closed-world) -----------------------------------------
 
 
-def _refusal(graph: GraphRouter, **kwargs: Any) -> dict[str, Any]:
+def _refusal(graph: GraphRouter, **kwargs: object) -> dict[str, object]:
     """The refusal's code and details, as one mapping."""
     with pytest.raises(A2KayError) as exc:
         _query(graph, **kwargs)
@@ -233,20 +233,20 @@ def test_an_unknown_type_is_refused_with_the_registered_set(tmp_path: Path) -> N
     _, graph, _ = _setup(tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
         _query(graph, type_="nosuchkind")
-    assert "inbox" in exc.value.details["registered"]
+    assert "inbox" in as_list(exc.value.details["registered"])
 
 
 def test_without_a_type_a_field_of_any_kind_is_accepted(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
     assert _query(graph, where={"status": "new"}).items == []
     details = _refusal(graph, where={"nosuchfield": "x"})
-    assert details["findings"][0]["check"] == "undeclared_field"
+    assert dig(details, "findings", 0, "check") == "undeclared_field"
 
 
 def test_a_value_outside_the_enum_is_refused_with_the_enum(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
     details = _refusal(graph, type_="inbox", where={"status": "untriaged"})
-    (finding,) = details["findings"]
+    (finding,) = maps(details["findings"])
     assert finding["check"] == "invalid_value"
     assert finding["allowed"] == ["new", "parked", "triaged", "absorbed", "dropped"]
 
@@ -262,4 +262,4 @@ def test_a_value_outside_the_enum_is_refused_with_the_enum(tmp_path: Path) -> No
 def test_a_filter_the_index_cannot_answer_is_refused(tmp_path: Path, where: dict[str, str], check: str) -> None:
     _, graph, _ = _setup(tmp_path)
     details = _refusal(graph, type_="inbox", where=where)
-    assert details["findings"][0]["check"] == check
+    assert dig(details, "findings", 0, "check") == check

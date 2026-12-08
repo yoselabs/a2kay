@@ -17,7 +17,7 @@ import os
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from any_proc.run import ArgsError, Limits, call
 
@@ -49,7 +49,7 @@ class JobRunResult:
     name: str
     status: str  # "success" | "failed" | "timed-out"
     duration_ms: int
-    result: Any = None
+    result: object = None
     error: str | None = None
 
 
@@ -105,7 +105,7 @@ def _limits(overrides: dict[str, int]) -> Limits:
     )
 
 
-def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *, args: dict[str, Any] | None = None) -> JobRunResult:
+def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *, args: dict[str, object] | None = None) -> JobRunResult:
     """Spawn ``jobsdk`` for ``record`` with ``env``, enforce its timeout, parse the result.
 
     The single place the subprocess is run + parsed; callers supply the child env
@@ -160,7 +160,7 @@ def run_job(
     layout: VaultLayout,
     name: str,
     *,
-    args: dict[str, Any] | None = None,
+    args: dict[str, object] | None = None,
     env_overrides: dict[str, str] | None = None,
     history: RunHistoryStore | None = None,
     registered: Collection[str] | None = None,

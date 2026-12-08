@@ -9,7 +9,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx
 import pytest
@@ -22,15 +22,20 @@ from verbs.testing_stale304 import assert_writes_invalidate_reads
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.mcp.server import OwnerCallMiddleware, build_app, owner_api, owner_shape
+from tests._helpers import as_map
 from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
+    from starlette.types import ASGIApp
+
     from a2kay.app import Components
 
 ROOT = Path(__file__).resolve().parents[2]  # backend/
 
 
-def _load(name: str, path: Path) -> Any:  # Any: a script loaded by path
+def _load(name: str, path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None
     assert spec.loader is not None
@@ -59,10 +64,10 @@ OPT_IN = {"level": "private", "reason": "x"}
         ({"type": "project", "where": {"sensitive": "yes"}}, {"type": "project", "where": {"sensitive": "yes"}}),
     ],
 )
-def test_the_sensitive_opt_in_never_reaches_the_verb(body: dict[str, Any], forwarded: dict[str, Any]) -> None:
+def test_the_sensitive_opt_in_never_reaches_the_verb(body: dict[str, object], forwarded: dict[str, object]) -> None:
     """The owner API reads at normal visibility (a2kay-qh19, review F3): consent grants `private` with no prompt, so an
     opt-in a page sends must not get through."""
-    seen: list[dict[str, Any]] = []
+    seen: list[dict[str, object]] = []
 
     async def call_next(context: MiddlewareContext[CallToolRequestParams]) -> ToolResult:
         seen.append(dict(context.message.arguments or {}))
@@ -89,28 +94,28 @@ def _version(vault: Components, ref: str) -> str:
     return asyncio.run(vault.entity_router.read(ref=ref)).meta.version
 
 
-def _http(api: Any) -> httpx.AsyncClient:
+def _http(api: ASGIApp) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://a2kay.test")
 
 
-async def _inner(*_: Any) -> None:
+async def _inner(*_: object) -> None:
     return None
 
 
 def test_the_committed_document_is_what_the_api_serves(vault: Components) -> None:
-    async def served() -> dict[str, Any]:
+    async def served() -> dict[str, object]:
         async with _http(await owner_api(vault, _inner)) as http:
             return dict((await http.get("/openapi.json")).json())
 
     document = asyncio.run(served())
-    document["info"]["version"] = "0"  # the running build's own, which the committed copy leaves out
+    as_map(document["info"])["version"] = "0"  # the running build's own, which the committed copy leaves out
     assert json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n" == COMMITTED.read_text(encoding="utf-8")
 
 
 def test_no_verb_that_writes_is_on_the_api(vault: Components) -> None:
     async def paths() -> set[str]:
         async with _http(await owner_api(vault, _inner)) as http:
-            return set((await http.get("/openapi.json")).json()["paths"])
+            return set(as_map((await http.get("/openapi.json")).json()["paths"]))
 
     served = {p.removeprefix("/v1/") for p in asyncio.run(paths())}
     writes = {d.name for d in verbs_of(vault) if "api" in d.expose and not d.read_only}
@@ -118,7 +123,7 @@ def test_no_verb_that_writes_is_on_the_api(vault: Components) -> None:
     assert not served & writes
 
 
-def _failure(vault: Components, verb: str, arguments: dict[str, Any]) -> httpx.Response:
+def _failure(vault: Components, verb: str, arguments: dict[str, object]) -> httpx.Response:
     async def ask() -> httpx.Response:
         async with _http(await owner_api(vault, _inner)) as http:
             return await http.post(f"/v1/{verb}", json=arguments)
@@ -136,7 +141,7 @@ def _failure(vault: Components, verb: str, arguments: dict[str, Any]) -> httpx.R
     ],
 )
 def test_a_failure_is_a_problem_with_the_status_its_error_declares(
-    vault: Components, verb: str, arguments: dict[str, Any], code: str, status: int
+    vault: Components, verb: str, arguments: dict[str, object], code: str, status: int
 ) -> None:
     reply = _failure(vault, verb, arguments)
     assert (reply.status_code, reply.headers["content-type"], reply.json()["code"]) == (status, "application/problem+json", code)

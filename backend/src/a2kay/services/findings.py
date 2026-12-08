@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -30,7 +30,7 @@ class Finding:
     check: CheckName
     reason: str
     field: str | None = dataclasses.field(default=None, compare=False)
-    facts: Mapping[str, Any] | None = dataclasses.field(default=None, compare=False)
+    facts: Mapping[str, object] | None = dataclasses.field(default=None, compare=False)
 
 
 __all__ = ["Finding"]

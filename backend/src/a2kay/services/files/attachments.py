@@ -32,7 +32,7 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 import any_file
 
@@ -108,11 +108,13 @@ def _allowed_media() -> list[str]:
     return [*(f"{prefix}*" for prefix in _ALLOWED_MEDIA_PREFIXES), *sorted(_ALLOWED_MEDIA_TYPES)]
 
 
-def _entries(existing: Sequence[Any] | None) -> list[dict[str, Any]]:
-    return [dict(e) for e in (existing or []) if isinstance(e, dict)]
+def _entries(existing: object) -> list[dict[str, object]]:
+    """The recorded entries of an ``attachments`` frontmatter value: anything but a list of mappings records none."""
+    held: list[object] = existing if isinstance(existing, list) else []
+    return [dict(cast("dict[str, object]", e)) for e in held if isinstance(e, dict)]
 
 
-def prepare(existing: Sequence[Any] | None, *, ref: str, data: bytes, name: str, media_type: str | None, role: str) -> AttachmentEntry:
+def prepare(existing: object, *, ref: str, data: bytes, name: str, media_type: str | None, role: str) -> AttachmentEntry:
     """Check an attachment of ``ref`` (``type/id``) against every rule and describe it;
     write nothing.
 
@@ -149,7 +151,7 @@ def prepare(existing: Sequence[Any] | None, *, ref: str, data: bytes, name: str,
     return AttachmentEntry(name=clean, media_type=resolved, size=len(data), sha256=digest, role=role, projection=mirror)
 
 
-def _refuse_projection_name(existing: Sequence[Any] | None, name: str, *, ref: str) -> None:
+def _refuse_projection_name(existing: object, name: str, *, ref: str) -> None:
     """A projection file sits beside its attachment as ``{name}.md`` (ADR 0054): an attachment may
     neither take a projection's name nor be a file whose projection would overwrite another attachment."""
     names = [str(e.get("name") or "") for e in _entries(existing)]
@@ -162,12 +164,12 @@ def _refuse_projection_name(existing: Sequence[Any] | None, name: str, *, ref: s
         raise AttachmentNameCollisionError(msg, hint="attach it under another name", details={"ref": ref, "name": name, "existing": clash})
 
 
-def recorded(existing: Sequence[Any] | None, name: str) -> dict[str, Any] | None:
+def recorded(existing: object, name: str) -> dict[str, object] | None:
     """The recorded entry named ``name``, if any."""
     return next((e for e in _entries(existing) if str(e.get("name") or "") == name), None)
 
 
-def record(existing: Sequence[Any] | None, entry: AttachmentEntry) -> list[dict[str, Any]]:
+def record(existing: object, entry: AttachmentEntry) -> list[dict[str, object]]:
     """The entity's new ``attachments`` list, with ``entry`` upserted by name.
 
     Upsert, never append. Appending blindly poisons the entity: a second entry under
@@ -339,12 +341,13 @@ class AttachmentStore:
         """
         store_dir = self.dir_for(path)
         candidates: list[tuple[str, str, str | None]] = []
-        for entry in doc.frontmatter.get("attachments") or []:
+        for entry in _entries(doc.frontmatter.get("attachments")):
             att_name = str(entry.get("name") or "")
             if not att_name:
                 continue
             rel = str((store_dir / att_name).relative_to(self._vault))
-            candidates.append((att_name, rel, entry.get("media_type")))
+            media_type = entry.get("media_type")
+            candidates.append((att_name, rel, media_type if isinstance(media_type, str) else None))
 
         chosen = choose([c[0] for c in candidates], name, type_=type_, id_=id_)
         return next(c for c in candidates if c[0] == chosen)
@@ -371,8 +374,7 @@ class AttachmentStore:
         Read from the ``attachments`` list's ``size`` so the wire-ceiling check
         does not depend on a ``stat()`` for the common (recorded) case; falls back
         to ``None`` (→ the choke point stats the file) for a ref with no recorded size."""
-        entries: Sequence[Any] = doc.frontmatter.get("attachments") or []
-        for entry in entries:
+        for entry in _entries(doc.frontmatter.get("attachments")):
             if str(entry.get("name") or "") == name:
                 size: object = entry.get("size")
                 return size if isinstance(size, int) else None

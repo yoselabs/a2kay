@@ -14,7 +14,7 @@ from __future__ import annotations
 import contextlib
 import os
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.jobs import adopt_inbox
 from a2kay.jobsdk.ctx import JobContext
@@ -23,14 +23,22 @@ from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.validation import ValidationService
+from tests._helpers import as_str, maps
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
     from a2kay.routers.entity import EntityRouter
     from a2kay.wire.models import EntityRead
     from tests.conftest import Vault
+
+
+def _results(out: dict[str, object]) -> list[dict[str, object]]:
+    return maps(out["results"])
+
 
 # Old enough to be settled without making the tests sleep.
 _SETTLED = 3600
@@ -50,7 +58,7 @@ class _World:
 
         run(self.router.create(type_="project", id_="7", title="Acme", body="Notes.\n"))
 
-    def sweep(self) -> dict[str, Any]:
+    def sweep(self) -> dict[str, object]:
         return adopt_inbox.run(self.ctx, {})
 
     def adopted(self) -> list[Path]:
@@ -65,7 +73,7 @@ class _World:
         return p
 
 
-def _world(tmp_path: Path, monkeypatch: Any, *, inbox: str | None = "inbox") -> _World:
+def _world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, inbox: str | None = "inbox") -> _World:
     v = build_vault(tmp_path, plugin="kernel")
     layout, ontology, graph = v.layout, v.ontology, v.graph
     audit = AuditStore.open(layout.audit_log)
@@ -88,12 +96,12 @@ def _world(tmp_path: Path, monkeypatch: Any, *, inbox: str | None = "inbox") -> 
 # --- configuration is optional ----------------------------------------------
 
 
-def test_unset_inbox_is_a_clean_no_op(tmp_path: Path, monkeypatch: Any) -> None:
+def test_unset_inbox_is_a_clean_no_op(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch, inbox=None)
     assert w.sweep() == {"adopted": 0, "applied": 0, "skipped": "no inbox configured"}
 
 
-def test_missing_inbox_directory_is_a_clean_no_op(tmp_path: Path, monkeypatch: Any) -> None:
+def test_missing_inbox_directory_is_a_clean_no_op(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     monkeypatch.setenv("A2KAY_INBOX_DIR", str(tmp_path / "does-not-exist"))
     assert w.sweep() == {"adopted": 0, "applied": 0, "skipped": "no inbox configured"}
@@ -102,30 +110,30 @@ def test_missing_inbox_directory_is_a_clean_no_op(tmp_path: Path, monkeypatch: A
 # --- what is skipped ---------------------------------------------------------
 
 
-def test_partial_transfers_and_placeholders_are_skipped(tmp_path: Path, monkeypatch: Any) -> None:
+def test_partial_transfers_and_placeholders_are_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     for name in (".DS_Store", "~$deck.pptx", "report.pdf.part", "a.tmp", "b.crdownload", "c.download", "report.pdf.icloud"):
         w.drop(name, b"x")
     out = w.sweep()
     assert out["adopted"] == 0
     assert w.adopted() == []
-    reasons = {r["reason"] for r in out["results"]}
+    reasons = {r["reason"] for r in _results(out)}
     assert reasons <= {"hidden_or_lock_file", "partial_or_placeholder"}
 
 
-def test_the_queue_folders_are_not_swept(tmp_path: Path, monkeypatch: Any) -> None:
+def test_the_queue_folders_are_not_swept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("Imported/old.png", b"PNG")
     w.drop("Failed/old.sh", b"x")
-    assert w.sweep()["results"] == []
+    assert _results(w.sweep()) == []
 
 
-def test_an_unsettled_file_waits_for_a_later_sweep(tmp_path: Path, monkeypatch: Any) -> None:
+def test_an_unsettled_file_waits_for_a_later_sweep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     fresh = w.drop("scan.png", b"PNG", age_seconds=0)
     out = w.sweep()
     assert out["adopted"] == 0
-    assert [r["reason"] for r in out["results"]] == ["not_settled"]
+    assert [r["reason"] for r in _results(out)] == ["not_settled"]
 
     # Once it settles, the very same file is adopted.
     old = time.time() - _SETTLED
@@ -133,7 +141,7 @@ def test_an_unsettled_file_waits_for_a_later_sweep(tmp_path: Path, monkeypatch: 
     assert w.sweep()["adopted"] == 1
 
 
-def test_oversized_and_disallowed_files_move_to_failed_with_their_reason(tmp_path: Path, monkeypatch: Any) -> None:
+def test_oversized_and_disallowed_files_move_to_failed_with_their_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("evil.sh", b"#!/bin/sh")
     big = w.drop("huge.png", b"")
@@ -145,28 +153,28 @@ def test_oversized_and_disallowed_files_move_to_failed_with_their_reason(tmp_pat
     out = w.sweep()
     assert out["adopted"] == 0
     assert w.adopted() == []
-    assert {r["name"]: r["reason"] for r in out["results"]} == {
+    assert {r["name"]: r["reason"] for r in _results(out)} == {
         "evil.sh": "type_not_allowed",
         "huge.png": "too_large",
     }
     assert sorted(p.name for p in (w.inbox / "Failed").iterdir()) == ["evil.sh", "evil.sh.reason.txt", "huge.png", "huge.png.reason.txt"]
     assert "type_not_allowed" in (w.inbox / "Failed" / "evil.sh.reason.txt").read_text(encoding="utf-8")
     assert [p.name for p in w.inbox.iterdir()] == ["Failed"]
-    assert w.sweep()["results"] == [], "a failed file is not swept again"
+    assert _results(w.sweep()) == [], "a failed file is not swept again"
 
 
-def test_a_zero_byte_stub_waits_where_it_is(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_zero_byte_stub_waits_where_it_is(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     stub = w.drop("scan.png", b"")
     out = w.sweep()
-    assert [r["reason"] for r in out["results"]] == ["zero_byte"]
+    assert [r["reason"] for r in _results(out)] == ["zero_byte"]
     assert stub.is_file()
 
 
 # --- adoption ----------------------------------------------------------------
 
 
-def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, monkeypatch: Any) -> None:
+def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     src = w.drop("KDL-panel.pdf", b"%PDF-1.4 panel")
 
@@ -180,7 +188,9 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
     assert (fields["status"], fields["subtype"], fields["source"]) == ("new", "file", "drop"), "an adopted file waits in the inbox"
     assert inbox.title == "KDL-panel.pdf"
     assert fields["origin_path"] == str(src)
-    assert fields["sha256"] and len(fields["sha256"]) == 64
+    sha = as_str(fields["sha256"])
+    assert sha
+    assert len(sha) == 64
     assert fields["arrived_at"]
 
     # The bytes rode in as the entity's attachment.
@@ -195,7 +205,7 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
     assert len(asks) == 1
 
 
-def test_adoption_is_audited(tmp_path: Path, monkeypatch: Any) -> None:
+def test_adoption_is_audited(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.png", b"PNG")
     w.sweep()
@@ -203,21 +213,21 @@ def test_adoption_is_audited(tmp_path: Path, monkeypatch: Any) -> None:
     assert "entity.create" in verbs, f"adoption left no audit trail: {verbs}"
 
 
-def test_a_taken_file_moves_to_imported_and_is_never_deleted(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_taken_file_moves_to_imported_and_is_never_deleted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The folder is synced: a delete would propagate to the owner's phone, a move inside it does not."""
     w = _world(tmp_path, monkeypatch)
     src = w.drop("scan.png", b"PNG")
     out = w.sweep()
     assert not src.exists()
     assert (w.inbox / "Imported" / "scan.png").read_bytes() == b"PNG"
-    assert out["results"][0]["moved_to"] == "Imported/scan.png"
+    assert _results(out)[0]["moved_to"] == "Imported/scan.png"
 
 
-def test_a_file_is_moved_only_after_its_item_is_committed(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_file_is_moved_only_after_its_item_is_committed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     src = w.drop("scan.png", b"PNG")
 
-    def refuse(**_: Any) -> None:
+    def refuse(**_: object) -> None:
         msg = "the vault refused the item"
         raise RuntimeError(msg)
 
@@ -231,7 +241,7 @@ def test_a_file_is_moved_only_after_its_item_is_committed(tmp_path: Path, monkey
 # --- dedup -------------------------------------------------------------------
 
 
-def test_re_running_the_sweep_adopts_nothing_new(tmp_path: Path, monkeypatch: Any) -> None:
+def test_re_running_the_sweep_adopts_nothing_new(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.png", b"PNG")
     assert w.sweep()["adopted"] == 1
@@ -242,7 +252,7 @@ def test_re_running_the_sweep_adopts_nothing_new(tmp_path: Path, monkeypatch: An
     assert len(w.adopted()) == 1
 
 
-def test_a_sync_conflict_copy_is_deduplicated_by_content(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_sync_conflict_copy_is_deduplicated_by_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`report (1).pdf` beside `report.pdf` is certain in a synced folder."""
     w = _world(tmp_path, monkeypatch)
     w.drop("report.pdf", b"%PDF-1.4 same")
@@ -252,12 +262,12 @@ def test_a_sync_conflict_copy_is_deduplicated_by_content(tmp_path: Path, monkeyp
     assert out["adopted"] == 1
     assert len(w.adopted()) == 1
     (item,) = _inbox_items(w)
-    (dup,) = (r for r in out["results"] if not r["adopted"])
+    (dup,) = (r for r in _results(out) if not r["adopted"])
     assert (dup["reason"], dup["duplicate_of"]) == ("already_adopted", item.ref)
     assert sorted(p.name for p in (w.inbox / "Imported").iterdir()) == ["report (1).pdf", "report.pdf"]
 
 
-def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatch: Any) -> None:
+def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.png", b"FIRST")
     assert w.sweep()["adopted"] == 1
@@ -279,7 +289,7 @@ def _the_ask(w: _World) -> EntityRead:
     return w.ctx.read(ref=row.ref)
 
 
-def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: Any) -> None:
+def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.pdf", b"%PDF-1.4 scan")
 
@@ -292,7 +302,7 @@ def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: Any) -> No
     assert ask.fields["about"] == [{"ref": inbox.ref, "title": "scan.pdf"}]
 
 
-def test_an_answer_with_a_link_absorbs_the_inbox_and_the_ask_is_gone(tmp_path: Path, monkeypatch: Any) -> None:
+def test_an_answer_with_a_link_absorbs_the_inbox_and_the_ask_is_gone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.router_create_project()
     w.drop("scan.pdf", b"%PDF-1.4 scan")
@@ -308,7 +318,7 @@ def test_an_answer_with_a_link_absorbs_the_inbox_and_the_ask_is_gone(tmp_path: P
     assert w.ctx.graph.query(type_="ask").items == []
 
 
-def test_an_answer_linking_nothing_is_asked_again(tmp_path: Path, monkeypatch: Any) -> None:
+def test_an_answer_linking_nothing_is_asked_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # write-values-fit-their-field: the inbox item's update refuses a link to no entity, so the
     # sweep puts the question back to the owner instead of failing on it every run.
     w = _world(tmp_path, monkeypatch)
@@ -327,7 +337,7 @@ def test_an_answer_linking_nothing_is_asked_again(tmp_path: Path, monkeypatch: A
     assert "answer" not in asked.fields
 
 
-def test_any_other_answer_leaves_the_inbox_new(tmp_path: Path, monkeypatch: Any) -> None:
+def test_any_other_answer_leaves_the_inbox_new(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.pdf", b"%PDF-1.4 scan")
     w.sweep()

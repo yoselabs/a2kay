@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import time
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from mcp_bridge import refused
 
@@ -36,7 +36,7 @@ class ServerStartingError(RuntimeError):
     """The server holds the vault but did not open its CLI endpoint in time."""
 
 
-async def call_server(layout: VaultLayout, name: str, arguments: dict[str, Any], *, wait: float = WAIT_FOR_ENDPOINT) -> CallToolResult:
+async def call_server(layout: VaultLayout, name: str, arguments: dict[str, object], *, wait: float = WAIT_FOR_ENDPOINT) -> CallToolResult:
     """Call verb ``name`` (``<router>_<verb>``) on the server that owns ``layout``'s vault.
 
     Waits up to ``wait`` seconds for the endpoint to answer; a ``cli.url`` left by a server

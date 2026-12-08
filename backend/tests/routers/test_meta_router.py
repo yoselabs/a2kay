@@ -22,7 +22,7 @@ from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.discovery.sections import must_lines
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import as_sent, run
 from tests._vault import init_and_build
 from tests._verbs import verbs_of
 from tests.conftest import build_vault
@@ -90,10 +90,10 @@ def test_focused_views_do_not_expand_unrelated_sections(
         {"view": "memory"},
     ],
 )
-def test_invalid_selector_combinations_are_focused_refusals(tmp_path: Path, args: dict[str, typing.Any]) -> None:
+def test_invalid_selector_combinations_are_focused_refusals(tmp_path: Path, args: dict[str, object]) -> None:
     meta, *_ = _setup(tmp_path)
     with pytest.raises(InvalidArgumentError) as err:
-        run(meta.intro(**args))
+        run(as_sent(meta.intro, **args))
     assert err.value.hint
     assert len(str(err.value)) < 400
 
@@ -232,7 +232,7 @@ def test_skills_and_asks_are_explicit_even_when_empty(tmp_path: Path) -> None:
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
     assert skills is not None and skills.skills == []
     assert asks is not None and asks.total == 0
-    fields = {"description": "Sorts the inbox. Use when it fills up.", "status": "active"}
+    fields: dict[str, object] = {"description": "Sorts the inbox. Use when it fills up.", "status": "active"}
     run(entity.create(type_="skill", id_="triage", title="Triage", fields=fields, body="Body.\n"))
     run(entity.create(type_="ask", title="Does document 1 back the assessment?", fields={"asked_by": "test"}))
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks

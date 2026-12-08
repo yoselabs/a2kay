@@ -8,7 +8,7 @@ import contextlib
 import threading
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import git_porcelain
 import pytest
@@ -30,10 +30,11 @@ from tests._helpers import latest, run
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable, Coroutine
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import HistorySyncResult
 
 
 def _commit(repo: Path, name: str, text: str = "x\n") -> str:
@@ -187,7 +188,7 @@ def test_a_sync_fetch_starts_no_background_maintenance(tmp_path: Path, monkeypat
     assert "maintenance run" not in trace.read_text(encoding="utf-8")
 
 
-def _run_service(service: Any, done: Callable[[], bool], *, settle: float = 0.0) -> None:
+def _run_service(service: Callable[[object], Coroutine[object, object, None]], done: Callable[[], bool], *, settle: float = 0.0) -> None:
     async def scenario() -> None:
         task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         for _ in range(150):
@@ -406,7 +407,7 @@ def _held(monkeypatch: pytest.MonkeyPatch, name: str, *, call_through: bool = Tr
     started, release = threading.Event(), threading.Event()
     real = getattr(git_porcelain, name)
 
-    def held(*args: Any, **kwargs: Any) -> Any:
+    def held(*args: object, **kwargs: object) -> object:
         started.set()
         release.wait(30)
         return real(*args, **kwargs) if call_through else None
@@ -415,7 +416,9 @@ def _held(monkeypatch: pytest.MonkeyPatch, name: str, *, call_through: bool = Tr
     return started, release
 
 
-async def _while_held(sync: HistorySync, started: threading.Event, release: threading.Event, write: Any) -> Any:
+async def _while_held(
+    sync: HistorySync, started: threading.Event, release: threading.Event, write: Callable[[], Awaitable[object]]
+) -> HistorySyncResult:
     """Start ``sync``, run ``write`` once the held call has started, then let it finish."""
     task = asyncio.create_task(sync.sync())
     await asyncio.to_thread(started.wait, 30)

@@ -19,10 +19,11 @@ import asyncio
 import dataclasses
 import json
 import re
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, override
 
 import verbs
 from fastmcp import Client, FastMCP
+from mcp.types import TextContent
 
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
 from tests._helpers import structured
@@ -30,6 +31,9 @@ from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fastmcp.client.client import CallToolResult
+    from mcp.types import Tool
 
 
 # The frozen agent-facing surface (mcp-surface), identical to the set
@@ -138,12 +142,12 @@ def test_internal_surface_is_wider_than_the_mcp_eight(tmp_path: Path) -> None:
 def test_create_then_read_roundtrips_through_the_client(tmp_path: Path) -> None:
     server = _server(tmp_path)
 
-    async def _roundtrip() -> object:
+    async def _roundtrip() -> CallToolResult:
         async with Client(server) as client:
             await client.call_tool("create", {"type": "project", "body": "Notes.\n", "id": "p1", "title": "First"})
             return await client.call_tool("read", {"ref": "project/p1"})
 
-    res: Any = asyncio.run(_roundtrip())
+    res = asyncio.run(_roundtrip())
     # The read result carries the created entity — assert its title survives the
     # round-trip regardless of which wire channel FastMCP populated.
     blob = json.dumps(structured(res))
@@ -165,18 +169,21 @@ def test_typed_error_renders_the_frozen_envelope(tmp_path: Path) -> None:
     """
     server = _server(tmp_path)
 
-    async def _err() -> Any:
+    async def _err() -> CallToolResult:
         async with Client(server) as client:
             return await client.call_tool("read", {"ref": "project/does-not-exist"}, raise_on_error=False)
 
-    res: Any = asyncio.run(_err())
+    res = asyncio.run(_err())
     assert res.is_error is True
+    assert res.structured_content is not None
     envelope = res.structured_content["error"]
     assert set(envelope.keys()) == _FROZEN_ENVELOPE_KEYS
     assert envelope["code"] == "not_found"
     assert envelope["details"] == {"ref": "project/does-not-exist"}
     # The message reaches the LLM channel, the same string the envelope carries.
-    assert res.content[0].text.startswith(envelope["message"])
+    first = res.content[0]
+    assert isinstance(first, TextContent)
+    assert first.text.startswith(envelope["message"])
 
 
 def test_two_verbs_with_one_mcp_name_refuse_to_compose(tmp_path: Path) -> None:
@@ -199,7 +206,7 @@ def test_two_verbs_with_one_mcp_name_refuse_to_compose(tmp_path: Path) -> None:
     class _Twinned(type(c)):
         @property
         @override
-        def routers(self) -> list[Any]:
+        def routers(self) -> list[verb.Router]:
             return [*super().routers, _Twin()]
 
     twinned = _Twinned(**{f.name: getattr(c, f.name) for f in dataclasses.fields(c)})
@@ -211,7 +218,7 @@ def test_read_without_an_output_schema_still_returns_structured_content(tmp_path
     """mcp-surface: no tool publishes an `outputSchema`, and a result still carries structure."""
     server = _server(tmp_path)
 
-    async def _run() -> Any:
+    async def _run() -> tuple[Tool, CallToolResult]:
         async with Client(server) as client:
             tools = {t.name: t for t in await client.list_tools()}
             created = await client.call_tool("create", {"type": "project", "body": "Notes.\n", "title": "Acme Rollout"})

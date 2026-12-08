@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import tarfile
 from dataclasses import dataclass, field
-from typing import IO, TYPE_CHECKING, Any, Protocol
+from typing import IO, TYPE_CHECKING, Protocol, TypedDict
 
 import zstandard
 from content_digest import digest_file, digest_stream
@@ -28,6 +28,20 @@ if TYPE_CHECKING:
 
 _PREFIX = "snapshots/"
 _SUFFIX = ".tar.zst"
+
+
+class _ManifestFile(TypedDict):
+    """One member a snapshot's ``manifest.json`` lists."""
+
+    name: str
+    size: int
+
+
+class _Manifest(TypedDict):
+    """The ``manifest.json`` a snapshot carries first (``bundle.py`` writes it)."""
+
+    session: str
+    files: list[_ManifestFile]
 
 
 class _Rng(Protocol):
@@ -96,10 +110,10 @@ def _check_contents(path: Path, sources: Mapping[str, Session]) -> tuple[int, in
         if first is None or first.name != "manifest.json":
             msg = "no manifest.json first"
             raise ValueError(msg)
-        manifest: dict[str, Any] = json.loads(_member(tar, first).read())
-        files: list[dict[str, Any]] = manifest["files"]
-        listed: dict[str, int] = {str(f["name"]): int(f["size"]) for f in files}
-        session = sources.get(str(manifest["session"]))
+        manifest: _Manifest = json.loads(_member(tar, first).read())
+        files = manifest["files"]
+        listed: dict[str, int] = {f["name"]: f["size"] for f in files}
+        session = sources.get(manifest["session"])
         local: dict[str, SessionFile] = {f.arcname: f for f in session.files} if session is not None else {}
         seen: set[str] = set()
         for member in tar:

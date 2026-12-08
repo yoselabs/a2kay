@@ -13,8 +13,6 @@ response that contains it has leaked.
 
 from __future__ import annotations
 
-from typing import Any
-
 from tests.coldvault.manifest import Entity, Manifest, stamped
 
 SENSITIVE_PROJECT = 99
@@ -27,7 +25,7 @@ SOURCE_IDS = range(55, 61)
 ITEM_IDS = range(1001, 1031)
 
 
-def _fm(type_: str, title: str, **more: Any) -> dict[str, Any]:
+def _fm(type_: str, title: str, **more: object) -> dict[str, object]:
     return stamped(type_, title, **more, sensitivity="restricted")
 
 

@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from fastmcp import Client
 
 from a2kay.serve import build_serve_server, resolve_instructions
 from a2kay.services.discovery.sections import PITCH_MAX
+from tests._helpers import as_str
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
     from a2kay.app import Components
 
@@ -36,7 +39,7 @@ def _with_kernel(c: Components) -> None:
     )
 
 
-def test_the_pitch_never_injects_the_kernel_title_role_or_employer(tmp_path: Path, monkeypatch: Any) -> None:
+def test_the_pitch_never_injects_the_kernel_title_role_or_employer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     c = _vault(tmp_path)
     _with_kernel(c)
@@ -52,7 +55,7 @@ def test_the_pitch_never_injects_the_kernel_title_role_or_employer(tmp_path: Pat
     assert len(text) <= PITCH_MAX
 
 
-def test_without_a_kernel_the_pitch_still_advertises_capabilities(tmp_path: Path, monkeypatch: Any) -> None:
+def test_without_a_kernel_the_pitch_still_advertises_capabilities(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     text = resolve_instructions(_vault(tmp_path))
     assert "No owner profile" not in text
@@ -62,7 +65,7 @@ def test_without_a_kernel_the_pitch_still_advertises_capabilities(tmp_path: Path
     assert len(text) <= PITCH_MAX
 
 
-def test_the_pitch_teaches_no_path_conventions(tmp_path: Path, monkeypatch: Any) -> None:
+def test_the_pitch_teaches_no_path_conventions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     text = resolve_instructions(_vault(tmp_path)).lower()
     assert "path" not in text
@@ -70,7 +73,7 @@ def test_the_pitch_teaches_no_path_conventions(tmp_path: Path, monkeypatch: Any)
     assert "type/id" in text
 
 
-def test_the_pitch_names_the_web_link_for_a_server_that_has_a_web_address(tmp_path: Path, monkeypatch: Any) -> None:
+def test_the_pitch_names_the_web_link_for_a_server_that_has_a_web_address(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """a2kay-x7av: a standing instruction is followed as well as a link on each write (9 of 9 in a probe), at no cost per write."""
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     text = resolve_instructions(_vault(tmp_path), web_url="http://127.0.0.1:7842")
@@ -79,13 +82,13 @@ def test_the_pitch_names_the_web_link_for_a_server_that_has_a_web_address(tmp_pa
     assert "/e/" not in resolve_instructions(_vault(tmp_path)), "stdio has no web UI: nothing to link to"
 
 
-def test_env_override_wins_over_default(tmp_path: Path, monkeypatch: Any) -> None:
+def test_env_override_wins_over_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "CUSTOM OPERATOR PITCH")
     assert resolve_instructions(_vault(tmp_path)) == "CUSTOM OPERATOR PITCH"
     assert resolve_instructions(_vault(tmp_path), web_url="http://127.0.0.1:7842") == "CUSTOM OPERATOR PITCH"
 
 
-def test_pitch_does_not_read_prompt_md(tmp_path: Path, monkeypatch: Any) -> None:
+def test_pitch_does_not_read_prompt_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     c = _vault(tmp_path)
     before = resolve_instructions(c)
@@ -93,7 +96,7 @@ def test_pitch_does_not_read_prompt_md(tmp_path: Path, monkeypatch: Any) -> None
     assert resolve_instructions(c) == before
 
 
-def test_the_served_session_carries_the_pitch(tmp_path: Path, monkeypatch: Any) -> None:
+def test_the_served_session_carries_the_pitch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     c = _vault(tmp_path)
     _with_kernel(c)
@@ -109,7 +112,9 @@ def test_the_served_session_carries_the_pitch(tmp_path: Path, monkeypatch: Any) 
     assert "find" in served and "read" in served
 
 
-def test_the_pitch_says_where_a2kay_skills_come_from_and_that_the_clients_own_are_separate(tmp_path: Path, monkeypatch: Any) -> None:
+def test_the_pitch_says_where_a2kay_skills_come_from_and_that_the_clients_own_are_separate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     text = resolve_instructions(_vault(tmp_path))
     assert 'find(type="skill", text=' in text, "an agent searches a2kay skills by the task"
@@ -123,4 +128,4 @@ def test_the_intro_description_names_a2kay_skills_for_clients_that_drop_the_inst
     from tests.contracts._surface import tool_list  # noqa: PLC0415 — only this test reads the served tool list
 
     intro = next(t for t in tool_list(_vault(tmp_path)) if t["name"] == "intro")
-    assert "skills (a2kay's own" in intro["description"]
+    assert "skills (a2kay's own" in as_str(intro["description"])

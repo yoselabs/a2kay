@@ -7,13 +7,14 @@ matches nothing is reported and left; a second run finds nothing to do.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.app import init_vault
 from a2kay_migrations.questions import Inquiry
 from a2kay_migrations.stages import migrate_stages
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
@@ -38,14 +39,14 @@ def _read(layout: VaultLayout, rel: str) -> str:
     return (layout.vault_root / rel).read_text(encoding="utf-8")
 
 
-def _ask(layout: VaultLayout, answers: dict[str, Any] | None = None) -> tuple[list[str], Inquiry]:
+def _ask(layout: VaultLayout, answers: Mapping[str, object] | None = None) -> tuple[list[str], Inquiry]:
     said: list[str] = []
     inquiry = Inquiry(answers)
     migrate_stages(layout, said.append, inquiry)
     return said, inquiry
 
 
-def _run(layout: VaultLayout, answers: dict[str, Any] | None = None) -> list[str]:
+def _run(layout: VaultLayout, answers: Mapping[str, object] | None = None) -> list[str]:
     return _ask(layout, answers)[0]
 
 

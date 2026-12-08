@@ -91,7 +91,11 @@ def _supervised_server(agent: Agent, behaviour: str) -> None:
     holder["it"] = _Supervised(daemon=daemon, dies_on_start=behaviour == "dies on every start", stage=pulling)
     agent.extra["supervised"] = holder["it"]
     agent.extra["server start count"] = lambda: len(holder["it"].children)
-    agent.extra["menu bar"] = lambda: dataclasses.asdict(menu_model(daemon.state, version=daemon.version, reason=daemon.reason))
+
+    def menu_bar() -> dict[str, object]:
+        return {**dataclasses.asdict(menu_model(daemon.state, version=daemon.version, reason=daemon.reason))}
+
+    agent.extra["menu bar"] = menu_bar
 
 
 def _conflict_message(agent: Agent) -> str:

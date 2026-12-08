@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.coerce import str_seq
 from a2kay.core.entity import format_timestamp
@@ -33,11 +33,11 @@ class UpdatePlan:
     """What an update sends: ``sent`` is resolved and written, ``changed`` (the values that
     differ from the file's, nulls left out) is what its fields are checked over."""
 
-    sent: dict[str, Any]
-    changed: dict[str, Any]
+    sent: dict[str, object]
+    changed: dict[str, object]
 
 
-def create_fields(schema: EntityType, title: str, given: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:
+def create_fields(schema: EntityType, title: str, given: Mapping[str, object], *, now: datetime) -> dict[str, object]:
     """The fields a create sends: the title, what was given, and ``arrived_at`` for a kind
     that has one and was not given it."""
     sent = {"title": title, **given}
@@ -49,7 +49,12 @@ def create_fields(schema: EntityType, title: str, given: Mapping[str, Any], *, n
 
 
 def plan_update(
-    schema: EntityType, held: Mapping[str, Any], given: Mapping[str, Any], kinds: Collection[str], *, linked_names: Collection[str] = ()
+    schema: EntityType,
+    held: Mapping[str, object],
+    given: Mapping[str, object],
+    kinds: Collection[str],
+    *,
+    linked_names: Collection[str] = (),
 ) -> UpdatePlan:
     """What an update sends, from ``given`` over the ``held`` fields.
 
@@ -67,7 +72,7 @@ def plan_update(
     return UpdatePlan(sent=sent, changed=without_nulls(changed))
 
 
-def without_unchanged_defaults(schema: EntityType, held: Mapping[str, Any], fields: dict[str, Any]) -> dict[str, Any]:
+def without_unchanged_defaults(schema: EntityType, held: Mapping[str, object], fields: dict[str, object]) -> dict[str, object]:
     """Drop a defaulted field sent back with its default value (04 §4.4).
 
     A read fills in the defaults the file leaves out, so an agent that edits one field
@@ -82,8 +87,8 @@ def without_unchanged_defaults(schema: EntityType, held: Mapping[str, Any], fiel
 
 
 def refuse_sets_in_fields(
-    specs: Sequence[FieldSpec], held: Mapping[str, Any], sent: Mapping[str, Any], kinds: Collection[str], path: str = ""
-) -> dict[str, Any]:
+    specs: Sequence[FieldSpec], held: Mapping[str, object], sent: Mapping[str, object], kinds: Collection[str], path: str = ""
+) -> dict[str, object]:
     """``sent`` without each set sent back exactly as ``held`` holds it; any other value for a
     set, at any depth, is refused: `fields` never replaces a set (fields-sets)."""
     out = dict(sent)
@@ -107,8 +112,8 @@ def refuse_sets_in_fields(
                 details={"argument": "fields", "field": where},
             )
         if spec.type == "object" and spec.fields and isinstance(value, Mapping):
-            inner = cast("Mapping[str, Any]", stored) if isinstance(stored, Mapping) else {}
-            kept = refuse_sets_in_fields(spec.fields, inner, cast("Mapping[str, Any]", value), kinds, path=f"{where}.")
+            inner = cast("Mapping[str, object]", stored) if isinstance(stored, Mapping) else {}
+            kept = refuse_sets_in_fields(spec.fields, inner, cast("Mapping[str, object]", value), kinds, path=f"{where}.")
             if kept:
                 out[name] = kept
             else:
@@ -116,7 +121,7 @@ def refuse_sets_in_fields(
     return out
 
 
-def keep_old_title(held: Mapping[str, Any], sent: dict[str, Any], linked_names: Collection[str]) -> dict[str, Any]:
+def keep_old_title(held: Mapping[str, object], sent: dict[str, object], linked_names: Collection[str]) -> dict[str, object]:
     """``sent`` with the old title added to ``aliases`` when the update renames an entity
     that a ``[[Old Title]]`` links to, so that link still binds: a rename never breaks one."""
     old = held.get("title")
@@ -132,13 +137,13 @@ def keep_old_title(held: Mapping[str, Any], sent: dict[str, Any], linked_names: 
     return {**sent, "aliases": [*aliases, old]}
 
 
-def without_nulls(fields: Mapping[str, Any]) -> dict[str, Any]:
+def without_nulls(fields: Mapping[str, object]) -> dict[str, object]:
     """``fields`` with every ``None`` dropped, at every depth: a null removes, it is no value to check."""
-    return {k: without_nulls(cast("Mapping[str, Any]", v)) if isinstance(v, Mapping) else v for k, v in fields.items() if v is not None}
+    return {k: without_nulls(cast("Mapping[str, object]", v)) if isinstance(v, Mapping) else v for k, v in fields.items() if v is not None}
 
 
 def members(
-    specs: Sequence[FieldSpec], fields: Mapping[str, Any], doc: Mapping[str, Any], kinds: Collection[str], path: str = ""
+    specs: Sequence[FieldSpec], fields: Mapping[str, object], doc: Mapping[str, object], kinds: Collection[str], path: str = ""
 ) -> dict[str, list[str]]:
     """Each set ``doc`` names, by dotted path, with its members in ``fields``."""
     out: dict[str, list[str]] = {}
@@ -148,15 +153,15 @@ def members(
             continue
         held = fields.get(name)
         if spec.is_set:
-            items: list[Any] = cast("list[Any]", held) if isinstance(held, list) else []
+            items: list[object] = cast("list[object]", held) if isinstance(held, list) else []
             out[f"{path}{name}"] = [member_label(m, spec, kinds) for m in items]
         elif isinstance(value, Mapping):
-            inner = cast("Mapping[str, Any]", held) if isinstance(held, Mapping) else {}
-            out.update(members(spec.fields or (), inner, cast("Mapping[str, Any]", value), kinds, path=f"{path}{name}."))
+            inner = cast("Mapping[str, object]", held) if isinstance(held, Mapping) else {}
+            out.update(members(spec.fields or (), inner, cast("Mapping[str, object]", value), kinds, path=f"{path}{name}."))
     return out
 
 
-def own_keys(type_: str, id_: str | None, fields: Mapping[str, Any]) -> frozenset[str]:
+def own_keys(type_: str, id_: str | None, fields: Mapping[str, object]) -> frozenset[str]:
     """The resolution keys an entity being written answers to: a link in its own body to
     itself binds before the write indexes it."""
     names = [fields.get("title"), *str_seq(fields.get("aliases")), *((id_, f"{type_}/{id_}") if id_ else ())]
@@ -164,8 +169,8 @@ def own_keys(type_: str, id_: str | None, fields: Mapping[str, Any]) -> frozense
 
 
 def _same_set(stored: object, sent: object, spec: FieldSpec, kinds: Collection[str]) -> bool:
-    held: list[Any] = cast("list[Any]", stored) if isinstance(stored, list) else []
-    given: list[Any] | None = cast("list[Any]", sent) if isinstance(sent, list) else None
+    held: list[object] = cast("list[object]", stored) if isinstance(stored, list) else []
+    given: list[object] | None = cast("list[object]", sent) if isinstance(sent, list) else None
     if given is None or len(held) != len(given):
         return False
     return all(any(same_member(h, g, spec, kinds) for h in held) for g in given)

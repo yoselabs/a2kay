@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import sys
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING
 
 from a2kay.menubar.dock import hide_dock_icon
 
+if TYPE_CHECKING:
+    import pytest
 
-def test_hiding_the_dock_icon_sets_the_accessory_activation_policy(monkeypatch: Any) -> None:
+
+def test_hiding_the_dock_icon_sets_the_accessory_activation_policy(monkeypatch: pytest.MonkeyPatch) -> None:
     """A bare `python -m a2kay.menubar.app` is a regular app to macOS and got a Python tile in the Dock."""
     seen: list[int] = []
 
@@ -29,6 +32,6 @@ def test_hiding_the_dock_icon_sets_the_accessory_activation_policy(monkeypatch: 
     assert seen == [1]
 
 
-def test_hiding_the_dock_icon_is_a_no_op_without_appkit(monkeypatch: Any) -> None:
+def test_hiding_the_dock_icon_is_a_no_op_without_appkit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "AppKit", None)  # an import of it raises ImportError
     hide_dock_icon()

@@ -18,26 +18,29 @@ is what a real session introspects.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
 
 from a2kay.serve import build_serve_server, is_same_host
-from tests._helpers import structured
+from tests._helpers import as_map, as_str, maps, structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
+
+    from tests._helpers import Wire
 
 _FROZEN_MCP_TOOLS = {"intro", "find", "read", "create", "update", "delete", "attachment", "feedback"}
 
 
-def _schemas(tmp_path: Path, *, transport: str, host: str) -> tuple[dict[str, Any], set[str]]:
+def _schemas(tmp_path: Path, *, transport: str, host: str) -> tuple[dict[str, dict[str, object]], set[str]]:
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport=transport, host=host)
 
-    async def _drive() -> tuple[dict[str, Any], set[str]]:
+    async def _drive() -> tuple[dict[str, dict[str, object]], set[str]]:
         async with Client(server) as client:
             tools = await client.list_tools()
             return {t.name: t.inputSchema for t in tools}, {t.name for t in tools}
@@ -45,8 +48,8 @@ def _schemas(tmp_path: Path, *, transport: str, host: str) -> tuple[dict[str, An
     return asyncio.run(_drive())
 
 
-def _params(schema: Any) -> set[str]:
-    return set((schema or {}).get("properties", {}))
+def _params(schema: Mapping[str, object] | None) -> set[str]:
+    return set(as_map((schema or {}).get("properties", {})))
 
 
 # --- the predicate ----------------------------------------------------------
@@ -111,10 +114,10 @@ def test_no_mcp_tool_advertises_an_inline_bytes_param(tmp_path: Path) -> None:
     for transport, host in (("stdio", "127.0.0.1"), ("http", "127.0.0.1"), ("http", "0.0.0.0")):
         schemas, _ = _schemas(tmp_path / f"{transport}-{host}", transport=transport, host=host)
         for name, schema in schemas.items():
-            props = (schema or {}).get("properties", {})
+            props = as_map((schema or {}).get("properties", {}))
             assert "file" not in props, f"{name} re-introduced an inline bytes param"
             for pname, pschema in props.items():
-                fmt = str(pschema.get("format", ""))
+                fmt = str(as_map(pschema).get("format", ""))
                 assert fmt not in {"binary", "byte"}, f"{name}.{pname} advertises raw bytes ({fmt})"
 
 
@@ -128,7 +131,7 @@ def test_a_batch_read_takes_no_local_file_whatever_the_binding(tmp_path: Path, t
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport=transport, host=host)
 
-    async def _drive() -> tuple[set[str], Any]:
+    async def _drive() -> tuple[set[str], dict[str, Wire]]:
         async with Client(server) as client:
             schema = next(t.inputSchema for t in await client.list_tools() if t.name == "read")
             result = await client.call_tool("read", {"refs": [{"ref": "project/7", "attach": "survey.txt"}]}, raise_on_error=False)
@@ -136,6 +139,6 @@ def test_a_batch_read_takes_no_local_file_whatever_the_binding(tmp_path: Path, t
 
     params, reply = asyncio.run(_drive())
     assert not {"attach", "body_file"} & params
-    (refused,) = reply["results"]
+    (refused,) = maps(reply["results"])
     assert refused["code"] == "invalid_argument"
-    assert "refs[0].attach is not an argument an item takes" in refused["message"]
+    assert "refs[0].attach is not an argument an item takes" in as_str(refused["message"])

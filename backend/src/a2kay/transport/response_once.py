@@ -18,16 +18,11 @@ answers it ``404`` before touching the stream, and the client re-initialises.)
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, MutableMapping
+    from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-    type Scope = MutableMapping[str, Any]
-    type Message = MutableMapping[str, Any]
-    type Receive = Callable[[], Awaitable[Message]]
-    type Send = Callable[[Message], Awaitable[None]]
-    type ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 _STREAM_CLOSED = "ClosedResourceError"
 

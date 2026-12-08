@@ -1,3 +1,5 @@
+import '.config/blueprint/guards.just'
+
 import '.config/blueprint/workflows.just'
 
 import '.config/blueprint/node.just'
@@ -19,12 +21,12 @@ import '.config/blueprint/shell.just'
 #
 # No backticks anywhere in this file: `just --dry-run` evaluates them, and blueprint's
 # gate.one-command dry-runs `check` and reads this graph from `just --dump --dump-format json`.
-# Anything that needs a command's output lives inside a recipe line or a shebang recipe.
+# Anything that needs a command's output lives inside a recipe line or a `[script]` recipe.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # The gate leaves one layer out: `slow` (over 3.5 s for a stated reason, `uv run pytest -n auto -m slow`). The
-# models are fake in every test, a2kay children included (`A2KAY_FAKE_MODELS`, `tests/conftest.py`),
+# models are fake in every test, a2kay children included (`A2KAY_FAKE_MODELS`, `backend/tests/conftest.py`),
 # so the gate needs no download; what a real model embeds is an eval (`just eval models`, ADR 0067).
 
 # The contract the web UI and the backend meet at (epic a2kay-bde0): `contract/schema.json` from the wire models, one
@@ -59,9 +61,8 @@ install-owner:
 # only committed files), reinstall it from uv.lock into a disposable venv and compare the installed
 # distributions with the lock (core/lock_drift). Never touches the owner's uv tool, vault or config.
 # Needs a uv cache or network for the locked wheels, so it is a release lane, not a `check` step.
+[script]
 archive-verify:
-    #!/usr/bin/env bash
-    set -euo pipefail
     dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
     git archive HEAD | tar -x -C "$dir"
     python3 "$dir/tools/owner_install/owner_install.py" verify --root "$dir"
@@ -71,10 +72,9 @@ archive-verify:
 # `just eval retrieval` one. Never part of `check`: they load real models (minutes, gigabytes).
 # Reports: `backend/.eval/<name>/`. The retrieval eval loads the embedding model (~1 min); the models eval
 # (`evals/models/`) pulls what the cache misses, then checks both models on their real weights.
+[script]
 [working-directory('backend')]
 eval *names:
-    #!/usr/bin/env bash
-    set -euo pipefail
     all=(); for d in evals/*/__main__.py; do d=${d%/__main__.py}; all+=("${d#evals/}"); done
     # Words starting with "-" are flags for each eval (`just eval retrieval --floor`); the rest are eval names.
     picked=(); flags=(); for w in {{ names }}; do case "$w" in -*) flags+=("$w");; *) picked+=("$w");; esac; done

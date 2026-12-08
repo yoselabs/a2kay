@@ -20,7 +20,8 @@ import pytest
 
 from a2kay.app import build_components, init_vault
 from a2kay.services.search import embed, fuzzy
-from a2kay.services.search.index import BUILT_MARKER, SCHEMA_VERSION, Coverage, SearchStore, _recency
+from a2kay.services.search.index import BUILT_MARKER, SCHEMA_VERSION, SearchStore
+from a2kay.services.search.index.chunk_rows import note_recency
 from a2kay.services.search.warm import embed_batch
 from tests._vault import install_fixture_kinds
 
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.services.search.index.vectors import Coverage
 
 
 class _Counting:
@@ -372,7 +374,7 @@ def test_recency_is_capped_at_now(tmp_path: Path) -> None:
     file.write_text("x", encoding="utf-8")
     before = time.time()
 
-    future = _recency(file, {"started_at": "2099-01-01T00:00:00", "updated": "2098-01-01"}, schema)
+    future = note_recency(file, {"started_at": "2099-01-01T00:00:00", "updated": "2098-01-01"}, schema)
 
     assert future <= time.time()
     assert future >= before - 1
@@ -395,7 +397,7 @@ def test_an_unreadable_time_falls_back_to_the_files_modified_time(tmp_path: Path
     file.write_text("x", encoding="utf-8")
     os.utime(file, (1234.0, 1234.0))
 
-    assert _recency(file, frontmatter, schema) == 1234.0
+    assert note_recency(file, frontmatter, schema) == 1234.0
 
 
 def test_a_naive_date_is_read_as_utc_and_a_later_updated_wins(tmp_path: Path) -> None:
@@ -404,8 +406,8 @@ def test_a_naive_date_is_read_as_utc_and_a_later_updated_wins(tmp_path: Path) ->
     file.write_text("x", encoding="utf-8")
     naive = datetime.fromisoformat("2026-09-01T10:00:00")
 
-    assert _recency(file, {"started_at": naive}, schema) == datetime(2026, 9, 1, 10, 0, 0, tzinfo=UTC).timestamp()
-    assert _recency(file, {"started_at": naive, "updated": "2026-09-05"}, schema) == datetime(2026, 9, 5, tzinfo=UTC).timestamp()
+    assert note_recency(file, {"started_at": naive}, schema) == datetime(2026, 9, 1, 10, 0, 0, tzinfo=UTC).timestamp()
+    assert note_recency(file, {"started_at": naive, "updated": "2026-09-05"}, schema) == datetime(2026, 9, 5, tzinfo=UTC).timestamp()
 
 
 @pytest.mark.usefixtures("model")

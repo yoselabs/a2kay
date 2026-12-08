@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
-from tests._helpers import structured
+from tests._helpers import as_str, dig, structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -30,35 +30,35 @@ def components(tmp_path: Path) -> Components:
     return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
 
-def tool_list(c: Components, *, same_host: bool = True) -> list[dict[str, Any]]:
+def tool_list(c: Components, *, same_host: bool = True) -> list[dict[str, object]]:
     """``list_tools()`` as JSON-ready dicts, unset members left out (as a client sees them)."""
 
-    async def _list() -> list[dict[str, Any]]:
+    async def _list() -> list[dict[str, object]]:
         async with Client(fastmcp_server_from_components(c, same_host=same_host)) as client:
             return [t.model_dump(mode="json", exclude_none=True) for t in await client.list_tools()]
 
     return asyncio.run(_list())
 
 
-def compact(data: Any) -> str:
+def compact(data: object) -> str:
     return json.dumps(data, separators=(",", ":"), ensure_ascii=False, sort_keys=True)
 
 
-def seeded_calls(c: Components, tmp_path: Path) -> dict[str, Any]:
+def seeded_calls(c: Components, tmp_path: Path) -> dict[str, dict[str, object]]:
     """One successful call of each tool on a seeded vault, by tool: its structured result."""
     attached = tmp_path / "notes.txt"
     attached.write_text("Robin Vale's notes on the Acme rollout.\n", encoding="utf-8")
 
-    async def _calls() -> dict[str, Any]:
-        out: dict[str, Any] = {}
+    async def _calls() -> dict[str, dict[str, object]]:
+        out: dict[str, dict[str, object]] = {}
         async with Client(fastmcp_server_from_components(c)) as client:
 
-            async def call(name: str, args: dict[str, Any]) -> Any:
+            async def call(name: str, args: dict[str, object]) -> dict[str, object]:
                 result = await client.call_tool(name, args)
                 return structured(result)
 
             created = await call("create", {"type": "project", "body": "Notes.\n", "title": "Acme Rollout", "fields": {"status": "active"}})
-            ref = created["ref"]
+            ref = as_str(created["ref"])
             await call("create", {"type": "person", "title": "Ada Quill", "id": "ada-quill"})
             decider = {"decided_by": "person/ada-quill", "source_lost": "fixture"}
             await call(
@@ -70,7 +70,7 @@ def seeded_calls(c: Components, tmp_path: Path) -> dict[str, Any]:
             out["read"] = read
             out["update"] = await call(
                 "update",
-                {"ref": ref, "version": read["meta"]["version"], "body": "Rollout plan.", "attach": {"local_file": str(attached)}},
+                {"ref": ref, "version": dig(read, "meta", "version"), "body": "Rollout plan.", "attach": {"local_file": str(attached)}},
             )
             out["attachment"] = await call("attachment", {"ref": ref})
             out["find"] = await call("find", {"text": "DuckDB"})

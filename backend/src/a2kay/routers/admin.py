@@ -16,7 +16,7 @@ import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import git_porcelain as git
 
@@ -32,6 +32,7 @@ from a2kay.core.vault_format import VAULT_FORMAT, read_format
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import frontmatter_out
+from a2kay.routers.admin_jobs import AdminJobs
 from a2kay.services import addressing, duplicates
 from a2kay.services.audit.feedback_store import FeedbackStore
 from a2kay.services.audit.middleware import audited
@@ -41,14 +42,6 @@ from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history.commits import GitHistory, History
 from a2kay.services.history.sync import history_report, history_sync_for, pending_paths
 from a2kay.services.indexes import IndexSet
-from a2kay.services.jobs import run_job as run_job_svc
-from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import discover_all as discover_jobs
-from a2kay.services.jobs.manifest import missing_kinds
-from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
-from a2kay.services.jobs.runner import resolve_trusted_record
-from a2kay.services.jobs.spawner import JobSpawner
-from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.links import names as link_names
 from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.search.warm import embed_batch
@@ -63,21 +56,16 @@ from a2kay.wire.models import (
     HistoryStatusResult,
     HistorySyncResult,
     InstanceInfo,
-    JobRunReport,
-    JobStatusReport,
-    JobSummary,
     LocateResult,
     ProfileResult,
     ProfileSetResult,
     ReconcileResult,
     ReindexResult,
     ResyncNamesResult,
-    TrustResult,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-    from contextlib import AbstractAsyncContextManager
+    from collections.abc import Sequence
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.leases import LeaseRegistry
@@ -86,7 +74,6 @@ if TYPE_CHECKING:
     from a2kay.services.entity.store import EntityStore
     from a2kay.services.graph.store import GraphStore
     from a2kay.services.history.sync import HistorySync
-    from a2kay.services.jobs.runner import JobRunResult
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
 
@@ -126,7 +113,7 @@ def _parse_instant(value: str | None, *, argument: str = "since") -> datetime | 
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-class AdminRouter(verb.Router):
+class AdminRouter(AdminJobs):
     """The owner's maintenance: history and sync, jobs and trust, indexes, the audit log, export."""
 
     slug = "admin"
@@ -158,7 +145,7 @@ class AdminRouter(verb.Router):
         #: its spoke, the CLI opens one for the run), since a child that opens them itself
         #: meets the owner lock (a2kay-1tga). Unset, the job opens the stores itself, which
         #: only works where no owner lock is held.
-        self.job_spoke: Callable[[], AbstractAsyncContextManager[str]] | None = None
+        self.job_spoke = None
         self._ontology = ontology
         self._graph = graph
         self._audit_store = audit
@@ -430,7 +417,7 @@ class AdminRouter(verb.Router):
         since: str | None = None,
         until: str | None = None,
         limit: int = 100,
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, object]]:
         """Audit entries over every retained file, newest first. ``since``/``until`` are ISO
         8601 instants (a naive one is UTC)."""
         since_dt, until_dt = _parse_instant(since), _parse_instant(until, argument="until")
@@ -458,7 +445,7 @@ class AdminRouter(verb.Router):
         kind: str | None = None,
         source_tool: str | None = None,
         since: str | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, object]]:
         """List friction reports from `.a2kay/feedback/`, most-recent first (retrieval rung 1).
 
         Operator/dev readback of the feedback loop — CLI-only, off the agent MCP
@@ -486,7 +473,7 @@ class AdminRouter(verb.Router):
 
     @verb.write(name="admin_profile_set", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.profile_set", redact=("body",))
-    async def profile_set(self, *, body: str, frontmatter: dict[str, Any] | None = None) -> ProfileSetResult:
+    async def profile_set(self, *, body: str, frontmatter: dict[str, object] | None = None) -> ProfileSetResult:
         """Write the identity kernel — an entity write like any other (a2kay-foc).
 
         `profile` is a core kind (ADR 0037), so the kernel is always an entity: the write
@@ -533,105 +520,6 @@ class AdminRouter(verb.Router):
         for ref in out.changed:
             publish_change(self._events, ref, "updated", instance=self._layout.instance)
         return ResyncNamesResult(links_updated=out.links_updated, files_changed=len(out.changed), skipped_non_entity=out.skipped_non_entity)
-
-    # --- jobs (ADR 0018, CLI-only) ---------------------------------------
-
-    @verb.read(name="admin_list_jobs", cache=False, surfaces=_CLI_API)
-    @audited("admin.list_jobs")
-    async def list_jobs(self) -> list[JobSummary]:
-        """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""
-        out: list[JobSummary] = []
-        for rec in discover_jobs(self._layout.jobs_dir):
-            m = rec.meta
-            out.append(
-                JobSummary(
-                    name=m.name if m else rec.path.stem,
-                    valid=rec.valid,
-                    reason=rec.reason,
-                    schedule=m.schedule if m else None,
-                    triggers=list(m.triggers) if m else [],
-                    needs=list(m.needs) if m else [],
-                    missing_kinds=list(missing_kinds(m, self._ontology.names())) if m else [],
-                    llm_model=m.llm_model if m else None,
-                    llm_provider=m.llm_provider if m else None,
-                    timeout_seconds=m.timeout_seconds if m else 300,
-                )
-            )
-        return out
-
-    @verb.write(name="admin_run_job", surfaces=_CLI, destructive=True, idempotent=True)
-    @audited("admin.run_job")
-    async def run_job(self, *, name: str, args: dict[str, Any] | None = None, max_model_calls: int | None = None) -> JobRunReport:
-        """Run a trusted job by name (refused if the vault is untrusted).
-
-        ``args`` is an optional JSON object handed to the job over stdin (a job
-        must declare ``run(ctx, args)`` to receive it); it is validated + size-
-        capped by the service before the subprocess is spawned. CLI-only (D-4).
-        ``max_model_calls`` lets this one run make up to that many model calls whatever
-        the day's ceiling; each is still charged to the day (ADR 0078).
-        """
-        if max_model_calls is not None and (isinstance(max_model_calls, bool) or max_model_calls < 1):
-            msg = "max_model_calls must be a positive integer"
-            raise InvalidArgumentError(msg, hint="pass --max-model-calls N with N of 1 or more", details={"argument": "max_model_calls"})
-        env = {MAX_MODEL_CALLS_ENV: str(max_model_calls)} if max_model_calls is not None else None
-        registered = self._ontology.names()
-        if self.job_spoke is None or self._leases is None:
-            r = run_job_svc(self._layout, name, args=args, env_overrides=env, registered=registered)
-        else:
-            r = await self._run_job_looped_back(self.job_spoke, self._leases, name, args=args, env=env, registered=registered)
-        return JobRunReport(name=r.name, status=r.status, duration_ms=r.duration_ms, result=r.result, error=r.error)
-
-    async def _run_job_looped_back(
-        self,
-        job_spoke: Callable[[], AbstractAsyncContextManager[str]],
-        leases: LeaseRegistry,
-        name: str,
-        *,
-        args: dict[str, Any] | None,
-        env: dict[str, str] | None,
-        registered: Sequence[str],
-    ) -> JobRunResult:
-        """Run ``name`` through this process's spoke, off the loop the spoke answers on."""
-        resolve_trusted_record(self._layout, name, registered=registered)  # refuse before a spoke opens
-        spawner = JobSpawner(self._layout, leases, registered=lambda: registered)
-        async with job_spoke() as url:
-            started = datetime.now(UTC)
-            r = await asyncio.to_thread(spawner.run, name, spoke_url=url, args=args, env_overrides=env)
-            finished = datetime.now(UTC)
-        with RunHistoryStore.open(self._layout.runs_db) as history:
-            history.record(r, started_at=started, finished_at=finished)
-        return r
-
-    @verb.read(name="admin_job_status", cache=False, surfaces=_CLI_API)
-    @audited("admin.job_status")
-    async def job_status(self, *, name: str) -> JobStatusReport:
-        """Report the last run of the job `name`: its status, duration, result or error."""
-        # Run history is its own sidecar, never a build_components store (the
-        # DirectCtx job subprocess re-opens those). Open it transiently to read the
-        # last outcome.
-        with RunHistoryStore.open(self._layout.runs_db) as history:
-            row = history.last(name)
-        if row is None:
-            return JobStatusReport(name=name, found=False)
-        return JobStatusReport(
-            name=row.name, found=True, status=row.status, duration_ms=row.duration_ms, result=row.result, error=row.error
-        )
-
-    @verb.write(name="admin_trust_vault", surfaces=_CLI, destructive=True, idempotent=True)
-    @audited("admin.trust_vault")
-    async def trust_vault(self) -> TrustResult:
-        """Trust this vault's jobs on this machine (recorded outside the vault)."""
-        store = TrustStore(self._layout.trust_path)
-        store.grant(self._layout.vault_root, self._layout.jobs_dir)
-        return TrustResult(vault=str(self._layout.vault_root), trusted=True)
-
-    @verb.write(name="admin_untrust_vault", surfaces=_CLI, destructive=True, idempotent=True)
-    @audited("admin.untrust_vault")
-    async def untrust_vault(self) -> TrustResult:
-        """Stop trusting this vault's jobs on this machine; scheduled jobs are refused until trusted again."""
-        store = TrustStore(self._layout.trust_path)
-        store.revoke(self._layout.vault_root)
-        return TrustResult(vault=str(self._layout.vault_root), trusted=False)
 
     @verb.read(name="admin_locate", cache=False, surfaces=_CLI)
     @audited("admin.locate")

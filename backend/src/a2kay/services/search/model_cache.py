@@ -27,7 +27,7 @@ import urllib.request
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from atomic_io import atomic_write_text
 from process_lock import LockHeldError, ProcessLock
@@ -181,7 +181,7 @@ def _stream(url: str, partial: Path, have: int, progress: FileProgress) -> None:
         resumed: bool = response.status == HTTPStatus.PARTIAL_CONTENT
         done = have if resumed else 0
         with partial.open("ab" if resumed else "wb") as out:
-            while chunk := cast("bytes", response.read(_HASH_CHUNK)):
+            while chunk := response.read(_HASH_CHUNK):
                 _ = out.write(chunk)
                 done += len(chunk)
                 progress(done)

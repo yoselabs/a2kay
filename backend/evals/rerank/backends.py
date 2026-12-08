@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any
 
 THREADS = 4
 BATCH = 16
@@ -41,8 +40,8 @@ class Torch:
         torch.set_num_threads(THREADS)
         path = _snapshot(repo)
         self._torch = torch
-        self._tok: Any = AutoTokenizer.from_pretrained(path)
-        self._net: Any = AutoModelForSequenceClassification.from_pretrained(path, dtype=torch.float32).eval()
+        self._tok = AutoTokenizer.from_pretrained(path)
+        self._net = AutoModelForSequenceClassification.from_pretrained(path, dtype=torch.float32).eval()
         self._max_len = max_len
 
     def score(self, q: str, ps: list[str]) -> tuple[list[float], int]:
@@ -113,7 +112,7 @@ class Gguf:
         from huggingface_hub import hf_hub_download  # noqa: PLC0415
 
         self._lc = llama_cpp
-        self._llm: Any = llama_cpp.Llama(
+        self._llm = llama_cpp.Llama(
             model_path=hf_hub_download(repo, file, local_files_only=True),
             embedding=True,
             pooling_type=llama_cpp.LLAMA_POOLING_TYPE_RANK,
@@ -146,7 +145,11 @@ class Gguf:
             llm._ctx.kv_cache_clear()  # noqa: SLF001
             llm._batch.add_sequence(toks, 0, True)  # noqa: SLF001, FBT003
             llm._ctx.decode(llm._batch)  # noqa: SLF001
-            out.append(sigmoid(float(self._lc.llama_get_embeddings_seq(llm._ctx.ctx, 0)[0])))  # noqa: SLF001
+            ctx = llm._ctx  # noqa: SLF001
+            if ctx is None or ctx.ctx is None:
+                msg = "the llama.cpp context is not loaded"
+                raise RuntimeError(msg)
+            out.append(sigmoid(float(self._lc.llama_get_embeddings_seq(ctx.ctx, 0)[0])))
         return out, ntok
 
 

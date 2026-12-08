@@ -17,7 +17,7 @@ URI, so this is the one place the MCP surface shows a ``kay://`` one.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from fastmcp.resources import ResourceContent
 
@@ -91,7 +91,7 @@ def render_entity(read: EntityRead) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def _shown(value: Any) -> str:
+def _shown(value: object) -> str:
     """A field value as the rendering shows it: a link as its ref and title."""
     if isinstance(value, list):
         return ", ".join(_shown(v) for v in cast("list[object]", value))

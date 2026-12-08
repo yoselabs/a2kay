@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import verbs
 
@@ -23,7 +23,7 @@ class Verb:
     name: str
     mcp_name: str
     expose: tuple[str, ...]
-    fn: Callable[..., Any]
+    fn: Callable[..., object]
     read_only: bool
     destructive: bool
     idempotent: bool
@@ -62,6 +62,6 @@ def verbs_of(source: Components | Router | type[Router], router: Router | None =
     return out
 
 
-def cli_verbs(router: type[Router]) -> list[tuple[str, Callable[..., Any]]]:
+def cli_verbs(router: type[Router]) -> list[tuple[str, Callable[..., object]]]:
     """``(leaf, fn)`` of every verb of ``router``: what the CLI lists under its slug."""
     return [(v.name.removeprefix(f"{router.slug}_"), v.fn) for v in verbs_of(router)]

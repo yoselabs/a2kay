@@ -90,7 +90,8 @@ def test_a_job_that_shares_another_jobs_settings_reads_that_jobs_files(tmp_path:
     from a2kay.jobsdk.main import _config_factory  # noqa: PLC0415
 
     _write(job_config_path(tmp_path, "archive"), 'bucket = "acme-archive"\n')
-    module = types.SimpleNamespace(__a2kay_config__=ArchiveConfig, __a2kay_config_job__="archive")
+    module = types.ModuleType("archive_job")
+    module.__dict__.update(__a2kay_config__=ArchiveConfig, __a2kay_config_job__="archive")
     layout = VaultLayout.resolve("default", tmp_path / "vault", tmp_path)
 
     factory = _config_factory(module, {"name": "importer", "needs": ["config"]}, job="importer", layout=layout)

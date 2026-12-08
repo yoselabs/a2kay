@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import NotRequired, TypedDict, cast
 
 from ruamel.yaml import YAML
 
@@ -43,7 +43,7 @@ class Entity:
     type: str
     id: str
     path: str
-    fields: dict[str, Any]
+    fields: dict[str, object]
     body: str
     anchor: bool
 
@@ -58,7 +58,8 @@ class Entity:
     @property
     def parent(self) -> str | None:
         """The key of the anchor this entity sits under, if any."""
-        return self.fields.get("_parent")
+        parent = self.fields.get("_parent")
+        return parent if isinstance(parent, str) else None
 
 
 @dataclass
@@ -101,7 +102,7 @@ def build_eval_vault(root: Path, seed: int = SEED, *, length: str = "short") -> 
     specs = _load_anchors()
     for spec in specs:
         corpus.add(_anchor(spec, corpus))
-    titles = {s["key"]: (f"{s['type']}/{s['id']}", str(s["fields"].get("title", s["id"]))) for s in specs}
+    titles = {s["key"]: (f"{s['type']}/{s['id']}", str(s.get("fields", {}).get("title", s["id"]))) for s in specs}
     for entity in corpus.entities.values():
         entity.body = _LINK.sub(lambda m: f"[[{titles[m[1]][0]}|{titles[m[1]][1]}]]", entity.body)
         entity.fields = _link_fields(entity.fields, titles)
@@ -118,33 +119,49 @@ def build_eval_vault(root: Path, seed: int = SEED, *, length: str = "short") -> 
 # --- anchors -----------------------------------------------------------------------
 
 
-def _load_anchors() -> list[dict[str, Any]]:
+class _AnchorSpec(TypedDict):
+    """One anchor of `anchors.yml`."""
+
+    key: str
+    type: str
+    id: str | int  # YAML reads a bare number as an int
+    slug: NotRequired[str]
+    parent: NotRequired[str]
+    body: NotRequired[str]
+    fields: NotRequired[dict[str, object]]
+
+
+def _load_anchors() -> list[_AnchorSpec]:
     data = YAML(typ="safe").load(_ANCHORS.read_text(encoding="utf-8"))
-    return [dict(item) for item in data]
+    return [cast("_AnchorSpec", dict(item)) for item in data]
 
 
-def _anchor(spec: dict[str, Any], corpus: Corpus) -> Entity:
+def _anchor(spec: _AnchorSpec, corpus: Corpus) -> Entity:
     fields = dict(spec.get("fields") or {})
     parent_key = spec.get("parent")
     parent_dir = Path(corpus.entities[parent_key].path).parent.as_posix() if parent_key else None
     if parent_key:
         fields["_parent"] = parent_key
-    type_, id_ = str(spec["type"]), str(spec["id"])
-    path = _place(type_, id_, str(spec.get("slug") or id_), parent_dir, fields)
-    return Entity(str(spec["key"]), type_, id_, path, fields, str(spec.get("body") or ""), anchor=True)
+    type_, id_ = spec["type"], str(spec["id"])
+    path = _place(type_, id_, spec.get("slug") or id_, parent_dir, fields)
+    return Entity(spec["key"], type_, id_, path, fields, spec.get("body") or "", anchor=True)
 
 
-def _link_fields(value: Any, titles: dict[str, tuple[str, str]]) -> Any:
+def _link_fields(fields: dict[str, object], titles: dict[str, tuple[str, str]]) -> dict[str, object]:
+    return {k: _link_value(v, titles) for k, v in fields.items()}
+
+
+def _link_value(value: object, titles: dict[str, tuple[str, str]]) -> object:
     if isinstance(value, str):
         return _LINK.sub(lambda m: f"[[{titles[m[1]][0]}]]", value)
     if isinstance(value, list):
-        return [_link_fields(v, titles) for v in value]
+        return [_link_value(v, titles) for v in value]
     if isinstance(value, dict):
-        return {k: _link_fields(v, titles) for k, v in value.items()}
+        return {k: _link_value(v, titles) for k, v in value.items()}
     return value
 
 
-def _place(type_: str, id_: str, slug: str, parent_dir: str | None, fields: dict[str, Any]) -> str:
+def _place(type_: str, id_: str, slug: str, parent_dir: str | None, fields: dict[str, object]) -> str:
     when = str(fields.get("started_at") or fields.get("date") or "")
     num = int(id_) if id_.isdigit() else 0
     places = {
@@ -219,7 +236,7 @@ class _FillerPass:
         home = rng.choice(self.homes[item.topic])
         day = item.when or date(2026, 6, 1)
         if item.type == "decision":
-            more: dict[str, Any] = {"status": "accepted", "date": day.isoformat()}
+            more: dict[str, object] = {"status": "accepted", "date": day.isoformat()}
             entity = _filler_entity(item, "decision", str(self.mint("decision")), item.title, home, more=more)
         elif item.type == "assessment":
             entity = _filler_entity(item, "assessment", str(self.mint("assessment")), item.title, home, more={"status": "open"})
@@ -244,7 +261,7 @@ def num_slug(title: str) -> str:
     return _slug(title)[:40].strip("-") or "note"
 
 
-def _filler_entity(item: FillerEntity, type_: str, id_: str, title: str, home: str | None, *, more: dict[str, Any]) -> Entity:
+def _filler_entity(item: FillerEntity, type_: str, id_: str, title: str, home: str | None, *, more: dict[str, object]) -> Entity:
     fields = {"title": title, **more}
     path = _place(type_, id_, num_slug(title), home, fields)
     heading = "" if type_ in {"conversation", "journal", "inbox"} else f"# {title}\n\n"

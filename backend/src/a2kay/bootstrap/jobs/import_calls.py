@@ -49,7 +49,7 @@ import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
@@ -72,7 +72,7 @@ if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import EntityRead
 
-__a2kay_job__: dict[str, Any] = {
+__a2kay_job__: dict[str, object] = {
     "name": "import-calls",
     "kinds": ["conversation"],
     "schedule": "5m",
@@ -161,7 +161,7 @@ def _number(value: object) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def front_matter(text: str) -> dict[str, Any]:
+def front_matter(text: str) -> dict[str, object]:
     """The YAML block between the first two ``---`` lines of ``text``."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
@@ -180,7 +180,7 @@ def front_matter(text: str) -> dict[str, Any]:
     if not isinstance(loaded, dict):
         msg = "the front matter is not a mapping"
         raise UnreadableRecording(msg)
-    return {str(k): v for k, v in cast("dict[object, Any]", loaded).items()}
+    return {str(k): v for k, v in cast("dict[object, object]", loaded).items()}
 
 
 def parse_recording(text: str) -> Recording:
@@ -199,7 +199,9 @@ def parse_recording(text: str) -> Recording:
     audio = meta.get("audio") if isinstance(meta.get("audio"), dict) else {}
     duration = _number(audio.get("duration_sec"))
     entries: list[tuple[str, float, float]] = []
-    for entry in meta.get("calendar") if isinstance(meta.get("calendar"), list) else []:
+    calendar = meta.get("calendar")
+    listed: list[object] = calendar if isinstance(calendar, list) else []
+    for entry in listed:
         title = _text(entry.get("title")) if isinstance(entry, dict) else None
         begin = _number(entry.get("scheduled_start_sec")) if isinstance(entry, dict) else None
         end = _number(entry.get("scheduled_end_sec")) if isinstance(entry, dict) else None
@@ -315,18 +317,18 @@ def _body(recording: Recording) -> str:
     return f"## Calendar\n{head}\n" + "\n".join(lines) + "\n"
 
 
-def _fields(recording: Recording, name: str, owner: str | None = None, people: Mapping[str, str] | None = None) -> dict[str, Any]:
+def _fields(recording: Recording, name: str, owner: str | None = None, people: Mapping[str, str] | None = None) -> dict[str, object]:
     produced_by = " ".join(
         part for part in (recording.transcriber, f"({recording.transcriber_runtime})" if recording.transcriber_runtime else None) if part
     )
-    transcript: dict[str, Any] = {"file": name, "kind": "transcript"}
+    transcript: dict[str, object] = {"file": name, "kind": "transcript"}
     if produced_by:
         transcript["produced_by"] = produced_by
     if recording.transcribed_at:
         transcript["produced_at"] = recording.transcribed_at
     audio = [{"file": f, "kind": "audio", "stored": False} for f in (recording.mic, recording.system) if f]
     named = {track: people.get(who.casefold()) for track, who in recording.named} if people else {}
-    fields: dict[str, Any] = {
+    fields: dict[str, object] = {
         "medium": "call",
         "started_at": recording.started_at.isoformat().replace("+00:00", "Z"),
         "tz": "UTC",
@@ -365,9 +367,9 @@ def _attach_beside(ctx: JobCtx, held: EntityRead, recording: Recording, path: Pa
     name = f"{recording.id}.v{recording.version}.md"
     if name in {a.name for a in held.meta.attachments}:
         name = f"{recording.id}.v{recording.version}.{digest}.md"
-    records = [dict(r) for r in cast("list[dict[str, Any]]", held.fields.get("records") or [])]
-    fresh = cast("dict[str, Any]", _fields(recording, name)["records"][-1])
-    speakers = [dict(s) for s in cast("list[dict[str, Any]]", held.fields.get("speakers") or [])]
+    records = [dict(r) for r in cast("list[dict[str, object]]", held.fields.get("records") or [])]
+    fresh = cast("list[dict[str, object]]", _fields(recording, name)["records"])[-1]
+    speakers = [dict(s) for s in cast("list[dict[str, object]]", held.fields.get("speakers") or [])]
     seen = {str(s.get("label")) for s in speakers}
     speakers += [{"label": label, "basis": basis} for label, basis in recording.speakers if label not in seen]
     ctx.update(
@@ -388,10 +390,10 @@ def _refusal(exc: A2KayError) -> dict[str, str]:
     return {"outcome": FAILED, "reason": str(exc)}
 
 
-def _on_file(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, digest: str, *, attach_new: bool) -> dict[str, Any]:
+def _on_file(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, digest: str, *, attach_new: bool) -> dict[str, object]:
     """The outcome for a recording whose conversation is already on file."""
     # A record's `sha256` is the file as first filed, kept when a split cut the copy held: the whole recording is still on file.
-    filed = [r.get("sha256") for r in cast("list[dict[str, Any]]", held.fields.get("records") or [])]
+    filed = [r.get("sha256") for r in cast("list[dict[str, object]]", held.fields.get("records") or [])]
     if digest in [a.sha256 for a in held.meta.attachments if a.sha256] or digest in filed:
         return {"outcome": UNCHANGED}
     if attach_new:
@@ -457,7 +459,7 @@ def import_call(
     allow_new: bool = True,
     indexed: Mapping[str, frozenset[str]] | None = None,
     people: Mapping[str, str] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """File one recorder transcript; the outcome as a result row.
 
     Never raises for a bad *file*: it is ``failed`` (unreadable, or refused by the vault) or ``skipped``
@@ -468,7 +470,7 @@ def import_call(
     read is ``failed`` with ``cause`` and ``transcript_version``, the shape the fail-loud ask reads (a2kay-73yp).
     """
     shown = str(path.relative_to(folder)) if folder is not None and path.is_relative_to(folder) else path.name
-    row: dict[str, Any] = {"file": shown}
+    row: dict[str, object] = {"file": shown}
     try:
         data = path.read_bytes()
         recording = parse_recording(data.decode("utf-8"))
@@ -514,7 +516,7 @@ def recordings(folder: Path) -> list[Path]:
     return sorted(found, key=lambda p: str(p.relative_to(folder)))
 
 
-def calls_folder(args: dict[str, Any]) -> Path | None:
+def calls_folder(args: dict[str, object]) -> Path | None:
     """The folder to read: the ``folder`` argument, else ``A2KAY_CALLS_DIR``; ``None`` when neither is set
     (a job that runs every minute on every install must not fail where nothing is configured), and a clear
     error when the one given is not a folder."""
@@ -528,7 +530,7 @@ def calls_folder(args: dict[str, Any]) -> Path | None:
     return folder
 
 
-def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
+def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     folder = calls_folder(args)
     if folder is None:
         return {"imported": 0, "not_configured": f"no calls folder is configured: set {CALLS_ENV}, or pass the job argument folder"}
@@ -540,7 +542,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     if max_imports is not None and (isinstance(max_imports, bool) or not isinstance(max_imports, int) or max_imports < 0):
         msg = "max_imports is a whole number of new conversations to import, 0 or more"
         raise InvalidArgumentError(msg, details={"argument": "max_imports"})
-    results: list[dict[str, Any]] = []
+    results: list[dict[str, object]] = []
     owner = owner_person(ctx)
     indexed = indexed_hashes(ctx)
     people = unique_people(ctx)

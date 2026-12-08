@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.packs.agent_sessions.projection import BODY_CHARS, render
 from a2kay.packs.agent_sessions.projects import normalise_remote, project_for
@@ -13,12 +13,12 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _write(path: Path, lines: list[dict[str, Any]]) -> Path:
+def _write(path: Path, lines: list[dict[str, object]]) -> Path:
     path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
     return path
 
 
-def _user(text: str, at: str = "2026-11-20T03:03:48.287Z", **extra: Any) -> dict[str, Any]:
+def _user(text: str, at: str = "2026-11-20T03:03:48.287Z", **extra: object) -> dict[str, object]:
     return {
         "type": "user",
         "entrypoint": "cli",
@@ -30,7 +30,7 @@ def _user(text: str, at: str = "2026-11-20T03:03:48.287Z", **extra: Any) -> dict
     }
 
 
-def _agent(*blocks: dict[str, Any], **extra: Any) -> dict[str, Any]:
+def _agent(*blocks: dict[str, object], **extra: object) -> dict[str, object]:
     return {
         "type": "assistant",
         "timestamp": "2026-11-20T03:04:00.000Z",

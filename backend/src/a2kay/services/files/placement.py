@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.file_pattern import PatternError
 from a2kay.core.ids import dated_folder
@@ -70,7 +70,7 @@ class EntityPlacement:
 
     # --- resolution -------------------------------------------------------
 
-    def path_for(self, schema: EntityType, args: dict[str, Any]) -> Path:
+    def path_for(self, schema: EntityType, args: dict[str, object]) -> Path:
         """The file an entity with ``args`` is written to.
 
         A value the pattern cannot take — a word where ``{id:03}`` needs a number — is
@@ -109,8 +109,8 @@ class EntityPlacement:
     # --- args -------------------------------------------------------------
 
     def build_args(
-        self, schema: EntityType, *, id_: str, title: str | None, parent: EntityURI | None, fields: Mapping[str, Any] | None = None
-    ) -> dict[str, Any]:
+        self, schema: EntityType, *, id_: str, title: str | None, parent: EntityURI | None, fields: Mapping[str, object] | None = None
+    ) -> dict[str, object]:
         """The placeholders an entity's file name needs (entity-is-fields-and-meta D7).
 
         ``{slug}`` renders from the entity, never from a caller's argument: for a kind
@@ -123,8 +123,8 @@ class EntityPlacement:
 
     @staticmethod
     def fill_args(
-        schema: EntityType, *, id_: str, title: str | None, parent_path: str | None, fields: Mapping[str, Any] | None = None
-    ) -> dict[str, Any]:
+        schema: EntityType, *, id_: str, title: str | None, parent_path: str | None, fields: Mapping[str, object] | None = None
+    ) -> dict[str, object]:
         """:meth:`build_args` without the vault: the same placeholders from facts already in hand.
 
         ``parent_path`` is the folder the parent is placed in (``None``: no parent). ``fields`` are the
@@ -132,7 +132,7 @@ class EntityPlacement:
         them from the kind's first ``time`` field (ADR 0055), so the folder is fixed when it is created.
         """
         needed = set(schema.placement.for_parent(has_parent=parent_path is not None).placeholders)
-        args: dict[str, Any] = {"id": id_}
+        args: dict[str, object] = {"id": id_}
         if "id" in needed:
             args["slug"] = word_slugify(title) if title else id_
         else:
@@ -149,7 +149,7 @@ class EntityPlacement:
                 args.setdefault("mm", month[1])
         return args
 
-    def id_on_disk(self, schema: EntityType, args: dict[str, Any]) -> bool:
+    def id_on_disk(self, schema: EntityType, args: dict[str, object]) -> bool:
         """Whether a file already holds this id under ANY name — what the graph cannot see.
 
         The name renders from the title (D7), so an unindexed file with the same id and
@@ -384,7 +384,7 @@ def _guessed_path(vault: Path, schema: EntityType, id_: str) -> Path | None:
     ``None`` when it cannot be guessed: an id the pattern cannot take (a word under
     ``{id:03}``) names no file.
     """
-    args: dict[str, Any] = {"id": id_, "slug": id_}
+    args: dict[str, object] = {"id": id_, "slug": id_}
     if {"yyyy", "mm"} <= set(schema.placement.placeholders) and not _DATE_ID_RE.match(id_):
         # Filed by the month it happened (ADR 0055): any month folder may hold it.
         try:

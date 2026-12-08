@@ -11,7 +11,7 @@ sync happen in one place.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated
 
 from atomic_io import atomic_write_text
 from pydantic import Field
@@ -87,7 +87,7 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
     )
 
 
-def _ui_hints(schema: EntityType | InlineKind) -> dict[str, Any] | None:
+def _ui_hints(schema: EntityType | InlineKind) -> dict[str, object] | None:
     """The kind's ``ui`` hints as written (the model is the codec), or ``None`` when it declares none."""
     return schema.ui.model_dump(mode="json", exclude_defaults=True) or None if schema.ui is not None else None
 
@@ -234,7 +234,7 @@ class OntologyRouter(verb.Router):
 
     @verb.write(name="ontology_register", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("ontology.register")
-    async def register(self, *, definition: dict[str, Any]) -> TypeDescription:
+    async def register(self, *, definition: dict[str, object]) -> TypeDescription:
         """Create or replace a type.
 
         ``definition`` is the same dict shape ``describe`` returns. (Named
@@ -262,7 +262,7 @@ class OntologyRouter(verb.Router):
 
     @verb.write(name="ontology_update", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("ontology.update")
-    async def update(self, *, type_: Annotated[str, Field(alias="type")], patch: dict[str, Any]) -> TypeDescription:
+    async def update(self, *, type_: Annotated[str, Field(alias="type")], patch: dict[str, object]) -> TypeDescription:
         """Patch fields on an existing type. Full body replaces; missing keys preserved.
 
         A patch that makes a new kind climbs the admission ladder first: see ``register``.
@@ -270,7 +270,7 @@ class OntologyRouter(verb.Router):
         existing = self._store.get(type_)
         # The merge base is the type's WRITTEN form — the same dict the `.yml` holds —
         # so a patch keys against what `describe` showed and what a human would edit.
-        merged: dict[str, Any] = {**existing.model_dump(mode="json", by_alias=True), **patch, "name": type_}
+        merged: dict[str, object] = {**existing.model_dump(mode="json", by_alias=True), **patch, "name": type_}
         self._guard_meta_schema(merged)
         new_schema = EntityType.model_validate(merged)
         self._guard_schema_consistency(new_schema)
@@ -311,7 +311,7 @@ class OntologyRouter(verb.Router):
             self._store.upsert(schema)
         return _describe(self._store.get(schema.name), self._store.schemas.values())
 
-    def _guard_meta_schema(self, definition: dict[str, Any]) -> None:
+    def _guard_meta_schema(self, definition: dict[str, object]) -> None:
         """Block a register/update whose type definition violates the meta-schema
         (unknown ``type`` token, malformed ``fields`` entry, non-array/empty ``enum``,
         bad cardinality token). Change 2 (design D-3). The meta-schema is packaged, so
@@ -353,7 +353,7 @@ class OntologyRouter(verb.Router):
     @verb.read(name="ontology_validate_type", surfaces=_CLI)
     @audited("ontology.validate_type")
     async def validate_type(
-        self, *, type_: Annotated[str, Field(alias="type")], frontmatter: dict[str, Any], body: str = ""
+        self, *, type_: Annotated[str, Field(alias="type")], frontmatter: dict[str, object], body: str = ""
     ) -> TypeValidation:
         """Validate a frontmatter+body pair against the type's schema (no write)."""
         result = self._validation.validate_entity(

@@ -30,7 +30,7 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from any_proc.cpus import available_cpus
 from anyembed import AnyEmbedError, LlamaCppEmbedder
@@ -40,6 +40,10 @@ from a2kay.core.typed_errors import SearchAssetMissingError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
+
+    from anyembed import Embedder
+    from anyembed.llamacpp import Pooling
+    from llama_cpp import Llama
 
 MODEL_NAME: str = "ggml-org/embeddinggemma-300m-q8_0"
 EMBED_DIM: int = 768
@@ -61,7 +65,7 @@ def embed_threads() -> int:
     return max(1, available_cpus() // 2)
 
 
-def _llama(**kwargs: Any) -> Any:
+def _llama(**kwargs: Any) -> Llama:  # pyrefly: ignore[explicit-any]  # boundary: forwards anyembed's keywords to llama_cpp.Llama's 60-parameter constructor
     """``llama_cpp.Llama`` with its threads capped (``n_threads_batch`` defaults to every core, and embedding is a batch)."""
     from llama_cpp import Llama  # noqa: PLC0415 — heavy, lazy
 
@@ -70,7 +74,30 @@ def _llama(**kwargs: Any) -> Any:
     return Llama(**kwargs)
 
 
-_SETTINGS: dict[str, Any] = {
+class _Settings(TypedDict):
+    dim: int
+    repo_id: str
+    filename: str
+    pooling: Pooling
+    query_prefix: str
+    document_prefix: str
+
+
+def _llama_embedder(*, max_tokens: int) -> LlamaCppEmbedder:
+    return LlamaCppEmbedder(
+        model_id=MODEL_NAME,
+        dim=_SETTINGS["dim"],
+        repo_id=_SETTINGS["repo_id"],
+        filename=_SETTINGS["filename"],
+        pooling=_SETTINGS["pooling"],
+        query_prefix=_SETTINGS["query_prefix"],
+        document_prefix=_SETTINGS["document_prefix"],
+        max_tokens=max_tokens,
+        loader=_llama,
+    )
+
+
+_SETTINGS: _Settings = {
     "dim": EMBED_DIM,
     "repo_id": GGUF_REPO,
     "filename": GGUF_FILE,
@@ -78,20 +105,20 @@ _SETTINGS: dict[str, Any] = {
     "query_prefix": QUERY_PREFIX,
     "document_prefix": DOCUMENT_PREFIX,
 }
-#: Typed loosely so the retrieval eval can swap in a candidate with the same two methods.
+#: The retrieval eval swaps this for a candidate with the same methods.
 #: Its 512-token limit keeps one sequence per decode at the size most chunks fit: a larger
 #: limit slows every chunk on Metal, so only the few longer ones pay for it.
-_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, loader=_llama, **_SETTINGS)
+_embedder = _llama_embedder(max_tokens=512)
 #: The same model with the longer limit, loaded only when a document is over the short one.
 #: A text both read whole gets the same vector from either, so both cache under `MODEL_NAME`.
-_long_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, max_tokens=LONG_MAX_TOKENS, loader=_llama, **_SETTINGS)
+_long_embedder = _llama_embedder(max_tokens=LONG_MAX_TOKENS)
 
 _log = logging.getLogger(__name__)
 
 #: Set to any non-empty value, this process loads no model: the embedder is a hash of the text
 #: and the reranker (`rerank.py`) scores every passage alike. Children inherit it.
 FAKE_MODELS_ENV = "A2KAY_FAKE_MODELS"
-_hash: Any = HashEmbedder(dim=EMBED_DIM, model_id=MODEL_NAME)
+_hash = HashEmbedder(dim=EMBED_DIM, model_id=MODEL_NAME)
 
 
 @dataclass(frozen=True)
@@ -179,11 +206,11 @@ def models_faked() -> bool:
     return bool(os.environ.get(FAKE_MODELS_ENV))
 
 
-def _short() -> Any:
+def _short() -> Embedder:
     return _hash if models_faked() else _embedder
 
 
-def _long() -> Any:
+def _long() -> Embedder:
     return _hash if models_faked() else _long_embedder
 
 

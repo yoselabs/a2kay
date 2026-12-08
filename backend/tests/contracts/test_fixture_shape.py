@@ -7,7 +7,7 @@ nothing. Each check reads what went to disk or into the graph, not only the Mani
 from __future__ import annotations
 
 import datetime as dt
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.xdist_group("coldvault")
 
 
-def _frontmatter(cold: ColdServer, ref: str) -> dict[str, Any]:
+def _frontmatter(cold: ColdServer, ref: str) -> dict[str, object]:
     return dict(frontmatter_io.read(cold.root / cold.manifest.entities[ref].path).frontmatter)
 
 

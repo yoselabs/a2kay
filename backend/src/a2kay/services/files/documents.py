@@ -9,7 +9,7 @@ entities too, and take the format from here as well — so, outside ``core``, on
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core import frontmatter_io, version
 from a2kay.core.document import Document
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def write_document(path: Path, fields: Mapping[str, Any], body: str) -> str:
+def write_document(path: Path, fields: Mapping[str, object], body: str) -> str:
     """Write ``fields`` and ``body`` at ``path`` atomically, creating its folder; return its version."""
     doc = Document(frontmatter=dict(fields), body=body)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,7 +28,7 @@ def write_document(path: Path, fields: Mapping[str, Any], body: str) -> str:
     return version.compute_version(doc)
 
 
-def read_fields(path: Path) -> dict[str, Any] | None:
+def read_fields(path: Path) -> dict[str, object] | None:
     """The frontmatter of the markdown file at ``path``, or ``None`` when it does not parse."""
     try:
         return dict(frontmatter_io.read(path).frontmatter)

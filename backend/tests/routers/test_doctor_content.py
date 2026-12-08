@@ -7,7 +7,7 @@ Each check has a fixture that fires it and one that does not.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -20,8 +20,10 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.wire.models import SchemaFindingRow, ValidateVaultReport
 
-def _doctor(tmp_path: Path, files: dict[str, str]) -> Any:
+
+def _doctor(tmp_path: Path, files: dict[str, str]) -> ValidateVaultReport:
     v = build_vault(tmp_path)
     for rel, text in files.items():
         p = v.layout.vault_root / rel
@@ -36,7 +38,7 @@ def _org(title: str, body: str = "A fictional supplier.\n", extra: str = "") -> 
     return f"---\ntype: org\ntitle: {title!r}\n{extra}---\n{body}"
 
 
-def _of(report: Any, check: str) -> list[Any]:
+def _of(report: ValidateVaultReport, check: str) -> list[SchemaFindingRow]:
     return [f for f in report.schema_findings if f.check == check]
 
 

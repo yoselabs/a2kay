@@ -5,7 +5,7 @@ What the real model embeds is the `models` eval (`evals/models/`, `just eval mod
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -15,10 +15,12 @@ from a2kay.services.search import embed
 from a2kay.services.search.fuzzy import rrf
 from a2kay.services.search.index import SearchStore, integrity_ok
 from a2kay.services.search.query import search
-from tests._helpers import assessment_uri, statements_field
+from tests._helpers import as_str, assessment_uri, statements_field
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.services.search.index.reads import ChunkRow
 
 
 def _schemas() -> dict[str, EntityType]:
@@ -45,7 +47,7 @@ def _vault(tmp_path: Path) -> Path:
     return v
 
 
-def _chunk(store: SearchStore, chunk_id: int) -> dict[str, Any]:
+def _chunk(store: SearchStore, chunk_id: int) -> ChunkRow:
     """The chunk a `lex`/`vec` hit just named. Asserts rather than indexing `None`.
 
     `SearchStore.chunk` is Optional because a chunk can be gone; every id here came
@@ -354,7 +356,7 @@ def test_embedded_rows_rank_on_the_vector_leg(tmp_path: Path) -> None:
     assert store.vec(query, 5, visibility=FULL) == []  # nothing embedded yet
     store.embed_pending()
     top = store.vec(query, 5, visibility=FULL)[0][0]
-    assert _chunk(store, top)["file"].endswith("README.md")
+    assert as_str(_chunk(store, top)["file"]).endswith("README.md")
     store.close()
 
 

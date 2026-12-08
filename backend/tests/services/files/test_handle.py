@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -79,7 +79,7 @@ def test_a_move_keeps_the_id_and_mints_a_handle_in_the_new_project(tmp_path: Pat
         pytest.param({"scope": "parent"}, "format", id="a_format_is_required"),
     ],
 )
-def test_a_malformed_handle_is_refused(handle: dict[str, Any], reason: str) -> None:
+def test_a_malformed_handle_is_refused(handle: dict[str, object], reason: str) -> None:
     reasons = validate_type_definition(
         {
             "name": "ledger",

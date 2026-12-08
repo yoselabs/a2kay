@@ -8,7 +8,7 @@ checked against its kind (:func:`item_field_specs` is the declaration read as fi
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.schema import FieldSpec
@@ -20,18 +20,18 @@ LIST_KIND = "list"
 ITEM_KIND = "list_item"
 
 
-def item_field_declarations(list_fields: Mapping[str, Any]) -> list[dict[str, Any]]:
+def item_field_declarations(list_fields: Mapping[str, object]) -> list[dict[str, object]]:
     """What a list's ``item_fields`` declare, each with a text ``name`` and a text ``type`` (``string`` when left out).
 
     An entry that is no mapping or names no field is not a declaration; the rest are returned as written.
     """
     raw = list_fields.get("item_fields")
     declared: list[object] = list(raw) if isinstance(raw, list) else []
-    kept = [cast("dict[str, Any]", d) for d in declared if isinstance(d, dict) and isinstance(d.get("name"), str) and d["name"]]
+    kept = [cast("dict[str, object]", d) for d in declared if isinstance(d, dict) and isinstance(d.get("name"), str) and d["name"]]
     return [{**d, "type": d["type"] if isinstance(d.get("type"), str) else "string"} for d in kept]
 
 
-def item_field_specs(list_fields: Mapping[str, Any]) -> tuple[FieldSpec, ...]:
+def item_field_specs(list_fields: Mapping[str, object]) -> tuple[FieldSpec, ...]:
     """The fields a list's ``item_fields`` declare, as field specs.
 
     A declaration that names no field, or whose type is outside the grammar, declares nothing:
@@ -39,7 +39,7 @@ def item_field_specs(list_fields: Mapping[str, Any]) -> tuple[FieldSpec, ...]:
     """
     specs: list[FieldSpec] = []
     for declared in item_field_declarations(list_fields):
-        name, type_ = declared["name"], declared["type"]
+        name, type_ = str(declared["name"]), str(declared["type"])
         if parse_field_type(type_) is None:
             continue
         enum = cast("list[object] | None", declared.get("enum"))

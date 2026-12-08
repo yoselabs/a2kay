@@ -17,7 +17,7 @@ from a2kay.app import init_vault
 from a2kay.core.typed_errors import JobInvalidError
 from a2kay.services.jobs import run_job
 from a2kay.services.jobs.trust import TrustStore
-from tests._helpers import write_job
+from tests._helpers import as_map, write_job
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -105,5 +105,7 @@ def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
     _trust(layout)
     result = run_job(layout, "limits")
     assert result.status == "success", result.error
-    assert result.result["fsize"] == 100 * 1024 * 1024
-    assert result.result["nproc"] > 64
+    assert as_map(result.result)["fsize"] == 100 * 1024 * 1024
+    nproc = as_map(result.result)["nproc"]
+    assert isinstance(nproc, int)
+    assert nproc > 64

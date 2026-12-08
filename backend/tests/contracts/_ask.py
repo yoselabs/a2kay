@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from fastmcp import Client
 from mcp.types import TextContent
@@ -26,7 +26,7 @@ class Call:
     """One MCP call, as `questions.yml` writes it: a tool of the eight and its arguments."""
 
     tool: str
-    args: dict[str, Any]
+    args: dict[str, object]
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ class Answer:
     def nbytes(self) -> int:
         return len(self.raw.encode())
 
-    def data(self) -> Any:
+    def data(self) -> object:
         return untsv(json.loads(self.raw))
 
     def rows(self) -> list[str]:
@@ -67,7 +67,7 @@ async def _approve(_message: str, _type: object, _params: object, _ctx: object) 
     return {"value": "approve"}
 
 
-async def _call(server: FastMCP, name: str, args: dict[str, Any]) -> Answer:
+async def _call(server: FastMCP, name: str, args: dict[str, object]) -> Answer:
     async with Client(server, elicitation_handler=_approve) as client:
         result = await client.call_tool(name, args, raise_on_error=False)
     texts = [block.text for block in result.content if isinstance(block, TextContent)]

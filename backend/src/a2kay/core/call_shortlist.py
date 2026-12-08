@@ -80,7 +80,7 @@ def parse_answer(raw: str | None, allowed: Collection[str]) -> list[str]:
     pick = data.get("pick") if isinstance(data, dict) and set(data) == {"pick"} else None
     if pick == "none":
         return []
-    if not isinstance(pick, list) or not pick or not all(isinstance(p, str) for p in pick):
+    if not isinstance(pick, list) or not pick or not all(isinstance(p, str) for p in cast("list[object]", pick)):
         raise ValueError(msg)
     refs = cast("list[str]", pick)
     invented = [p for p in refs if p not in allowed]

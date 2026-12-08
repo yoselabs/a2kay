@@ -7,15 +7,21 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from json_match import MISSING, as_text, compare, dig, matches
 from pytest_bdd import given, parsers, then
 
+from tests._helpers import as_list, as_map, as_str, maps
+from tests._helpers import dig as dig_into
 from tests.usecases.steps.jobs import job_runs
 from tests.usecases.steps.owner import output_json, place_path
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from mcp_steps import JsonObject
+
     from tests.usecases.conftest import Agent
 
 #: The `{subject}` values (STEPS.md), and their `field "<path>"` forms.
@@ -29,10 +35,10 @@ _OP = r"(?P<op>is not|is more than|is|does not contain|contains|starts with|ends
 _QUOTED = re.compile(r'"([^"]*)"')
 
 
-def _subject(agent: Agent, subject: str, path: str | None) -> tuple[Any, str | None]:
+def _subject(agent: Agent, subject: str, path: str | None) -> tuple[object, str | None]:
     """The value the subject names, and the ref whose version `$version_read` means."""
     ref: str | None = None
-    value: Any
+    value: object
     quoted = (_QUOTED.findall(subject) or [""])[0]
     if subject == "result":
         value = agent.last
@@ -66,7 +72,9 @@ def _subject(agent: Agent, subject: str, path: str | None) -> tuple[Any, str | N
         assert target.exists(), f"no file {target}"
         value = target.read_text(encoding="utf-8")
     else:
-        value = agent.extra[subject]() if callable(agent.extra.get(subject)) else agent.extra[subject]
+        kept: Mapping[str, object] = agent.extra
+        entry = kept[subject]
+        value = entry() if callable(entry) else entry
     return (dig(value, path) if path else value), ref
 
 
@@ -145,43 +153,43 @@ def _nothing(agent: Agent) -> None:
 @then(parsers.parse('the section text contains "{text}"'))
 def _section_has(agent: Agent, text: str) -> None:
     assert agent.last is not None, f"the read was refused: {agent.error}"
-    assert text in agent.last.get("body", "")
+    assert text in as_str(agent.last.get("body", ""))
 
 
 @then(parsers.parse('the section text does not contain "{text}"'))
 def _section_lacks(agent: Agent, text: str) -> None:
     assert agent.last is not None, f"the read was refused: {agent.error}"
-    assert text not in agent.last.get("body", "")
+    assert text not in as_str(agent.last.get("body", ""))
 
 
 @then(parsers.parse('the refusal allows "{allowed}"'))
 def _refusal_allows(agent: Agent, allowed: str) -> None:
     assert agent.error is not None
-    assert agent.error["details"]["allowed"] == allowed.split(", ")
+    assert dig_into(agent.error, "details", "allowed") == allowed.split(", ")
 
 
 @then(parsers.parse('the refusal carries the current title "{title}"'))
 def _refusal_current(agent: Agent, title: str) -> None:
     assert agent.error is not None
-    assert agent.error["details"]["current"]["title"] == title
+    assert dig_into(agent.error, "details", "current", "title") == title
 
 
 @then("the refusal carries the current digest but not the body")
 def _refusal_current_digest(agent: Agent) -> None:
     assert agent.error is not None
-    current = agent.error["details"]["current"]
+    current = as_map(dig_into(agent.error, "details", "current"))
     assert "body" not in current, "a version_conflict never returns the body (a2kay-ba8o.25)"
-    assert len(current["body_sha256"]) == 64
+    assert len(as_str(current["body_sha256"])) == 64
 
 
 @then(parsers.parse('the refusal suggests "{values}"'))
 def _refusal_suggests(agent: Agent, values: str) -> None:
     assert agent.error is not None, f"the call was not refused: {agent.last}"
-    details: dict[str, Any] = agent.error.get("details", {})
-    offered: set[str] = set(map(str, details.get("allowed", [])))
-    for finding in details.get("findings", []):
-        offered |= set(map(str, finding.get("allowed", [])))
-    offered |= {str(c["ref"]) for c in details.get("candidates", []) if isinstance(c, dict) and "ref" in c}
+    details = as_map(agent.error.get("details", {}))
+    offered: set[str] = set(map(str, as_list(details.get("allowed", []))))
+    for finding in maps(details.get("findings", [])):
+        offered |= set(map(str, as_list(finding.get("allowed", []))))
+    offered |= {str(c["ref"]) for c in as_list(details.get("candidates", [])) if isinstance(c, dict) and "ref" in c}
     missing = [v for v in values.split(", ") if v not in offered]
     assert not missing, f"{missing} not suggested; the refusal offers {sorted(offered)}: {agent.error}"
 
@@ -190,19 +198,19 @@ def _refusal_suggests(agent: Agent, values: str) -> None:
 def _gone(agent: Agent, ref: str) -> None:
     out = agent.peek(ref)
     assert "error" in out, f"{ref} still reads: {out.get('ref')}"
-    assert out["error"]["code"] == "not_found", out["error"]
+    assert as_map(out["error"])["code"] == "not_found", out["error"]
 
 
 @then(parsers.parse('"{ref}" has attachment "{name}" of type "{media_type}"'))
 def _has_attachment(agent: Agent, ref: str, name: str, media_type: str) -> None:
-    atts = {a["name"]: a for a in agent.entity(ref)["meta"].get("attachments", [])}
+    atts = {a["name"]: a for a in maps(as_map(agent.entity(ref)["meta"]).get("attachments", []))}
     assert name in atts, f"{ref} has no {name}: {list(atts)}"
     assert atts[name]["media_type"] == media_type
 
 
 @then(parsers.re(r'"(?P<ref>[^"]+)" has (?P<count>\d+) attachments?'))
 def _attachment_count(agent: Agent, ref: str, count: str) -> None:
-    assert len(agent.entity(ref)["meta"].get("attachments", [])) == int(count)
+    assert len(as_list(as_map(agent.entity(ref)["meta"]).get("attachments", []))) == int(count)
 
 
 @then("the text is:")
@@ -215,9 +223,9 @@ def _text_is(agent: Agent, docstring: str) -> None:
 def _outline_reads_back(agent: Agent) -> None:
     assert agent.last is not None, f"the read was refused: {agent.error}"
     ref = str(agent.last["ref"])
-    ids = [str(part["id"]) for part in agent.last["outline"]]
+    ids = [str(part["id"]) for part in maps(agent.last["outline"])]
     assert len(ids) == len(set(ids)), f"an id is repeated: {ids}"
-    parts = [agent.ok("read", {"ref": ref, "section": i})["body"] for i in ids]
+    parts = [as_str(agent.ok("read", {"ref": ref, "section": i})["body"]) for i in ids]
     assert "".join(parts) == agent.bodies[ref]
 
 
@@ -261,17 +269,20 @@ def _catalog_pages(agent: Agent, count: str) -> None:
     seen: set[str] = set()
     revisions: set[str] = set()
     for _ in range(int(count) + 1):
-        page = agent.last["catalog"]
-        assert len(page["items"]) <= 8
-        assert len(json.dumps(agent.last, ensure_ascii=False)) <= 2050
-        revisions.add(page["revision"])
-        for item in page["items"]:
-            assert item["name"] not in seen
-            seen.add(item["name"])
+        last = agent.reply()
+        page = as_map(last["catalog"])
+        items = maps(page["items"])
+        assert len(items) <= 8
+        assert len(json.dumps(last, ensure_ascii=False)) <= 2050
+        revisions.add(as_str(page["revision"]))
+        for item in items:
+            name = as_str(item["name"])
+            assert name not in seen
+            seen.add(name)
         if not page.get("next"):
             break
-        following = page["next"]
-        agent.ok(following["tool"], following["args"])
+        following = as_map(page["next"])
+        agent.ok(as_str(following["tool"]), as_map(following["args"]))
     assert len(revisions) == 1
     assert len(seen) == int(count)
 
@@ -280,33 +291,44 @@ def _catalog_pages(agent: Agent, count: str) -> None:
 def _view_pages(agent: Agent, count: str, view: str) -> None:
     seen: set[str] = set()
     for _ in range(int(count) + 1):
-        rows = agent.last[view][view]
+        last = agent.reply()
+        rows = maps(as_map(last[view])[view])
         assert len(rows) <= 8
         for row in rows:
-            key = row.get("id", row.get("name"))
+            key = as_str(row.get("id", row.get("name")))
             assert key not in seen
             seen.add(key)
-        following = agent.last.get("next_call")
+        following = last.get("next_call")
         if following is None:
             break
-        agent.ok(following["tool"], following["args"])
+        following = as_map(following)
+        agent.ok(as_str(following["tool"]), as_map(following["args"]))
     assert len(seen) == int(count)
 
 
-def _expanded_kind_contracts(result: dict[str, Any]) -> list[dict[str, Any]]:
-    expanded = []
-    for source in result["kinds"]:
+def _shared(result: JsonObject, pool: str, picked: object) -> list[object]:
+    """The definitions of ``result[pool]`` that the indexes in ``picked`` name."""
+    out: list[object] = []
+    for i in as_list(picked):
+        assert isinstance(i, int), f"{pool} is indexed by position, got {i!r}"
+        out.append(as_list(result[pool])[i])
+    return out
+
+
+def _expanded_kind_contracts(result: JsonObject) -> list[JsonObject]:
+    expanded: list[JsonObject] = []
+    for source in maps(result["kinds"]):
         card = dict(source)
-        fields = [*card.get("fields", []), *[result["shared_fields"][i] for i in card.pop("shared_fields", [])]]
+        fields = [*as_list(card.get("fields", [])), *_shared(result, "shared_fields", card.pop("shared_fields", []))]
         if fields:
-            card["fields"] = {field["name"]: field for field in fields}
+            card["fields"] = {as_str(as_map(field)["name"]): field for field in fields}
         for section in ("filters", "relationships"):
-            queries = [*card.get(section, []), *[result["shared_queries"][i] for i in card.pop(f"shared_{section}", [])]]
+            queries = [*as_list(card.get(section, [])), *_shared(result, "shared_queries", card.pop(f"shared_{section}", []))]
             if queries:
-                card[section] = {query["name"]: query for query in queries}
+                card[section] = {as_str(as_map(query)["name"]): query for query in queries}
         for section in ("parents", "children"):
             if section in card:
-                card[section] = {item["kind"]: item for item in card[section]}
+                card[section] = {as_str(item["kind"]): item for item in maps(card[section])}
         expanded.append(card)
     return expanded
 
@@ -314,26 +336,26 @@ def _expanded_kind_contracts(result: dict[str, Any]) -> list[dict[str, Any]]:
 @then("the combined intro is exactly the requested read and write disclosure for:")
 def _exact_contract_union(agent: Agent, docstring: str) -> None:
     kinds = json.loads(docstring)
-    combined = agent.last
+    combined = agent.reply()
     assert combined["complete"] is True
-    assert [card["kind"] for card in combined["kinds"]] == kinds
+    assert [card["kind"] for card in maps(combined["kinds"])] == kinds
     assert not {"kind", "user", "stats", "catalog"} & combined.keys()
     reading = agent.ok("intro", {"kinds": kinds, "purpose": "read"})
     writing = agent.ok("intro", {"kinds": kinds, "purpose": "write"})
     assert reading["complete"] is True and writing["complete"] is True
     assert combined.get("global_rules") == writing.get("global_rules")
-    expected_guidance = set(reading.get("plugin_guidance", [])) | set(writing.get("plugin_guidance", []))
-    assert set(combined.get("plugin_guidance", [])) == expected_guidance
-    assert len(combined.get("plugin_guidance", [])) == len(expected_guidance)
+    expected_guidance = set(as_list(reading.get("plugin_guidance", []))) | set(as_list(writing.get("plugin_guidance", [])))
+    assert set(as_list(combined.get("plugin_guidance", []))) == expected_guidance
+    assert len(as_list(combined.get("plugin_guidance", []))) == len(expected_guidance)
     for actual, read, write in zip(
         _expanded_kind_contracts(combined), _expanded_kind_contracts(reading), _expanded_kind_contracts(writing), strict=True
     ):
         expected = write | read
         for key in ("fields", "filters", "relationships", "parents", "children"):
             if key in read or key in write:
-                expected[key] = {**write.get(key, {}), **read.get(key, {})}
+                expected[key] = {**as_map(write.get(key, {})), **as_map(read.get(key, {}))}
         assert actual == expected
     for section in ("shared_fields", "shared_queries"):
-        definitions = [json.dumps(value, sort_keys=True) for value in combined.get(section, [])]
+        definitions = [json.dumps(value, sort_keys=True) for value in as_list(combined.get(section, []))]
         assert len(definitions) == len(set(definitions))
     agent.last = combined

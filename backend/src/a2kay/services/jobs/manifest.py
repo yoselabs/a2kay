@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from plugin_surface import describe_directory
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -110,7 +110,7 @@ class JobRecord:
     meta: JobMeta | None
     valid: bool
     reason: str | None = None
-    fields: dict[str, Any] = field(default_factory=dict)
+    fields: dict[str, object] = field(default_factory=dict)
     #: Shipped in the a2kay package (ADR 0080): runs from there, with no copy in the vault and no trust grant.
     bundled: bool = False
 

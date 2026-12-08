@@ -10,11 +10,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import pytest
 from ruamel.yaml import YAML
 
+from tests._helpers import as_list, as_map, maps
 from tests.contracts._ask import Call
 
 _QUESTIONS = Path(__file__).parent.parent / "coldvault" / "questions.yml"
@@ -42,7 +42,7 @@ class Question:
     review: str
     ask: str
     call: Call
-    expect: dict[str, Any]
+    expect: dict[str, object]
     max_bytes: int
     needs: frozenset[str]
 
@@ -56,12 +56,17 @@ class Probe:
     needs: frozenset[str]
 
 
-def _load() -> dict[str, Any]:
-    return dict(YAML(typ="safe").load(_QUESTIONS.read_text(encoding="utf-8")))
+def _load() -> dict[str, object]:
+    return as_map(YAML(typ="safe").load(_QUESTIONS.read_text(encoding="utf-8")))
 
 
-def _call(raw: dict[str, Any]) -> Call:
-    return Call(tool=str(raw["tool"]), args=dict(raw.get("args") or {}))
+def _call(raw: object) -> Call:
+    call = as_map(raw)
+    return Call(tool=str(call["tool"]), args=as_map(call.get("args") or {}))
+
+
+def _needs(case: dict[str, object]) -> frozenset[str]:
+    return frozenset(str(tag) for tag in as_list(case.get("needs") or []))
 
 
 def questions() -> list[Question]:
@@ -71,11 +76,11 @@ def questions() -> list[Question]:
             review=str(q["review"]),
             ask=str(q["ask"]),
             call=_call(q["call"]),
-            expect=dict(q["expect"]),
-            max_bytes=int(q["max_bytes"]),
-            needs=frozenset(q.get("needs") or ()),
+            expect=as_map(q["expect"]),
+            max_bytes=int(str(q["max_bytes"])),
+            needs=_needs(q),
         )
-        for q in _load()["questions"]
+        for q in maps(_load()["questions"])
     ]
 
 
@@ -85,16 +90,16 @@ def probes() -> list[Probe]:
             id=str(p["id"]),
             call=_call(p["call"]),
             expect=str(p["expect"]),
-            refs=list(p.get("refs") or ()),
-            needs=frozenset(p.get("needs") or ()),
+            refs=[str(ref) for ref in as_list(p.get("refs") or [])],
+            needs=_needs(p),
         )
-        for p in _load()["probes"]
+        for p in maps(_load()["probes"])
     ]
 
 
-def as_params(cases: list[Question] | list[Probe]) -> list[Any]:
+def as_params(cases: list[Question] | list[Probe]) -> list[object]:
     """One `pytest.param` per case, with its ratchet marked."""
-    params: list[Any] = []
+    params: list[object] = []
     for case in cases:
         marks: list[pytest.MarkDecorator] = []
         missing = case.needs - CAPABILITIES

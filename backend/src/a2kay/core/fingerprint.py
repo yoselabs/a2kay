@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.link import Link
@@ -27,7 +27,9 @@ if TYPE_CHECKING:
 _STAMPS: frozenset[str] = frozenset({"arrived_at"})
 
 
-def create_fingerprint(type_: str, parent: str | None, fields: Mapping[str, Any], body: str | None, attachments: Sequence[str] = ()) -> str:
+def create_fingerprint(
+    type_: str, parent: str | None, fields: Mapping[str, object], body: str | None, attachments: Sequence[str] = ()
+) -> str:
     """A SHA-256 over the create's content; ``attachments`` are the attached bytes' SHA-256s."""
     canonical = {
         "type": type_,
@@ -39,7 +41,7 @@ def create_fingerprint(type_: str, parent: str | None, fields: Mapping[str, Any]
     return hashlib.sha256(json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _canonical(value: Any) -> Any:  # noqa: PLR0911 — one exit per value kind
+def _canonical(value: object) -> object:  # noqa: PLR0911 — one exit per value kind
     if isinstance(value, Link):
         return value.anchor
     if isinstance(value, datetime | date):
@@ -56,7 +58,7 @@ def _canonical(value: Any) -> Any:  # noqa: PLR0911 — one exit per value kind
     return str(value)
 
 
-def _members(values: Sequence[object]) -> list[Any]:
+def _members(values: Sequence[object]) -> list[object]:
     """A list is a set of members to a reader of the vault: the same members in another order are the same content."""
     return sorted((_canonical(v) for v in values), key=lambda m: json.dumps(m, sort_keys=True, ensure_ascii=False))
 

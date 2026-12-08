@@ -19,12 +19,12 @@ import os
 import sys
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
 from any_proc.run import emit, read_args
 
 from a2kay.core.typed_errors import A2KayError
-from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
+from a2kay.jobsdk.ctx import JobContext, JobCtx, LoopbackCtx
 from a2kay.jobsdk.parent_watch import die_with_parent
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, failure_run, resolve_failure_asks
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV, SPOKE_TOKEN_ENV, SPOKE_URL_ENV
@@ -32,15 +32,25 @@ from a2kay.services.llm.budget import BudgetedLLM
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from types import ModuleType
 
     from pydantic import BaseModel
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.services.jobs.spoke_client import SpokeClient
     from a2kay.services.llm import LLMAdapter
     from a2kay.wire.models import EntityRead
 
 
-def _load_job_module(path: Path) -> Any:
+class _JobMeta(TypedDict):
+    """The slice of a job's ``__a2kay_job__`` this entry point reads; the manifest holds the rest."""
+
+    name: str
+    needs: NotRequired[list[str]]
+    llm_provider: NotRequired[str]
+
+
+def _load_job_module(path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(f"a2kay_job_{path.stem}", path)
     if spec is None or spec.loader is None:  # pragma: no cover - defensive
         msg = f"cannot load job module: {path}"
@@ -61,7 +71,13 @@ def _load_job_module(path: Path) -> Any:
 _POSITIONAL_KINDS = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
 
 
-def _accepts_args(run_fn: Any) -> bool:
+def _payload_code(ask: EntityRead) -> object:
+    """The ``code`` a failure ask's payload carries, or ``None`` when it has no payload."""
+    payload = ask.fields.get("payload")
+    return payload.get("code") if isinstance(payload, dict) else None
+
+
+def _accepts_args(run_fn: Callable[..., object]) -> bool:
     """True when ``run`` can take a second positional argument (opt-in, D-2).
 
     ``*args`` counts. Counting only the two named positional kinds meant
@@ -75,7 +91,7 @@ def _accepts_args(run_fn: Any) -> bool:
     return len([p for p in params if p.kind in _POSITIONAL_KINDS]) >= 2
 
 
-def _resolve_llm(layout: VaultLayout, meta: dict[str, Any], job: str) -> LLMAdapter | None:
+def _resolve_llm(layout: VaultLayout, meta: _JobMeta, job: str) -> LLMAdapter | None:
     """Resolve the LLM adapter locally when the job declared ``needs: ['llm']``; its ``llm_provider`` pins the provider
     (the job's own choice, e.g. ``codex-cli``), else the registry's decides."""
     if "llm" not in (meta.get("needs") or []):
@@ -97,7 +113,7 @@ def _resolve_llm(layout: VaultLayout, meta: dict[str, Any], job: str) -> LLMAdap
 type ConfigFor = Callable[[VaultLayout], Callable[[], BaseModel] | None]
 
 
-def _config_factory(module: Any, meta: dict[str, Any], *, job: str, layout: VaultLayout) -> Callable[[], BaseModel] | None:
+def _config_factory(module: ModuleType, meta: _JobMeta, *, job: str, layout: VaultLayout) -> Callable[[], BaseModel] | None:
     """The job's configuration, built on first use, when it declared ``needs: ['config']`` and a module-level ``__a2kay_config__``
     (a pydantic ``BaseSettings`` class); ``None`` otherwise, so ``ctx.config`` refuses."""
     cls = getattr(module, "__a2kay_config__", None)
@@ -111,7 +127,7 @@ def _config_factory(module: Any, meta: dict[str, Any], *, job: str, layout: Vaul
 
 
 def _build_direct_ctx(
-    meta: dict[str, Any],
+    meta: _JobMeta,
     *,
     job: str,
     instance: str,
@@ -124,7 +140,7 @@ def _build_direct_ctx(
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
 
     layout = VaultLayout.resolve(instance, vault_root, config_root)
-    llm = _resolve_llm(layout, meta, str(meta.get("name") or job))
+    llm = _resolve_llm(layout, meta, meta.get("name") or job)
     components = build_components(instance, vault_root, config_root)
     return JobContext(
         entity_router=components.entity_router,
@@ -138,8 +154,8 @@ def _build_direct_ctx(
 
 
 def _build_loopback_ctx(
-    meta: dict[str, Any], *, instance: str, vault_root: Path, config_root: Path | None, config_for: ConfigFor | None = None
-) -> tuple[Any, Any]:
+    meta: _JobMeta, *, instance: str, vault_root: Path, config_root: Path | None, config_for: ConfigFor | None = None
+) -> tuple[LoopbackCtx, SpokeClient]:
     """Spoke-backed ctx — opens NO stores; funnels writes back through the core.
 
     Returns ``(ctx, spoke)`` so the caller can close the connection after the run.
@@ -150,12 +166,12 @@ def _build_loopback_ctx(
     # ``ctx.llm`` stays local to the subprocess; resolving its provider needs only
     # the registry path from a cheap layout — NOT build_components, so no DB opens.
     layout = VaultLayout.resolve(instance, vault_root, config_root)
-    llm = _resolve_llm(layout, meta, str(meta["name"]))
+    llm = _resolve_llm(layout, meta, meta["name"])
     spoke = SpokeClient(os.environ[SPOKE_URL_ENV], os.environ[SPOKE_TOKEN_ENV])
     return LoopbackCtx(spoke=spoke, llm=llm, config_factory=config_for(layout) if config_for else None), spoke
 
 
-def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root: Path | None) -> dict[str, Any]:
+def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root: Path | None) -> dict[str, object]:
     """Run the job's ``run(ctx)`` and return a result payload.
 
     Dual-mode: with the spoke env vars present (spawned under a live serve) the
@@ -163,8 +179,8 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
     the ctx drives the routers in-process (standalone ``admin run_job``).
     """
     module = _load_job_module(job_path)
-    meta: dict[str, Any] = getattr(module, "__a2kay_job__", {}) or {}  # trusted job metadata is an open object
-    run_fn: Any = getattr(module, "run", None)  # trusted jobs have arbitrary signatures and results
+    meta = cast("_JobMeta", getattr(module, "__a2kay_job__", {}) or {})  # trusted job metadata is an open object
+    run_fn: object = getattr(module, "run", None)  # trusted jobs have arbitrary signatures and results
     if not callable(run_fn):
         return {"status": "failed", "error": "job has no callable run(ctx)"}
     if inspect.iscoroutinefunction(run_fn):
@@ -175,13 +191,13 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
     args = read_args()
     wants_args = _accepts_args(run_fn)
 
-    def _invoke_run(ctx: Any) -> Any:
+    def _invoke_run(ctx: JobCtx) -> object:
         model_job = "llm" in (meta.get("needs") or [])
-        prior: list[EntityRead] = failure_asks(ctx, str(meta["name"])) if model_job else []
-        ready = [a for a in prior if (a.fields.get("payload") or {}).get("code") == "no_provider"]
+        prior: list[EntityRead] = failure_asks(ctx, meta["name"]) if model_job else []
+        ready = [a for a in prior if _payload_code(a) == "no_provider"]
         resolve_failure_asks(ctx, ready)  # factory readiness is cheap; no model call is needed to verify setup
         with failure_run():  # a question this run raises again is not one it resolves
-            result: Any = run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)  # a job returns arbitrary JSON
+            result: object = run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)  # a job returns arbitrary JSON
             if model_job and isinstance(ctx.llm, BudgetedLLM) and ctx.llm.completed:
                 resolve_failure_asks(ctx, prior)
         return result
@@ -209,7 +225,7 @@ def _failure_ask(job_path: Path, layout: VaultLayout, exc: Exception) -> str:
     from a2kay.services.jobs.manifest import discover  # noqa: PLC0415
 
     meta = next(r.meta for r in discover(job_path.parent) if r.path == job_path and r.meta is not None)
-    neutral: dict[str, Any] = {"name": meta.name, "needs": []}  # the same open job metadata, with no model dependency
+    neutral: _JobMeta = {"name": meta.name, "needs": []}  # the same open job metadata, with no model dependency
     if SPOKE_URL_ENV in os.environ and SPOKE_TOKEN_ENV in os.environ:
         ctx, spoke = _build_loopback_ctx(neutral, instance=layout.instance, vault_root=layout.vault_root, config_root=layout.config_root)
         try:
@@ -234,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     vault_root = Path(os.environ["A2KAY_VAULT"]) if "A2KAY_VAULT" in os.environ else Path.cwd()
     config_root = Path(os.environ["A2KAY_CONFIG"]) if os.environ.get("A2KAY_CONFIG") else None
 
-    payload: dict[str, Any]  # a job's structured result and typed diagnostic are open JSON objects
+    payload: dict[str, object]  # a job's structured result and typed diagnostic are open JSON objects
     try:
         payload = run_job_file(job_path, instance=instance, vault_root=vault_root, config_root=config_root)
     except Exception as exc:  # noqa: BLE001 — any job failure is reported as a payload, never raised

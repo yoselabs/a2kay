@@ -12,7 +12,7 @@ content hash and skips the file forever.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -25,6 +25,9 @@ from tests.services.test_derivation_equivalence import _snapshot
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.services.graph.inline_index import InlineItem
+    from a2kay.services.graph.store import GraphWrites
 
 
 class _CrashError(RuntimeError):
@@ -79,11 +82,13 @@ def test_a_scoped_call_that_fails_midway_leaves_none_of_its_files_and_the_next_c
         real = graph_indexer._index_edges_for
         seen: list[str] = []
 
-        def fail_on_the_last(uri: str, *args: Any, **kwargs: Any) -> int:
+        def fail_on_the_last(
+            uri: str, fm: dict[str, object], body: str, items: list[InlineItem], schema: EntityType | None, *, store: GraphWrites
+        ) -> int:
             seen.append(uri)
             if len(seen) == 3:
                 raise _CrashError
-            return real(uri, *args, **kwargs)
+            return real(uri, fm, body, items, schema, store=store)
 
         monkeypatch.setattr(graph_indexer, "_index_edges_for", fail_on_the_last)
         paths = ["Notes/a.md", "Notes/c.md", "Notes/d.md"]

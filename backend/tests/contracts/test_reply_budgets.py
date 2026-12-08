@@ -17,16 +17,19 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
 
 from a2kay.mcp.server import fastmcp_server_from_components
+from tests._helpers import structured
 from tests.contracts._surface import components
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fastmcp.client.client import CallToolResult
 
 #: Bytes per token, a rule of thumb for English and JSON text: a proxy for a report, never a gate.
 _BYTES_PER_TOKEN = 3.5
@@ -60,12 +63,12 @@ BEFORE_A2KAY_6CWT: dict[str, tuple[int, int]] = {
 _QUESTIONS = ["harbor", "decision", "tide tables", "evidence", "cache the tide", "pilot"]
 
 
-def _text_bytes(result: Any) -> int:
+def _text_bytes(result: CallToolResult) -> int:
     """The reply's text blocks: what a host that reads the text sends the model."""
     return sum(len(getattr(b, "text", "").encode()) for b in result.content)
 
 
-def _wire_bytes(result: Any) -> int:
+def _wire_bytes(result: CallToolResult) -> int:
     """Everything the reply sends: its text blocks, and its ``structured_content`` copy when it has one."""
     structured = result.structured_content
     copy = len(json.dumps(structured, separators=(",", ":"), ensure_ascii=False).encode()) if structured is not None else 0
@@ -87,14 +90,14 @@ def measure(tmp_path: Path) -> dict[str, tuple[int, int]]:
         sizes: dict[str, tuple[int, int]] = {}
         async with Client(fastmcp_server_from_components(c)) as client:
 
-            async def call(name: str, args: dict[str, Any], key: str | None = None) -> Any:
+            async def call(name: str, args: dict[str, object], key: str | None = None) -> CallToolResult:
                 result = await client.call_tool(name, args, raise_on_error=False)
                 if key is not None:
                     sizes[key] = (_wire_bytes(result), _text_bytes(result))
                 return result
 
-            def ref_of(result: Any) -> str:
-                return str(json.loads(result.content[0].text)["ref"])
+            def ref_of(result: CallToolResult) -> str:
+                return str(structured(result)["ref"])
 
             project = ref_of(await call("create", {"type": "project", "title": "Harbor migration", "body": _long_doc()}))
             await call("create", {"type": "person", "title": "Robin Vale", "id": "robin"})

@@ -29,7 +29,8 @@ def test_match_is_the_inverse_of_path_for() -> None:
     captures = _CONTAINER.match("Projects/136-a2kay/README.md")
     assert captures is not None
     assert captures == {"id": "136", "slug": "a2kay"}
-    assert _CONTAINER.path_for(captures) == "Projects/136-a2kay/README.md"
+    args: dict[str, object] = {**captures}
+    assert _CONTAINER.path_for(args) == "Projects/136-a2kay/README.md"
 
 
 def test_match_returns_none_for_another_types_path() -> None:
@@ -122,7 +123,7 @@ def test_a_kind_with_a_root_pattern_needs_no_parent() -> None:
         ),
     ],
 )
-def test_a_kind_with_a_root_pattern_is_placed_by_whether_it_has_a_parent(captures: dict[str, str], path: str) -> None:
+def test_a_kind_with_a_root_pattern_is_placed_by_whether_it_has_a_parent(captures: dict[str, object], path: str) -> None:
     assert _EITHER.path_for(captures) == path
 
 

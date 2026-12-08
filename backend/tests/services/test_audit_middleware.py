@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -18,11 +18,11 @@ class _Stub:
         self.audit = audit
 
     @audited("entity.read")
-    def read(self, *, type_: str, id_: str) -> dict[str, Any]:
+    def read(self, *, type_: str, id_: str) -> dict[str, object]:
         return {"type_": type_, "id": id_, "body": "secret body that must not leak"}
 
     @audited("entity.update")
-    def update(self, *, type_: str, id_: str, body: str, frontmatter: dict[str, Any]) -> str:
+    def update(self, *, type_: str, id_: str, body: str, frontmatter: dict[str, object]) -> str:
         return "ok"
 
     @audited("entity.create", redact=("attachment_name",))
@@ -31,13 +31,13 @@ class _Stub:
         return "attached"
 
     @audited("entity.read")
-    def read_missing(self, *, type_: str, id_: str) -> dict[str, Any]:
+    def read_missing(self, *, type_: str, id_: str) -> dict[str, object]:
         del type_
         msg = f"missing {id_}"
         raise NotFoundError(msg)
 
     @audited("entity.read")
-    async def read_cancelled(self) -> dict[str, Any]:
+    async def read_cancelled(self) -> dict[str, object]:
         raise asyncio.CancelledError
 
     @audited("admin.reindex")
@@ -85,7 +85,7 @@ def test_a_cancelled_verb_is_not_logged_as_a_bug(tmp_path: Path) -> None:
         ),
     ],
 )
-def test_redacted_keys_never_reach_the_audit_row(tmp_path: Path, method: str, kwargs: dict[str, Any], dropped: tuple[str, ...]) -> None:
+def test_redacted_keys_never_reach_the_audit_row(tmp_path: Path, method: str, kwargs: dict[str, object], dropped: tuple[str, ...]) -> None:
     em, store = _emitter(tmp_path)
     stub = _Stub(em)
     getattr(stub, method)(**kwargs)
@@ -103,7 +103,7 @@ def test_async_verb_records_one_entry(tmp_path: Path) -> None:
             self.audit = audit
 
         @audited("entity.read")
-        async def read(self, *, type_: str, id_: str) -> dict[str, Any]:
+        async def read(self, *, type_: str, id_: str) -> dict[str, object]:
             await asyncio.sleep(0)
             return {"type_": type_, "id": id_}
 
@@ -122,7 +122,7 @@ def test_validation_warn_result_surfaces_in_label(tmp_path: Path) -> None:
             self.audit = audit
 
         @audited("entity.create")
-        def create(self, *, type_: str) -> Any:
+        def create(self, *, type_: str) -> object:
             class _Result:
                 severity = "warn"
 
@@ -143,7 +143,7 @@ def test_validation_error_kind_propagates(tmp_path: Path) -> None:
             self.audit = audit
 
         @audited("entity.create")
-        def create(self, *, type_: str) -> Any:
+        def create(self, *, type_: str) -> object:
             del type_
             msg = "block"
             raise ValidationFailedError(msg)

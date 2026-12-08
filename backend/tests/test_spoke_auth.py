@@ -5,7 +5,7 @@ a2kay's :class:`LeaseRegistry`; this re-homes that policy as a plain ASGI
 middleware wrapping the internal FastMCP app. The registry is unchanged — the
 runner still mints on spawn and revokes on exit — so the pinned behavior is:
 live lease → pass through, revoked lease → 401, under a2kay's header. Missing and
-unknown tokens are the shelf's `asgi-token-gate` tests. Driven in-memory via
+unknown tokens are the shelf's `asgi-gate` tests. Driven in-memory via
 ``httpx.ASGITransport`` against a trivial inner app.
 """
 
@@ -20,7 +20,7 @@ from a2kay.core.leases import LeaseRegistry
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER, LeaseTokenMiddleware
 
 if TYPE_CHECKING:
-    from asgi_token_gate import Receive, Scope, Send
+    from asgi_gate import Receive, Scope, Send
 
 
 async def _ok_app(scope: Scope, receive: Receive, send: Send) -> None:

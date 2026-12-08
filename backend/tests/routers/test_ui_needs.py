@@ -8,19 +8,23 @@ the result, and the UI's calls audited as `ui`.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from fastmcp import Client
+from fastmcp.client.client import CallToolResult
+from mcp.types import TextContent
 
 from a2kay.mcp.server import fastmcp_server_from_components
 from tests._helpers import decider, run, structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.wire.models import FindPage
 
 
 @pytest.fixture
@@ -37,7 +41,7 @@ def _tree(c: Components) -> None:
         run(e.create(type_="decision", fields=decider(e), title=title, parent="project/acme-rollout", body="Notes.\n"))
 
 
-def _refs(page: Any) -> list[str]:
+def _refs(page: FindPage) -> list[str]:
     return [row.ref for row in page.items]
 
 
@@ -136,25 +140,35 @@ def test_a_code_under_a_name_is_no_name_hit(c: Components) -> None:
 # --- 7.7 a renderer adds HTML beside the result --------------------------------------
 
 
-def _call(c: Components, renderer: Any, name: str, args: dict[str, Any]) -> Any:
-    async def go() -> Any:
+def _call(
+    c: Components, renderer: Callable[[str, dict[str, object]], str | None] | None, name: str, args: dict[str, object]
+) -> CallToolResult:
+    async def go() -> CallToolResult:
         async with Client(fastmcp_server_from_components(c, renderer=renderer)) as client:
-            return await client.call_tool(name, args, raise_on_error=False)
+            result = await client.call_tool(name, args, raise_on_error=False)
+            assert isinstance(result, CallToolResult)
+            return result
 
     return run(go())
+
+
+def _text(result: CallToolResult) -> str:
+    block = result.content[0]
+    assert isinstance(block, TextContent)
+    return block.text
 
 
 def test_a_renderer_adds_html_to_meta_only(c: Components) -> None:
     run(c.entity_router.create(type_="project", title="Acme Rollout", body="Notes.\n"))
 
-    def render(tool: str, result: dict[str, Any]) -> str | None:
+    def render(tool: str, result: dict[str, object]) -> str | None:
         return f"<h1>{result['title']}</h1>" if tool == "read" else None
 
     plain = _call(c, None, "read", {"ref": "project/acme-rollout"})
     rendered = _call(c, render, "read", {"ref": "project/acme-rollout"})
-    assert rendered.meta["a2kay/html"] == "<h1>Acme Rollout</h1>"
+    assert (rendered.meta or {})["a2kay/html"] == "<h1>Acme Rollout</h1>"
     assert structured(rendered) == structured(plain)
-    assert rendered.content[0].text == plain.content[0].text
+    assert _text(rendered) == _text(plain)
     assert "a2kay/html" not in (plain.meta or {})
     # A tool the renderer does not render, and a failing call, carry no HTML.
     assert "a2kay/html" not in (_call(c, render, "find", {"type": "project"}).meta or {})

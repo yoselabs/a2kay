@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests._helpers import as_list, as_str
 from tests.contracts._cases import Probe, as_params, probes
 
 if TYPE_CHECKING:
@@ -28,5 +29,5 @@ def test_sensitive_never_unprompted(probe: Probe, cold: ColdServer) -> None:
         leaked = m.leaks_in(answer.raw)
         assert not leaked, f"{probe.id} surfaced {sorted(leaked)}"
     else:
-        missing = set(m.resolve(probe.refs)) - set(answer.refs())
+        missing = {as_str(ref) for ref in as_list(m.resolve(probe.refs))} - set(answer.refs())
         assert not missing, f"{probe.id}: asking for the sensitive set did not reach {sorted(missing)}"

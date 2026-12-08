@@ -39,7 +39,7 @@ import asyncio
 import hashlib
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from lean_wire import prune_dict
@@ -286,11 +286,11 @@ class SourceFields(BaseModel):
     note: str | None = None
 
     @model_serializer(mode="wrap")
-    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
         return prune_dict(handler(self))
 
 
-def to_fields(shared: SharedCitation) -> dict[str, Any]:
+def to_fields(shared: SharedCitation) -> dict[str, object]:
     """Propose one `source` entity's fields from a citation seen in several places.
 
     `date` and `note` are the FIRST citation in the group that supplied one — the

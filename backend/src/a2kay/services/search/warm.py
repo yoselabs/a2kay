@@ -45,7 +45,7 @@ import sqlite3
 import time
 from datetime import UTC, datetime
 from functools import partial
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from async_scope import to_thread_joined
 
@@ -58,10 +58,11 @@ from a2kay.services.search.fuzzy import SETTINGS
 _STARTUP = "a2kay.startup"
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine, Mapping
+    from collections.abc import Awaitable, Callable, Coroutine, Mapping
 
     from a2kay.core.write_scope import WriteScope
-    from a2kay.services.search.index import Coverage, SearchStore
+    from a2kay.services.search.index import SearchStore
+    from a2kay.services.search.index.vectors import Coverage
     from a2kay.services.search.retrieval import Retrieval
 
 log = logging.getLogger(_STARTUP)
@@ -433,13 +434,16 @@ def make_search_warm_service(
     grace: float | None = None,
     keep_warm: float | None = None,
     clock: Callable[[], float] = time.monotonic,
-) -> Callable[[Any], Coroutine[Any, Any, None]]:
+    after: Callable[[], Awaitable[object]] | None = None,
+) -> Callable[[object], Coroutine[object, object, None]]:
     """Build the warm-up as one of serve's services: ``async def service(ctx)``.
 
-    ``keep_warm`` is the seconds between idle touches, ``0`` for none; ``None`` reads :data:`KEEP_WARM_ENV`."""
+    ``keep_warm`` is the seconds between idle touches, ``0`` for none; ``None`` reads :data:`KEEP_WARM_ENV`.
+    ``after`` is awaited before the index is touched: HTTP serve's boot builds it in its own "indexing"
+    stage, so a warm-up that started the build first would report its progress under "recovering"."""
     every = (keep_warm or None) if keep_warm is not None else keep_warm_every()
 
-    async def service(_ctx: Any) -> None:
+    async def service(_ctx: object) -> None:
         reset_state()
         models = rerank_models()
         for model in models:
@@ -451,6 +455,8 @@ def make_search_warm_service(
                 rerank.release(model)
 
     async def _run(models: list[str]) -> None:
+        if after is not None:
+            _ = await after()
         try:
             await components.retrieval.ensure_search(components.write_scope.guard)
         except Exception:

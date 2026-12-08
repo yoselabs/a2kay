@@ -22,7 +22,8 @@ import statistics
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from evals.retrieval.runner import ANSWER, evaluate
+from evals.retrieval.metrics import ANSWER
+from evals.retrieval.runner import evaluate
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

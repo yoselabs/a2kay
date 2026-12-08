@@ -28,7 +28,7 @@ import json
 import shutil
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
@@ -59,7 +59,16 @@ def _plugin_dir(plugin: str) -> Path:
     return _bootstrap_root() / "plugins" / plugin
 
 
-def _load_manifest(plugin: str) -> dict[str, Any]:
+class _Manifest(TypedDict, total=False):
+    """The keys of a ``plugin.yml`` this module reads; the file carries others (``description``, ``groups``, guidance)."""
+
+    name: str
+    extends: str
+    requires: list[str]
+    kinds: list[str]
+
+
+def _load_manifest(plugin: str) -> _Manifest:
     manifest_path = _plugin_dir(plugin) / "plugin.yml"
     if not manifest_path.exists():
         bundled = sorted(m.parent.name for m in (_bootstrap_root() / "plugins").glob("*/plugin.yml"))
@@ -76,7 +85,7 @@ def _refuse_duplicate_names() -> None:
     seen: dict[str, str] = {}
     for manifest_path in sorted((_bootstrap_root() / "plugins").glob("*/plugin.yml")):
         folder = manifest_path.parent.name
-        name = str(_load_manifest(folder).get("name", folder))
+        name = _load_manifest(folder).get("name", folder)
         if name != folder or name in seen:
             msg = f"duplicate plugin name {name!r}: declared by {seen.get(name, folder)!r} and {folder!r}"
             raise ValueError(msg)
@@ -292,7 +301,7 @@ def read_ledger(layout: VaultLayout) -> dict[str, str]:
         raw = _yaml.load(layout.shipped_ledger.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {str(k): str(v) for k, v in cast("dict[Any, Any]", raw).items()} if isinstance(raw, dict) else {}
+    return {str(k): str(v) for k, v in cast("dict[object, object]", raw).items()} if isinstance(raw, dict) else {}
 
 
 def record_shipped(layout: VaultLayout, shipped: dict[str, Path]) -> None:

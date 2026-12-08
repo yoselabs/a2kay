@@ -28,7 +28,7 @@ import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
@@ -199,7 +199,7 @@ def installed(layout: VaultLayout) -> list[str]:
     """The plugins the vault's marker says are installed."""
     doc = load(layout.plugin_marker) if layout.plugin_marker.is_file() else None
     held = doc.get("installed") if doc else None
-    return [str(name) for name in cast("list[Any]", held)] if isinstance(held, list) else []
+    return [str(name) for name in cast("list[object]", held)] if isinstance(held, list) else []
 
 
 def _drop_ledger_keys(layout: VaultLayout, renames: KindRenames) -> None:
@@ -210,7 +210,7 @@ def _drop_ledger_keys(layout: VaultLayout, renames: KindRenames) -> None:
     raw = _YAML.load(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         return
-    ledger = cast("dict[str, Any]", raw)
+    ledger = cast("dict[str, object]", raw)
     stale = [f"{old}.yml" for old in renames.kinds if f"{old}.yml" in ledger and not (layout.ontology_dir / f"{old}.yml").exists()]
     for name in stale:
         del ledger[name]
@@ -218,30 +218,30 @@ def _drop_ledger_keys(layout: VaultLayout, renames: KindRenames) -> None:
         dump(path, ledger)
 
 
-def load(path: Path) -> dict[str, Any] | None:
+def load(path: Path) -> dict[str, object] | None:
     """A YAML document as a round-trip map, or ``None`` when it cannot be read as one."""
     try:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
         return None
-    return cast("dict[str, Any]", raw) if isinstance(raw, dict) else None
+    return cast("dict[str, object]", raw) if isinstance(raw, dict) else None
 
 
-def dump(path: Path, doc: dict[str, Any]) -> None:
+def dump(path: Path, doc: dict[str, object]) -> None:
     """Write a round-trip map back, comments and order kept."""
     buf = io.StringIO()
     _YAML.dump(doc, buf)
     atomic_write_text(path, buf.getvalue())
 
 
-def _retarget(doc: dict[str, Any], renames: KindRenames) -> bool:
+def _retarget(doc: dict[str, object], renames: KindRenames) -> bool:
     """Point every mention of an old kind in one kind or aspect document at the new name; whether anything moved."""
     changed = False
     if doc.get("name") in renames.kinds:
         doc["name"] = renames.kinds[doc["name"]]
         changed = True
     for key in ("parents", "aspect_of"):
-        values = cast("list[Any]", doc.get(key)) if isinstance(doc.get(key), list) else []
+        values = cast("list[object]", doc.get(key)) if isinstance(doc.get(key), list) else []
         for i, value in enumerate(values):
             if isinstance(value, str) and value in renames.kinds:
                 values[i] = renames.kinds[value]
@@ -265,11 +265,11 @@ def _new_pattern(pattern: str, renames: KindRenames) -> str:
     return "/".join(parts)
 
 
-def _rename_declared_fields(doc: dict[str, Any], renamed: dict[str, str]) -> bool:
+def _rename_declared_fields(doc: dict[str, object], renamed: dict[str, str]) -> bool:
     """Rename the fields a kind declares, and the ``time`` and ``summary`` entries that name them."""
     changed = False
-    for spec in cast("list[Any]", doc.get("fields")) if isinstance(doc.get("fields"), list) else ():
-        if isinstance(spec, dict) and (name := cast("dict[str, Any]", spec).get("name")) in renamed:
+    for spec in cast("list[object]", doc.get("fields")) if isinstance(doc.get("fields"), list) else ():
+        if isinstance(spec, dict) and (name := cast("dict[str, object]", spec).get("name")) in renamed:
             spec["name"] = renamed[name]
             changed = True
     for key in ("time", "summary"):
@@ -278,7 +278,7 @@ def _rename_declared_fields(doc: dict[str, Any], renamed: dict[str, str]) -> boo
             doc[key] = renamed[held]
             changed = True
         elif isinstance(held, list):
-            for i, value in enumerate(cast("list[Any]", held)):
+            for i, value in enumerate(cast("list[object]", held)):
                 if isinstance(value, str) and value in renamed:
                     held[i] = renamed[value]
                     changed = True
@@ -287,10 +287,10 @@ def _rename_declared_fields(doc: dict[str, Any], renamed: dict[str, str]) -> boo
 
 def _retarget_fields(fields: object, renames: KindRenames) -> bool:
     changed = False
-    for spec in cast("list[Any]", fields) if isinstance(fields, list) else ():
+    for spec in cast("list[object]", fields) if isinstance(fields, list) else ():
         if not isinstance(spec, dict):
             continue
-        entry = cast("dict[str, Any]", spec)
+        entry = cast("dict[str, object]", spec)
         for key in ("type", "kind"):
             written = entry.get(key)
             if isinstance(written, str) and (moved := renames.kind_word.sub(renames.new, written)) != written:
@@ -427,7 +427,7 @@ def _rewrite_retired(path: Path, renames: KindRenames, tally: RenameTally) -> No
     text = read(path) if path.is_file() else None
     if text is None:
         return
-    retired = cast("dict[str, Any]", json.loads(text))
+    retired = cast("dict[str, object]", json.loads(text))
     if not any(old in retired for old in renames.kinds):
         return
     for old, new in renames.kinds.items():
@@ -451,7 +451,7 @@ def _rewrite_baseline(path: Path, tally: RenameTally) -> None:
     raw = _YAML.load(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or not raw:
         return
-    baseline = cast("dict[str, Any]", raw)
+    baseline = cast("dict[str, object]", raw)
     renamed = {key: _moved_path(key, tally.moved) for key in list(baseline)}
     if all(key == new for key, new in renamed.items()):
         return

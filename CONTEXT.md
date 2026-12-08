@@ -484,7 +484,7 @@ real directory and the index is the [file storage](#file-storage)'s job (`servic
 
 ### Retrieval
 The **metadata read path** — every question the derived indexes already hold, answered without
-opening a document. Code: `Retrieval` (`services/search/retrieval.py`). Backs `graph.query`,
+opening a document. Code: `Retrieval` (`services/search/retrieval/`). Backs `graph.query`,
 `graph.broken_refs` and `search`. It also backed `entity.list` until that verb was deleted
 for being a narrower spelling of `graph.query` over the same index rows.
 
@@ -886,7 +886,7 @@ name. Code: `services/addressing.py`.
 link as `{ref, title}`, without `title` and without any server-owned key — and `meta`, the
 server's envelope (`created`, `updated`, `version`, `attachments`, each with its `projection?`). Distinct from
 the store's [`Meta`](#meta), which holds a `uri`. Code: `EntityRead`, `EntityMeta`
-(`wire/models.py`), built once by `services/entity/view.py`.
+(`wire/models/`), built once by `services/entity/view.py`.
 A reply leaves out what its `ref` already says (a2kay-rded): a `read` and a `find` row send no `type` or `id` (a
 model read back takes them from the ref; only a compact row of a text query keeps `type`), a row's
 `when_source` is `created` only for a kind that declares a time field, its `summary` leaves out a field at its

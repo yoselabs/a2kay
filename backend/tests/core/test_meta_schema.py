@@ -370,7 +370,7 @@ def test_bundled_status_enums_declare_valid_classes() -> None:
                 assert field.get("classes"), f"{path}: status enum without classes"
 
 
-_KIND = {"name": "thing", "file_pattern": "Things/{id}-{slug}.md", "shape": "leaf", "when_to_use": "x"}
+_KIND: dict[str, object] = {"name": "thing", "file_pattern": "Things/{id}-{slug}.md", "shape": "leaf", "when_to_use": "x"}
 
 
 def test_a_kind_without_an_id_is_refused() -> None:

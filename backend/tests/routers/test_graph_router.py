@@ -5,24 +5,27 @@ from __future__ import annotations
 import asyncio
 import sys
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import CreateResult, FindPage
-from tests._helpers import decider, run
+from tests._helpers import as_sent, as_str, decider, maps, run
 from tests._vault import init_and_build
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Sequence
     from pathlib import Path
 
     import pytest
 
     from a2kay.app import Components
+    from a2kay.core.sensitivity import Visibility
     from a2kay.routers.entity import EntityRouter
+    from a2kay.services.graph.store import Node
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
@@ -40,7 +43,7 @@ def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
     run(entity.create(type_="decision", fields=decider(entity), id_="0001", parent="project/136", title="One", body="Notes.\n"))
     contained = run(graph.backlinks(type_="project", id_="136", origin="contained_in"))
     assert all(e["origin"] == "contained_in" for e in contained)
-    assert any("decision" in e["source_uri"] or "timeline" in e["source_uri"] for e in contained)
+    assert any("decision" in as_str(e["source_uri"]) or "timeline" in as_str(e["source_uri"]) for e in contained)
 
 
 def test_a_walk_names_every_node_it_reaches(tmp_path: Path) -> None:
@@ -80,7 +83,7 @@ def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
     broken = run(graph.broken_refs())
     typo = next((b for b in broken if b["link_text"] == "Globx"), None)
     assert typo is not None
-    assert any("globex" in s["uri"] for s in typo["suggested_targets"])
+    assert any("globex" in as_str(s["uri"]) for s in maps(typo["suggested_targets"]))
 
 
 # --- query (lean-mcp-surface D-1): folds list_/contains/backlinks/outgoing ---
@@ -122,7 +125,7 @@ def test_an_entity_past_its_expires_date_is_reported(tmp_path: Path) -> None:
     assert expired[0].severity == "warn"
 
 
-_FIND_CALLS: list[dict[str, Any]] = [
+_FIND_CALLS: list[dict[str, object]] = [
     {"text": "tide tables"},
     {"text": "tide tables", "order": "title"},
     {"text": ["tide tables", "harbor budget"], "limit": 1},
@@ -153,7 +156,7 @@ def test_find_reads_the_graph_and_the_index_off_the_event_loop(tmp_path: Path, m
     def watch(cls: type, name: str, loop_ident: int) -> None:
         real = getattr(cls, name)
 
-        def checked(self: Any, *args: Any, **kwargs: Any) -> Any:
+        def checked(self: object, *args: object, **kwargs: object) -> object:
             if threading.get_ident() == loop_ident:
                 caller = sys._getframe(1)
                 on_loop.append(f"{cls.__name__}.{name} < {caller.f_code.co_name} < {caller.f_back.f_code.co_name if caller.f_back else ''}")
@@ -166,10 +169,10 @@ def test_find_reads_the_graph_and_the_index_off_the_event_loop(tmp_path: Path, m
         for cls, name in [(GraphStore, "_exec"), (SearchStore, "_rows"), (SearchStore, "_row")]:
             watch(cls, name, loop_ident)
         for call in _FIND_CALLS:
-            page = await c.graph_router.query(**call)
+            page = await as_sent(c.graph_router.query, **call)
             cursor = getattr(page, "next_cursor", None)
             if cursor is not None:  # the second page restores the head the first carried
-                await c.graph_router.query(**{**call, "cursor": cursor})
+                await as_sent(c.graph_router.query, **{**call, "cursor": cursor})
 
     run(scenario())
     assert on_loop == []
@@ -185,7 +188,7 @@ def test_concurrent_finds_over_a_file_index_answer_as_they_would_one_by_one(tmp_
     run(c.retrieval.ensure_search(c.write_scope.guard))
     while c.search.embed_pending():
         pass
-    one_each: list[dict[str, Any]] = [
+    one_each: list[dict[str, object]] = [
         {"text": "tide tables quay"},
         {"text": "harbor budget", "limit": 5},
         {"type_": "project"},
@@ -193,11 +196,11 @@ def test_concurrent_finds_over_a_file_index_answer_as_they_would_one_by_one(tmp_
     ]
     asks = one_each * 4
 
-    async def together() -> list[Any]:
-        return list(await asyncio.gather(*(c.graph_router.query(**ask) for ask in asks)))
+    async def together() -> list[object]:
+        return list(await asyncio.gather(*(as_sent(c.graph_router.query, **ask) for ask in asks)))
 
-    async def in_turn() -> list[Any]:
-        return [await c.graph_router.query(**ask) for ask in asks]
+    async def in_turn() -> list[object]:
+        return [await as_sent(c.graph_router.query, **ask) for ask in asks]
 
     expected = run(in_turn())
     for _ in range(10):
@@ -218,8 +221,8 @@ async def _finder(c: Components, stop: asyncio.Event, failures: list[str]) -> No
         await asyncio.sleep(0)
 
 
-async def _total(c: Components, **ask: Any) -> int:
-    page = await c.graph_router.query(**ask)
+async def _total(c: Components, **ask: object) -> int:
+    page = await as_sent(c.graph_router.query, **ask)
     assert isinstance(page, FindPage)
     return page.total
 
@@ -227,10 +230,12 @@ async def _total(c: Components, **ask: Any) -> int:
 async def _write_and_look(c: Components, i: int, failures: list[str]) -> None:
     """One container, its batch-created children, a batch rename and a batch delete: each seen whole by the next find."""
     made = await c.entity_router.create(type_="project", title=f"Pzz{i} container", body="## Notes\ncontainer body\n")
-    items = [{"type": "list", "title": f"Czz{i}x{j} child", "parent": made.ref, "body": "## Notes\nchild body\n"} for j in range(3)]
+    items: list[dict[str, object]] = [
+        {"type": "list", "title": f"Czz{i}x{j} child", "parent": made.ref, "body": "## Notes\nchild body\n"} for j in range(3)
+    ]
     kids = [r for r in (await c.entity_router.create(items=items)).results if isinstance(r, CreateResult)]
     checks = [("children after create(items)", await _total(c, parent=made.ref), 3)]
-    rename = {"ref": kids[0].ref, "version": kids[0].version, "title": f"Renamed{i}x0 child"}
+    rename: dict[str, object] = {"ref": kids[0].ref, "version": kids[0].version, "title": f"Renamed{i}x0 child"}
     _ = await c.entity_router.update(items=[rename])
     checks.append(("renamed child found", min(await _total(c, text=f"Renamed{i}x0"), 1), 1))
     _ = await c.entity_router.delete(items=[{"ref": kids[1].ref}])
@@ -286,8 +291,8 @@ def test_a_match_deleted_between_a_finds_hops_is_no_row_and_no_count(tmp_path: P
     real = GraphStore.nodes_at_uris
     asked: list[int] = []
 
-    def vanishing(self: GraphStore, uris: Any, **kw: Any) -> Any:
-        found = real(self, uris, **kw)
+    def vanishing(self: GraphStore, uris: Sequence[str], *, visibility: Visibility) -> list[Node]:
+        found = real(self, uris, visibility=visibility)
         # Every lookup after a find's first is a later hop: one match is gone by then.
         asked.append(len(found))
         return found[1:] if len(asked) > 1 and found else found
@@ -309,8 +314,8 @@ def test_a_text_find_costs_few_thread_hops(tmp_path: Path, monkeypatch: pytest.M
     run(c.retrieval.ensure_search(c.write_scope.guard))
     hops: list[int] = []
 
-    def counting(real: Any) -> Any:
-        async def hop(fn: Any, *a: Any, **k: Any) -> Any:
+    def counting(real: Callable[..., Awaitable[object]]) -> Callable[..., Awaitable[object]]:
+        async def hop(fn: object, *a: object, **k: object) -> object:
             hops.append(1)
             return await real(fn, *a, **k)
 
@@ -332,7 +337,7 @@ def test_a_walk_leaves_the_event_loop_free_while_it_reads(tmp_path: Path) -> Non
     loop_ran = threading.Event()
     real = graph._graph.outgoing
 
-    def slow(uri: str) -> Any:
+    def slow(uri: str) -> object:
         assert loop_ran.wait(5), "the walk held the event loop: nothing else could run"
         return real(uri)
 

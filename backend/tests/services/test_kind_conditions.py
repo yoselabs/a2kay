@@ -83,7 +83,7 @@ def test_a_disallowed_value_is_an_invalid_status() -> None:
 
 
 def test_meta_schema_refuses_a_condition_on_an_unknown_field() -> None:
-    raw = {
+    raw: dict[str, object] = {
         "name": "assessment",
         "file_pattern": "Assessments/{slug}.md",
         "id": {"type": "slug"},

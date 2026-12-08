@@ -7,13 +7,14 @@ left here are the edges it does not reach.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ruamel.yaml import YAML
 
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import read_ledger
 from a2kay_migrations.records import migrate_records
+from tests._helpers import as_str, maps
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,8 +41,8 @@ def _read(layout: VaultLayout, rel: str) -> str:
 
 
 def _roles(layout: VaultLayout, rel: str) -> dict[str, str]:
-    front: dict[str, Any] = YAML(typ="safe").load(_read(layout, rel).split("---\n")[1])
-    return {a["name"]: a["role"] for a in front.get("attachments") or []}
+    front: dict[str, object] = YAML(typ="safe").load(_read(layout, rel).split("---\n")[1])
+    return {as_str(a["name"]): as_str(a["role"]) for a in maps(front.get("attachments") or [])}
 
 
 def _run(layout: VaultLayout) -> list[str]:

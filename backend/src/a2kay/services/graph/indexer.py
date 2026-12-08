@@ -43,7 +43,7 @@ import logging
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from any_markdown import Markdown
 from lean_wire import is_empty
@@ -74,8 +74,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
     from pathlib import Path
 
+    from a2kay.core.entity import Meta
     from a2kay.core.schema import EntityType, FieldSpec
-    from a2kay.services.files.walk import VaultReader
+    from a2kay.services.files.walk import StoredEntity, VaultReader
 
 log = logging.getLogger(__name__)
 
@@ -151,7 +152,7 @@ def type_mismatches(
     return out
 
 
-def _declared(value: Any) -> str | None:
+def _declared(value: object) -> str | None:
     """A frontmatter field's own spelling, as stored beside the resolved value.
 
     ``None`` when the file declared nothing — one notion of absence, so a mismatch check
@@ -160,7 +161,7 @@ def _declared(value: Any) -> str | None:
     return None if is_empty(value) else str(value)
 
 
-def _identity_keys(fm: dict[str, Any], schema: EntityType | None) -> tuple[str | None, tuple[str, ...]]:
+def _identity_keys(fm: dict[str, object], schema: EntityType | None) -> tuple[str | None, tuple[str, ...]]:
     """The kernel-identity resolution keys: ``legal_name`` + ``aliases``, and the entity's handle.
 
     Read by presence, so they work on any kind that happens to carry them. A handle
@@ -199,7 +200,7 @@ def _prune_unwalked(store: GraphStore, walked: set[str], schemas: Mapping[str, E
                 store.delete_node(node.uri)
 
 
-def _derive_edges(store: GraphStore, discovered: Sequence[tuple[str, dict[str, Any], str, list[InlineItem], EntityType | None]]) -> int:
+def _derive_edges(store: GraphStore, discovered: Sequence[tuple[str, dict[str, object], str, list[InlineItem], EntityType | None]]) -> int:
     """Each discovered entity's outgoing edges, re-derived: the old ones dropped and the new ones emitted as one step.
 
     Deleting and re-emitting on autocommit meant a crash between them committed the DELETE by itself: the
@@ -214,6 +215,76 @@ def _derive_edges(store: GraphStore, discovered: Sequence[tuple[str, dict[str, A
             store.delete_edges_from(uri)
             edges_upserted += _index_edges_for(uri, fm, body, items, schema, store=store)
     return edges_upserted
+
+
+def _entity_node(stored: StoredEntity, meta: Meta, schema: EntityType | None, legal_name: str | None, aliases: tuple[str, ...]) -> Node:
+    """The node a file entity is indexed as."""
+    entity = stored.entity
+    fields = entity.fields
+    title = fields.get("title")
+    stamps = server_owned_frontmatter(entity)
+    when = domain_time(fields, schema, stamps.get("created"))
+    return Node(
+        uri=meta.uri,
+        type=entity.type,
+        id=entity.id,
+        title=str(title) if title else None,
+        path=stored.rel,
+        content_hash=meta.version,
+        # The projection queue column (ADR 0054): an attachment still waits for its projection.
+        projection_pending=any(a.projection is not None and a.projection.status == "pending" for a in meta.attachments),
+        legal_name=legal_name,
+        aliases=aliases,
+        props=(
+            *_frontmatter_props({**fields, **stamps}, schema.fields if schema is not None else None),
+            *((ATTACHMENT_SHA, a.sha256) for a in meta.attachments if a.sha256),
+        ),
+        # What the file itself said, beside the resolved answers above. The
+        # path wins for both (ADR 0032, okf-type-rename); keeping the
+        # declared spelling is what lets `validate_vault` report the
+        # disagreement without re-parsing the file it just parsed.
+        declared_id=stored.declared_id,
+        declared_type=stored.declared_type,
+        when_lo=when[0] if when else None,
+        when_hi=when[1] if when else None,
+        when_source=when[2] if when else None,
+        create_fp=create_fingerprint(
+            entity.type,
+            f"{entity.parent.type}/{entity.parent.id}" if entity.parent is not None else None,
+            fields,
+            entity.body,
+            [a.sha256 for a in meta.attachments if a.sha256],
+        ),
+        body_digest=body_digest(entity.body),
+        # The entity's own mark; its kind's default and its container's level
+        # are added by the derive pass below (entity-sensitivity D3).
+        sensitivity_own=rank(opt_str(fields.get("sensitivity"))),
+    )
+
+
+def _sweep_items(store: GraphStore, uri: str, schema: EntityType | None, fields: Mapping[str, object]) -> list[InlineItem]:
+    """The owner's inline items re-projected as one unit: the prior projection swept, one fileless node upserted per item."""
+    with store.transaction():
+        store.delete_derived_from(uri)
+        items = inline_items(uri, schema, fields)
+        for item in items:
+            store.upsert_node(
+                Node(
+                    uri=item.uri,
+                    type=item.kind,
+                    id=item.uri.rsplit("/", 1)[-1],
+                    title=item.title,
+                    path=None,
+                    derived_from=uri,
+                    props=_frontmatter_props(dict(item.values), item.field.fields),
+                    # An item of a field declared sensitive is at least that level.
+                    sensitivity_own=rank(item.field.sensitivity),
+                    when_lo=item.when[0] if item.when else None,
+                    when_hi=item.when[1] if item.when else None,
+                    when_source=item.when[2] if item.when else None,
+                ),
+            )
+    return items
 
 
 def index_vault(
@@ -248,7 +319,7 @@ def index_vault(
     # half-way leaves the old stamps, which only cost the next start a parse.
     file_stamps: dict[str, tuple[int, int]] = {}
 
-    discovered: list[tuple[str, dict[str, Any], str, list[InlineItem], EntityType | None]] = []
+    discovered: list[tuple[str, dict[str, object], str, list[InlineItem], EntityType | None]] = []
     # Which entity each file is, and reading it totally, is the file storage's job
     # (ADR 0036): an unreadable file or one no kind places costs only itself.
     # Nodes and edges of the call go in as ONE unit, or not at all. A statement of its own each was a
@@ -266,11 +337,9 @@ def index_vault(
             walked.add(uri)
             if stored.stamp is not None:
                 file_stamps[rel] = stored.stamp
-            type_, id_ = entity.type, entity.id
+            type_ = entity.type
             fields = entity.fields
             title = fields.get("title")
-            # The projection queue column (ADR 0054): an attachment still waits for its projection.
-            projection_pending = any(a.projection is not None and a.projection.status == "pending" for a in meta.attachments)
             legal_name, aliases = _identity_keys(fields, schemas.get(type_))
             schema = schemas.get(type_)
             content_hash = meta.version
@@ -302,45 +371,7 @@ def index_vault(
                 # The file did not change but the rule that names it may have: a full walk brings its keys current.
                 store.sync_keys(replace(existing, title=str(title) if title else None, legal_name=legal_name, aliases=aliases))
             if not unchanged:
-                stamps = server_owned_frontmatter(entity)
-                when = domain_time(fields, schema, stamps.get("created"))
-                store.upsert_node(
-                    Node(
-                        uri=uri,
-                        type=type_,
-                        id=id_,
-                        title=str(title) if title else None,
-                        path=rel,
-                        content_hash=content_hash,
-                        projection_pending=projection_pending,
-                        legal_name=legal_name,
-                        aliases=aliases,
-                        props=(
-                            *_frontmatter_props({**fields, **stamps}, schema.fields if schema is not None else None),
-                            *((ATTACHMENT_SHA, a.sha256) for a in meta.attachments if a.sha256),
-                        ),
-                        # What the file itself said, beside the resolved answers above. The
-                        # path wins for both (ADR 0032, okf-type-rename); keeping the
-                        # declared spelling is what lets `validate_vault` report the
-                        # disagreement without re-parsing the file it just parsed.
-                        declared_id=stored.declared_id,
-                        declared_type=stored.declared_type,
-                        when_lo=when[0] if when else None,
-                        when_hi=when[1] if when else None,
-                        when_source=when[2] if when else None,
-                        create_fp=create_fingerprint(
-                            type_,
-                            f"{entity.parent.type}/{entity.parent.id}" if entity.parent is not None else None,
-                            fields,
-                            entity.body,
-                            [a.sha256 for a in meta.attachments if a.sha256],
-                        ),
-                        body_digest=body_digest(entity.body),
-                        # The entity's own mark; its kind's default and its container's level
-                        # are added by the derive pass below (entity-sensitivity D3).
-                        sensitivity_own=rank(opt_str(fields.get("sensitivity"))),
-                    ),
-                )
+                store.upsert_node(_entity_node(stored, meta, schema, legal_name, aliases))
                 nodes_upserted += 1
             # Full walks refresh implicit properties even when only the kind's declaration changed.
             for prop in _implicit_props(fields, schema):
@@ -354,26 +385,7 @@ def index_vault(
                 # alone, so a failure before the upserts left the owner with no item nodes
                 # at all — and `changed_only` never revisits it, because the content hash is
                 # unchanged. See the pass 2 comment below.
-                with store.transaction():
-                    store.delete_derived_from(uri)
-                    items = inline_items(uri, schema, fields)
-                    for item in items:
-                        store.upsert_node(
-                            Node(
-                                uri=item.uri,
-                                type=item.kind,
-                                id=item.uri.rsplit("/", 1)[-1],
-                                title=item.title,
-                                path=None,
-                                derived_from=uri,
-                                props=_frontmatter_props(dict(item.values), item.field.fields),
-                                # An item of a field declared sensitive is at least that level.
-                                sensitivity_own=rank(item.field.sensitivity),
-                                when_lo=item.when[0] if item.when else None,
-                                when_hi=item.when[1] if item.when else None,
-                                when_source=item.when[2] if item.when else None,
-                            ),
-                        )
+                items = _sweep_items(store, uri, schema, fields)
             discovered.append((uri, fields, entity.body, items, schema))
 
         if paths is None:
@@ -484,7 +496,7 @@ def _bind_containment(store: GraphStore, schemas: dict[str, EntityType], *, ever
 
 def _index_edges_for(
     uri: str,
-    fm: dict[str, Any],
+    fm: dict[str, object],
     body: str,
     items: list[InlineItem],
     schema: EntityType | None,
@@ -598,7 +610,7 @@ def typed_prop(key: str, value: object, spec: FieldSpec | None) -> Prop | None:
     return Prop(key, text)
 
 
-def _frontmatter_props(fm: dict[str, Any], fields: Sequence[FieldSpec] | None = None) -> tuple[Prop, ...]:
+def _frontmatter_props(fm: dict[str, object], fields: Sequence[FieldSpec] | None = None) -> tuple[Prop, ...]:
     """Project a node's scalar/list-of-scalar frontmatter into typed prop rows.
 
     Skips structural fields, ``None``/empty values, and nested objects. A list field is
@@ -619,7 +631,7 @@ def _frontmatter_props(fm: dict[str, Any], fields: Sequence[FieldSpec] | None = 
     return tuple(props)
 
 
-def _implicit_props(fm: dict[str, Any], schema: EntityType | None) -> list[Prop]:
+def _implicit_props(fm: dict[str, object], schema: EntityType | None) -> list[Prop]:
     """Typed rows not authored in the file: declared defaults and the speaker attribution queue."""
     if schema is None:
         return []
@@ -631,7 +643,7 @@ def _implicit_props(fm: dict[str, Any], schema: EntityType | None) -> list[Prop]
     return props
 
 
-def domain_time(fm: Mapping[str, Any], schema: EntityType | None, created: object) -> tuple[datetime, datetime, str] | None:
+def domain_time(fm: Mapping[str, object], schema: EntityType | None, created: object) -> tuple[datetime, datetime, str] | None:
     """The node's ``when``: the span of its kind's first non-empty ``time:`` field, else of
     ``created``, with the name of the one that won (02-time-and-order §5.1)."""
     for name in schema.time_fields if schema is not None else ():
@@ -642,7 +654,7 @@ def domain_time(fm: Mapping[str, Any], schema: EntityType | None, created: objec
     return (span[0], span[1], "created") if span else None
 
 
-def _coerce_ref_strings(value: Any) -> list[str]:
+def _coerce_ref_strings(value: object) -> list[str]:
     """Extract entity-ref-like strings from a frontmatter field value.
 
     Accepts strings, dicts with ``id`` or ``uri``, and lists thereof. Anything

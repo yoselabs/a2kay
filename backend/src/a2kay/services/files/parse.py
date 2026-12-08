@@ -17,7 +17,7 @@ is skipped. The raw values stay in the file.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core import version
 from a2kay.core.coerce import str_seq
@@ -97,7 +97,7 @@ def container_of(
     return None
 
 
-def fields_of(doc: Document, schemas: Mapping[str, EntityType], type_: str) -> dict[str, Any]:
+def fields_of(doc: Document, schemas: Mapping[str, EntityType], type_: str) -> dict[str, object]:
     """The author's keys of ``doc``, each link field value read as a ``Link`` (links-as-values D1).
 
     The one place a stored link field is parsed: everything above the file storage sees

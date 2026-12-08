@@ -5,7 +5,7 @@ Driven against a real `JobContext` over a throwaway vault; the pack is plain dat
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.services.jobs.call_pack import CallPack, closed_roster, read_pack
@@ -25,7 +25,7 @@ class _World:
             entity_router=c.entity_router, graph_router=c.graph_router, meta_router=c.meta_router, search_router=c.search_router
         )
 
-    def create(self, type_: str, id_: str, title: str, **fields: Any) -> str:
+    def create(self, type_: str, id_: str, title: str, **fields: object) -> str:
         return run(self.c.entity_router.create(type_=type_, id_=id_, title=title, fields=fields, body="Notes.\n")).ref
 
     def person(self, id_: str, title: str) -> str:
@@ -40,7 +40,7 @@ class _World:
         roster: bool = True,
         stakeholders: list[dict[str, str]] | None = None,
     ) -> str:
-        fields: dict[str, Any] = {}
+        fields: dict[str, object] = {}
         if aliases:
             fields["aliases"] = aliases
         if roster:
@@ -49,7 +49,7 @@ class _World:
             fields["stakeholders"] = stakeholders
         return self.create("project", id_, title, **fields)
 
-    def call(self, id_: str = "2026-02-02_10-00-00Z", **fields: Any) -> str:
+    def call(self, id_: str = "2026-02-02_10-00-00Z", **fields: object) -> str:
         return self.create("conversation", id_, "Weekly sync", medium="call", started_at="2026-02-02T10:00:00+00:00", **fields)
 
     def pack(self, ref: str) -> CallPack:

@@ -12,7 +12,7 @@ every write. An aspect adds its own fields and narrows none: the kind's schema k
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from lean_wire import is_empty
 
@@ -31,7 +31,7 @@ def plugin_of(key: str) -> str | None:
     return prefix if dot and prefix else None
 
 
-def parse_aspect(stem: str, raw: Mapping[str, Any]) -> tuple[Aspect | None, list[str]]:
+def parse_aspect(stem: str, raw: Mapping[str, object]) -> tuple[Aspect | None, list[str]]:
     """The aspect a file declares, and the findings about it; ``None`` when it is not one.
 
     ``stem`` is the file's name without ``.yml``: ``<plugin>.<aspect>``. A declared field name
@@ -42,7 +42,8 @@ def parse_aspect(stem: str, raw: Mapping[str, Any]) -> tuple[Aspect | None, list
         return None, [f"{stem}:aspect_name — an aspect file is named <plugin>.<aspect>.yml"]
     findings: list[str] = []
     fields: list[FieldSpec] = []
-    for item in raw.get("fields") or ():
+    declared = raw.get("fields")
+    for item in cast("list[object]", declared) if isinstance(declared, list) else ():
         try:
             spec = FieldSpec.model_validate(item)
         except ValueError:
@@ -78,7 +79,7 @@ def with_aspects(schema: EntityType, aspects: Iterable[Aspect]) -> EntityType:
 
 
 def attached(
-    fields: Mapping[str, Any], schema: EntityType, *, held: Iterable[str] = (), installed: Collection[str] | None = None
+    fields: Mapping[str, object], schema: EntityType, *, held: Iterable[str] = (), installed: Collection[str] | None = None
 ) -> list[str]:
     """The aspects ``fields`` attaches on ``schema``: those with at least one field that has a value.
 

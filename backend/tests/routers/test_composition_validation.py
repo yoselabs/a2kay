@@ -178,7 +178,13 @@ def test_shape_mismatch_compares_the_declared_shape_with_the_pattern(schema: Ent
 def test_registering_a_kind_whose_shape_its_pattern_contradicts_is_refused(tmp_path: Path) -> None:
     """ADR 0052: a kind-authoring error is refused where the kind is written, not reported later."""
     _, ontology_router, _, _ = _setup(tmp_path)
-    definition = {"name": "area", "file_pattern": "Areas/{id}/README.md", "id": {"type": "number"}, "shape": "leaf", "when_to_use": "x"}
+    definition: dict[str, object] = {
+        "name": "area",
+        "file_pattern": "Areas/{id}/README.md",
+        "id": {"type": "number"},
+        "shape": "leaf",
+        "when_to_use": "x",
+    }
     with pytest.raises(A2KayError) as exc:
         asyncio.run(ontology_router.register(definition=definition))
     assert exc.value.code == "ontology_invalid"

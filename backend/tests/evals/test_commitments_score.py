@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Unpack
 
 import pytest
 
 from evals.commitments.gold import load_gold
-from evals.commitments.score import FIELDS, score
+from evals.commitments.score import FIELDS, FiledTask, score
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,7 +49,7 @@ TASKS = """\
 """
 
 
-def _task(**kw: Any) -> dict[str, Any]:
+def _task(**kw: Unpack[FiledTask]) -> FiledTask:
     return kw
 
 

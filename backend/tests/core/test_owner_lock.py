@@ -41,17 +41,16 @@ def _hold(lock_path: Path, vault: Path) -> Child:
         [sys.executable, "-c", _HOLDER, str(lock_path), str(vault)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        text=True,
     )
     assert holder.stdout is not None
-    assert holder.stdout.readline().strip() == "READY"
+    assert holder.stdout.readline().strip() == b"READY"
     return holder
 
 
 def _release(holder: Child) -> None:
     if holder.poll() is None:
         assert holder.stdin is not None
-        holder.stdin.write("\n")
+        holder.stdin.write(b"\n")
         holder.stdin.flush()
         holder.wait(timeout=10)
     kill_group(holder)

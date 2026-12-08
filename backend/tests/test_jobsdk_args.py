@@ -10,7 +10,7 @@ never the environment.
 from __future__ import annotations
 
 import io
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -39,7 +39,7 @@ def _write(tmp_path: Path, name: str, src: str) -> Path:
     return p
 
 
-def _run_standalone(monkeypatch: Any, job: Path, tmp_path: Path, stdin_text: str) -> dict:
+def _run_standalone(monkeypatch: pytest.MonkeyPatch, job: Path, tmp_path: Path, stdin_text: str) -> dict:
     monkeypatch.delenv("A2KAY_SPOKE_URL", raising=False)
     monkeypatch.delenv("A2KAY_SPOKE_TOKEN", raising=False)
     monkeypatch.setattr("sys.stdin", io.StringIO(stdin_text))
@@ -52,7 +52,7 @@ def _run_standalone(monkeypatch: Any, job: Path, tmp_path: Path, stdin_text: str
     [('{"path": "raw/x.pdf"}', {"path": "raw/x.pdf"}), ("", {})],
     ids=["receives-the-parsed-dict", "gets-empty-dict-when-no-args-sent"],
 )
-def test_two_arg_job_receives_the_parsed_dict(tmp_path: Path, monkeypatch: Any, stdin_text: str, expected: dict) -> None:
+def test_two_arg_job_receives_the_parsed_dict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stdin_text: str, expected: dict) -> None:
     job = _write(tmp_path, "echo", _ARGS_JOB)
     payload = _run_standalone(monkeypatch, job, tmp_path, stdin_text)
     assert payload["status"] == "success", payload
@@ -61,14 +61,14 @@ def test_two_arg_job_receives_the_parsed_dict(tmp_path: Path, monkeypatch: Any, 
 
 
 @pytest.mark.parametrize("stdin_text", ['{"path": "ignored"}', ""], ids=["with-args-piped", "without-args"])
-def test_legacy_one_arg_job_is_called_unchanged(tmp_path: Path, monkeypatch: Any, stdin_text: str) -> None:
+def test_legacy_one_arg_job_is_called_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stdin_text: str) -> None:
     job = _write(tmp_path, "legacy", _LEGACY_JOB)
     payload = _run_standalone(monkeypatch, job, tmp_path, stdin_text)
     assert payload["status"] == "success", payload
     assert payload["result"] == "no-args"
 
 
-def test_a_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`def run(ctx, *args)` is the same opt-in, spelled differently (a2kay-z4c).
 
     The signature reader counted only POSITIONAL_ONLY and POSITIONAL_OR_KEYWORD, so this
@@ -82,14 +82,14 @@ def test_a_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: Any) -> 
     assert payload["result"]["args"] == {"path": "raw/x.pdf"}
 
 
-def test_a_bare_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_bare_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     job = _write(tmp_path, "onlystar", _ONLY_VAR_ARGS_JOB)
     payload = _run_standalone(monkeypatch, job, tmp_path, '{"k": 1}')
     assert payload["status"] == "success", payload
     assert payload["result"]["count"] == 2, "ctx AND args, both through *args"
 
 
-def test_args_come_from_stdin_not_the_environment(tmp_path: Path, monkeypatch: Any) -> None:
+def test_args_come_from_stdin_not_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # A job that reads the env would find nothing; args must arrive via stdin.
     job = _write(
         tmp_path,

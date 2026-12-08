@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -62,7 +62,7 @@ def test_with_a_store_it_archives_and_a_second_run_adds_nothing(tmp_path: Path) 
         state_dir=tmp_path / "state",
         store=StoreConfig(kind="local", path=tmp_path / "store"),
     )
-    module: Any = _module(tmp_path)
+    module = _module(tmp_path)
 
     first, second = module.run(_Ctx(config), {}), module.run(_Ctx(config), {})
 

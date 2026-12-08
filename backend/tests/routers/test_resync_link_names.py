@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -17,10 +17,16 @@ from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
+    from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.core.schema import EntityType
+    from a2kay.core.uri import EntityURI
     from a2kay.routers.entity import EntityRouter
+    from a2kay.services.graph.store import GraphStore
+
+    type Hold = Callable[[], AbstractAsyncContextManager[object]]
 
 
 def _setup(tmp_path: Path) -> tuple[AdminRouter, EntityRouter, GraphRouter, VaultLayout]:
@@ -105,18 +111,19 @@ def test_a_sliced_resync_ends_as_an_unsliced_one_when_an_agent_writes_between_sl
     run(admin.reindex())
     real = link_names.run_sliced
 
-    async def agent_writes_between_slices(items: Iterable[str], work: Callable[[str], None], **kwargs: Any) -> None:
-        if kwargs.get("hold") is None:
-            await real(items, work, **kwargs)
+    async def agent_writes_between_slices(
+        items: Iterable[str], work: Callable[[str], None], *, hold: Hold | None = None, budget: float | None = None
+    ) -> None:
+        if hold is None:
+            await real(items, work, hold=hold, budget=budget)
             return
         first, *rest = list(items)
-        kwargs["budget"] = 0
-        await real([first], work, **kwargs)
+        await real([first], work, hold=hold, budget=0)
         n2 = (await entity.read(ref="note/n2")).meta.version
         await entity.update(ref="note/n2", version=n2, body="N2 no longer links.\n")
         n3 = (await entity.read(ref="note/n3")).meta.version
         await entity.update(ref="note/n3", version=n3, title="N3 renamed")
-        await real(rest, work, **kwargs)
+        await real(rest, work, hold=hold, budget=0)
 
     monkeypatch.setattr(link_names, "run_sliced", agent_writes_between_slices)
 
@@ -138,9 +145,11 @@ def test_the_scan_of_the_vault_holds_no_lock(tmp_path: Path, monkeypatch: pytest
     held_during_scan: list[bool] = []
     real_plan = link_names._plan
 
-    def spy(*args: Any, **kwargs: Any) -> Any:
+    def spy(
+        vault: Path, rel: str, schemas: dict[str, EntityType], graph: GraphStore, containers: dict[str, EntityURI | None] | None = None
+    ) -> object:
         held_during_scan.append(guard.locked())
-        return real_plan(*args, **kwargs)
+        return real_plan(vault, rel, schemas, graph, containers)
 
     monkeypatch.setattr(link_names, "_plan", spy)
 
@@ -221,10 +230,11 @@ def test_a_resync_with_agent_writes_between_its_slices_loses_none_and_a_second_r
     run(admin.reindex())
     real = link_names.run_sliced
 
-    async def slice_by_slice(items: Iterable[str], work: Callable[[str], None], **kwargs: Any) -> None:
-        kwargs["budget"] = 0
+    async def slice_by_slice(
+        items: Iterable[str], work: Callable[[str], None], *, hold: Hold | None = None, budget: float | None = None
+    ) -> None:
         for item in list(items):
-            await real([item], work, **kwargs)
+            await real([item], work, hold=hold, budget=0)
             if rng.random() < 0.6:
                 await agent()
 

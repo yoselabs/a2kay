@@ -22,7 +22,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TypedDict, cast
 
 import httpx
 
@@ -55,12 +55,26 @@ from a2kay.wire.models import (
     WalkResult,
 )
 
+type Schema = dict[str, object]  # one JSON-schema node
+type Call = dict[str, str | int | bool]  # a call's arguments, as the owner API takes them
+Document = TypedDict(
+    "Document",
+    {
+        "$schema": str,
+        "title": str,
+        "description": str,
+        "type": str,
+        "properties": dict[str, Schema],
+        "$defs": dict[str, Schema],
+    },
+)
+
 CONTRACT = ROOT.parent / "contract"  # the repo's: the file the backend and the frontend share
 BOOTSTRAP = ROOT / "src" / "a2kay" / "bootstrap"
 
 #: Each call the UI makes, by its owner-API name: the type of its reply, and the arguments the sample is taken with.
 #: A verb that answers a list answers the array itself, as its return type says (an empty one is ``[]``).
-CALLS: dict[str, tuple[Any, dict[str, Any]]] = {
+CALLS: dict[str, tuple[type[object], Call]] = {
     "admin_health": (HealthResult, {}),
     "admin_history_status": (HistoryStatusResult, {}),
     "admin_instance_info": (InstanceInfo, {}),
@@ -68,11 +82,11 @@ CALLS: dict[str, tuple[Any, dict[str, Any]]] = {
     "admin_list_jobs": (list[JobSummary], {}),
     "entity_read": (EntityRead, {"ref": "project/acme-rollout", "section": "*"}),
     "graph_activity": (ActivityResult, {}),
-    "graph_contains": (list[dict[str, Any]], {"type": "project", "id": "acme-rollout", "transitive": False}),
+    "graph_contains": (list[dict[str, object]], {"type": "project", "id": "acme-rollout", "transitive": False}),
     "graph_doctor": (ValidateVaultReport, {}),
     "graph_kind_links": (KindLinksResult, {}),
     "graph_overview": (OverviewResult, {"limit": 50}),
-    "graph_pending": (list[dict[str, Any]], {}),
+    "graph_pending": (list[dict[str, object]], {}),
     "graph_query": (FindPage, {"type": "project", "limit": 25}),
     "graph_recent": (Page[RecentRow], {"limit": 10}),
     "graph_validate_vault": (ValidateVaultReport, {}),
@@ -83,10 +97,10 @@ CALLS: dict[str, tuple[Any, dict[str, Any]]] = {
 }
 
 
-def build_schema() -> dict[str, Any]:
+def build_schema() -> Document:
     """One JSON schema whose ``properties`` are the calls and whose ``$defs`` are the models they share."""
-    defs: dict[str, Any] = {}
-    properties: dict[str, Any] = {}
+    defs: dict[str, Schema] = {}
+    properties: dict[str, Schema] = {}
     for call, (model, _) in sorted(CALLS.items()):
         entry = TypeAdapter(model).json_schema(mode="serialization", ref_template="#/$defs/{model}")
         defs.update(entry.pop("$defs", {}))
@@ -103,28 +117,36 @@ def build_schema() -> dict[str, Any]:
     )
 
 
-def _can_be_empty(schema: dict[str, Any], defs: dict[str, Any]) -> bool:
+def _at_least_one(schema: Schema, key: str) -> bool:
+    bound = schema.get(key, 0)
+    return isinstance(bound, int) and bound >= 1
+
+
+def _can_be_empty(schema: Schema, defs: dict[str, Schema]) -> bool:
     """Whether a value of this schema can be one the wire leaves out (``None``, ``""``, ``[]``, ``{}``, ``lean_wire.is_empty``).
 
     ``0`` and ``false`` are present values: a number, an integer, a boolean and an enum of words are never left out."""
-    if "$ref" in schema:
-        return _can_be_empty(defs[schema["$ref"].rsplit("/", 1)[-1]], defs)
+    ref = schema.get("$ref")
+    if isinstance(ref, str):
+        return _can_be_empty(defs[ref.rsplit("/", 1)[-1]], defs)
     if "anyOf" in schema or "oneOf" in schema:
-        return any(_can_be_empty(branch, defs) for branch in schema.get("anyOf", schema.get("oneOf", [])))
-    if schema.get("minLength", 0) >= 1 or schema.get("minItems", 0) >= 1:  # declared never empty
+        branches = cast("list[Schema]", schema.get("anyOf", schema.get("oneOf", [])))
+        return any(_can_be_empty(branch, defs) for branch in branches)
+    if _at_least_one(schema, "minLength") or _at_least_one(schema, "minItems"):  # declared never empty
         return False
     if "const" in schema or "enum" in schema:
-        return None in schema.get("enum", []) or "" in schema.get("enum", []) or schema.get("const") in (None, "")
+        words = cast("list[object]", schema.get("enum", []))
+        return None in words or "" in words or schema.get("const") in (None, "")
     return schema.get("type") in ("string", "array", "object", "null") or "type" not in schema
 
 
-def _lean_schema(schema: dict[str, Any]) -> dict[str, Any]:
+def _lean_schema(schema: Document) -> Document:
     """``schema`` as the wire is: a field whose value can be empty is not ``required``, since the reply leaves an empty value out
     (a2kay-wl94.22: an absent key means empty). A model says what a field is; the wire says when it is not sent."""
-    defs: dict[str, Any] = schema["$defs"]
+    defs = schema["$defs"]
     for node in [*defs.values(), *schema["properties"].values()]:
-        properties: dict[str, Any] = node.get("properties", {})
-        kept = [name for name in node.get("required", []) if not _can_be_empty(properties[name], defs)]
+        properties = cast("dict[str, Schema]", node.get("properties", {}))
+        kept = [name for name in cast("list[str]", node.get("required", [])) if not _can_be_empty(properties[name], defs)]
         if kept:
             node["required"] = kept
         else:
@@ -165,11 +187,11 @@ def _fill(c: Components) -> None:
         )
 
 
-def _replies(c: Components) -> dict[str, Any]:
+def _replies(c: Components) -> dict[str, object]:
     """Each call of :data:`CALLS` asked of the owner API over HTTP, as the UI asks it; a call it refuses stops the build."""
 
-    async def ask() -> dict[str, Any]:
-        async def inner(*_: Any) -> None:
+    async def ask() -> dict[str, object]:
+        async def inner(*_: object) -> None:
             return None
 
         api = await owner_api(c, inner)
@@ -177,7 +199,7 @@ def _replies(c: Components) -> dict[str, Any]:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://a2kay.test") as http:
             spec = (await http.get("/openapi.json")).json()
 
-            async def call(name: str, args: dict[str, Any]) -> Any:
+            async def call(name: str, args: Call) -> object:
                 if "get" in spec["paths"][f"/v1/{name}"]:
                     reply = await http.get(f"/v1/{name}", params=args)
                 else:
@@ -187,7 +209,7 @@ def _replies(c: Components) -> dict[str, Any]:
                     raise RuntimeError(msg)
                 return reply.json()
 
-            jobs = await call("admin_list_jobs", {})
+            jobs = cast("list[dict[str, str]]", await call("admin_list_jobs", {}))
             if not jobs:
                 msg = f"no job to take a job status of: {jobs}"
                 raise RuntimeError(msg)
@@ -201,7 +223,7 @@ def build_openapi() -> str:
     """The OpenAPI 3.1 document the owner API serves at ``/openapi.json`` (mcp-http), the UI's types are generated from it."""
 
     async def fetch(c: Components) -> str:
-        async def inner(*_: Any) -> None:
+        async def inner(*_: object) -> None:
             return None
 
         api = await owner_api(c, inner)
@@ -214,7 +236,7 @@ def build_openapi() -> str:
     return _text(document)
 
 
-def build_samples() -> dict[str, Any]:
+def build_samples() -> dict[str, object]:
     """A real reply to each call, over a throwaway vault, by the owner API's own call path."""
     with tempfile.TemporaryDirectory() as tmp:
         c = _open(Path(tmp))
@@ -230,7 +252,7 @@ _VERSION = re.compile(r'("version": ")[0-9a-f]{8}(")')
 _BUILD = re.compile(r'("build": ")[^"]*(")')
 
 
-def _steady(replies: dict[str, Any], root: Path) -> dict[str, Any]:
+def _steady(replies: dict[str, object], root: Path) -> dict[str, object]:
     """``replies`` with this run's own marks replaced, so two runs give the same bytes: the throwaway folder's path,
     every timestamp and day (the vault was written just now), each entity version (a hash of its stamped file) and the
     build identity (a commit and a hash of the sources)."""
@@ -242,17 +264,18 @@ def _steady(replies: dict[str, Any], root: Path) -> dict[str, Any]:
     text = _MONTH.sub('"2026-01"', text)
     text = _VERSION.sub(r"\g<1>0a1b2c3d\g<2>", text)
     text = _BUILD.sub(r"\g<1>0.0.0+example\g<2>", text)
-    steady: dict[str, Any] = json.loads(text)
+    steady: dict[str, object] = json.loads(text)
     # Rows written in the same second tie on recency: the sample lists them by ref.
-    steady["graph_recent"]["items"].sort(key=lambda row: row["ref"])
+    rows = cast("dict[str, list[dict[str, str]]]", steady["graph_recent"])["items"]
+    rows.sort(key=lambda row: row["ref"])
     return steady
 
 
-def _text(value: Any) -> str:
+def _text(value: object) -> str:
     return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
-def write(directory: Path, schema: dict[str, Any], kinds: list[str], samples: dict[str, Any], openapi: str) -> None:
+def write(directory: Path, schema: Document, kinds: list[str], samples: dict[str, object], openapi: str) -> None:
     """The contract's files under ``directory``, replacing any there."""
     shutil.rmtree(directory / "samples", ignore_errors=True)
     (directory / "samples").mkdir(parents=True)

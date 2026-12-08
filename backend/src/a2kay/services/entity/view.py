@@ -12,7 +12,7 @@ linked entities are joined in one query, never read per row.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from any_markdown import Markdown
 
@@ -156,7 +156,7 @@ def entity_view(
     return _with_body(envelope, sections.budgeted(entity.body, budget=room, room=room - _CUT_BYTES), graph, uri, visibility)
 
 
-def _aspect_view(entity: Entity, aspect: str, level: int, hidden: list[str], fields: dict[str, Any]) -> EntityRead:
+def _aspect_view(entity: Entity, aspect: str, level: int, hidden: list[str], fields: dict[str, object]) -> EntityRead:
     """One aspect as ``read(ref, aspect=<name>)`` returns it: its fields and a minimal header.
 
     Like one section it shows part of the entity, so its version cannot carry a body write.
@@ -222,7 +222,7 @@ def _section_view(entity: Entity, graph: GraphReads, section: str, level: int, v
 
 def _with_body(read: EntityRead, view: sections.View, graph: GraphReads, uri: str, visibility: Visibility) -> EntityRead:
     """``read`` carrying ``view``: its body (withheld links masked), its outline, ``meta.truncated``."""
-    update: dict[str, Any] = {"body": mask_withheld_links(graph, uri, view.body, visibility)}
+    update: dict[str, object] = {"body": mask_withheld_links(graph, uri, view.body, visibility)}
     if view.outline:
         update["outline"] = [OutlineEntry(id=s.id, heading=s.heading, level=s.level, chars=s.chars) for s in view.outline]
     if view.truncated:
@@ -261,7 +261,7 @@ def meta_of(entity: Entity) -> EntityMeta:
 
 
 def link_rows(
-    graph: GraphReads, uri: str, body: str = "", *, visibility: Visibility, held: Mapping[str, Any] | None = None
+    graph: GraphReads, uri: str, body: str = "", *, visibility: Visibility, held: Mapping[str, object] | None = None
 ) -> tuple[list[LinkRow], dict[str, int] | None, int | None]:
     """The authored links of ``uri`` as rows, capped at :data:`LINKS_SHOWN`, their counts, and how many rows the cap left out.
 
@@ -328,7 +328,7 @@ def made_links(graph: GraphReads, uri: str, *, visibility: Visibility) -> dict[s
     return {edge: sorted(targets) for edge, targets in sorted(made.items())}
 
 
-def _held_by_edge(held: Mapping[str, Any] | None) -> dict[str, set[str]]:
+def _held_by_edge(held: Mapping[str, object] | None) -> dict[str, set[str]]:
     """The refs each shown field names, by field name."""
     return {name: _held_refs(value) for name, value in (held or {}).items()}
 
@@ -343,10 +343,10 @@ def _is_held(row: LinkRow, shown: Mapping[str, set[str]]) -> bool:
 def _held_refs(value: object) -> set[str]:
     """The refs a field's shown value names: ``{ref, title}``, or a list of them."""
     if isinstance(value, dict):
-        ref = cast("dict[str, Any]", value).get("ref")
+        ref = cast("dict[str, object]", value).get("ref")
         return {ref} if isinstance(ref, str) else set()
     if isinstance(value, list):
-        return set().union(*(_held_refs(v) for v in cast("list[Any]", value)))
+        return set().union(*(_held_refs(v) for v in cast("list[object]", value)))
     return set()
 
 
@@ -399,14 +399,14 @@ def _mention_sources(body: str) -> dict[str, str]:
     return out
 
 
-def current_view(entity: Entity, schema: EntityType | None, graph: GraphReads, *, visibility: Visibility) -> dict[str, Any]:
+def current_view(entity: Entity, schema: EntityType | None, graph: GraphReads, *, visibility: Visibility) -> dict[str, object]:
     """The entity as a ``version_conflict`` carries it in ``details.current``: the read's
     shape, JSON-safe, so the caller redoes its edit without another read. An entity the
     caller may not see is its ref, level and version only: a write is not a read."""
     level = entity_level(entity, schema, graph)
     if not visibility.admits(level):
         return {"ref": entity.ref.anchor, "sensitivity": level_of(level), "meta": {"version": meta_of(entity).version}}
-    dumped: dict[str, Any] = entity_view(entity, schema, graph, section=sections.ALL, visibility=visibility).model_dump(mode="json")
+    dumped: dict[str, object] = entity_view(entity, schema, graph, section=sections.ALL, visibility=visibility).model_dump(mode="json")
     return dumped
 
 

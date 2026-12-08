@@ -65,7 +65,7 @@ def test_sources_without_a_url_do_not_collide(store: EntityStore) -> None:
 
 
 def test_meta_schema_refuses_a_unique_field_the_kind_lacks() -> None:
-    raw = {
+    raw: dict[str, object] = {
         "name": "s",
         "file_pattern": "S/{slug}.md",
         "id": {"type": "slug"},

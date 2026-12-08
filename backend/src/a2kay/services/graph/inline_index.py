@@ -15,7 +15,7 @@ the walk, like every other reference.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.link import Link, iter_links
 from a2kay.core.uri import inline_uri
@@ -38,7 +38,7 @@ class InlineItem:
     kind: str
     field: FieldSpec
     title: str
-    values: Mapping[str, Any]
+    values: Mapping[str, object]
     #: What the item is known by on its owner: ``#<id>`` when it authors one, else its
     #: key value (``<key> @ <at>`` when it states an ``at``). Its uri hashes this, and the owner → item edge is keyed by it.
     identity: str
@@ -53,7 +53,7 @@ def inline_fields(schema: EntityType | None) -> tuple[FieldSpec, ...]:
     return tuple(f for f in schema.fields if f.node_kind is not None and f.item_key is not None)
 
 
-def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any]) -> list[InlineItem]:
+def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, object]) -> list[InlineItem]:
     """Every well-formed inline item in ``fm``, one per identity.
 
     Defensive by design: a non-list field, a non-mapping item, or an item without a
@@ -71,7 +71,7 @@ def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any
         for entry in cast("Sequence[object]", raw):
             if not isinstance(entry, dict):
                 continue
-            values = cast("Mapping[str, Any]", entry)
+            values = cast("Mapping[str, object]", entry)
             title = values.get(key)
             if isinstance(title, Link):
                 title = title.stored  # an item keyed by a link is known by the link as stored
@@ -88,7 +88,7 @@ def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any
     return list(items.values())
 
 
-def link_values(fields: Sequence[FieldSpec], values: Mapping[str, Any]) -> Iterable[tuple[str, Link]]:
+def link_values(fields: Sequence[FieldSpec], values: Mapping[str, object]) -> Iterable[tuple[str, Link]]:
     """``(field name, link)`` for every link in one of ``fields``' link fields.
 
     Top level only: an inline item's links are its own node's edges. A value the file

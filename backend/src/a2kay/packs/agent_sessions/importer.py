@@ -14,19 +14,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from any_work import Failure, Item, Kind, State, Status, Work
 
 from a2kay.packs.agent_sessions.archive import archive_key
 from a2kay.packs.agent_sessions.codex import peek_originator, read_codex
-from a2kay.packs.agent_sessions.config import locator_for
+from a2kay.packs.agent_sessions.config import PackCtx, locator_for
 from a2kay.packs.agent_sessions.markers import latest_marker, snapshot_key
 from a2kay.packs.agent_sessions.projection import quote_links, render
 from a2kay.packs.agent_sessions.projects import project_for
 from a2kay.packs.agent_sessions.transcript import HUMAN_ENTRYPOINTS, peek_entrypoint, read_transcript
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from any_objectstore import ObjectStore
@@ -34,6 +35,31 @@ if TYPE_CHECKING:
     from a2kay.packs.agent_sessions.config import ArchiveConfig
     from a2kay.packs.agent_sessions.discover import Session
     from a2kay.packs.agent_sessions.transcript import Transcript
+
+
+class _HeldMeta(Protocol):
+    @property
+    def version(self) -> str: ...
+
+
+class Held(Protocol):
+    """The slice of a read conversation the importer uses."""
+
+    @property
+    def ref(self) -> str: ...
+    @property
+    def fields(self) -> Mapping[str, object]: ...
+    @property
+    def meta(self) -> _HeldMeta: ...
+
+
+class ImportCtx(PackCtx, Protocol):
+    """The slice of a job's ``ctx`` the import writes through (the pack names it rather than import the runtime's ``JobCtx``)."""
+
+    def read(self, *, ref: str, section: str | None = ...) -> Held: ...
+    def create(self, **kwargs: object) -> object: ...
+    def update(self, **kwargs: object) -> object: ...
+
 
 _KIND = "conversation"
 _MAX_CONSECUTIVE_FAILURES = 5
@@ -73,7 +99,7 @@ def import_key(session: Session) -> str:
     return f"import:{archive_key(session)}"
 
 
-def run_import(sessions: list[Session], *, ctx: Any, store: ObjectStore, config: ArchiveConfig, state_dir: Path) -> ImportReport:
+def run_import(sessions: list[Session], *, ctx: ImportCtx, store: ObjectStore, config: ArchiveConfig, state_dir: Path) -> ImportReport:
     """Import up to ``config.import_batch`` sessions, newest first. Safe to repeat and to kill."""
     assert config.store is not None  # noqa: S101 - the job returns "skipped" before this when no store is configured
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -113,7 +139,7 @@ def run_import(sessions: list[Session], *, ctx: Any, store: ObjectStore, config:
     return report
 
 
-def _import_one(ctx: Any, store: ObjectStore, config: ArchiveConfig, session: Session, report: ImportReport) -> str:
+def _import_one(ctx: ImportCtx, store: ObjectStore, config: ArchiveConfig, session: Session, report: ImportReport) -> str:
     """Make or update this session's conversation; returns the report counter it adds to."""
     transcript_file = session.files[0]
     peek, read = (peek_originator, read_codex) if session.source == "codex" else (peek_entrypoint, read_transcript)
@@ -134,19 +160,26 @@ def _import_one(ctx: Any, store: ObjectStore, config: ArchiveConfig, session: Se
     return _file(ctx, session, transcript, sha=marker.snapshot, locator=locator, project=project)
 
 
-def _file(ctx: Any, session: Session, transcript: Transcript, *, sha: str, locator: str, project: str | None) -> str:
+def _file(ctx: ImportCtx, session: Session, transcript: Transcript, *, sha: str, locator: str, project: str | None) -> str:
     started = _instant(transcript.first_human_at)
     channel = _channel(session, transcript)
     member = session.files[0].arcname
     body = render(transcript, channel=channel, locator=locator, member=member)
-    record = {"file": f"{sha}.tar.zst", "kind": "chat", "stored": False, "locator": locator, "sha256": sha, "produced_by": _RECORD_BY}
+    record: dict[str, object] = {
+        "file": f"{sha}.tar.zst",
+        "kind": "chat",
+        "stored": False,
+        "locator": locator,
+        "sha256": sha,
+        "produced_by": _RECORD_BY,
+    }
     ended = _iso(transcript.last_at or transcript.first_human_at)
     stem = started.strftime("%Y-%m-%d_%H-%M-%S") + "Z"
     for n in range(1, _SUFFIXES + 1):
         ref = f"conversation/{stem}" + ("" if n == 1 else f"-{n}")
         held = _read(ctx, ref)
         if held is None:
-            fields: dict[str, Any] = {
+            fields: dict[str, object] = {
                 "medium": "chat",
                 "channel": channel,
                 "thread": session.id,
@@ -173,9 +206,9 @@ def _channel(session: Session, transcript: Transcript) -> str:
     return "Claude Desktop" if transcript.entrypoint == "claude-desktop" else "Claude Code"
 
 
-def _update(ctx: Any, held: Any, record: dict[str, Any], ended: str, body: str) -> str:
+def _update(ctx: ImportCtx, held: Held, record: dict[str, object], ended: str, body: str) -> str:
     """The same conversation, fuller: its span contains the old one, its records keep every earlier snapshot."""
-    records = [dict(r) for r in cast("list[dict[str, Any]]", held.fields.get("records") or [])]
+    records = [dict(r) for r in cast("list[dict[str, object]]", held.fields.get("records") or [])]
     if any(r.get("sha256") == record["sha256"] for r in records):
         return "already_imported"
     kept_end = str(held.fields.get("ended_at") or "")
@@ -188,10 +221,10 @@ def _update(ctx: Any, held: Any, record: dict[str, Any], ended: str, body: str) 
     return "updated"
 
 
-def _read(ctx: Any, ref: str) -> Any:
+def _read(ctx: ImportCtx, ref: str) -> Held | None:
     try:
         # A body past 12 KB reads as a lead and an outline; its `~part` version would refuse the whole new body.
-        return cast("Any", ctx.read(ref=ref, section="*"))
+        return ctx.read(ref=ref, section="*")
     except Exception as exc:
         if getattr(exc, "code", None) == "not_found":
             return None

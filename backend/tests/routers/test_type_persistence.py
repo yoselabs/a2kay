@@ -9,13 +9,13 @@ truth (read/index still derive the type from the path).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core import frontmatter_io
 from a2kay.core.uri import ref as entity_ref
-from tests._helpers import latest, run
+from tests._helpers import as_sent, latest, run
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -40,9 +40,9 @@ def _rel(router: EntityRouter, ref: str) -> str:
         pytest.param("note", {"title": "Hello", "body": "hi"}, id="note"),
     ],
 )
-def test_create_persists_type_into_frontmatter(vault: Vault, type_: str, kwargs: dict[str, Any]) -> None:
+def test_create_persists_type_into_frontmatter(vault: Vault, type_: str, kwargs: dict[str, object]) -> None:
     router, layout = vault.entity_router(), vault.layout
-    out = run(router.create(type_=type_, **kwargs))
+    out = run(as_sent(router.create, type_=type_, **kwargs))
     fm = _fm(layout, _rel(router, out.ref))
     assert fm["type"] == type_
     assert "kind" not in fm

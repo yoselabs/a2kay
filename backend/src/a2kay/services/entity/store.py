@@ -30,7 +30,7 @@ tests, which is what lets a test about cardinality stop writing markdown.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
@@ -113,7 +113,7 @@ def refuse_handle(schema: EntityType, keys: Iterable[str]) -> None:
         )
 
 
-def duplicate_value(schema: EntityType, fields: Mapping[str, Any], held: Callable[[str, str], Iterable[str]], ref: EntityURI) -> None:
+def duplicate_value(schema: EntityType, fields: Mapping[str, object], held: Callable[[str, str], Iterable[str]], ref: EntityURI) -> None:
     """Refuse a value another entity of the kind already holds in a ``unique`` field.
 
     ``held(field, value)`` names the entities that hold it; the store answers from
@@ -223,7 +223,7 @@ class EntityStore(Protocol):
         *,
         id_: str | None = None,
         parent: EntityURI | None = None,
-        fields: Mapping[str, Any] = {},
+        fields: Mapping[str, object] = {},
         body: str | None = None,
         dry_run: bool = False,
     ) -> CreateOutcome:
@@ -239,13 +239,13 @@ class EntityStore(Protocol):
         self,
         ref: EntityURI,
         *,
-        fields: Mapping[str, Any] = {},
-        add: Mapping[str, Any] = {},
-        remove: Mapping[str, Any] = {},
+        fields: Mapping[str, object] = {},
+        add: Mapping[str, object] = {},
+        remove: Mapping[str, object] = {},
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
-        anchored: Mapping[str, Any] = {},
+        anchored: Mapping[str, object] = {},
         dry_run: bool = False,
     ) -> SaveOutcome:
         """Patch an entity's fields and body (``dry_run``: check, store nothing), as :func:`a2kay.core.field_patch.apply_patch` says.
@@ -275,7 +275,7 @@ class EntityStore(Protocol):
 
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None: ...
 
-    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, Any] = {}, body: str = "") -> OverlayOutcome: ...
+    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, object] = {}, body: str = "") -> OverlayOutcome: ...
 
     def attach(
         self,

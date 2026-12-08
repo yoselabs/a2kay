@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from a2kay.core.typed_errors import InvalidArgumentError
 
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
 
 
-def refuse_retired_fields(schema: EntityType | None, fields: Mapping[str, Any]) -> None:
+def refuse_retired_fields(schema: EntityType | None, fields: Mapping[str, object]) -> None:
     """Refuse a write that names a field the kind's file marks ``retired``; reading it is untouched."""
     for spec in schema.fields if schema is not None else ():
         if spec.retired is not None and spec.name in fields:
