@@ -22,7 +22,7 @@ from a2kay.packs.agent_sessions.archive import archive_key
 from a2kay.packs.agent_sessions.codex import peek_originator, read_codex
 from a2kay.packs.agent_sessions.config import PackCtx, locator_for
 from a2kay.packs.agent_sessions.markers import latest_marker, snapshot_key
-from a2kay.packs.agent_sessions.projection import quote_links, render
+from a2kay.packs.agent_sessions.projection import PROJECTION_VERSION, first_typed, quote_links, render
 from a2kay.packs.agent_sessions.projects import project_for
 from a2kay.packs.agent_sessions.transcript import HUMAN_ENTRYPOINTS, peek_entrypoint, read_transcript
 
@@ -51,6 +51,8 @@ class Held(Protocol):
     def fields(self) -> Mapping[str, object]: ...
     @property
     def meta(self) -> _HeldMeta: ...
+    @property
+    def body(self) -> str: ...
 
 
 class ImportCtx(PackCtx, Protocol):
@@ -76,6 +78,7 @@ class ImportReport:
     scanned: int = 0
     waiting: int = 0  # not archived yet; they are queued by a later run
     already_imported: int = 0
+    rewritten: int = 0  # filed by an older projection: body replaced, records untouched
     imported: int = 0
     updated: int = 0
     machine: int = 0  # driven by a program: archived, no conversation
@@ -89,6 +92,8 @@ class ImportReport:
                 self.imported += 1
             case "updated":
                 self.updated += 1
+            case "rewritten":
+                self.rewritten += 1
             case "machine":
                 self.machine += 1
             case _:
@@ -96,7 +101,11 @@ class ImportReport:
 
 
 def import_key(session: Session) -> str:
-    return f"import:{archive_key(session)}"
+    """The ledger row of one session state under the current projection: a new projection makes every row pending again.
+
+    Only a session's latest state is ever queued, so one updated twice between runs is still one row of work.
+    """
+    return f"import:{archive_key(session)}~{PROJECTION_VERSION}"
 
 
 def run_import(sessions: list[Session], *, ctx: ImportCtx, store: ObjectStore, config: ArchiveConfig, state_dir: Path) -> ImportReport:
@@ -210,7 +219,10 @@ def _update(ctx: ImportCtx, held: Held, record: dict[str, object], ended: str, b
     """The same conversation, fuller: its span contains the old one, its records keep every earlier snapshot."""
     records = [dict(r) for r in cast("list[dict[str, object]]", held.fields.get("records") or [])]
     if any(r.get("sha256") == record["sha256"] for r in records):
-        return "already_imported"
+        if held.body.strip() == body.strip():
+            return "already_imported"
+        ctx.update(ref=held.ref, version=held.meta.version, body=body)  # an older projection's body; the records are right
+        return "rewritten"
     kept_end = str(held.fields.get("ended_at") or "")
     fields = {
         "started_at": held.fields.get("started_at"),
@@ -233,8 +245,8 @@ def _read(ctx: ImportCtx, ref: str) -> Held | None:
 
 def _title(session: Session, transcript: Transcript, stem: str) -> str:
     """The person's first typed words (not injected hook text), plus the start time: the vault refuses two equal titles."""
-    typed = (t.text for t in transcript.turns if t.role == "owner" and not t.text.lstrip().startswith("<system-reminder>"))
-    first = next(typed, session.id)
+    turn = first_typed(transcript)
+    first = turn.text if turn else session.id
     line = quote_links(" ".join(first.split())).replace("|", "/")  # a title is plain text
     line = line if len(line) <= 80 else line[:77].rstrip() + "..."
     return f"{line} ({stem})"

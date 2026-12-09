@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from a2kay.packs.agent_sessions.projection import BODY_CHARS, render
 from a2kay.packs.agent_sessions.projects import normalise_remote, project_for
 from a2kay.packs.agent_sessions.transcript import peek_entrypoint, read_transcript
 
@@ -96,25 +95,6 @@ def test_a_line_cut_mid_write_is_skipped_not_fatal(tmp_path: Path) -> None:
     path.write_text(json.dumps(_user("kept")) + '\n{"type": "user", "mess', encoding="utf-8")
 
     assert [t.text for t in read_transcript(path).turns] == ["kept"]
-
-
-def test_the_projection_shows_offsets_and_defuses_wiki_links(tmp_path: Path) -> None:
-    path = _write(tmp_path / "s1.jsonl", [_user("see [[ghost/page]]"), _agent({"type": "text", "text": "ok"})])
-
-    body = render(read_transcript(path), channel="Claude Code", locator="s3://acme/snapshots/ab.tar.zst", member="projects/-x/s1.jsonl")
-
-    assert "s3://acme/snapshots/ab.tar.zst" in body
-    assert "**Owner** `@0`" in body
-    assert "[[" not in body
-
-
-def test_a_very_long_session_is_cut_with_a_note(tmp_path: Path) -> None:
-    path = _write(tmp_path / "s1.jsonl", [_user("x" * 1_900) for _ in range(BODY_CHARS // 1_900 + 20)])
-
-    body = render(read_transcript(path), channel="Claude Code", locator="file:///a", member="m")
-
-    assert len(body) <= BODY_CHARS + 200
-    assert "more turns are in the archive" in body
 
 
 def test_remotes_are_compared_by_host_and_path() -> None:

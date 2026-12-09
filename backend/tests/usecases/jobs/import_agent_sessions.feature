@@ -1,7 +1,7 @@
 @owner @scheduler @spec:job-runtime
 Feature: The owner reads the agent sessions they started as conversations
   After the archive job has stored a session, the bundled `import-agent-sessions` job files one conversation for it when a
-  person started it. A session a program drove is archived and files nothing. A session that grew updates the same
+  person started it. The body is a stub (the first typed message, the agent's first and last text replies) with the archive locator for the rest. A session a program drove is archived and files nothing. A session that grew updates the same
   conversation. Sessions of a working folder no project claims are listed in the job's output.
 
   Background:
@@ -57,6 +57,25 @@ Feature: The owner reads the agent sessions they started as conversations
     And the entity "conversation/2026-11-25_16-04-12Z" field "body" contains "Notes drafted."
 
   @bundled_jobs @subprocess
+  Scenario: A long session's conversation is a stub: first words, first reply, last reply, and the archive for the rest
+    Given the owner puts the file ".claude/projects/-work-acme/s-2.jsonl" in the home containing:
+      """
+      {"type": "user", "entrypoint": "cli", "cwd": "/work/acme", "timestamp": "2026-11-20T03:03:48.287Z", "message": {"role": "user", "content": "Fix the build"}}
+      {"type": "assistant", "timestamp": "2026-11-20T03:04:10.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Looking at the failing step."}]}}
+      {"type": "user", "timestamp": "2026-11-20T03:05:00.000Z", "message": {"role": "user", "content": "Try the linker flag"}}
+      {"type": "assistant", "timestamp": "2026-11-20T03:06:00.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "The linker flag did not help."}]}}
+      {"type": "assistant", "timestamp": "2026-11-20T03:07:00.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "The build is green now."}]}}
+      """
+    When the owner runs "a2kay admin run_job --name archive-agent-sessions"
+    And the owner runs "a2kay admin run_job --name import-agent-sessions"
+    Then the entity "conversation/2026-11-20_03-03-48Z" field "body" contains "Fix the build"
+    And the entity "conversation/2026-11-20_03-03-48Z" field "body" contains "Looking at the failing step."
+    And the entity "conversation/2026-11-20_03-03-48Z" field "body" contains "5 turns are in the archive"
+    And the entity "conversation/2026-11-20_03-03-48Z" field "body" contains "The build is green now."
+    And the entity "conversation/2026-11-20_03-03-48Z" field "body" does not contain "Try the linker flag"
+    And the entity "conversation/2026-11-20_03-03-48Z" field "body" does not contain "did not help"
+
+  @bundled_jobs @subprocess
   Scenario: A session a program drove files nothing
     Given the owner puts the file ".claude/projects/-work-acme/batch-1.jsonl" in the home containing:
       """
@@ -85,7 +104,7 @@ Feature: The owner reads the agent sessions they started as conversations
     And the owner runs "a2kay admin run_job --name import-agent-sessions"
     Then the last run of "import-agent-sessions" field "result.updated" is "1"
     And the entity "conversation/2026-11-20_03-03-48Z" field "fields.ended_at" is "2026-11-21T09:00:00Z"
-    And the entity "conversation/2026-11-20_03-03-48Z" field "body" contains "Now the release notes"
+    And the entity "conversation/2026-11-20_03-03-48Z" field "body" contains "2 turns are in the archive"
 
   @bundled_jobs @subprocess
   Scenario: Sessions of a folder no project claims are listed in the output
