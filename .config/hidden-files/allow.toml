@@ -1,0 +1,29 @@
+# Ignores, excludes and skip-headers that hide files from the lint and type gates, each with its reason (the format: blueprint/hidden_files.py).
+# Replaces .config/blind-spots/allow.toml: blueprint 0.40 dropped the blind-spots step. The three old entries (vault job copies, two
+# tools) hid files from that step's probe only and no longer hide anything.
+[allow]
+# pyrefly `project-excludes`
+"backend/**/__pycache__" = { reason = "compiled bytecode, no source" }
+"backend/**/.[!/.]*" = { reason = "hidden folders under backend/ (.venv, caches); none holds a2kay source" }
+
+# biome `files.includes` negations: vendored third-party bundles and their generated types
+"frontend/markdown-it.js" = { reason = "vendored markdown-it 14.1.0 bundle (ADR 0078 item 6), minified, not authored here; typed through markdown-it.d.ts (also a tsconfig exclude)" }
+"frontend/d3-force.js" = { reason = "vendored d3-force 3.0.0 bundle (ADR 0078 item 6), minified, not authored here; typed through d3-force.d.ts (also a tsconfig exclude)" }
+"frontend/openapi-fetch.js" = { reason = "vendored openapi-fetch 0.17.0, unchanged (the UI has no bundler)" }
+"frontend/api.d.ts" = { reason = "types generated from contract/ by `just contract`; regenerated, never hand-edited" }
+
+# biome `files.includes` does not reach: not JavaScript source (config, manifests, hand-written type stubs)
+"frontend/biome.json" = { reason = "tool config, no code" }
+"frontend/knip.json" = { reason = "tool config, no code" }
+"frontend/package.json" = { reason = "package manifest, no code" }
+"frontend/tsconfig.json" = { reason = "tool config, no code" }
+"frontend/gen/*" = { reason = "pnpm manifest and lockfile of the API-type generator, no code" }
+"frontend/d3-force.d.ts" = { reason = "hand-written type stub for the vendored d3-force bundle" }
+"frontend/markdown-it.d.ts" = { reason = "hand-written type stub for the vendored markdown-it bundle" }
+"frontend/openapi-fetch.d.ts" = { reason = "hand-written type stub for the vendored openapi-fetch" }
+"frontend/types.d.ts" = { reason = "hand-written shared type declarations, declarations only" }
+
+# tsconfig `exclude`
+"frontend/node_modules" = { reason = "installed packages" }
+"frontend/vitest.config.js" = { reason = "test-runner config, not shipped; runs under vitest's own types", until = 2027-06-09 }
+"frontend/tests" = { reason = "vitest files are linted by biome but not type-checked; the gap closes with the planned UI rewrite (new stack, strict TS)", until = 2027-06-09 }

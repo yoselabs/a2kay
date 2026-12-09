@@ -59,7 +59,17 @@ deps: install
 arch: install
     pnpm exec depcruise *.js --config .dependency-cruiser.cjs
 
-# vitest, headless, run once.
+# vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell.
 [group('gate')]
 test: install
-    pnpm exec vitest run --coverage
+    uv run --project ../backend python -I -m blueprint.node_test --coverage
+
+# The release gate's `test`: every vitest file, with the coverage floor.
+[group('gate')]
+test-all: install
+    uv run --project ../backend python -I -m blueprint.node_test --coverage --all
+
+# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows.
+[group('gate')]
+dep-audit:
+    uv run --project ../backend python -I -m blueprint.node_audit --repo ..
