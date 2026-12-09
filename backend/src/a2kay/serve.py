@@ -66,7 +66,7 @@ from a2kay.services.search.warm import make_search_warm_service, rerank_models
 from a2kay.services.search.warm import status as search_status
 from a2kay.transport import preimport
 from a2kay.transport.agent_surface import allowed_hosts
-from a2kay.transport.browser_guard import BrowserGuard
+from a2kay.transport.browser_guard import browser_guard
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
@@ -538,7 +538,7 @@ class HttpServer:
                 # The owner API and the UI answer ahead of `http`, so its Host/Origin protection never sees them:
                 # one guard in front of the whole port refuses a page from elsewhere (a2kay-qh19).
                 surfaces = UiStatic(ResponseOnceMiddleware(await owner_api(c, http)), ui_root())
-                publish(BrowserGuard(surfaces, self._hosts))
+                publish(browser_guard(surfaces, self._hosts))
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):
                     try:

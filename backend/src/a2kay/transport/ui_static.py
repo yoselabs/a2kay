@@ -4,7 +4,7 @@
 web link: it redirects to that entity in the page (a2kay-es7d). The bundle holds no vault data,
 only the code that asks for it; every read it makes goes to ``/v1/<verb>``
 (:mod:`a2kay.transport.owner_api`). Neither takes a token (ADR 0078): both sit behind
-:class:`~a2kay.transport.browser_guard.BrowserGuard`, which refuses a page from elsewhere.
+:func:`~a2kay.transport.browser_guard.browser_guard`, which refuses a page from elsewhere.
 
 Only the file kinds in :data:`TYPES` are served, and only from directly under ``root``: a
 ``..`` or a nested path is a 404, as is any file of another kind that sits in the folder.
