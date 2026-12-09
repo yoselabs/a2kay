@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from any_objectstore import LocalStore
 
+from a2kay.packs.agent_sessions import importer
 from a2kay.packs.agent_sessions.archive import run_archive
 from a2kay.packs.agent_sessions.config import ArchiveConfig, SourceEntry, StoreConfig
 from a2kay.packs.agent_sessions.discover import discover_sessions
@@ -45,11 +46,11 @@ class _Vault:
         ref = f"{type_}/{id_}"
         self.entities[ref] = SimpleNamespace(ref=ref, title=title, fields=dict(fields), body=body, meta=SimpleNamespace(version="v1"))
 
-    def update(self, *, ref: str, version: str, fields: dict[str, object], body: str) -> None:
+    def update(self, *, ref: str, version: str, body: str, fields: dict[str, object] | None = None) -> None:
         held = self.entities[ref]
         assert not version.endswith("~part"), "a whole body needs a whole read"
         assert version == held.meta.version
-        held.fields.update(fields)
+        held.fields.update(fields or {})
         held.body = body
         held.meta.version += "+"
         self.updates += 1
@@ -143,7 +144,7 @@ def test_a_codex_session_a_person_started_becomes_a_conversation_on_the_codex_ch
     assert str(conversation.fields["started_at"]).startswith("2026-11-25T16:04:12")
     assert conversation.fields["projects"] == ["[[project/acme]]"]
     assert "Draft the release notes" in conversation.body
-    assert "shell: ls -la" in conversation.body
+    assert "shell:" not in conversation.body  # tool calls stay in the archive
     assert "AGENTS.md" not in conversation.body  # injected context is not the person's turn
 
 
@@ -181,7 +182,7 @@ def test_a_grown_session_updates_the_same_conversation_and_keeps_every_snapshot(
     assert conversation.fields["ended_at"] == "2026-11-21T09:00:00Z"
     assert conversation.fields["started_at"] == "2026-11-20T03:03:48Z"
     assert len(conversation.fields["records"]) == 2
-    assert "second" in conversation.body
+    assert "2 turns are in the archive" in conversation.body
 
 
 def test_a_second_run_with_nothing_new_touches_nothing(tmp_path: Path) -> None:
@@ -270,3 +271,93 @@ def test_a_session_from_another_machine_is_not_matched_by_a_git_remote_of_this_o
     assert project_for(mapping, str(repo)) == "project/widgets"
     assert project_for(mapping, str(repo), local=False) is None
     assert project_for(mapping, "/home/robin/other/sub", local=False) == "project/other"
+
+
+def _agent_line(text: str, at: str) -> str:
+    return (
+        json.dumps({"type": "assistant", "timestamp": at, "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}})
+        + "\n"
+    )
+
+
+def _long_session(world: _World, sid: str = "s-1") -> Path:
+    return _session(
+        world.home,
+        sid,
+        _line("Fix the build", "2026-11-20T03:03:48Z"),
+        _agent_line("Looking at the failing step.", "2026-11-20T03:04:00Z"),
+        _line("middle question", "2026-11-20T03:05:00Z"),
+        _agent_line("middle answer", "2026-11-20T03:06:00Z"),
+        _agent_line("All green now.", "2026-11-20T03:07:00Z"),
+    )
+
+
+def test_the_conversation_body_is_a_stub_pointing_at_the_archive(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    _long_session(world)
+
+    world.run()
+
+    (conversation,) = world.vault.entities.values()
+    assert "Fix the build" in conversation.body
+    assert "All green now." in conversation.body
+    assert "middle" not in conversation.body
+    assert "5 turns are in the archive" in conversation.body
+    assert conversation.fields["records"][0]["locator"] in conversation.body
+
+
+def _stale(world: _World) -> dict[str, str]:
+    """Every conversation's body as an older projection left it: the whole transcript, not the stub."""
+    fresh = {ref: e.body for ref, e in world.vault.entities.items()}
+    for e in world.vault.entities.values():
+        e.body += "\n**Owner** `@999`\nthe whole old transcript\n"
+    return fresh
+
+
+def test_a_body_filed_by_an_older_projection_is_rewritten_once_with_its_records_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = _World(tmp_path)
+    _long_session(world)
+    monkeypatch.setattr(importer, "PROJECTION_VERSION", "p1")
+    world.run()
+    monkeypatch.undo()
+    (held,) = world.vault.entities.values()
+    records = list(held.fields["records"])
+    fresh = _stale(world)
+
+    first = world.run()
+    second = world.run()
+
+    assert {ref: e.body for ref, e in world.vault.entities.items()} == fresh
+    assert held.fields["records"] == records
+    assert (first.rewritten, first.updated, second.rewritten, world.vault.updates) == (1, 0, 0, 1)
+
+
+def test_every_conversation_of_an_older_projection_is_requeued_and_drains_by_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = _World(tmp_path)
+    for i in range(5):
+        _session(world.home, f"s-{i}", _line("Fix the build", f"2026-11-2{i}T03:03:48Z"), _agent_line("ok", f"2026-11-2{i}T03:04:00Z"))
+    monkeypatch.setattr(importer, "PROJECTION_VERSION", "p1")
+    world.run()
+    monkeypatch.undo()
+    _stale(world)
+    world.config = world.config.model_copy(update={"import_batch": 2})
+
+    reports = [world.run() for _ in range(4)]
+
+    assert [r.rewritten for r in reports] == [2, 2, 1, 0]
+    assert [r.remaining for r in reports] == [3, 1, 0, 0]
+    assert all("the whole old transcript" not in e.body for e in world.vault.entities.values())
+
+
+def test_a_session_updated_twice_between_runs_is_imported_once(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    path = _long_session(world)
+    world.run()
+    for stamp in ("2026-11-21T09:00:00Z", "2026-11-22T09:00:00Z"):
+        path.write_text(path.read_text() + _line("more", stamp), encoding="utf-8")
+
+    report = world.run()
+
+    assert (report.updated, report.imported, world.vault.updates) == (1, 0, 1)

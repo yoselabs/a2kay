@@ -1,8 +1,9 @@
 """The readable face of an archived session: the conversation entity's body.
 
-Owner and agent text, one line per tool call, each with the byte offset of its line in the transcript. Tool results,
-thinking and images are not here; the archive holds them. A very long session is cut at ``BODY_CHARS`` with a note, so the
-body stays something a person and a search index can use; the cut never loses data, only the view of it.
+A stub, not a transcript: the owner's first typed message, the agent's first text reply and its last text message, each
+with the byte offset of its line in the transcript, and the archive locator for everything between. A body is chunked and
+embedded, and a growing session would re-embed on every update, so the vault copy only finds and points; the archive keeps
+the whole conversation. Plain text cut from the transcript: no summary, no model call.
 """
 
 from __future__ import annotations
@@ -10,10 +11,14 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from a2kay.packs.agent_sessions.transcript import Transcript
+from a2kay.packs.agent_sessions.transcript import clip
 
-BODY_CHARS = 200_000
+if TYPE_CHECKING:
+    from a2kay.packs.agent_sessions.transcript import Transcript, Turn
+
+#: Bump when the body's shape changes: the importer folds it into its ledger key, so every conversation is rewritten once.
+PROJECTION_VERSION = "p2"
+STUB_CHARS = 1_500  # one shown message, cut here
 
 _OPEN_BRACKET_RUN = re.compile(r"\[(?=\[)")
 
@@ -21,6 +26,11 @@ _OPEN_BRACKET_RUN = re.compile(r"\[(?=\[)")
 def quote_links(text: str) -> str:
     """Make link markup inert: every ``[`` that another ``[`` follows gets a space, so ``[[[x]]`` cannot leave a ``[[`` behind."""
     return _OPEN_BRACKET_RUN.sub("[ ", text).replace("](", "] (")
+
+
+def first_typed(transcript: Transcript) -> Turn | None:
+    """The owner's first typed turn: injected hook text (a ``<system-reminder>``) is not typed."""
+    return next((t for t in transcript.turns if t.role == "owner" and not t.text.lstrip().startswith("<system-reminder>")), None)
 
 
 def render(transcript: Transcript, *, channel: str, locator: str, member: str) -> str:
@@ -31,22 +41,24 @@ def render(transcript: Transcript, *, channel: str, locator: str, member: str) -
         f"> Archive: {locator}. Offsets `@n` are bytes into `{member}` inside it.",
         "",
     ]
-    size = sum(len(line) + 1 for line in lines)
-    for index, turn in enumerate(transcript.turns):
-        block = _block(turn.role, turn.offset, turn.text, turn.at)
-        if size + len(block) > BODY_CHARS:
-            lines.append(f"_{len(transcript.turns) - index} more turns are in the archive._")
-            break
-        lines.append(block)
-        size += len(block) + 1
+    turns = transcript.turns
+    first = first_typed(transcript)
+    start = turns.index(first) if first else len(turns)
+    replies = [t for t in turns[start:] if t.role == "agent"]
+    head = [t for t in (first, replies[0] if replies else None) if t is not None]
+    last = replies[-1] if len(replies) > 1 else None
+    lines.extend(_block(t) for t in head)
+    hidden = len(turns) - len(head) - (last is not None)
+    if hidden:
+        lines.append(f"\n\u2026\n_{len(turns)} turns are in the archive._")
+    if last is not None:
+        lines.append(_block(last))
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _block(role: str, offset: int, text: str, at: str | None) -> str:
+def _block(turn: Turn) -> str:
     # Quoted text is someone's words, not this vault's links: a wiki link would dangle and a link to a file is no edge.
-    safe = quote_links(text)
-    if role == "tool":
-        return f"- `@{offset}` {safe}"
-    label = "Owner" if role == "owner" else "Agent"
-    stamp = f" {at}" if at and role == "owner" else ""
-    return f"\n**{label}** `@{offset}`{stamp}\n{safe}\n"
+    safe = quote_links(clip(turn.text, STUB_CHARS))
+    label = "Owner" if turn.role == "owner" else "Agent"
+    stamp = f" {turn.at}" if turn.at and turn.role == "owner" else ""
+    return f"\n**{label}** `@{turn.offset}`{stamp}\n{safe}\n"

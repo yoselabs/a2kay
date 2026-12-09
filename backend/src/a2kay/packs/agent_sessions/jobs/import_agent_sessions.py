@@ -1,9 +1,11 @@
 """import-agent-sessions: one conversation for each archived session a person started.
 
 The readable half of the agent-session archive (``archive-agent-sessions`` is the lossless half). A Claude Code or Claude
-Desktop session a person started becomes a ``conversation`` (medium chat, thread = the session id) whose body is the owner and
-agent text, one line per tool call, and a record that points at the archived snapshot. Sessions a program drove make none.
-A session that grew updates its conversation. Off until the config names a store; only archived sessions are imported.
+Desktop session a person started becomes a ``conversation`` (medium chat, thread = the session id) whose body is a stub: the
+owner's first message, the agent's first and last replies and the archive locator for the rest. A record points at the
+archived snapshot. A new projection version re-files every conversation once, ``import_batch`` at a time. Sessions a program
+drove make none. A session that grew updates its conversation. Off until the config names a store; only archived sessions
+are imported.
 """
 
 from __future__ import annotations
