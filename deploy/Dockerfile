@@ -70,11 +70,11 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     && uv pip sync --compile-bytecode /tmp/pylock.toml
 # The project layer: the source and the UI, then the project itself into the venv (editable: a .pth to
 # /app/backend/src, so this layer is the source and little else), with bytecode for the source only.
-# The backend sits at /app/backend and the frontend beside it, as in a checkout: ui_static.ui_root finds `../../frontend` from the code.
+# The backend sits at /app/backend and the frontend beside it, as in a checkout: ui_static.ui_root finds `../../frontend/dist` from the code.
 COPY backend/pyproject.toml backend/README.md /app/backend/
 COPY backend/src /app/backend/src
-# The owner web UI, its own top-level project: the editable install serves it from /app/frontend (ui_static.ui_root).
-COPY frontend /app/frontend
+# The owner web UI, its own top-level project: the editable install serves its committed build from /app/frontend/dist (ui_static.ui_root).
+COPY frontend/dist /app/frontend/dist
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     uv pip install --no-deps --editable /app/backend \

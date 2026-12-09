@@ -4,7 +4,7 @@ The one instructions file: there is no CLAUDE.md. Design docs live under `docs/`
 
 **Layout** (shelf ADR 0034): two code bases, each in its own folder, and the root holds only what is repo-wide.
 `backend/` is the Python stack (`pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`, `evals/`, `tools/contract`,
-`tools/shipped_kind_history`); `frontend/` is the web UI (plain ES modules, `package.json`, committed `style.css`). The root keeps
+`tools/shipped_kind_history`); `frontend/` is the web UI (a React app built by Vite, `package.json`, its build committed in `frontend/dist/`, ADR 0098). The root keeps
 `justfile`, `.config/` (tool config, ADR 0035), `blueprint.toml`, `docs/`, `contract/` (the file the two share, ADR 0093),
 `deploy/` (`Dockerfile`, `compose.yml`) and `tools/owner_install` + `packaging/`. In this file and in `docs/`, a bare `src/`,
 `tests/`, `evals/`, `pyproject.toml` or `uv.lock` means the one in `backend/`; `ui/` was renamed `frontend/`. Python commands run from
@@ -17,7 +17,7 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-just check    # beads-lint, then at once: blueprint secrets lint-changed typecheck deps test arch scripts ui-* images generated-contract generated-ui-css
+just check    # beads-lint, then at once: blueprint secrets lint-changed typecheck deps test arch scripts ui-* images generated-contract
 ```
 
 `just check` is blueprint's gate (shelf ADR 0033): every step at once, each into its own log, one timing line; no container, no

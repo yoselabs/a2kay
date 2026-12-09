@@ -48,6 +48,8 @@ coverage/
 # The lock folder of the ui-install recipe (a killed run can leave it).
 frontend/.node-install.lock/
 
-# `just build`: the frontend copied for the wheel (tools/build_static.py).
-frontend/dist/
+# The UI's committed Vite build is the one dist/ that is tracked (ADR 0098).
+!frontend/dist/
+
+# `just build`: the committed frontend build (frontend/dist/) copied for the wheel (tools/build_static.py).
 backend/src/a2kay/ui/

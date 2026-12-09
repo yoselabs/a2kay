@@ -1,15 +1,17 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "app.js",
-    "tests/**/*.test.js"
+    "src/main.tsx",
+    "tests/**/*.test.{ts,tsx}"
   ],
   "project": [
-    "*.js",
-    "tests/**/*.js"
+    "src/**/*.{ts,tsx,css}",
+    "tests/**/*.{ts,tsx}"
   ],
-  "ignore": [
-    "d3-force.js",
-    "openapi-fetch.js"
+  "compilers": {
+    "css": true
+  },
+  "ignoreDependencies": [
+    "@swc/core"
   ]
 }

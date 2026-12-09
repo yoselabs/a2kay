@@ -36,7 +36,9 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
    schemas; both are committed and a gate step regenerates and diffs them. Query hooks take their types from them. This
    extends ADR 0093 item 3: the contract's `schema.json` and samples stay, and the generated types are checked against
    them.
-6. **Routing** is TanStack Router. Entity links stay `/e/<kind>/<id>` (ADR 0089).
+6. **Routing** is TanStack Router with browser history under the base `/ui` (`/ui/palette`, `/ui/e/<kind>/<id>`). Entity links stay
+   `/e/<kind>/<id>` (ADR 0089) and redirect to `/ui/e/<kind>/<id>`; the server answers any `/ui/<route>` that is not a built file
+   with the page (history fallback).
 7. **Pages, in order**: a foundation page first, `/palette`, listing every component with its states; then three core pages:
    Overview (home: browse, recent, problems), Entity (fields, body, links, backlinks), and Work (the task board and the
    attention list as one page, replacing the separate Board and Triage views). The graph (with its play button) comes
@@ -65,3 +67,8 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
 ## History
 
 - 2026-12-09: owner decided in a grill. Amends ADR 0078 item 6 and ADR 0093 items 2, 4 and 8.
+- 2026-12-09: scaffold (a2kay-lsdg.1). TypeScript 7.0.2 is stable, so item 1's caveat no longer applies; dependency-cruiser cannot
+  read TypeScript 7, so it parses through `@swc/core` (`parser: "swc"`). Routes use browser history under `/ui` (owner, same day, over a first hash-history cut): `ui_static` falls back to the page for a
+  route, and the `/e/<kind>/<id>` redirect lands on `/ui/e/<kind>/<id>` (ADR 0089 amended). Vite `base` is `/ui/`. The build is flat (`index.html`, `app.js`,
+  `index.css`, no sub-folder), which `ui_static` and `tests/packaging/test_wheel_ui.py` rely on. zustand and valibot join with
+  the first code that uses them (zustand holds the theme); pnpm stays at 10.32.1.

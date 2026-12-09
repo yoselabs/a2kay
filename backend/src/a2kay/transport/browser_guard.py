@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING
 
 from fastmcp.server.http import HostOriginGuardMiddleware
 
+from a2kay.transport.ui_static import is_page_route
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -55,15 +57,20 @@ class BrowserGuard:
         await self._hosts(scope, receive, send)
 
 
-#: What a click from another site may open: the page, and an entity's web link.
+#: What a click from another site may open: the page and its routes (``/ui/e/...`` is where the web link's redirect lands, and a
+#: redirect keeps the initiator), and an entity's web link.
 _CLICKABLE = frozenset({"/", "/ui", "/ui/"})
 
 
 def _link_click(scope: Scope) -> bool:
-    """A top-level ``GET``/``HEAD`` navigation to the page or to ``/e/...``: what a link click sends, never a script's fetch."""
+    """A top-level ``GET``/``HEAD`` navigation to the page, a route of it or ``/e/...``: what a link click sends, not a fetch."""
     path: str = scope.get("path", "")
     mode = next((value.strip().lower() for name, value in scope.get("headers", ()) if name.lower() == b"sec-fetch-mode"), b"")
-    return scope.get("method") in {"GET", "HEAD"} and mode == b"navigate" and (path in _CLICKABLE or path.startswith("/e/"))
+    return (
+        scope.get("method") in {"GET", "HEAD"}
+        and mode == b"navigate"
+        and (path in _CLICKABLE or path.startswith("/e/") or is_page_route(path))
+    )
 
 
 def _cross_site(scope: Scope) -> bool:

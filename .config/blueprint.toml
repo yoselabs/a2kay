@@ -74,10 +74,12 @@ reason = "image build and homelab deploy on every push to main (ADR 0094); no ch
 decided_by = "owner"
 expires = 2027-05-28
 
-# The UI is a node folder below the root: blueprint renders it as the just module `frontend` (`frontend::lint`, ...).
+# The UI is a node folder below the root: blueprint renders it as the just module `frontend` (`frontend::lint`, ...). It is a React app
+# built by Vite (ADR 0098); the build is committed in `frontend/dist/` and `frontend::build-check` fails when it is stale.
 [[module]]
 path = "frontend"
 stack = "node"
+build = "frontend/dist"
 
 # The Python stack (ADR 0034). The MCP server is built through the shelf's mcp-bridge
 # (`fastmcp_server_from_components`), never a literal `FastMCP(` call, so blueprint's detection misses it:

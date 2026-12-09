@@ -20,7 +20,7 @@ git-synced vault config would give one instance's address to the other.
 ## Decision
 
 1. **A web link is `<base>/e/<kind>/<id>`.** The name is "web link" (CONTEXT.md already uses *link* for a link field's
-   value). `GET /e/<kind>/<id>` answers 307 to `/ui/#/e/<kind>/<id>`, under the proxy's prefix. An id outside
+   value). `GET /e/<kind>/<id>` answers 307 to `/ui/e/<kind>/<id>` (history routing, ADR 0098), under the proxy's prefix. An id outside
    `[A-Za-z0-9._-]` is 404, never a redirect, so a link needs no escaping (the write path already refuses such an id).
 2. **The base is one address per server, fixed at startup**: `A2KAY_WEB_URL` if set (the public address behind the operator's
    reverse proxy), else the address the server listens on (`http://127.0.0.1:<port>`; a wildcard bind becomes loopback).

@@ -1,0 +1,221 @@
+import { KindPill, Stamp } from "@/components/stamp";
+import { Status, type StatusValue } from "@/components/status";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Cap, Sheet, Tile } from "@/components/ui/surface";
+import { Tag } from "@/components/ui/tag";
+import { Section } from "./section";
+
+export function Loading() {
+  return (
+    <Section
+      id="loading"
+      index="14"
+      title="Loading"
+      note="Pressed-in bars that keep the height of what is coming, so nothing jumps."
+    >
+      <Tile className="max-w-xl">
+        <Cap>Loading</Cap>
+        <Skeleton />
+      </Tile>
+    </Section>
+  );
+}
+
+export function EmptyState() {
+  return (
+    <Section id="empty" index="15" title="Empty state" note="Say what is missing and what to do next, in one breath.">
+      <Tile className="empty max-w-xl">
+        <span aria-hidden className="stamp lg none">
+          +
+        </span>
+        <h4>No backlinks yet</h4>
+        <p>No entity links to this one. Backlinks appear when another entity mentions it.</p>
+        <Button>Browse entities</Button>
+      </Tile>
+    </Section>
+  );
+}
+
+const SPEC = [
+  ["Date", "12 Nov 2026"],
+  ["Time", "14:00, 52 min"],
+  ["Account", "Acme"],
+  ["Attendees", "Robin Vale, Mira Solen, Tobin Ashe"],
+  ["Words", "1,284"],
+  ["Updated", "13 Nov 2026, 09:12"],
+];
+
+const LINKS = [
+  { kind: "kind-c", title: "Freeze Contoso scope", rel: "decides" },
+  { kind: "kind-b", title: "Fabrikam onboarding", rel: "mentions" },
+  { kind: "kind-a", title: "Acme", rel: "about" },
+];
+const BACKLINKS = [
+  { kind: "kind-d", title: "Budget review", rel: "follows" },
+  { kind: "kind-e", title: "Renewal risk notes", rel: "cites" },
+];
+
+const KIND = "kind-d";
+
+function LinkList({ items }: { items: { kind: string; title: string; rel: string }[] }) {
+  return (
+    <ul className="linklist">
+      {items.map((l) => (
+        <li key={l.title}>
+          <Stamp kind={l.kind} />
+          <a href="/ui/palette">{l.title}</a>
+          <span className="rel">{l.rel}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function EntityHeader() {
+  return (
+    <Section
+      id="entity"
+      index="16"
+      title="Entity header"
+      note="Where a thing is introduced: stamp, kind and id, a serif title, a spec well, then the reading sheet beside its links."
+    >
+      <div className="grid gap-[14px] lg:grid-cols-12">
+        <Tile className="head lg:col-span-12">
+          <div>
+            <div className="top">
+              <Stamp kind={KIND} size="lg" />
+              <div>
+                <KindPill kind={KIND} />
+                <div className="id">{KIND}/quarterly-planning-call</div>
+              </div>
+            </div>
+            <h3 className="title">Quarterly planning call</h3>
+            <p className="lede">
+              Robin Vale walked the group through the Acme renewal and the Fabrikam onboarding slip. Scope for Contoso
+              is frozen until the data room opens.
+            </p>
+            <div className="row">
+              <Tag>planning</Tag>
+              <Tag>q4</Tag>
+              <Status value="on track" />
+            </div>
+          </div>
+          <dl className="spec">
+            {SPEC.map(([term, value]) => (
+              <div key={term} className="contents">
+                <dt>{term}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Tile>
+        <Sheet className="lg:col-span-8">
+          <h4 className="sh font-serif text-2xl leading-tight font-bold">Minutes</h4>
+          <p className="meta mt-1">Written by Robin Vale · 62 words · under a minute</p>
+          <div className="prose">
+            <div className="par">
+              <p>
+                Robin Vale opened with the Acme renewal. The draft contract is ready, but Acme asked for a twelve-month
+                term and for the support tier to be priced separately.
+              </p>
+              <aside className="gloss">
+                <div>
+                  <Stamp kind="kind-a" size="sm" />
+                  <span>
+                    <a href="/ui/palette">Acme</a>
+                    <small>mentioned</small>
+                  </span>
+                </div>
+              </aside>
+            </div>
+            <div className="par">
+              <p>
+                Fabrikam onboarding has slipped by two weeks. Mira Solen will write to their sponsor on Monday and
+                propose two dates.
+              </p>
+              <aside className="gloss">
+                <div>
+                  <Stamp kind="kind-b" size="sm" />
+                  <span>
+                    <a href="/ui/palette">Fabrikam onboarding</a>
+                    <small>mentioned</small>
+                  </span>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </Sheet>
+        <div className="grid content-start gap-[14px] lg:col-span-4">
+          <Tile>
+            <Cap count={LINKS.length}>Links</Cap>
+            <LinkList items={LINKS} />
+          </Tile>
+          <Tile>
+            <Cap count={BACKLINKS.length}>Backlinks</Cap>
+            <LinkList items={BACKLINKS} />
+          </Tile>
+          <div className="count">
+            <b>5</b>
+            <span>open tasks across Acme, Fabrikam and Contoso. One is blocked.</span>
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+const COLUMNS: {
+  title: string;
+  cards: { title: string; who: string; kind: string; status?: StatusValue; tag?: string }[];
+}[] = [
+  {
+    title: "Open",
+    cards: [
+      { title: "Send Acme renewal draft, both terms", who: "Robin Vale", kind: "kind-g", status: "due soon" },
+      { title: "Write to the Fabrikam sponsor", who: "Mira Solen", kind: "kind-g", tag: "q4" },
+    ],
+  },
+  {
+    title: "In progress",
+    cards: [
+      { title: "Read the Contoso data room, first batch", who: "Tobin Ashe", kind: "kind-g", status: "on track" },
+      { title: "Re-forecast the first-quarter budget", who: "Robin Vale", kind: "kind-g", status: "blocked" },
+    ],
+  },
+  {
+    title: "Done",
+    cards: [{ title: "Circulate the call minutes", who: "Mira Solen", kind: "kind-g", status: "closed" }],
+  },
+];
+
+export function BoardColumn() {
+  return (
+    <Section
+      id="board"
+      index="17"
+      title="Board column"
+      note="Pressed-in lanes of small raised cards, a stamp for the kind and a running count."
+    >
+      <div className="board">
+        {COLUMNS.map((c) => (
+          <div key={c.title} className="col">
+            <h3>
+              {c.title} <span>{c.cards.length}</span>
+            </h3>
+            {c.cards.map((card) => (
+              <div key={card.title} className="card">
+                <Stamp kind={card.kind} />
+                <b>{card.title}</b>
+                <div className="who">
+                  {card.who}
+                  {card.status ? <Status value={card.status} /> : <Tag>{card.tag}</Tag>}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}

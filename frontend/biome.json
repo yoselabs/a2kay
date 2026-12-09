@@ -4,23 +4,22 @@
     "enabled": false
   },
   "files": {
-    "includes": [
-      "*.js",
-      "*.cjs",
-      "tests/**/*.js",
-      "!markdown-it.js",
-      "!d3-force.js",
-      "!openapi-fetch.js",
-      "!api.d.ts"
-    ]
+    "includes": ["src/**", "tests/**", "*.ts", "*.cjs", "!api.d.ts", "!dist"]
   },
   "formatter": {
-    "enabled": false
-  },
-  "assist": {
-    "enabled": false
+    "enabled": true,
+    "indentStyle": "space",
+    "lineWidth": 120
   },
   "linter": {
     "enabled": true
+  },
+  "assist": {
+    "enabled": true
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   }
 }
