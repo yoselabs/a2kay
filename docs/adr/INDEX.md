@@ -102,6 +102,7 @@ the file holds the reasons, the rejected options and the history.
 - [0086](0086-an-ask-is-a-queue-that-waits-while-its-answer-is-empty.md) **An ask is a queue that waits while its answer is empty**: A ui.queue may wait while one field is empty (owner optional), so open asks show on Triage; ask gets an optional `on` datetime as its time.
 - [0089](0089-an-entitys-web-link-is-built-from-the-request-the-caller-made.md) **An entity's web link is a pattern the server states once, from its own address**: The connect-time instructions tell an agent to name each entity as `[type/id](<base>/e/type/id)`, the base fixed at startup; `/e/<kind>/<id>` redirects to the web UI.
 - [0093](0093-the-ui-and-the-backend-are-two-pieces-joined-by-a-contract.md) **The UI and the backend are two pieces joined by a contract**: The web UI (ui/) and the Python backend are two software pieces in one repository, each built, tested and gated alone, joined only by a committed contract (schema, sample responses, kind names); neither reads the other's source.
+- [0098](0098-the-web-ui-is-a-typed-react-app-built-by-vite-and-committed.md) **The web UI is a typed React app built by Vite, with its build committed**: The web UI is rewritten as a TypeScript React app (Vite, Tailwind, shadcn, TanStack Query and Router, Zustand, valibot) at the newest majors; its Vite build is committed and shipped in the wheel, still served as plain files by the Python process; the UI stays derived from the ontology, read-only, and typed from the contract's OpenAPI.
 
 ## storage
 

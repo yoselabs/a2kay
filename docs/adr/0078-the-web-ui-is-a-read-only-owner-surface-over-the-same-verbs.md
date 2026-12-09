@@ -47,7 +47,9 @@ and newly added entities.
   - *Transport*: no browser-facing HTTP surface exists, only `/healthz` and the MCP endpoints, and `api` is gated by
     a job lease token. A local HTTP surface over the `api` read verbs comes before any view (item 7: no token).
   Each gap is a verb or transport ticket ahead of its view.
-6. **The frontend is a static bundle with no build step, and its own project.** Plain ES modules, one HTML page and a few
+6. **Superseded 2026-12-09 by ADR 0098** (a typed React app built by Vite, its build committed and served as plain files).
+   What follows is the decision that held until then, kept for its reasons.
+   **The frontend is a static bundle with no build step, and its own project.** Plain ES modules, one HTML page and a few
    scripts and one stylesheet, no bundler; the browser loads the files as they are. The source is the top-level `ui/`
    project (ADR 0093), not `src/a2kay/`; the wheel carries the files, the server serves them at `/ui/`, and the page
    reads through `/api/<verb>`. A page's text (bodies, titles, fields) is always built as text nodes, never as HTML.
@@ -75,3 +77,4 @@ and newly added entities.
 - 2026-11-20 — item 6: the owner allowed a second vendored library, `d3-force` (live layout of the graph: Barnes-Hut repulsion a hand-rolled loop does not give), pinned and built once like `markdown-it`; zoom, pan, hulls and community detection are written by hand.
 - 2026-11-22 — item 6 amended (a2kay-bde0, ADR 0093): the UI moves from `src/a2kay/ui/` to its own top-level `ui/` project with its own tests and gate; `style.css` stays committed and served as plain files, but a stale one is now caught by the UI gate, and the Python test is dropped. Trigger: blueprint's node rows (types, tests, coverage, architecture, hooks) could not be met while Python tested the UI. Dropped: Python-driven node tests and a Python freshness check, since the Python gate cannot see UI coverage or types.
 - 2026-11-28 — folders renamed (shelf-a0sn, ADR 0093): the top-level `ui/` named in item 6 is now `frontend/`; the Python tree moved into `backend/`.
+- 2026-12-09 — item 6 superseded (ADR 0098): the owner moved the UI to a typed React stack built by Vite, with the build committed. Reason: hand-written DOM code rebuilt state, routing and server data in every page. Items 1-5 and 7 stand; item 7's guard becomes the shelf's `asgi-gate` `BrowserGuard`.

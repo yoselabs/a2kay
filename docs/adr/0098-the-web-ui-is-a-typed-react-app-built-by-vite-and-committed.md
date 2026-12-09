@@ -1,0 +1,67 @@
+---
+id: 0098
+title: The web UI is a typed React app built by Vite, with its build committed
+statement: The web UI is rewritten as a TypeScript React app (Vite, Tailwind, shadcn, TanStack Query and Router, Zustand, valibot) at the newest majors; its Vite build is committed and shipped in the wheel, still served as plain files by the Python process; the UI stays derived from the ontology, read-only, and typed from the contract's OpenAPI.
+concerns: [server, ui]
+status: accepted
+decided_by: owner
+updated: 2026-12-09
+---
+
+# 0098 — The web UI is a typed React app built by Vite, with its build committed
+
+## Context
+
+The UI was plain ES modules with no bundler (ADR 0078 item 6, ADR 0093 item 8). Its size and the views the owner wants
+(an overview, a work page, a graph, a component palette) outgrew hand-written DOM code: state, routing, server data and
+components were each rebuilt by hand. The owner chose a component stack over more plain JavaScript (2026-12-09, grill).
+The old UI is kept at the git tag `ui-legacy-plain-js`.
+
+## Decision
+
+1. **The stack**: React, Vite, Tailwind, shadcn, TanStack Query (server data), TanStack Router (routes), Zustand (UI
+   state), valibot (runtime schemas), TypeScript 7, pnpm. Every library at its newest stable major when the work starts;
+   versions are pinned exactly and listed in `frontend/package.json`. A library with no stable major yet (TypeScript 7)
+   uses the newest release that passes the gate; this ADR is amended when it settles.
+2. **The build is committed and shipped.** `vite build` writes `frontend/dist/`, which is committed. `just build` copies
+   it into the backend package, so the wheel carries it and the Python process serves it as plain files at `/ui/`
+   with no Node at runtime and no separate server. The UI gate rebuilds and fails on a diff (ADR 0093 item 4 applies
+   to the whole build, not only the stylesheet).
+3. **The UI stays derived from the ontology.** ADR 0082 is unchanged and is a hard rule: no script names an installed
+   kind; kinds, fields, relations and `ui:` hints come from `ontology_ui`. A hard-coded shape is allowed only for a page's
+   own layout (Overview, Entity, Work), never for a kind. The rule is revisited only if a page is shown impossible to
+   derive, with that page as the evidence.
+4. **Still read-only** (ADR 0078 items 3 and 4 stand). Nothing creates, updates or deletes.
+5. **The OpenAPI is the source of truth.** `contract/openapi.json` generates the TypeScript types and the valibot
+   schemas; both are committed and a gate step regenerates and diffs them. Query hooks take their types from them. This
+   extends ADR 0093 item 3: the contract's `schema.json` and samples stay, and the generated types are checked against
+   them.
+6. **Routing** is TanStack Router. Entity links stay `/e/<kind>/<id>` (ADR 0089).
+7. **Pages, in order**: a foundation page first, `/palette`, listing every component with its states; then three core pages:
+   Overview (home: browse, recent, problems), Entity (fields, body, links, backlinks), and Work (the task board and the
+   attention list as one page, replacing the separate Board and Triage views). The graph (with its play button) comes
+   after the core. The map page is dropped. Desktop first; a narrow layout comes later.
+8. **UI behaviour is tested as scenarios.** `.feature` files under `frontend/tests/` run through vitest-cucumber on
+   happy-dom inside `just check`, tests first, at the highest level that observes the behaviour (the rule of ADR 0047).
+   A real browser runs a few smoke checks outside the gate, as the evals do for models.
+9. **Browser security** (item 7 of ADR 0078) is the shelf's `asgi-gate` `BrowserGuard`, not a local module.
+10. **Gate**: blueprint's node module rows (`lint`, `types`, `deps`, `arch`, `test`, `dep-audit`, `build-check`) apply
+    unchanged; no override.
+
+## Why
+
+- A typed component stack gives state, routing, server data and components a tested home each, instead of a hand-written
+  copy in every page.
+- Committing the build keeps ADR 0093's property that the server serves plain files and runtime needs no npm.
+- Generating types from the OpenAPI makes a wire change fail the gate instead of a page.
+
+## Rejected
+
+- Keep plain ES modules: the cost is the one being paid, page after page.
+- A separate frontend server (Next, SSR): a second process and a second deploy for a read-only owner UI.
+- wouter as the router: a smaller API, but no typed route params or loaders, which the Query integration wants.
+- Hard-coding kind shapes in pages: breaks ADR 0082 and forks the UI from the ontology.
+
+## History
+
+- 2026-12-09: owner decided in a grill. Amends ADR 0078 item 6 and ADR 0093 items 2, 4 and 8.
