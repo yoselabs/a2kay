@@ -1,4 +1,4 @@
-import { ApiError } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/mutator";
 import { ApiErrorView } from "@/shared/components/api-error";
 import { KindPill, Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";

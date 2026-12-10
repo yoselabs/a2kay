@@ -1,6 +1,7 @@
-import { ApiError } from "@/shared/api/client";
-import { useOntologyUi } from "@/shared/api/ontology";
-import { useActivity, useInstanceInfo, useRecent } from "@/shared/api/reads";
+import { useAdminInstanceInfo } from "@/gen/api/admin/admin";
+import { useGraphActivity, useGraphRecent } from "@/gen/api/graph/graph";
+import { useOntologyUi } from "@/gen/api/ontology/ontology";
+import { ApiError } from "@/shared/api/mutator";
 import { ApiErrorView } from "@/shared/components/api-error";
 import { Block } from "@/shared/components/block";
 import { relativeTime } from "@/shared/lib/time";
@@ -18,9 +19,9 @@ const plural = (n: number, one: string, many: string) => `${COUNT.format(n)} ${n
 
 /** `<instance> · N entities in K kinds · last write <when>`: the parts the other reads have not delivered yet are left out. */
 function TitleLine({ now }: { now: Date }) {
-  const info = useInstanceInfo();
-  const activity = useActivity();
-  const recent = useRecent({ limit: RECENT });
+  const info = useAdminInstanceInfo();
+  const activity = useGraphActivity();
+  const recent = useGraphRecent({ limit: RECENT });
   return (
     <div className="sub">
       <Block query={info} label="Instance" lines={1}>
@@ -42,7 +43,7 @@ function TitleLine({ now }: { now: Date }) {
 
 function Browse({ now }: { now: Date }) {
   const ontology = useOntologyUi();
-  const activity = useActivity();
+  const activity = useGraphActivity();
   // The tiles need both reads: the kinds (what each is) and the counts (how many).
   const query = {
     data: ontology.data && activity.data ? ([ontology.data, activity.data] as const) : undefined,
@@ -68,7 +69,7 @@ function Browse({ now }: { now: Date }) {
 }
 
 function Pulse() {
-  const activity = useActivity();
+  const activity = useGraphActivity();
   return (
     <section aria-label="Last year">
       <h2 className="sec">
@@ -86,7 +87,7 @@ function Pulse() {
 }
 
 function Recent({ now }: { now: Date }) {
-  const recent = useRecent({ limit: RECENT });
+  const recent = useGraphRecent({ limit: RECENT });
   return (
     <section aria-label="Recent">
       <h2 className="sec">
@@ -102,8 +103,8 @@ function Recent({ now }: { now: Date }) {
 /** The home page: the shape of the vault, what moved lately, and whether anything is broken. Each block reads for itself. */
 export function OverviewPage() {
   const now = new Date();
-  const info = useInstanceInfo();
-  const reads = [useOntologyUi(), useActivity(), useRecent({ limit: RECENT }), info];
+  const info = useAdminInstanceInfo();
+  const reads = [useOntologyUi(), useGraphActivity(), useGraphRecent({ limit: RECENT }), info];
   const locked = reads.find((r) => r.error instanceof ApiError && r.error.code === "vault_locked");
   const empty = info.data?.node_count === 0;
   return (

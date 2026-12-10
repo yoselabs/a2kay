@@ -1,6 +1,6 @@
 # How the web UI gets its typed API client: options, 2026-12-10
 
-Status: adopted (2026-12-10): Orval 8.52.0 for schemas and types, hand-written client and hooks kept. Decision: [ADR 0100](../../adr/0100-generated-types-and-valibot-schemas-come-from-orval-not-hey-api.md).
+Status: adopted (2026-12-10): Orval 8.52.0 for schemas and types; hooks generated too from 2026-12-11 (ADR 0100, Hooks), through one hand-written validating mutator. Decision: [ADR 0100](../../adr/0100-generated-types-and-valibot-schemas-come-from-orval-not-hey-api.md).
 
 Question (owner): valibot feels weird; is there a better generator, an official TanStack Query one, GraphQL, gRPC or JSON-RPC?
 Facts below were read on 2026-12-10 from the npm registry, the GitHub API and the vendors' docs. "Untested" = no one ran it here.

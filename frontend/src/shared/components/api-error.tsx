@@ -1,5 +1,5 @@
 import type { ErrorComponentProps } from "@tanstack/react-router";
-import { ApiError } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/mutator";
 import { Button } from "@/shared/ui/button";
 import { Tile } from "@/shared/ui/surface";
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useDoctor, useHealth, useProblems } from "@/shared/api/reads";
+import { useAdminHealth, useAdminProblems } from "@/gen/api/admin/admin";
+import { useGraphDoctor } from "@/gen/api/graph/graph";
 import { Block, both } from "@/shared/components/block";
 import { Status } from "@/shared/components/status";
 import { Cap, Tile } from "@/shared/ui/surface";
@@ -9,7 +10,7 @@ const SHOWN = 10;
 
 /** The first findings of the doctor, read only when the owner opens a row (the doctor lints every file: O(vault)). */
 function Findings() {
-  const doctor = useDoctor(true);
+  const doctor = useGraphDoctor();
   return (
     <Block query={doctor} label="Findings" lines={3}>
       {(report) => {
@@ -64,8 +65,8 @@ function Rows({ rows }: { rows: ProblemRow[] }) {
 
 /** One line over the page when the Problems block holds something that needs a look; absent while everything is well (or unread). */
 export function ProblemBanner() {
-  const problems = useProblems();
-  const health = useHealth();
+  const problems = useAdminProblems();
+  const health = useAdminHealth();
   if (!problems.data || !health.data) return null;
   const trouble = troubled([
     ...vaultRows(health.data, problems.data),
@@ -89,8 +90,8 @@ export function ProblemBanner() {
 
 /** The Problems section: vault health, server and pipeline, each its own tile with its own read (`admin_problems`, `admin_health`). */
 export function ProblemsSection() {
-  const problems = useProblems();
-  const health = useHealth();
+  const problems = useAdminProblems();
+  const health = useAdminHealth();
   return (
     <section aria-label="Problems">
       <h2 className="sec" id="problems">

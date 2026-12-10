@@ -3,12 +3,13 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import * as v from "valibot";
-import { describe, expect, it } from "vitest";
-import * as schemas from "@/gen/valibot";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as schemas from "@/gen/valibot/index.valibot";
 import { calls, refusals, sample } from "../../contract";
+import { readThrough } from "./through-fetchers";
 
-const pascal = (call: string): string => call.replace(/(^|_)(\w)/g, (_, __, c: string) => c.toUpperCase());
-// Generated-schema naming lives in this one line: Orval writes the component name (`FindPage`) and `<Call>Response` for a reply.
+afterEach(() => vi.unstubAllGlobals());
+// A reply is read through its generated fetcher (`through-fetchers.ts`); a component (`FindPage`) is read by its name.
 const schema = (type: string): v.GenericSchema => {
   const found = (schemas as Record<string, unknown>)[type];
   if (!found) throw new Error(`no generated schema for ${type}`);
@@ -51,10 +52,8 @@ describe("generated schemas keep every key of the recorded replies", () => {
     expect(lostKeys(sample(call), result.output)).toEqual([]);
   });
 
-  it.each(calls())("reply %s parses and keeps every key", (call) => {
-    const result = v.safeParse(schema(`${pascal(call)}Response`), sample(call));
-    expect(result.issues).toBeUndefined();
-    expect(lostKeys(sample(call), result.output)).toEqual([]);
+  it.each(calls())("reply %s parses and keeps every key", async (call) => {
+    expect(lostKeys(sample(call), await readThrough(call))).toEqual([]);
   });
 
   it("a find row keeps the keys of its fields, a string or a list each", () => {

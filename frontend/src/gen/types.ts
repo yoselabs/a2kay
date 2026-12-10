@@ -1399,11 +1399,7 @@ export type GraphBacklinksParams = {
 
 export type GraphBacklinks200Item = { [key: string]: unknown };
 
-export type GraphBacklinksPost200Item = { [key: string]: unknown };
-
 export type GraphBrokenRefs200Item = { [key: string]: unknown };
-
-export type GraphBrokenRefsPost200Item = { [key: string]: unknown };
 
 export type GraphContainedInParams = {
   type: string;
@@ -1412,8 +1408,6 @@ export type GraphContainedInParams = {
 
 export type GraphContainedIn200Item = { [key: string]: unknown };
 
-export type GraphContainedInPost200Item = { [key: string]: unknown };
-
 export type GraphContainsParams = {
   type: string;
   id: string;
@@ -1421,8 +1415,6 @@ export type GraphContainsParams = {
 };
 
 export type GraphContains200Item = { [key: string]: unknown };
-
-export type GraphContainsPost200Item = { [key: string]: unknown };
 
 export type GraphEdgesParams = {
   edge_type: string;
@@ -1436,6 +1428,4 @@ export type GraphKindLinksParams = {
 };
 
 export type GraphPending200Item = { [key: string]: unknown };
-
-export type GraphPendingPost200Item = { [key: string]: unknown };
 

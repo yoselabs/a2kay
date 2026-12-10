@@ -7,7 +7,7 @@
 generated-contract:
     uv run --project backend python -I -m blueprint.generated contract
 
-# ui-api-types: what `pnpm --dir frontend install --frozen-lockfile --silent && GEN_OUT={out}/frontend/src/gen pnpm --dir frontend exec orval --config orval.config.ts` writes into a temp folder equals the committed frontend/src/gen.
+# ui-api-types: what `pnpm --dir frontend install --frozen-lockfile --silent && mkdir -p {out}/frontend/src/shared/api && cp frontend/src/shared/api/mutator.ts {out}/frontend/src/shared/api/ && GEN_OUT={out}/frontend/src/gen pnpm --dir frontend exec orval --config orval.config.ts` writes into a temp folder equals the committed frontend/src/gen.
 [group('gate')]
 generated-ui-api-types:
     uv run --project backend python -I -m blueprint.generated ui-api-types

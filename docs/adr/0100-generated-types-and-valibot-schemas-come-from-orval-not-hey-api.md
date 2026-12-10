@@ -1,11 +1,11 @@
 ---
 id: 0100
 title: Generated types and valibot schemas come from Orval, not hey-api
-statement: The UI's TypeScript types and valibot schemas are generated from contract/openapi.json by Orval 8.52.0 (pinned exactly, run from frontend/ on TypeScript 7, no second package); the client (apiGet, apiPost) and the query hooks stay hand-written and validate every reply through the generated schemas; the generated-keys test guards that no schema drops a key.
+statement: The UI's TypeScript types and valibot schemas are generated from contract/openapi.json by Orval 8.52.0 (pinned exactly, run from frontend/ on TypeScript 7, no second package); the query hooks are generated too (see Hooks), every reply validated through the generated schemas by one hand-written mutator; the generated-keys test guards that no schema drops a key.
 concerns: [ui]
 status: accepted
 decided_by: owner
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # 0100 — Generated types and valibot schemas come from Orval, not hey-api
@@ -71,7 +71,32 @@ The owner decided on 2026-12-10, after a spike, to replace it. Options and facts
 - Orval's `react-query` client with `runtimeValidation`, or hey-api's TanStack plugin: it replaces the hand-written client for
   a saving of under 150 lines, and changes the error type (`StandardSchemaError`).
 
+## Hooks (2026-12-11, a2kay-lsdg.22)
+
+Supersedes decision items 1 and 3 and the last Rejected line: Orval now also writes the TanStack Query hooks. Spike: scratch
+`spike-orval-hooks`, results in the bead.
+
+- **Config** (`frontend/orval.config.ts`): `client: "react-query"`, `httpClient: "fetch"`, `mode: "tags-split"` (one file per tag,
+  `src/gen/api/<tag>/<tag>.ts`; the valibot schemas stay one file, `src/gen/valibot/index.valibot.ts`; an area imports the tag it reads,
+  and unused hooks tree-shake), `override.mutator` (`apiFetch`) with `includeSchemaInArguments` and `fetch.runtimeValidation`,
+  `fetch.includeHttpResponseReturnType: false` (the hook returns the payload, not `{data, status, headers}`), `query.useQuery: true`
+  (the POST reads are queries), `query.options.staleTime` 15 s globally and 60 s for `graph_doctor` and `ontology_ui`, and
+  `useInfinite` on `graph_query` with the cursor in the body. A transformer drops the POST twin of every verb that has a GET (20 verbs).
+- **The mutator** (`shared/api/mutator.ts`, merges the old `apiGet`, `apiPost` and `ApiError`): parses the reply by the schema
+  Orval passes it; a reply that does not fit is a `ValiError`, a refusal an `ApiError` with the typed code, a non-envelope body an
+  `ApiError` `http_error`. It is required: Orval's own runtime validation throws `StandardSchemaError`, never `ValiError`, and
+  turns a 403 into a plain `Error` or an unthrown envelope, never `ApiError`.
+- **Hand-written** (`shared/api/reads.ts`): `useFinds` (`useQueries` over the generated `queryOptions`) and `useFindPages` (the generated
+  infinite hook with `initialPageParam` and `getNextPageParam`: Orval writes a configured `getNextPageParam` as a string).
+- **Gate**: `generated-ui-api-types` copies the mutator beside the temp folder before it runs, so the generated relative import matches.
+  `src/gen/**` stays out of Biome, knip and dependency-cruiser. The key-intact test now reads each recorded reply through its generated
+  fetcher, so it guards the schema as wired.
+- **Measured**: Orval had 68 stable 8.x releases in 11 months (5 to 13 a month), so the version stays pinned exactly and the output
+  committed. Generated hooks carry four overloads each: `src/gen/api` is about 4,000 lines. Bundle with the UI's hooks: +2.7 KB of
+  632 KB (gzip +0.9 KB). Query keys changed shape (`['POST', '/v1/graph_query', args]`); nothing asserts one.
+
 ## History
 
+- 2026-12-11: hooks added (a2kay-lsdg.22), see Hooks. Items 1 and 3 above are superseded by it.
 - 2026-12-10: owner decided after the spike (`docs/design/web-ui/api-contract-options-2026-12.md`). Replaces the generator of
   ADR 0098's history line for a2kay-lsdg.2; ADR 0098 item 5 stands.

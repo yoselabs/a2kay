@@ -10,14 +10,18 @@ export const ActivityResult = v.pipe(v.object({
   days: v.optional(v.record(v.string(), v.record(v.string(), v.pipe(v.number(), v.integer()))), {}),
   kinds: v.optional(v.record(v.string(), v.pipe(v.number(), v.integer())), {}),
   months: v.optional(v.record(v.string(), v.record(v.string(), v.pipe(v.number(), v.integer()))), {})
-}), v.description('The vault\'s shape for a dashboard: entities per kind, and per kind what happened per day (the last year) and per month.'))
+}), v.description('The vault\'s shape for a dashboard: entities per kind, and per kind what happened per day (the last year) and per month.'));
+export type ActivityResult = v.InferInput<typeof ActivityResult>;
+export type ActivityResultOutput = v.InferOutput<typeof ActivityResult>;
 
 export const AskLine = v.pipe(v.object({
   about: v.optional(v.array(v.string()), []),
   asked_by: v.optional(v.union([v.string(), v.null()]), null),
   id: v.optional(v.string()),
   question: v.optional(v.string())
-}), v.description('One open ask: a question from the system waiting for the owner\'s answer (asks).'))
+}), v.description('One open ask: a question from the system waiting for the owner\'s answer (asks).'));
+export type AskLine = v.InferInput<typeof AskLine>;
+export type AskLineOutput = v.InferOutput<typeof AskLine>;
 
 export const AsksSection = v.pipe(v.object({
   asks: v.optional(v.array(v.pipe(v.object({
@@ -28,7 +32,9 @@ export const AsksSection = v.pipe(v.object({
 }), v.description('One open ask: a question from the system waiting for the owner\'s answer (asks).'))), []),
   shown: v.optional(v.pipe(v.number(), v.integer()), 0),
   total: v.optional(v.pipe(v.number(), v.integer()), 0)
-}), v.description('Pending-question count at overview; explicit asks view lists a bounded complete page.\n\nAnswer with an update; the asker applies the answer and deletes the ask.'))
+}), v.description('Pending-question count at overview; explicit asks view lists a bounded complete page.\n\nAnswer with an update; the asker applies the answer and deletes the ask.'));
+export type AsksSection = v.InferInput<typeof AsksSection>;
+export type AsksSectionOutput = v.InferOutput<typeof AsksSection>;
 
 export const AttachmentInfo = v.pipe(v.object({
   media_type: v.optional(v.string()),
@@ -43,7 +49,9 @@ export const AttachmentInfo = v.pipe(v.object({
   role: v.optional(v.string()),
   sha256: v.optional(v.union([v.string(), v.null()]), null),
   size: v.pipe(v.number(), v.integer())
-}), v.description('One attachment of an entity, as a read shows it; ``attachment`` gets its bytes.\n``sha256`` is the recorded hash of its bytes, absent for an entry recorded before hashes.\n``projection`` is absent for a text file, which reads as itself.'))
+}), v.description('One attachment of an entity, as a read shows it; ``attachment`` gets its bytes.\n``sha256`` is the recorded hash of its bytes, absent for an entry recorded before hashes.\n``projection`` is absent for a text file, which reads as itself.'));
+export type AttachmentInfo = v.InferInput<typeof AttachmentInfo>;
+export type AttachmentInfoOutput = v.InferOutput<typeof AttachmentInfo>;
 
 export const AttachmentResult = v.pipe(v.object({
   bytes: v.optional(v.union([v.string(), v.null()]), null),
@@ -55,24 +63,32 @@ export const AttachmentResult = v.pipe(v.object({
   ref: v.optional(v.string()),
   size: v.optional(v.pipe(v.number(), v.integer()), 0),
   text: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('One attachment of ``ref``: its bytes, or with ``format="link"`` only its handle.\n\n``(ref, name)`` is the durable handle: it stays valid for a later ``attachment`` call\neven when the bytes are too large to cross the wire.'))
+}), v.description('One attachment of ``ref``: its bytes, or with ``format="link"`` only its handle.\n\n``(ref, name)`` is the durable handle: it stays valid for a later ``attachment`` call\neven when the bytes are too large to cross the wire.'));
+export type AttachmentResult = v.InferInput<typeof AttachmentResult>;
+export type AttachmentResultOutput = v.InferOutput<typeof AttachmentResult>;
 
 export const BodySize = v.pipe(v.object({
   chars: v.pipe(v.number(), v.integer()),
   lines: v.pipe(v.number(), v.integer())
-}), v.description('What ``read(ref, outline=true)`` says of a body\'s size instead of sending it (a2kay-6x01.5):\nits line count and its length in characters.'))
+}), v.description('What ``read(ref, outline=true)`` says of a body\'s size instead of sending it (a2kay-6x01.5):\nits line count and its length in characters.'));
+export type BodySize = v.InferInput<typeof BodySize>;
+export type BodySizeOutput = v.InferOutput<typeof BodySize>;
 
 export const BrokenRefRow = v.object({
   candidates: v.optional(v.array(v.string()), []),
   link_text: v.optional(v.union([v.string(), v.null()]), null),
   reason: v.optional(v.string(), 'not_found'),
   source_uri: v.optional(v.string())
-})
+});
+export type BrokenRefRow = v.InferInput<typeof BrokenRefRow>;
+export type BrokenRefRowOutput = v.InferOutput<typeof BrokenRefRow>;
 
 export const DiscoveryCall = v.pipe(v.object({
   args: v.optional(v.record(v.string(), v.union([v.string(), v.array(v.string())]))),
   tool: v.optional(v.literal('intro'), 'intro')
-}), v.description('An exact supported next call, rendered from one typed machine contract.'))
+}), v.description('An exact supported next call, rendered from one typed machine contract.'));
+export type DiscoveryCall = v.InferInput<typeof DiscoveryCall>;
+export type DiscoveryCallOutput = v.InferOutput<typeof DiscoveryCall>;
 
 export const CatalogCard = v.pipe(v.object({
   about: v.optional(v.string()),
@@ -80,7 +96,9 @@ export const CatalogCard = v.pipe(v.object({
   category: v.optional(v.picklist(['plugin', 'group', 'kind', 'aspect'])),
   name: v.optional(v.string()),
   next: v.optional(DiscoveryCall)
-}), v.description('One navigation choice, never evidence of stored personal data.'))
+}), v.description('One navigation choice, never evidence of stored personal data.'));
+export type CatalogCard = v.InferInput<typeof CatalogCard>;
+export type CatalogCardOutput = v.InferOutput<typeof CatalogCard>;
 
 export const CatalogPage = v.pipe(v.object({
   group: v.optional(v.union([v.string(), v.null()]), null),
@@ -94,21 +112,29 @@ export const CatalogPage = v.pipe(v.object({
   plugin: v.optional(v.union([v.string(), v.null()]), null),
   revision: v.optional(v.string()),
   total: v.pipe(v.number(), v.integer())
-}), v.description('A bounded branch with a revision-bound continuation.'))
+}), v.description('A bounded branch with a revision-bound continuation.'));
+export type CatalogPage = v.InferInput<typeof CatalogPage>;
+export type CatalogPageOutput = v.InferOutput<typeof CatalogPage>;
 
 export const ConstitutionSection = v.pipe(v.object({
   plugin_rules: v.optional(v.union([v.string(), v.null()]), null),
   vault_rules: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('The `global` rules `intro` sends (ingestion-constitution): the plugins\' brief, then the vault\'s own (ADR 0056).\n\nThe scoped rules are the write-time slice of `intro(kinds=[…])`; a2kay sends none of its own (ADR 0068).'))
+}), v.description('The `global` rules `intro` sends (ingestion-constitution): the plugins\' brief, then the vault\'s own (ADR 0056).\n\nThe scoped rules are the write-time slice of `intro(kinds=[…])`; a2kay sends none of its own (ADR 0068).'));
+export type ConstitutionSection = v.InferInput<typeof ConstitutionSection>;
+export type ConstitutionSectionOutput = v.InferOutput<typeof ConstitutionSection>;
 
 export const CopilotSection = v.pipe(v.object({
   text: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('Hand-authored KB conventions from `.a2kay/prompt.md`.'))
+}), v.description('Hand-authored KB conventions from `.a2kay/prompt.md`.'));
+export type CopilotSection = v.InferInput<typeof CopilotSection>;
+export type CopilotSectionOutput = v.InferOutput<typeof CopilotSection>;
 
 export const CountAt = v.pipe(v.object({
   checked_at: v.optional(v.string()),
   count: v.pipe(v.number(), v.integer())
-}), v.description('One number and when it was taken.'))
+}), v.description('One number and when it was taken.'));
+export type CountAt = v.InferInput<typeof CountAt>;
+export type CountAtOutput = v.InferOutput<typeof CountAt>;
 
 export const EdgeRow = v.pipe(v.object({
   edge_type: v.optional(v.string()),
@@ -116,7 +142,9 @@ export const EdgeRow = v.pipe(v.object({
   source_uri: v.optional(v.string()),
   target_uri: v.optional(v.union([v.string(), v.null()]), null),
   text: v.optional(v.string())
-}), v.description('One edge for ``graph.edges`` — opts items into page-tsv encoding.'))
+}), v.description('One edge for ``graph.edges`` — opts items into page-tsv encoding.'));
+export type EdgeRow = v.InferInput<typeof EdgeRow>;
+export type EdgeRowOutput = v.InferOutput<typeof EdgeRow>;
 
 export const EmbeddingCoverage = v.pipe(v.object({
   checked_at: v.optional(v.string()),
@@ -125,7 +153,9 @@ export const EmbeddingCoverage = v.pipe(v.object({
   percent: v.number(),
   skipped: v.pipe(v.number(), v.integer()),
   total: v.pipe(v.number(), v.integer())
-}), v.description('How much of the vault\'s text the search has embedded (``/healthz`` ``search.coverage``, ADR 0073).'))
+}), v.description('How much of the vault\'s text the search has embedded (``/healthz`` ``search.coverage``, ADR 0073).'));
+export type EmbeddingCoverage = v.InferInput<typeof EmbeddingCoverage>;
+export type EmbeddingCoverageOutput = v.InferOutput<typeof EmbeddingCoverage>;
 
 export const EntityMeta = v.pipe(v.object({
   aspects: v.optional(v.union([v.array(v.string()), v.null()]), null),
@@ -148,7 +178,9 @@ export const EntityMeta = v.pipe(v.object({
   truncated: v.optional(v.union([v.boolean(), v.null()]), null),
   updated: v.optional(v.union([v.string(), v.null()]), null),
   version: v.optional(v.string(), '')
-}), v.description('What the server keeps about an entity: never a field, never written as one.\n\n``version`` is what a later ``update`` passes; ``truncated`` says the body is its lead and an outline.'))
+}), v.description('What the server keeps about an entity: never a field, never written as one.\n\n``version`` is what a later ``update`` passes; ``truncated`` says the body is its lead and an outline.'));
+export type EntityMeta = v.InferInput<typeof EntityMeta>;
+export type EntityMetaOutput = v.InferOutput<typeof EntityMeta>;
 
 export const EntityRead = v.pipe(v.object({
   ancestors: v.optional(v.array(v.pipe(v.object({
@@ -213,7 +245,9 @@ export const EntityRead = v.pipe(v.object({
   title: v.optional(v.union([v.string(), v.null()]), null),
   type: v.optional(v.string(), ''),
   withheld_fields: v.optional(v.union([v.array(v.string()), v.null()]), null)
-}), v.description('One entity as ``read`` returns it, on every surface (mcp-wire-v2 D3, D19).\n\n``type`` and ``id`` are in the ``ref``: the wire leaves them out, and a read back takes them from it.\n``fields`` are the effective fields (defaults filled, a link as ``{ref, title}``),\nwithout ``title`` and without any server-owned key. ``ancestors`` is the containment\nchain, root first, the parent last. ``links`` lists up to 20 authored links in and\nout that no field shown holds (an outgoing link a field holds is read there, once); ``link_counts``\ntotals them per ``<dir>:<type>:<edge>`` when any was left out, and ``links_cut`` says how many rows the cap left out.\nA read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A\n``outline`` read is leaner still: the body\'s size and outline in place of the body.'))
+}), v.description('One entity as ``read`` returns it, on every surface (mcp-wire-v2 D3, D19).\n\n``type`` and ``id`` are in the ``ref``: the wire leaves them out, and a read back takes them from it.\n``fields`` are the effective fields (defaults filled, a link as ``{ref, title}``),\nwithout ``title`` and without any server-owned key. ``ancestors`` is the containment\nchain, root first, the parent last. ``links`` lists up to 20 authored links in and\nout that no field shown holds (an outgoing link a field holds is read there, once); ``link_counts``\ntotals them per ``<dir>:<type>:<edge>`` when any was left out, and ``links_cut`` says how many rows the cap left out.\nA read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A\n``outline`` read is leaner still: the body\'s size and outline in place of the body.'));
+export type EntityRead = v.InferInput<typeof EntityRead>;
+export type EntityReadOutput = v.InferOutput<typeof EntityRead>;
 
 export const EntityRow = v.pipe(v.object({
   alias: v.optional(v.union([v.string(), v.null()]), null),
@@ -247,7 +281,9 @@ export const EntityRow = v.pipe(v.object({
   when: v.optional(v.union([v.string(), v.null()]), null),
   when_source: v.optional(v.union([v.string(), v.null()]), null),
   withheld: v.optional(v.union([v.boolean(), v.null()]), null)
-}), v.description('One entity as ``find`` lists it: who it is, when it happened, and how it matched.\n\n``when`` is its domain time at its precision, with ``when_source`` ``created`` when the kind\ndeclares a time field and the entity\'s was empty; a kind with none has ``created`` for its time,\nwhich says nothing more. ``summary`` is the kind\'s declared one-line summary, without the fields\nheld at their default. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``\nopens) and ``related`` (at most three other hits of the query it links to; a neighbour the query did\nnot find is in the ``read``) are set when the query had ``text``; ``alias`` on a ``name`` row an alias\nfound. ``derived_from`` is the ref of the entity that holds an inline item.\n\n``type`` and ``id`` are in the ``ref``: a row never sends ``id``, and one read back (a job over the\nspoke) takes both from it. A ``compact`` row (``find(rows="compact")``, a2kay-6x01.5) is ``ref``,\n``title`` and ``status`` alone, with ``fields`` when columns were asked for and ``sensitivity`` on a\nstub. On a text query it also keeps ``type``, ``match`` and ``missing``, so a name row is told from a\nrelated one (a2kay-6x01.32).'))
+}), v.description('One entity as ``find`` lists it: who it is, when it happened, and how it matched.\n\n``when`` is its domain time at its precision, with ``when_source`` ``created`` when the kind\ndeclares a time field and the entity\'s was empty; a kind with none has ``created`` for its time,\nwhich says nothing more. ``summary`` is the kind\'s declared one-line summary, without the fields\nheld at their default. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``\nopens) and ``related`` (at most three other hits of the query it links to; a neighbour the query did\nnot find is in the ``read``) are set when the query had ``text``; ``alias`` on a ``name`` row an alias\nfound. ``derived_from`` is the ref of the entity that holds an inline item.\n\n``type`` and ``id`` are in the ``ref``: a row never sends ``id``, and one read back (a job over the\nspoke) takes both from it. A ``compact`` row (``find(rows="compact")``, a2kay-6x01.5) is ``ref``,\n``title`` and ``status`` alone, with ``fields`` when columns were asked for and ``sensitivity`` on a\nstub. On a text query it also keeps ``type``, ``match`` and ``missing``, so a name row is told from a\nrelated one (a2kay-6x01.32).'));
+export type EntityRow = v.InferInput<typeof EntityRow>;
+export type EntityRowOutput = v.InferOutput<typeof EntityRow>;
 
 export const ErrorEnvelope = v.pipe(v.object({
   code: v.string(),
@@ -256,13 +292,17 @@ export const ErrorEnvelope = v.pipe(v.object({
   hint: v.optional(v.union([v.string(), v.null()]), null),
   message: v.string(),
   retryable: v.boolean()
-}), v.description('The serialized form of an :class:`~a2effect.errors.AppError` on the wire (v2).\n\n`code` says what went wrong, `message` is the sentence, `hint` what to do next (or\nnull), `retryable` whether the same call can succeed unchanged or after a re-read, and\n`details` the facts to act on. The class name, the effect kind and the chained cause\nare not on the wire: the kind picks HTTP status and exit code, the cause is the\nserver\'s to log.'))
+}), v.description('The serialized form of an :class:`~a2effect.errors.AppError` on the wire (v2).\n\n`code` says what went wrong, `message` is the sentence, `hint` what to do next (or\nnull), `retryable` whether the same call can succeed unchanged or after a re-read, and\n`details` the facts to act on. The class name, the effect kind and the chained cause\nare not on the wire: the kind picks HTTP status and exit code, the cause is the\nserver\'s to log.'));
+export type ErrorEnvelope = v.InferInput<typeof ErrorEnvelope>;
+export type ErrorEnvelopeOutput = v.InferOutput<typeof ErrorEnvelope>;
 
 export const FacetValue = v.pipe(v.object({
   count: v.pipe(v.number(), v.integer()),
   title: v.optional(v.union([v.string(), v.null()]), null),
   value: v.optional(v.union([v.string(), v.null()]))
-}), v.description('One value and how many matches hold it; ``title`` names a link value\'s entity.'))
+}), v.description('One value and how many matches hold it; ``title`` names a link value\'s entity.'));
+export type FacetValue = v.InferInput<typeof FacetValue>;
+export type FacetValueOutput = v.InferOutput<typeof FacetValue>;
 
 export const Facets = v.pipe(v.object({
   field: v.optional(v.string()),
@@ -272,7 +312,9 @@ export const Facets = v.pipe(v.object({
   title: v.optional(v.union([v.string(), v.null()]), null),
   value: v.optional(v.union([v.string(), v.null()]))
 }), v.description('One value and how many matches hold it; ``title`` names a link value\'s entity.'))), [])
-}), v.description('Counts of the whole match set by one field (one of ``find(counts=[…])``).\n\n``truncated`` is set when more values exist than ``values`` lists: the counts of a\nsingle-valued field then add up to less than ``total``.'))
+}), v.description('Counts of the whole match set by one field (one of ``find(counts=[…])``).\n\n``truncated`` is set when more values exist than ``values`` lists: the counts of a\nsingle-valued field then add up to less than ``total``.'));
+export type Facets = v.InferInput<typeof Facets>;
+export type FacetsOutput = v.InferOutput<typeof Facets>;
 
 export const FindPage = v.pipe(v.object({
   counts: v.optional(v.union([v.array(v.pipe(v.object({
@@ -301,7 +343,9 @@ export const FindPage = v.pipe(v.object({
   withheld: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
   withheld_kinds: v.optional(v.union([v.record(v.string(), v.pipe(v.number(), v.integer())), v.null()]), null),
   words: v.optional(v.union([v.record(v.string(), v.pipe(v.number(), v.integer())), v.null()]), null)
-}), v.description('A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.\n\n``total`` counts the entities that match (with ``text``: the ``name`` and ``text`` rows).\n``related`` counts the ``related`` rows this page carries after them: similar entities\nfrom a capped pool, never a population, so never part of ``total``. ``withheld`` counts\nthe private matches left out because the call did not opt in; restricted ones are never\ncounted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in\nscope with entities that do not declare it, so none of theirs could match. ``filter``,\non a page that matched nothing (``total`` 0), says how each argument was read. ``semantic``,\non a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some\nnot yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.\n``rerank: warming`` says the related rows keep the fused order because serve is still loading the\nrerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row\nwas checked against the floor. ``weak`` counts the related rows the reranker rated under it; each is kept\nand marked ``weak: true`` (a2kay-ba8o.61).'))
+}), v.description('A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.\n\n``total`` counts the entities that match (with ``text``: the ``name`` and ``text`` rows).\n``related`` counts the ``related`` rows this page carries after them: similar entities\nfrom a capped pool, never a population, so never part of ``total``. ``withheld`` counts\nthe private matches left out because the call did not opt in; restricted ones are never\ncounted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in\nscope with entities that do not declare it, so none of theirs could match. ``filter``,\non a page that matched nothing (``total`` 0), says how each argument was read. ``semantic``,\non a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some\nnot yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.\n``rerank: warming`` says the related rows keep the fused order because serve is still loading the\nrerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row\nwas checked against the floor. ``weak`` counts the related rows the reranker rated under it; each is kept\nand marked ``weak: true`` (a2kay-ba8o.61).'));
+export type FindPage = v.InferInput<typeof FindPage>;
+export type FindPageOutput = v.InferOutput<typeof FindPage>;
 
 export const ItemRefusal = v.pipe(v.object({
   code: v.optional(v.string()),
@@ -309,17 +353,23 @@ export const ItemRefusal = v.pipe(v.object({
   hint: v.optional(v.union([v.string(), v.null()]), null),
   message: v.optional(v.string()),
   ref_as: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('One batch item that was not written: the refusal a single ``create`` of it would have\nreturned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed.'))
+}), v.description('One batch item that was not written: the refusal a single ``create`` of it would have\nreturned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed.'));
+export type ItemRefusal = v.InferInput<typeof ItemRefusal>;
+export type ItemRefusalOutput = v.InferOutput<typeof ItemRefusal>;
 
 export const FindBatchResult = v.pipe(v.object({
   results: v.optional(v.array(v.union([FindPage, ItemRefusal])))
-}), v.description('What ``find(queries=…)`` returns: one entry per question, in the order sent: the question\'s\n:class:`FindPage`, or its :class:`ItemRefusal`.'))
+}), v.description('What ``find(queries=…)`` returns: one entry per question, in the order sent: the question\'s\n:class:`FindPage`, or its :class:`ItemRefusal`.'));
+export type FindBatchResult = v.InferInput<typeof FindBatchResult>;
+export type FindBatchResultOutput = v.InferOutput<typeof FindBatchResult>;
 
 export const GroupLine = v.pipe(v.object({
   about: v.optional(v.union([v.string(), v.null()]), null),
   group: v.optional(v.string()),
   kinds: v.optional(v.string())
-}), v.description('One group of kinds on the first screen: its word, what it is for, and the kinds\' names (space-separated, no more).'))
+}), v.description('One group of kinds on the first screen: its word, what it is for, and the kinds\' names (space-separated, no more).'));
+export type GroupLine = v.InferInput<typeof GroupLine>;
+export type GroupLineOutput = v.InferOutput<typeof GroupLine>;
 
 export const HealthResult = v.object({
   code_format: v.optional(v.pipe(v.number(), v.integer()), 0),
@@ -342,7 +392,9 @@ export const HealthResult = v.object({
   types_registered: v.pipe(v.number(), v.integer()),
   vault_format: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
   vault_writable: v.boolean()
-})
+});
+export type HealthResult = v.InferInput<typeof HealthResult>;
+export type HealthResultOutput = v.InferOutput<typeof HealthResult>;
 
 export const HistoryReport = v.pipe(v.object({
   alerts: v.optional(v.array(v.string()), []),
@@ -356,25 +408,33 @@ export const HistoryReport = v.pipe(v.object({
   synced_at: v.optional(v.union([v.string(), v.null()]), null),
   tracked: v.optional(v.boolean(), false),
   unpushed: v.optional(v.pipe(v.number(), v.integer()), 0)
-}), v.description('The vault\'s history, as the operator sees it (server-owned-history D18, D29).\n\n``state`` is what the serve process last reported: ``ok``, ``pending`` (commits\nwaiting for the push delay), ``offline``, ``auth``, ``conflict`` (the knowledge base is\nlocked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a\nmerge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server\nhas reported.\n``alerts`` are what a human must act on. Identity is not reported: the server supplies\none per commit, so a missing git user never stops history.'))
+}), v.description('The vault\'s history, as the operator sees it (server-owned-history D18, D29).\n\n``state`` is what the serve process last reported: ``ok``, ``pending`` (commits\nwaiting for the push delay), ``offline``, ``auth``, ``conflict`` (the knowledge base is\nlocked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a\nmerge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server\nhas reported.\n``alerts`` are what a human must act on. Identity is not reported: the server supplies\none per commit, so a missing git user never stops history.'));
+export type HistoryReport = v.InferInput<typeof HistoryReport>;
+export type HistoryReportOutput = v.InferOutput<typeof HistoryReport>;
 
 export const PendingPaths = v.pipe(v.object({
   refused: v.optional(v.array(v.string()), []),
   too_large: v.optional(v.array(v.string()), []),
   tracked: v.optional(v.array(v.string()), []),
   untracked: v.optional(v.array(v.string()), [])
-}), v.description('What is in the vault but not yet in history, by why: ``tracked`` and ``untracked``\nwait for a commit (the watcher, the daily sweep); ``too_large`` and ``refused`` never\nenter history on their own.'))
+}), v.description('What is in the vault but not yet in history, by why: ``tracked`` and ``untracked``\nwait for a commit (the watcher, the daily sweep); ``too_large`` and ``refused`` never\nenter history on their own.'));
+export type PendingPaths = v.InferInput<typeof PendingPaths>;
+export type PendingPathsOutput = v.InferOutput<typeof PendingPaths>;
 
 export const HistoryStatusResult = v.object({
   history: v.optional(HistoryReport),
   pending: v.optional(PendingPaths)
-})
+});
+export type HistoryStatusResult = v.InferInput<typeof HistoryStatusResult>;
+export type HistoryStatusResultOutput = v.InferOutput<typeof HistoryStatusResult>;
 
 export const InlineCount = v.object({
   count: v.pipe(v.number(), v.integer()),
   field: v.optional(v.string()),
   kind: v.optional(v.string())
-})
+});
+export type InlineCount = v.InferInput<typeof InlineCount>;
+export type InlineCountOutput = v.InferOutput<typeof InlineCount>;
 
 export const InstanceInfo = v.object({
   derived_root: v.optional(v.string()),
@@ -382,7 +442,9 @@ export const InstanceInfo = v.object({
   node_count: v.pipe(v.number(), v.integer()),
   types: v.optional(v.array(v.string()), []),
   vault_root: v.optional(v.string())
-})
+});
+export type InstanceInfo = v.InferInput<typeof InstanceInfo>;
+export type InstanceInfoOutput = v.InferOutput<typeof InstanceInfo>;
 
 export const KindField = v.pipe(v.object({
   classes: v.optional(v.union([v.record(v.string(), v.array(v.string())), v.null()]), null),
@@ -398,7 +460,9 @@ export const KindField = v.pipe(v.object({
   required_when: v.optional(v.union([v.array(v.string()), v.null()]), null),
   set: v.optional(v.union([v.boolean(), v.null()]), null),
   type: v.optional(v.string())
-}), v.description('One field of a kind as ``intro(kinds=[…])`` shows it.\n\nA link field\'s ``type`` spells the kinds it accepts; an inline kind shows as a field whose\n``fields`` are the inline kind\'s own.'))
+}), v.description('One field of a kind as ``intro(kinds=[…])`` shows it.\n\nA link field\'s ``type`` spells the kinds it accepts; an inline kind shows as a field whose\n``fields`` are the inline kind\'s own.'));
+export type KindField = v.InferInput<typeof KindField>;
+export type KindFieldOutput = v.InferOutput<typeof KindField>;
 
 export const KindStructure = v.pipe(v.object({
   aspects: v.optional(v.union([v.array(v.pipe(v.object({
@@ -470,7 +534,9 @@ export const KindStructure = v.pipe(v.object({
   time: v.optional(v.union([v.array(v.string()), v.null()]), null),
   unique: v.optional(v.union([v.array(v.string()), v.null()]), null),
   when_to_use: v.optional(v.string(), '')
-}), v.description('One kind\'s whole contract: what ``intro(kinds=[…])`` returns, every rule a write of it applies\n(ADR 0052). ``aspects`` are the ones that may attach to it; ``constitution`` the vault\'s rule\nsections whose heading is a field of the kind.'))
+}), v.description('One kind\'s whole contract: what ``intro(kinds=[…])`` returns, every rule a write of it applies\n(ADR 0052). ``aspects`` are the ones that may attach to it; ``constitution`` the vault\'s rule\nsections whose heading is a field of the kind.'));
+export type KindStructure = v.InferInput<typeof KindStructure>;
+export type KindStructureOutput = v.InferOutput<typeof KindStructure>;
 
 export const IntroResult = v.pipe(v.object({
   asks: v.optional(v.union([v.pipe(v.object({
@@ -611,12 +677,16 @@ export const IntroResult = v.pipe(v.object({
   status: v.optional(v.picklist(['ok', 'fallback', 'missing']), 'missing'),
   text: v.optional(v.union([v.string(), v.null()]), null)
 }), v.description('Owner context from the authored profile or an unambiguous self-tagged person.')), v.null()]), null)
-}), v.description('A bounded catalog page, one explicit view, or kind contracts (ADR 0068).\n\nIn a batch, each kind\'s shared-field indexes refer to this result\'s field definitions.\nA continuation is an exact typed call; it never implicitly expands unrelated views.'))
+}), v.description('A bounded catalog page, one explicit view, or kind contracts (ADR 0068).\n\nIn a batch, each kind\'s shared-field indexes refer to this result\'s field definitions.\nA continuation is an exact typed call; it never implicitly expands unrelated views.'));
+export type IntroResult = v.InferInput<typeof IntroResult>;
+export type IntroResultOutput = v.InferOutput<typeof IntroResult>;
 
 export const JobStates = v.pipe(v.object({
   checked_at: v.optional(v.string()),
   states: v.optional(v.record(v.string(), v.pipe(v.number(), v.integer())), {})
-}), v.description('The jobs counted by the state of their last run: ``success``, ``failed``, ``timed-out`` (as the run history says),\n``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job).'))
+}), v.description('The jobs counted by the state of their last run: ``success``, ``failed``, ``timed-out`` (as the run history says),\n``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job).'));
+export type JobStates = v.InferInput<typeof JobStates>;
+export type JobStatesOutput = v.InferOutput<typeof JobStates>;
 
 export const JobStatusReport = v.object({
   duration_ms: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
@@ -625,7 +695,9 @@ export const JobStatusReport = v.object({
   name: v.optional(v.string()),
   result: v.optional(v.unknown(), null),
   status: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type JobStatusReport = v.InferInput<typeof JobStatusReport>;
+export type JobStatusReportOutput = v.InferOutput<typeof JobStatusReport>;
 
 export const JobSummary = v.object({
   llm_model: v.optional(v.union([v.string(), v.null()]), null),
@@ -638,7 +710,9 @@ export const JobSummary = v.object({
   timeout_seconds: v.optional(v.pipe(v.number(), v.integer()), 300),
   triggers: v.optional(v.array(v.string()), []),
   valid: v.boolean()
-})
+});
+export type JobSummary = v.InferInput<typeof JobSummary>;
+export type JobSummaryOutput = v.InferOutput<typeof JobSummary>;
 
 export const KindAspect = v.pipe(v.object({
   fields: v.optional(v.array(v.pipe(v.object({
@@ -658,12 +732,16 @@ export const KindAspect = v.pipe(v.object({
 }), v.description('One field of a kind as ``intro(kinds=[…])`` shows it.\n\nA link field\'s ``type`` spells the kinds it accepts; an inline kind shows as a field whose\n``fields`` are the inline kind\'s own.'))), []),
   guidance: v.optional(v.union([v.string(), v.null()]), null),
   name: v.optional(v.string())
-}), v.description('An aspect that may attach to a kind: a plugin\'s fields on its entities, named with the plugin\'s prefix.\n\nWriting any of ``fields`` attaches the aspect and clearing the last detaches it (ADR 0042 item 11).'))
+}), v.description('An aspect that may attach to a kind: a plugin\'s fields on its entities, named with the plugin\'s prefix.\n\nWriting any of ``fields`` attaches the aspect and clearing the last detaches it (ADR 0042 item 11).'));
+export type KindAspect = v.InferInput<typeof KindAspect>;
+export type KindAspectOutput = v.InferOutput<typeof KindAspect>;
 
 export const KindBody = v.pipe(v.object({
   empty_when: v.optional(v.union([v.array(v.string()), v.null()]), null),
   policy: v.optional(v.string())
-}), v.description('What a kind\'s body is for (ADR 0052): ``policy`` expected|none|optional|derived, and the\nstates in which an ``expected`` body may stay empty (``status: refused with refused_because``).'))
+}), v.description('What a kind\'s body is for (ADR 0052): ``policy`` expected|none|optional|derived, and the\nstates in which an ``expected`` body may stay empty (``status: refused with refused_because``).'));
+export type KindBody = v.InferInput<typeof KindBody>;
+export type KindBodyOutput = v.InferOutput<typeof KindBody>;
 
 export const KindFilter = v.pipe(v.object({
   class_operators: v.optional(v.union([v.string(), v.null()]), null),
@@ -672,12 +750,16 @@ export const KindFilter = v.pipe(v.object({
   name: v.optional(v.string()),
   operators: v.optional(v.string(), '= !='),
   type: v.optional(v.string())
-}), v.description('An actual query predicate: space-separated operators, enum values and applicable classes.'))
+}), v.description('An actual query predicate: space-separated operators, enum values and applicable classes.'));
+export type KindFilter = v.InferInput<typeof KindFilter>;
+export type KindFilterOutput = v.InferOutput<typeof KindFilter>;
 
 export const KindLink = v.pipe(v.object({
   kind: v.optional(v.string()),
   when_to_use: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('A kind this one sits under, or one it holds, with when to reach for it.'))
+}), v.description('A kind this one sits under, or one it holds, with when to reach for it.'));
+export type KindLink = v.InferInput<typeof KindLink>;
+export type KindLinkOutput = v.InferOutput<typeof KindLink>;
 
 export const KindLinksResult = v.pipe(v.object({
   alone: v.optional(v.record(v.string(), v.pipe(v.number(), v.integer())), {}),
@@ -686,13 +768,17 @@ export const KindLinksResult = v.pipe(v.object({
   source: v.optional(v.string()),
   target: v.optional(v.string())
 }), v.description('References from one kind to another: how many point from ``source`` entities to ``target`` ones (inline items as their file).'))), [])
-}), v.description('The vault\'s map for the owner: every pair of kinds that reference each other, with the number of references.'))
+}), v.description('The vault\'s map for the owner: every pair of kinds that reference each other, with the number of references.'));
+export type KindLinksResult = v.InferInput<typeof KindLinksResult>;
+export type KindLinksResultOutput = v.InferOutput<typeof KindLinksResult>;
 
 export const KindPair = v.pipe(v.object({
   count: v.pipe(v.number(), v.integer()),
   source: v.optional(v.string()),
   target: v.optional(v.string())
-}), v.description('References from one kind to another: how many point from ``source`` entities to ``target`` ones (inline items as their file).'))
+}), v.description('References from one kind to another: how many point from ``source`` entities to ``target`` ones (inline items as their file).'));
+export type KindPair = v.InferInput<typeof KindPair>;
+export type KindPairOutput = v.InferOutput<typeof KindPair>;
 
 export const LinkRow = v.pipe(v.object({
   children: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
@@ -702,19 +788,25 @@ export const LinkRow = v.pipe(v.object({
   sensitivity: v.optional(v.union([v.picklist(['private', 'restricted']), v.null()]), null),
   text: v.optional(v.union([v.string(), v.null()]), null),
   title: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('One authored link of a read entity (mcp-wire-v2 D19).\n\n``dir`` is ``out`` for a link the entity holds, ``in`` for one held to it. ``edge`` is\nthe link field\'s name, or ``mention`` for a body wikilink. ``ref`` is null while the\nlink waits for its target; ``title`` is then the text as written. ``text`` is a\nmention\'s wikilink source, so a client matches each body link to its row (the agent wire leaves it out\nwhere it is the ref and a label, which the body holds).'))
+}), v.description('One authored link of a read entity (mcp-wire-v2 D19).\n\n``dir`` is ``out`` for a link the entity holds, ``in`` for one held to it. ``edge`` is\nthe link field\'s name, or ``mention`` for a body wikilink. ``ref`` is null while the\nlink waits for its target; ``title`` is then the text as written. ``text`` is a\nmention\'s wikilink source, so a client matches each body link to its row (the agent wire leaves it out\nwhere it is the ref and a label, which the body holds).'));
+export type LinkRow = v.InferInput<typeof LinkRow>;
+export type LinkRowOutput = v.InferOutput<typeof LinkRow>;
 
 export const ModelBudgetSummary = v.pipe(v.object({
   attempts: v.pipe(v.number(), v.integer()),
   day: v.optional(v.string()),
   exhausted: v.pipe(v.number(), v.integer()),
   jobs: v.pipe(v.number(), v.integer())
-}), v.description('UTC-day model attempts, not an estimate of token usage or currency cost.'))
+}), v.description('UTC-day model attempts, not an estimate of token usage or currency cost.'));
+export type ModelBudgetSummary = v.InferInput<typeof ModelBudgetSummary>;
+export type ModelBudgetSummaryOutput = v.InferOutput<typeof ModelBudgetSummary>;
 
 export const NameGuess = v.pipe(v.object({
   name: v.optional(v.string()),
   ref: v.pipe(v.string(), v.minLength(1))
-}), v.description('A did-you-mean: an entity whose title or alias is close to a name that matched nothing.'))
+}), v.description('A did-you-mean: an entity whose title or alias is close to a name that matched nothing.'));
+export type NameGuess = v.InferInput<typeof NameGuess>;
+export type NameGuessOutput = v.InferOutput<typeof NameGuess>;
 
 export const Neighbour = v.pipe(v.object({
   dir: v.optional(v.picklist(['in', 'out'])),
@@ -722,14 +814,18 @@ export const Neighbour = v.pipe(v.object({
   ref: v.pipe(v.string(), v.minLength(1)),
   title: v.optional(v.union([v.string(), v.null()]), null),
   type: v.optional(v.string())
-}), v.description('An entity linked to a row, the edge that links them (a field, ``mention``,\n``contained_in``) and which way it points: ``out`` from the row (the row is\n``contained_in`` it), ``in`` to the row (it is ``contained_in`` the row).'))
+}), v.description('An entity linked to a row, the edge that links them (a field, ``mention``,\n``contained_in``) and which way it points: ``out`` from the row (the row is\n``contained_in`` it), ``in`` to the row (it is ``contained_in`` the row).'));
+export type Neighbour = v.InferInput<typeof Neighbour>;
+export type NeighbourOutput = v.InferOutput<typeof Neighbour>;
 
 export const OutlineEntry = v.object({
   chars: v.pipe(v.number(), v.integer()),
   heading: v.optional(v.string()),
   id: v.optional(v.string()),
   level: v.pipe(v.number(), v.integer())
-})
+});
+export type OutlineEntry = v.InferInput<typeof OutlineEntry>;
+export type OutlineEntryOutput = v.InferOutput<typeof OutlineEntry>;
 
 export const OverviewResult = v.pipe(v.object({
   dates: v.optional(v.record(v.string(), v.string()), {}),
@@ -741,12 +837,16 @@ export const OverviewResult = v.pipe(v.object({
   nodes: v.optional(v.array(v.string()), []),
   titles: v.optional(v.record(v.string(), v.string()), {}),
   truncated: v.optional(v.boolean(), false)
-}), v.description('A `WalkResult` for the owner\'s graph, plus the day each entity happened, so a page can replay the vault in time.'))
+}), v.description('A `WalkResult` for the owner\'s graph, plus the day each entity happened, so a page can replay the vault in time.'));
+export type OverviewResult = v.InferInput<typeof OverviewResult>;
+export type OverviewResultOutput = v.InferOutput<typeof OverviewResult>;
 
 export const PageEdgeRow = v.object({
   items: v.optional(v.array(EdgeRow)),
   next_cursor: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type PageEdgeRow = v.InferInput<typeof PageEdgeRow>;
+export type PageEdgeRowOutput = v.InferOutput<typeof PageEdgeRow>;
 
 export const RecentRow = v.pipe(v.object({
   change: v.optional(v.picklist(['new', 'changed'])),
@@ -755,25 +855,33 @@ export const RecentRow = v.pipe(v.object({
   title: v.optional(v.union([v.string(), v.null()]), null),
   type: v.optional(v.string()),
   updated: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('One entity for ``graph.recent``: when it was made and last written, and which it is.\n\n``change`` is ``new`` for an entity written once and ``changed`` once it was written again.'))
+}), v.description('One entity for ``graph.recent``: when it was made and last written, and which it is.\n\n``change`` is ``new`` for an entity written once and ``changed`` once it was written again.'));
+export type RecentRow = v.InferInput<typeof RecentRow>;
+export type RecentRowOutput = v.InferOutput<typeof RecentRow>;
 
 export const PageRecentRow = v.object({
   items: v.optional(v.array(RecentRow)),
   next_cursor: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type PageRecentRow = v.InferInput<typeof PageRecentRow>;
+export type PageRecentRowOutput = v.InferOutput<typeof PageRecentRow>;
 
 export const Passage = v.pipe(v.object({
   attachment: v.optional(v.union([v.string(), v.null()]), null),
   section: v.optional(v.union([v.string(), v.null()]), null),
   text: v.optional(v.string())
-}), v.description('Where a text query matched inside an entity: the section ``read(ref, section)``\nopens, and the words around the match. No section for a frontmatter statement; in an\nattachment\'s text, ``attachment`` names it, read with ``attachment(format="text")``.'))
+}), v.description('Where a text query matched inside an entity: the section ``read(ref, section)``\nopens, and the words around the match. No section for a frontmatter statement; in an\nattachment\'s text, ``attachment`` names it, read with ``attachment(format="text")``.'));
+export type Passage = v.InferInput<typeof Passage>;
+export type PassageOutput = v.InferOutput<typeof Passage>;
 
 export const SeverityCounts = v.pipe(v.object({
   block: v.pipe(v.number(), v.integer()),
   checked_at: v.optional(v.string()),
   info: v.pipe(v.number(), v.integer()),
   warn: v.pipe(v.number(), v.integer())
-}), v.description('What the doctor found, counted by how serious each finding is, and when it last looked.'))
+}), v.description('What the doctor found, counted by how serious each finding is, and when it last looked.'));
+export type SeverityCounts = v.InferInput<typeof SeverityCounts>;
+export type SeverityCountsOutput = v.InferOutput<typeof SeverityCounts>;
 
 export const ProblemsDigest = v.pipe(v.object({
   broken_refs: v.optional(CountAt),
@@ -781,7 +889,9 @@ export const ProblemsDigest = v.pipe(v.object({
   findings: v.optional(SeverityCounts),
   jobs: v.optional(JobStates),
   pending: v.optional(CountAt)
-}), v.description('The owner\'s Problems at a glance: counts only, each with when it was taken. A reply is a cache of work done in the\nbackground, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``.'))
+}), v.description('The owner\'s Problems at a glance: counts only, each with when it was taken. A reply is a cache of work done in the\nbackground, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``.'));
+export type ProblemsDigest = v.InferInput<typeof ProblemsDigest>;
+export type ProblemsDigestOutput = v.InferOutput<typeof ProblemsDigest>;
 
 export const ProjectionInfo = v.pipe(v.object({
   engine: v.optional(v.union([v.string(), v.null()]), null),
@@ -789,30 +899,40 @@ export const ProjectionInfo = v.pipe(v.object({
   file: v.optional(v.union([v.string(), v.null()]), null),
   reason: v.optional(v.union([v.string(), v.null()]), null),
   status: v.optional(v.string())
-}), v.description('One attachment\'s projection (ADR 0054): ``pending``, ``done`` (``file`` is its Markdown,\nread with ``attachment(format="text")``), ``failed``, or ``none`` (no converter reads it).'))
+}), v.description('One attachment\'s projection (ADR 0054): ``pending``, ``done`` (``file`` is its Markdown,\nread with ``attachment(format="text")``), ``failed``, or ``none`` (no converter reads it).'));
+export type ProjectionInfo = v.InferInput<typeof ProjectionInfo>;
+export type ProjectionInfoOutput = v.InferOutput<typeof ProjectionInfo>;
 
 export const ReadBatchResult = v.pipe(v.object({
   results: v.optional(v.array(v.union([EntityRead, ItemRefusal])))
-}), v.description('What ``read(refs=…)`` returns: one entry per ref, in the order sent: the ref\'s\n:class:`EntityRead`, or its :class:`ItemRefusal`.'))
+}), v.description('What ``read(refs=…)`` returns: one entry per ref, in the order sent: the ref\'s\n:class:`EntityRead`, or its :class:`ItemRefusal`.'));
+export type ReadBatchResult = v.InferInput<typeof ReadBatchResult>;
+export type ReadBatchResultOutput = v.InferOutput<typeof ReadBatchResult>;
 
 export const RefTitle = v.pipe(v.object({
   children: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
   ref: v.pipe(v.string(), v.minLength(1)),
   sensitivity: v.optional(v.union([v.picklist(['private', 'restricted']), v.null()]), null),
   title: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('An entity named by its ``type/id`` ref and its title; ``children`` when it holds any.\n\n``sensitivity`` is set when the entity is private or restricted; a withheld one is a stub,\nits ``title`` left out (entity-sensitivity D9).'))
+}), v.description('An entity named by its ``type/id`` ref and its title; ``children`` when it holds any.\n\n``sensitivity`` is set when the entity is private or restricted; a withheld one is a stub,\nits ``title`` left out (entity-sensitivity D9).'));
+export type RefTitle = v.InferInput<typeof RefTitle>;
+export type RefTitleOutput = v.InferOutput<typeof RefTitle>;
 
 export const Route = v.pipe(v.object({
   ask: v.optional(v.string()),
   call: v.optional(v.string())
-}), v.description('An everyday question of a kind and the one call that answers it, spelled for the caller\'s surface (ADR 0068).'))
+}), v.description('An everyday question of a kind and the one call that answers it, spelled for the caller\'s surface (ADR 0068).'));
+export type Route = v.InferInput<typeof Route>;
+export type RouteOutput = v.InferOutput<typeof Route>;
 
 export const SchemaFindingRow = v.object({
   check: v.optional(v.string()),
   reason: v.optional(v.string()),
   severity: v.optional(v.string(), 'warn'),
   type: v.optional(v.string())
-})
+});
+export type SchemaFindingRow = v.InferInput<typeof SchemaFindingRow>;
+export type SchemaFindingRowOutput = v.InferOutput<typeof SchemaFindingRow>;
 
 export const SearchHit = v.pipe(v.object({
   hits: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
@@ -822,18 +942,24 @@ export const SearchHit = v.pipe(v.object({
   snippet: v.optional(v.string()),
   title: v.optional(v.union([v.string(), v.null()]), null),
   type: v.optional(v.string())
-}), v.description('One entity a spoke or CLI ``search`` found (ADR 0023, mcp-wire-v2 D16).\n\nNamed by ``ref``. ``score`` is the fused rank the evidence job reads; agents never see\nit (their search is ``find(text=…)``). ``match`` is unset for ``mode="lex"``.'))
+}), v.description('One entity a spoke or CLI ``search`` found (ADR 0023, mcp-wire-v2 D16).\n\nNamed by ``ref``. ``score`` is the fused rank the evidence job reads; agents never see\nit (their search is ``find(text=…)``). ``match`` is unset for ``mode="lex"``.'));
+export type SearchHit = v.InferInput<typeof SearchHit>;
+export type SearchHitOutput = v.InferOutput<typeof SearchHit>;
 
 export const SearchPage = v.pipe(v.object({
   items: v.optional(v.array(SearchHit)),
   next_cursor: v.optional(v.union([v.string(), v.null()]), null),
   total: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null)
-}), v.description('One hit per entity, best first. ``total`` counts the name and text matches,\nhowever many ``limit`` kept; the related tail is never counted.'))
+}), v.description('One hit per entity, best first. ``total`` counts the name and text matches,\nhowever many ``limit`` kept; the related tail is never counted.'));
+export type SearchPage = v.InferInput<typeof SearchPage>;
+export type SearchPageOutput = v.InferOutput<typeof SearchPage>;
 
 export const SkillLine = v.object({
   description: v.optional(v.union([v.string(), v.null()]), null),
   name: v.optional(v.string())
-})
+});
+export type SkillLine = v.InferInput<typeof SkillLine>;
+export type SkillLineOutput = v.InferOutput<typeof SkillLine>;
 
 export const SkillsSection = v.object({
   skills: v.optional(v.array(v.object({
@@ -841,7 +967,9 @@ export const SkillsSection = v.object({
   name: v.optional(v.string())
 })), []),
   total: v.optional(v.pipe(v.number(), v.integer()), 0)
-})
+});
+export type SkillsSection = v.InferInput<typeof SkillsSection>;
+export type SkillsSectionOutput = v.InferOutput<typeof SkillsSection>;
 
 export const StatsSection = v.pipe(v.object({
   broken_refs: v.optional(v.pipe(v.number(), v.integer()), 0),
@@ -855,7 +983,9 @@ export const StatsSection = v.pipe(v.object({
   nodes_total: v.optional(v.pipe(v.number(), v.integer()), 0),
   sensitive: v.optional(v.union([v.record(v.string(), v.pipe(v.number(), v.integer())), v.null()]), null),
   unindexed_files: v.optional(v.pipe(v.number(), v.integer()), 0)
-}), v.description('The graph\'s size, its waiting links, and markdown ``find`` cannot reach.'))
+}), v.description('The graph\'s size, its waiting links, and markdown ``find`` cannot reach.'));
+export type StatsSection = v.InferInput<typeof StatsSection>;
+export type StatsSectionOutput = v.InferOutput<typeof StatsSection>;
 
 export const TypeLine = v.pipe(v.object({
   count: v.optional(v.pipe(v.number(), v.integer()), 0),
@@ -870,18 +1000,24 @@ export const TypeLine = v.pipe(v.object({
   shape: v.optional(v.string(), 'container')
 }), v.description('A type\'s write-time shape — L1 only (lean-l0-ontology D1).')), v.null()]), null),
   when_to_use: v.optional(v.string(), '')
-}), v.description('One routing line per registered kind — the intro menu.\n\nL0 answers the question a cold agent has at connect time — *which kind do I reach\nfor* — with its name, its ``when_to_use`` trigger and its count. The write-time\nstructure is L1-only (``detail=True``); one kind\'s fields are ``intro(kinds=[…])``.'))
+}), v.description('One routing line per registered kind — the intro menu.\n\nL0 answers the question a cold agent has at connect time — *which kind do I reach\nfor* — with its name, its ``when_to_use`` trigger and its count. The write-time\nstructure is L1-only (``detail=True``); one kind\'s fields are ``intro(kinds=[…])``.'));
+export type TypeLine = v.InferInput<typeof TypeLine>;
+export type TypeLineOutput = v.InferOutput<typeof TypeLine>;
 
 export const TypeStructure = v.pipe(v.object({
   composition: v.optional(v.array(v.string()), []),
   shape: v.optional(v.string(), 'container')
-}), v.description('A type\'s write-time shape — L1 only (lean-l0-ontology D1).'))
+}), v.description('A type\'s write-time shape — L1 only (lean-l0-ontology D1).'));
+export type TypeStructure = v.InferInput<typeof TypeStructure>;
+export type TypeStructureOutput = v.InferOutput<typeof TypeStructure>;
 
 export const TypeSummary = v.pipe(v.object({
   file_pattern: v.optional(v.string()),
   name: v.optional(v.string()),
   shape: v.optional(v.picklist(['leaf', 'container']))
-}), v.description('One row of `ontology.list` — the menu an agent reads before asking for a type.\n\nA model rather than a bare dict because the list view derives its columns from\nthe row model: a dict gets whatever order it happened to be built in, and gains\nor loses a column the moment a caller adds a key.'))
+}), v.description('One row of `ontology.list` — the menu an agent reads before asking for a type.\n\nA model rather than a bare dict because the list view derives its columns from\nthe row model: a dict gets whatever order it happened to be built in, and gains\nor loses a column the moment a caller adds a key.'));
+export type TypeSummary = v.InferInput<typeof TypeSummary>;
+export type TypeSummaryOutput = v.InferOutput<typeof TypeSummary>;
 
 export const UiField = v.pipe(v.object({
   classes: v.optional(v.union([v.record(v.string(), v.array(v.string())), v.null()]), null),
@@ -892,12 +1028,16 @@ export const UiField = v.pipe(v.object({
   name: v.optional(v.string()),
   required: v.optional(v.boolean(), false),
   type: v.optional(v.string())
-}), v.description('One field of a kind as the web UI draws it (ontology.ui, ADR 0082).'))
+}), v.description('One field of a kind as the web UI draws it (ontology.ui, ADR 0082).'));
+export type UiField = v.InferInput<typeof UiField>;
+export type UiFieldOutput = v.InferOutput<typeof UiField>;
 
 export const UiIncoming = v.pipe(v.object({
   field: v.optional(v.string()),
   kind: v.optional(v.string())
-}), v.description('A field of another kind that links to this kind: ``conversation.people`` for a person.'))
+}), v.description('A field of another kind that links to this kind: ``conversation.people`` for a person.'));
+export type UiIncoming = v.InferInput<typeof UiIncoming>;
+export type UiIncomingOutput = v.InferOutput<typeof UiIncoming>;
 
 export const UiKind = v.pipe(v.object({
   children: v.optional(v.array(v.string())),
@@ -911,11 +1051,15 @@ export const UiKind = v.pipe(v.object({
   summary: v.optional(v.array(v.string())),
   time: v.optional(v.array(v.string())),
   ui: v.optional(v.union([v.record(v.string(), v.unknown()), v.null()]), null)
-}), v.description('One kind as the web UI needs it: what it holds, how it is timed and summarized, and who links to it.'))
+}), v.description('One kind as the web UI needs it: what it holds, how it is timed and summarized, and who links to it.'));
+export type UiKind = v.InferInput<typeof UiKind>;
+export type UiKindOutput = v.InferOutput<typeof UiKind>;
 
 export const UiModel = v.pipe(v.object({
   kinds: v.optional(v.array(UiKind))
-}), v.description('The whole ontology as the web UI reads it (ontology.ui): every kind, with its links in both directions.'))
+}), v.description('The whole ontology as the web UI reads it (ontology.ui): every kind, with its links in both directions.'));
+export type UiModel = v.InferInput<typeof UiModel>;
+export type UiModelOutput = v.InferOutput<typeof UiModel>;
 
 export const UserSection = v.pipe(v.object({
   aliases: v.optional(v.union([v.array(v.string()), v.null()]), null),
@@ -939,7 +1083,9 @@ export const UserSection = v.pipe(v.object({
   standing_docs_total: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
   status: v.optional(v.picklist(['ok', 'fallback', 'missing']), 'missing'),
   text: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('Owner context from the authored profile or an unambiguous self-tagged person.'))
+}), v.description('Owner context from the authored profile or an unambiguous self-tagged person.'));
+export type UserSection = v.InferInput<typeof UserSection>;
+export type UserSectionOutput = v.InferOutput<typeof UserSection>;
 
 export const ValidateVaultReport = v.object({
   broken_refs: v.optional(v.array(v.object({
@@ -957,13 +1103,17 @@ export const ValidateVaultReport = v.object({
   type: v.optional(v.string())
 })), []),
   summary: v.optional(v.record(v.string(), v.pipe(v.number(), v.integer())), {})
-})
+});
+export type ValidateVaultReport = v.InferInput<typeof ValidateVaultReport>;
+export type ValidateVaultReportOutput = v.InferOutput<typeof ValidateVaultReport>;
 
 export const WalkEdge = v.object({
   edge_type: v.optional(v.string()),
   source_uri: v.optional(v.string()),
   target_uri: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type WalkEdge = v.InferInput<typeof WalkEdge>;
+export type WalkEdgeOutput = v.InferOutput<typeof WalkEdge>;
 
 export const WalkResult = v.object({
   edges: v.optional(v.array(v.object({
@@ -974,21 +1124,35 @@ export const WalkResult = v.object({
   nodes: v.optional(v.array(v.string()), []),
   titles: v.optional(v.record(v.string(), v.string()), {}),
   truncated: v.optional(v.boolean(), false)
-})
+});
+export type WalkResult = v.InferInput<typeof WalkResult>;
+export type WalkResultOutput = v.InferOutput<typeof WalkResult>;
 
-export const AdminHealthArgs = v.object({})
+export const AdminHealthArgs = v.object({});
+export type AdminHealthArgs = v.InferInput<typeof AdminHealthArgs>;
+export type AdminHealthArgsOutput = v.InferOutput<typeof AdminHealthArgs>;
 
-export const AdminHistoryStatusArgs = v.object({})
+export const AdminHistoryStatusArgs = v.object({});
+export type AdminHistoryStatusArgs = v.InferInput<typeof AdminHistoryStatusArgs>;
+export type AdminHistoryStatusArgsOutput = v.InferOutput<typeof AdminHistoryStatusArgs>;
 
-export const AdminInstanceInfoArgs = v.object({})
+export const AdminInstanceInfoArgs = v.object({});
+export type AdminInstanceInfoArgs = v.InferInput<typeof AdminInstanceInfoArgs>;
+export type AdminInstanceInfoArgsOutput = v.InferOutput<typeof AdminInstanceInfoArgs>;
 
 export const AdminJobStatusArgs = v.object({
   name: v.string()
-})
+});
+export type AdminJobStatusArgs = v.InferInput<typeof AdminJobStatusArgs>;
+export type AdminJobStatusArgsOutput = v.InferOutput<typeof AdminJobStatusArgs>;
 
-export const AdminListJobsArgs = v.object({})
+export const AdminListJobsArgs = v.object({});
+export type AdminListJobsArgs = v.InferInput<typeof AdminListJobsArgs>;
+export type AdminListJobsArgsOutput = v.InferOutput<typeof AdminListJobsArgs>;
 
-export const AdminProblemsArgs = v.object({})
+export const AdminProblemsArgs = v.object({});
+export type AdminProblemsArgs = v.InferInput<typeof AdminProblemsArgs>;
+export type AdminProblemsArgsOutput = v.InferOutput<typeof AdminProblemsArgs>;
 
 export const EntityAttachmentArgs = v.object({
   bound: v.optional(v.picklist(['wire', 'store']), 'wire'),
@@ -996,7 +1160,9 @@ export const EntityAttachmentArgs = v.object({
   lines: v.optional(v.union([v.string(), v.null()]), null),
   name: v.optional(v.union([v.string(), v.null()]), null),
   ref: v.string()
-})
+});
+export type EntityAttachmentArgs = v.InferInput<typeof EntityAttachmentArgs>;
+export type EntityAttachmentArgsOutput = v.InferOutput<typeof EntityAttachmentArgs>;
 
 export const EntityRead2Args = v.object({
   aspect: v.optional(v.union([v.string(), v.null()]), null),
@@ -1005,7 +1171,9 @@ export const EntityRead2Args = v.object({
   ref: v.optional(v.union([v.string(), v.null()]), null),
   refs: v.array(v.union([v.string(), v.record(v.string(), v.unknown())])),
   section: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type EntityRead2Args = v.InferInput<typeof EntityRead2Args>;
+export type EntityRead2ArgsOutput = v.InferOutput<typeof EntityRead2Args>;
 
 export const EntityReadArgs = v.object({
   aspect: v.optional(v.union([v.string(), v.null()]), null),
@@ -1013,41 +1181,59 @@ export const EntityReadArgs = v.object({
   outline: v.optional(v.boolean(), false),
   ref: v.string(),
   section: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type EntityReadArgs = v.InferInput<typeof EntityReadArgs>;
+export type EntityReadArgsOutput = v.InferOutput<typeof EntityReadArgs>;
 
-export const GraphActivityArgs = v.object({})
+export const GraphActivityArgs = v.object({});
+export type GraphActivityArgs = v.InferInput<typeof GraphActivityArgs>;
+export type GraphActivityArgsOutput = v.InferOutput<typeof GraphActivityArgs>;
 
 export const GraphBacklinksArgs = v.object({
   id: v.string(),
   origin: v.optional(v.union([v.string(), v.null()]), null),
   type: v.string()
-})
+});
+export type GraphBacklinksArgs = v.InferInput<typeof GraphBacklinksArgs>;
+export type GraphBacklinksArgsOutput = v.InferOutput<typeof GraphBacklinksArgs>;
 
-export const GraphBrokenRefsArgs = v.object({})
+export const GraphBrokenRefsArgs = v.object({});
+export type GraphBrokenRefsArgs = v.InferInput<typeof GraphBrokenRefsArgs>;
+export type GraphBrokenRefsArgsOutput = v.InferOutput<typeof GraphBrokenRefsArgs>;
 
 export const GraphContainedInArgs = v.object({
   id: v.string(),
   type: v.string()
-})
+});
+export type GraphContainedInArgs = v.InferInput<typeof GraphContainedInArgs>;
+export type GraphContainedInArgsOutput = v.InferOutput<typeof GraphContainedInArgs>;
 
 export const GraphContainsArgs = v.object({
   id: v.string(),
   transitive: v.optional(v.boolean(), true),
   type: v.string()
-})
+});
+export type GraphContainsArgs = v.InferInput<typeof GraphContainsArgs>;
+export type GraphContainsArgsOutput = v.InferOutput<typeof GraphContainsArgs>;
 
-export const GraphDoctorArgs = v.object({})
+export const GraphDoctorArgs = v.object({});
+export type GraphDoctorArgs = v.InferInput<typeof GraphDoctorArgs>;
+export type GraphDoctorArgsOutput = v.InferOutput<typeof GraphDoctorArgs>;
 
 export const GraphEdgesArgs = v.object({
   cursor: v.optional(v.union([v.string(), v.null()]), null),
   edge_type: v.string(),
   limit: v.optional(v.pipe(v.number(), v.integer()), 500),
   source_type: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type GraphEdgesArgs = v.InferInput<typeof GraphEdgesArgs>;
+export type GraphEdgesArgsOutput = v.InferOutput<typeof GraphEdgesArgs>;
 
 export const GraphKindLinksArgs = v.object({
   until: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type GraphKindLinksArgs = v.InferInput<typeof GraphKindLinksArgs>;
+export type GraphKindLinksArgsOutput = v.InferOutput<typeof GraphKindLinksArgs>;
 
 export const GraphOverviewArgs = v.object({
   kinds: v.optional(v.union([v.array(v.string()), v.null()]), null),
@@ -1055,9 +1241,13 @@ export const GraphOverviewArgs = v.object({
   min_degree: v.optional(v.pipe(v.number(), v.integer()), 2),
   since: v.optional(v.union([v.string(), v.null()]), null),
   until: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type GraphOverviewArgs = v.InferInput<typeof GraphOverviewArgs>;
+export type GraphOverviewArgsOutput = v.InferOutput<typeof GraphOverviewArgs>;
 
-export const GraphPendingArgs = v.object({})
+export const GraphPendingArgs = v.object({});
+export type GraphPendingArgs = v.InferInput<typeof GraphPendingArgs>;
+export type GraphPendingArgsOutput = v.InferOutput<typeof GraphPendingArgs>;
 
 export const GraphQuery2Args = v.object({
   aspect: v.optional(v.union([v.string(), v.null()]), null),
@@ -1076,7 +1266,9 @@ export const GraphQuery2Args = v.object({
   transitive: v.optional(v.boolean(), true),
   type: v.optional(v.union([v.string(), v.array(v.string()), v.null()]), null),
   where: v.optional(v.union([v.record(v.string(), v.unknown()), v.null()]), null)
-})
+});
+export type GraphQuery2Args = v.InferInput<typeof GraphQuery2Args>;
+export type GraphQuery2ArgsOutput = v.InferOutput<typeof GraphQuery2Args>;
 
 export const GraphQueryArgs = v.object({
   aspect: v.optional(v.union([v.string(), v.null()]), null),
@@ -1094,16 +1286,22 @@ export const GraphQueryArgs = v.object({
   transitive: v.optional(v.boolean(), true),
   type: v.optional(v.union([v.string(), v.array(v.string()), v.null()]), null),
   where: v.optional(v.union([v.record(v.string(), v.unknown()), v.null()]), null)
-})
+});
+export type GraphQueryArgs = v.InferInput<typeof GraphQueryArgs>;
+export type GraphQueryArgsOutput = v.InferOutput<typeof GraphQueryArgs>;
 
 export const GraphRecentArgs = v.object({
   limit: v.optional(v.pipe(v.number(), v.integer()), 25),
   since: v.optional(v.union([v.string(), v.null()]), null),
   type: v.optional(v.union([v.string(), v.array(v.string()), v.null()]), null),
   until: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type GraphRecentArgs = v.InferInput<typeof GraphRecentArgs>;
+export type GraphRecentArgsOutput = v.InferOutput<typeof GraphRecentArgs>;
 
-export const GraphValidateVaultArgs = v.object({})
+export const GraphValidateVaultArgs = v.object({});
+export type GraphValidateVaultArgs = v.InferInput<typeof GraphValidateVaultArgs>;
+export type GraphValidateVaultArgsOutput = v.InferOutput<typeof GraphValidateVaultArgs>;
 
 export const GraphWalkArgs = v.object({
   edge_filter: v.optional(v.union([v.array(v.string()), v.null()]), null),
@@ -1111,7 +1309,9 @@ export const GraphWalkArgs = v.object({
   limit: v.optional(v.pipe(v.number(), v.integer()), 300),
   steps: v.optional(v.pipe(v.number(), v.integer()), 1),
   type: v.string()
-})
+});
+export type GraphWalkArgs = v.InferInput<typeof GraphWalkArgs>;
+export type GraphWalkArgsOutput = v.InferOutput<typeof GraphWalkArgs>;
 
 export const MetaIntroArgs = v.object({
   cursor: v.optional(v.union([v.string(), v.null()]), null),
@@ -1120,662 +1320,107 @@ export const MetaIntroArgs = v.object({
   plugin: v.optional(v.union([v.string(), v.null()]), null),
   purpose: v.optional(v.union([v.picklist(['read', 'write', 'both']), v.null()]), null),
   view: v.optional(v.union([v.picklist(['overview', 'asks', 'stats', 'user', 'skills', 'constitution', 'copilot']), v.null()]), null)
-})
+});
+export type MetaIntroArgs = v.InferInput<typeof MetaIntroArgs>;
+export type MetaIntroArgsOutput = v.InferOutput<typeof MetaIntroArgs>;
 
-export const OntologyListTypesArgs = v.object({})
+export const OntologyListTypesArgs = v.object({});
+export type OntologyListTypesArgs = v.InferInput<typeof OntologyListTypesArgs>;
+export type OntologyListTypesArgsOutput = v.InferOutput<typeof OntologyListTypesArgs>;
 
-export const OntologyUiArgs = v.object({})
+export const OntologyUiArgs = v.object({});
+export type OntologyUiArgs = v.InferInput<typeof OntologyUiArgs>;
+export type OntologyUiArgsOutput = v.InferOutput<typeof OntologyUiArgs>;
 
 export const SearchSearchArgs = v.object({
   kinds: v.optional(v.union([v.array(v.string()), v.null()]), null),
   limit: v.optional(v.pipe(v.number(), v.integer()), 8),
   mode: v.optional(v.picklist(['hybrid', 'lex']), 'hybrid'),
   query: v.string()
-})
+});
+export type SearchSearchArgs = v.InferInput<typeof SearchSearchArgs>;
+export type SearchSearchArgsOutput = v.InferOutput<typeof SearchSearchArgs>;
 
-/**
- * Check this instance: the vault is writable, its stores exist, kinds are registered, and history
- * can commit and push (push access is probed).
- */
-export const AdminHealthResponse = HealthResult
-
-
-/**
- * Check this instance: the vault is writable, its stores exist, kinds are registered, and history
- * can commit and push (push access is probed).
- */
-export const AdminHealthPostBody = v.strictObject({})
-
-export const AdminHealthPostResponse = HealthResult
-
-
-/**
- * History's state, its alerts, and what is not committed yet, by why (CLI-only).
- */
-export const AdminHistoryStatusResponse = HistoryStatusResult
-
-
-/**
- * History's state, its alerts, and what is not committed yet, by why (CLI-only).
- */
-export const AdminHistoryStatusPostBody = v.strictObject({})
-
-export const AdminHistoryStatusPostResponse = HistoryStatusResult
-
-
-/**
- * Name this instance: its vault folder, its derived-data folder, its node count and its kinds.
- */
-export const AdminInstanceInfoResponse = InstanceInfo
-
-
-/**
- * Name this instance: its vault folder, its derived-data folder, its node count and its kinds.
- */
-export const AdminInstanceInfoPostBody = v.strictObject({})
-
-export const AdminInstanceInfoPostResponse = InstanceInfo
-
-
-/**
- * Report the last run of the job `name`: its status, duration, result or error.
- */
-export const AdminJobStatusQueryParams = v.strictObject({
+export const AdminJobStatusParams = v.strictObject({
   name: v.string()
-})
+});
+export type AdminJobStatusParams = v.InferInput<typeof AdminJobStatusParams>;
+export type AdminJobStatusParamsOutput = v.InferOutput<typeof AdminJobStatusParams>;
 
-export const AdminJobStatusResponse = JobStatusReport
-
-
-/**
- * Report the last run of the job `name`: its status, duration, result or error.
- */
-export const AdminJobStatusPostBody = v.strictObject({
-  name: v.string()
-})
-
-export const AdminJobStatusPostResponse = JobStatusReport
-
-
-/**
- * List jobs in `.a2kay/jobs/` (metadata via AST — never executes them).
- */
-export const AdminListJobsResponse = v.array(JobSummary)
-
-
-/**
- * List jobs in `.a2kay/jobs/` (metadata via AST — never executes them).
- */
-export const AdminListJobsPostBody = v.strictObject({})
-
-export const AdminListJobsPostResponse = v.array(JobSummary)
-
-
-/**
- * The vault's problems as counts, each with the instant it was taken (`checked_at`): findings by severity (block,
- * warn, info), broken refs, jobs by the state of their last run, the projection queue and the embedding coverage.
- * The answer is the last digest, at most a minute old, refreshed in the background; the first call after a start waits
- * for the first one. The lists behind the counts are `graph_doctor` and `graph_validate_vault`. Not on MCP.
- */
-export const AdminProblemsResponse = ProblemsDigest
-
-
-/**
- * The vault's problems as counts, each with the instant it was taken (`checked_at`): findings by severity (block,
- * warn, info), broken refs, jobs by the state of their last run, the projection queue and the embedding coverage.
- * The answer is the last digest, at most a minute old, refreshed in the background; the first call after a start waits
- * for the first one. The lists behind the counts are `graph_doctor` and `graph_validate_vault`. Not on MCP.
- */
-export const AdminProblemsPostBody = v.strictObject({})
-
-export const AdminProblemsPostResponse = ProblemsDigest
-
-
-/**
- * Get an entity's attachment: its bytes (URL-safe base64, up to 1 MiB), with `format` "link" its name, type and size, or with
- * `format` "text" a text file, or a PDF, deck or page as its Markdown projection: `lines` "A-B" ("A" reads to the
- * end; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks
- * one; without it, the only one.
- */
-export const EntityAttachmentQueryParams = v.strictObject({
+export const EntityAttachmentParams = v.strictObject({
   ref: v.string(),
   name: v.optional(v.union([v.string(), v.null()]), null),
   format: v.optional(v.string(), 'bytes'),
   lines: v.optional(v.union([v.string(), v.null()]), null),
   bound: v.optional(v.picklist(['wire', 'store']), 'wire')
-})
+});
+export type EntityAttachmentParams = v.InferInput<typeof EntityAttachmentParams>;
+export type EntityAttachmentParamsOutput = v.InferOutput<typeof EntityAttachmentParams>;
 
-export const EntityAttachmentResponse = AttachmentResult
-
-
-/**
- * Get an entity's attachment: its bytes (URL-safe base64, up to 1 MiB), with `format` "link" its name, type and size, or with
- * `format` "text" a text file, or a PDF, deck or page as its Markdown projection: `lines` "A-B" ("A" reads to the
- * end; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks
- * one; without it, the only one.
- */
-export const EntityAttachmentPostBody = v.strictObject({
-  bound: v.optional(v.picklist(['wire', 'store']), 'wire'),
-  format: v.optional(v.string(), 'bytes'),
-  lines: v.optional(v.union([v.string(), v.null()]), null),
-  name: v.optional(v.union([v.string(), v.null()]), null),
-  ref: v.string()
-})
-
-export const EntityAttachmentPostResponse = AttachmentResult
-
-
-/**
- * Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
- * {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out
- * (cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its
- * opening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns
- * that part alone, with ref, title and version; "*" is everything. `aspect=<name>` returns a plugin's fields (named in meta)
- * alone; "*"
- * has every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a
- * `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
- * `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
- * withheld one refusing itself; keys beside it default every ref, an item's own win.
- */
-export const EntityReadQueryParams = v.strictObject({
+export const EntityReadParams = v.strictObject({
   ref: v.string(),
   section: v.optional(v.union([v.string(), v.null()]), null),
   aspect: v.optional(v.union([v.string(), v.null()]), null),
   outline: v.optional(v.boolean(), false),
   full: v.optional(v.pipe(v.boolean(), v.description('The whole body, whatever its size (the owner API only).')), false)
-})
+});
+export type EntityReadParams = v.InferInput<typeof EntityReadParams>;
+export type EntityReadParamsOutput = v.InferOutput<typeof EntityReadParams>;
 
-export const EntityReadResponse = EntityRead
-
-
-/**
- * Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
- * {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out
- * (cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its
- * opening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns
- * that part alone, with ref, title and version; "*" is everything. `aspect=<name>` returns a plugin's fields (named in meta)
- * alone; "*"
- * has every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a
- * `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
- * `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
- * withheld one refusing itself; keys beside it default every ref, an item's own win.
- */
-export const EntityReadPostBody = v.strictObject({
-  aspect: v.optional(v.union([v.string(), v.null()]), null),
-  full: v.optional(v.pipe(v.boolean(), v.description('The whole body, whatever its size (the owner API only).')), false),
-  outline: v.optional(v.boolean(), false),
-  ref: v.string(),
-  section: v.optional(v.union([v.string(), v.null()]), null)
-})
-
-export const EntityReadPostResponse = EntityRead
-
-
-/**
- * Read one entity by `ref` (`type/id`, a name or a handle "ADR 0007"): title, handle, ancestors, fields (links as
- * {ref, title}, defaults filled), body, meta (its version goes to `update`) and up to 20 links in and out
- * (cells escape as find's; links_cut: rows left out); more with `find(backlinks_of=…, edge=…)`. Past 12 KB the body is its
- * opening and an outline of the sections (TSV: heading, level, chars, id if not the slug). `section=<heading or id>` returns
- * that part alone, with ref, title and version; "*" is everything. `aspect=<name>` returns a plugin's fields (named in meta)
- * alone; "*"
- * has every one. `outline=true` returns the body's lines, chars and outline, not the body. A part read has a
- * `~part` version: good for any update but a whole `body`. Private and restricted content is withheld; `sensitive` opts in.
- * `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
- * withheld one refusing itself; keys beside it default every ref, an item's own win.
- */
-export const EntityRead2Body = v.strictObject({
-  aspect: v.optional(v.union([v.string(), v.null()]), null),
-  full: v.optional(v.pipe(v.boolean(), v.description('The whole body, whatever its size (the owner API only).')), false),
-  outline: v.optional(v.boolean(), false),
-  ref: v.optional(v.union([v.string(), v.null()]), null),
-  refs: v.array(v.union([v.string(), v.record(v.string(), v.unknown())])),
-  section: v.optional(v.union([v.string(), v.null()]), null)
-})
-
-export const EntityRead2Response = ReadBatchResult
-
-
-/**
- * Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.
- *
- * The owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.
- */
-export const GraphActivityResponse = ActivityResult
-
-
-/**
- * Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.
- *
- * The owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.
- */
-export const GraphActivityPostBody = v.strictObject({})
-
-export const GraphActivityPostResponse = ActivityResult
-
-
-/**
- * List the entities that link to one entity: one row per source, edge type and origin.
- *
- * `origin` keeps only the links of that origin. A withheld source is not listed.
- */
-export const GraphBacklinksQueryParams = v.strictObject({
+export const GraphBacklinksParams = v.strictObject({
   type: v.string(),
   id: v.string(),
   origin: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type GraphBacklinksParams = v.InferInput<typeof GraphBacklinksParams>;
+export type GraphBacklinksParamsOutput = v.InferOutput<typeof GraphBacklinksParams>;
 
-export const GraphBacklinksResponse = v.array(v.record(v.string(), v.unknown()))
+export const GraphBacklinks200Item = v.record(v.string(), v.unknown());
+export type GraphBacklinks200Item = v.InferInput<typeof GraphBacklinks200Item>;
+export type GraphBacklinks200ItemOutput = v.InferOutput<typeof GraphBacklinks200Item>;
 
+export const GraphBrokenRefs200Item = v.record(v.string(), v.unknown());
+export type GraphBrokenRefs200Item = v.InferInput<typeof GraphBrokenRefs200Item>;
+export type GraphBrokenRefs200ItemOutput = v.InferOutput<typeof GraphBrokenRefs200Item>;
 
-/**
- * List the entities that link to one entity: one row per source, edge type and origin.
- *
- * `origin` keeps only the links of that origin. A withheld source is not listed.
- */
-export const GraphBacklinksPostBody = v.strictObject({
-  id: v.string(),
-  origin: v.optional(v.union([v.string(), v.null()]), null),
-  type: v.string()
-})
-
-export const GraphBacklinksPostResponse = v.array(v.record(v.string(), v.unknown()))
-
-
-/**
- * List the links whose target entity does not exist.
- */
-export const GraphBrokenRefsResponse = v.array(v.record(v.string(), v.unknown()))
-
-
-/**
- * List the links whose target entity does not exist.
- */
-export const GraphBrokenRefsPostBody = v.strictObject({})
-
-export const GraphBrokenRefsPostResponse = v.array(v.record(v.string(), v.unknown()))
-
-
-/**
- * List the containers one entity sits in (its `contained_in` edges).
- */
-export const GraphContainedInQueryParams = v.strictObject({
+export const GraphContainedInParams = v.strictObject({
   type: v.string(),
   id: v.string()
-})
+});
+export type GraphContainedInParams = v.InferInput<typeof GraphContainedInParams>;
+export type GraphContainedInParamsOutput = v.InferOutput<typeof GraphContainedInParams>;
 
-export const GraphContainedInResponse = v.array(v.record(v.string(), v.unknown()))
+export const GraphContainedIn200Item = v.record(v.string(), v.unknown());
+export type GraphContainedIn200Item = v.InferInput<typeof GraphContainedIn200Item>;
+export type GraphContainedIn200ItemOutput = v.InferOutput<typeof GraphContainedIn200Item>;
 
-
-/**
- * List the containers one entity sits in (its `contained_in` edges).
- */
-export const GraphContainedInPostBody = v.strictObject({
-  id: v.string(),
-  type: v.string()
-})
-
-export const GraphContainedInPostResponse = v.array(v.record(v.string(), v.unknown()))
-
-
-/**
- * Nested entities under ``(type, id)``, transitive by default (graph-index D-D).
- *
- * A top container reaches grandchildren through nested containers (a ``stage``,
- * or a ``list`` under a stage). Pass ``transitive=False`` for direct
- * children only.
- */
-export const GraphContainsQueryParams = v.strictObject({
+export const GraphContainsParams = v.strictObject({
   type: v.string(),
   id: v.string(),
   transitive: v.optional(v.boolean(), true)
-})
+});
+export type GraphContainsParams = v.InferInput<typeof GraphContainsParams>;
+export type GraphContainsParamsOutput = v.InferOutput<typeof GraphContainsParams>;
 
-export const GraphContainsResponse = v.array(v.record(v.string(), v.unknown()))
+export const GraphContains200Item = v.record(v.string(), v.unknown());
+export type GraphContains200Item = v.InferInput<typeof GraphContains200Item>;
+export type GraphContains200ItemOutput = v.InferOutput<typeof GraphContains200Item>;
 
-
-/**
- * Nested entities under ``(type, id)``, transitive by default (graph-index D-D).
- *
- * A top container reaches grandchildren through nested containers (a ``stage``,
- * or a ``list`` under a stage). Pass ``transitive=False`` for direct
- * children only.
- */
-export const GraphContainsPostBody = v.strictObject({
-  id: v.string(),
-  transitive: v.optional(v.boolean(), true),
-  type: v.string()
-})
-
-export const GraphContainsPostResponse = v.array(v.record(v.string(), v.unknown()))
-
-
-/**
- * Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).
- *
- * The ``validate_vault`` report, plus each entity's ``validate_entity`` findings (the
- * content rules included), the cross-entity ones (a title, alias or body twice; a name
- * hiding another), and a ``frontmatter_parse`` finding per file that does not parse. Data
- * reaches the vault without a write — a hand edit, a migration, a pull — so this is how
- * it is checked, by the same rules (ADR 0052). Reads every file, which is why it is not on the agent surface.
- * Writes nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).
- */
-export const GraphDoctorResponse = ValidateVaultReport
-
-
-/**
- * Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).
- *
- * The ``validate_vault`` report, plus each entity's ``validate_entity`` findings (the
- * content rules included), the cross-entity ones (a title, alias or body twice; a name
- * hiding another), and a ``frontmatter_parse`` finding per file that does not parse. Data
- * reaches the vault without a write — a hand edit, a migration, a pull — so this is how
- * it is checked, by the same rules (ADR 0052). Reads every file, which is why it is not on the agent surface.
- * Writes nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).
- */
-export const GraphDoctorPostBody = v.strictObject({})
-
-export const GraphDoctorPostResponse = ValidateVaultReport
-
-
-/**
- * One page of edges of ``edge_type``, optionally only from ``source_type`` nodes.
- *
- * The set read a job makes in place of one ``backlinks`` call per node (job-reads):
- * every ``evidence`` edge of the vault is one call, not one per statement.
- */
-export const GraphEdgesQueryParams = v.strictObject({
+export const GraphEdgesParams = v.strictObject({
   edge_type: v.string(),
   source_type: v.optional(v.union([v.string(), v.null()]), null),
   limit: v.optional(v.pipe(v.number(), v.integer()), 500),
   cursor: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type GraphEdgesParams = v.InferInput<typeof GraphEdgesParams>;
+export type GraphEdgesParamsOutput = v.InferOutput<typeof GraphEdgesParams>;
 
-export const GraphEdgesResponse = PageEdgeRow
-
-
-/**
- * One page of edges of ``edge_type``, optionally only from ``source_type`` nodes.
- *
- * The set read a job makes in place of one ``backlinks`` call per node (job-reads):
- * every ``evidence`` edge of the vault is one call, not one per statement.
- */
-export const GraphEdgesPostBody = v.strictObject({
-  cursor: v.optional(v.union([v.string(), v.null()]), null),
-  edge_type: v.string(),
-  limit: v.optional(v.pipe(v.number(), v.integer()), 500),
-  source_type: v.optional(v.union([v.string(), v.null()]), null)
-})
-
-export const GraphEdgesPostResponse = PageEdgeRow
-
-
-/**
- * How many references run between each pair of kinds: the owner's map of the vault, one node per kind.
- *
- * `alone` is, per kind, how many entities have no link at all. `until` ("2026-07-06") shows the vault as it was on
- * that day: only entities of that day or before, and the links between them.
- *
- * Not on MCP: an agent follows links with `walk` and `find`.
- */
-export const GraphKindLinksQueryParams = v.strictObject({
+export const GraphKindLinksParams = v.strictObject({
   until: v.optional(v.union([v.string(), v.null()]), null)
-})
+});
+export type GraphKindLinksParams = v.InferInput<typeof GraphKindLinksParams>;
+export type GraphKindLinksParamsOutput = v.InferOutput<typeof GraphKindLinksParams>;
 
-export const GraphKindLinksResponse = KindLinksResult
-
-
-/**
- * How many references run between each pair of kinds: the owner's map of the vault, one node per kind.
- *
- * `alone` is, per kind, how many entities have no link at all. `until` ("2026-07-06") shows the vault as it was on
- * that day: only entities of that day or before, and the links between them.
- *
- * Not on MCP: an agent follows links with `walk` and `find`.
- */
-export const GraphKindLinksPostBody = v.strictObject({
-  until: v.optional(v.union([v.string(), v.null()]), null)
-})
-
-export const GraphKindLinksPostResponse = KindLinksResult
-
-
-/**
- * The most linked entities of the vault, as the owner's graph: a filtered view, never all of it.
- *
- * `kinds` keeps those kinds, `since` and `until` (days, "2026-01-31") keep what happened in between by each entity's own
- * time, `min_degree` keeps entities with at least that many links. At most `limit` (500) entities, the most linked
- * first; `truncated` says more passed. Shaped like `walk`, plus `dates` (the day each entity happened).
- * Not on MCP: an agent follows links with `walk` and `find`.
- */
-export const GraphOverviewBody = v.strictObject({
-  kinds: v.optional(v.union([v.array(v.string()), v.null()]), null),
-  limit: v.optional(v.pipe(v.number(), v.integer()), 300),
-  min_degree: v.optional(v.pipe(v.number(), v.integer()), 2),
-  since: v.optional(v.union([v.string(), v.null()]), null),
-  until: v.optional(v.union([v.string(), v.null()]), null)
-})
-
-export const GraphOverviewResponse = OverviewResult
-
-
-/**
- * The projection queue: uris of every entity holding an attachment whose projection is pending.
- *
- * The projection job's scheduled sweep enumerates it via ``ctx.graph.pending()`` (ADR 0054).
- * Read-only, ordered by uri. Kept off the agent MCP surface (spoke/CLI only) — it is
- * job/operator machinery, not an agent verb.
- */
-export const GraphPendingResponse = v.array(v.record(v.string(), v.unknown()))
-
-
-/**
- * The projection queue: uris of every entity holding an attachment whose projection is pending.
- *
- * The projection job's scheduled sweep enumerates it via ``ctx.graph.pending()`` (ADR 0054).
- * Read-only, ordered by uri. Kept off the agent MCP surface (spoke/CLI only) — it is
- * job/operator machinery, not an agent verb.
- */
-export const GraphPendingPostBody = v.strictObject({})
-
-export const GraphPendingPostResponse = v.array(v.record(v.string(), v.unknown()))
-
-
-/**
- * Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names
- * first; ids, dates, "quoted phrases" and one word are looked up whole. A row has no match when it is a name or
- * text match (total counts those);
- * partial (most words; missing names the rest) or related (close in meaning) say so. `text`
- * may be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the
- * `section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take
- * `type/id` or a name (`parent` "/": the roots); `edge` picks one link field. `where`: {"status": "open",
- * "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}}; "@live" matches a status class; {"due":
- * null} a missing field, {"due!=": null} a present one; undeclared names kinds lacking a field. `aspect` filters.
- * `order` "-when": newest first. `counts` (["status"]) counts by each field; `fields` adds
- * their values to each row; `rows` "compact" is ref, title, status (a text row adds match, missing). A text
- * page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
- * with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
- * `sensitive` opts in.
- * `queries`: ≤10 questions, text or object; compact rows; others are defaults.
- * `items` is TSV: a header line, a row a line, cells escape \t \n \r \\; a nested value is JSON.
- * Columns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),
- * when_source created (no time field), children (it holds).
- */
-export const GraphQueryBody = v.strictObject({
-  aspect: v.optional(v.union([v.string(), v.null()]), null),
-  backlinks_of: v.optional(v.union([v.string(), v.null()]), null),
-  counts: v.optional(v.union([v.array(v.string()), v.null()]), null),
-  cursor: v.optional(v.union([v.string(), v.null()]), null),
-  edge: v.optional(v.union([v.string(), v.null()]), null),
-  fields: v.optional(v.union([v.array(v.string()), v.null()]), null),
-  limit: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
-  order: v.optional(v.union([v.string(), v.null()]), null),
-  outgoing_of: v.optional(v.union([v.string(), v.null()]), null),
-  parent: v.optional(v.union([v.string(), v.null()]), null),
-  rows: v.optional(v.union([v.picklist(['full', 'compact']), v.null()]), null),
-  text: v.optional(v.union([v.string(), v.array(v.string()), v.null()]), null),
-  transitive: v.optional(v.boolean(), true),
-  type: v.optional(v.union([v.string(), v.array(v.string()), v.null()]), null),
-  where: v.optional(v.union([v.record(v.string(), v.unknown()), v.null()]), null)
-})
-
-export const GraphQueryResponse = FindPage
-
-
-/**
- * Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names
- * first; ids, dates, "quoted phrases" and one word are looked up whole. A row has no match when it is a name or
- * text match (total counts those);
- * partial (most words; missing names the rest) or related (close in meaning) say so. `text`
- * may be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the
- * `section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take
- * `type/id` or a name (`parent` "/": the roots); `edge` picks one link field. `where`: {"status": "open",
- * "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}}; "@live" matches a status class; {"due":
- * null} a missing field, {"due!=": null} a present one; undeclared names kinds lacking a field. `aspect` filters.
- * `order` "-when": newest first. `counts` (["status"]) counts by each field; `fields` adds
- * their values to each row; `rows` "compact" is ref, title, status (a text row adds match, missing). A text
- * page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
- * with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
- * `sensitive` opts in.
- * `queries`: ≤10 questions, text or object; compact rows; others are defaults.
- * `items` is TSV: a header line, a row a line, cells escape \t \n \r \\; a nested value is JSON.
- * Columns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),
- * when_source created (no time field), children (it holds).
- */
-export const GraphQuery2Body = v.strictObject({
-  aspect: v.optional(v.union([v.string(), v.null()]), null),
-  backlinks_of: v.optional(v.union([v.string(), v.null()]), null),
-  counts: v.optional(v.union([v.array(v.string()), v.null()]), null),
-  cursor: v.optional(v.union([v.string(), v.null()]), null),
-  edge: v.optional(v.union([v.string(), v.null()]), null),
-  fields: v.optional(v.union([v.array(v.string()), v.null()]), null),
-  limit: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
-  order: v.optional(v.union([v.string(), v.null()]), null),
-  outgoing_of: v.optional(v.union([v.string(), v.null()]), null),
-  parent: v.optional(v.union([v.string(), v.null()]), null),
-  queries: v.array(v.union([v.record(v.string(), v.unknown()), v.string()])),
-  rows: v.optional(v.union([v.picklist(['full', 'compact']), v.null()]), null),
-  text: v.optional(v.union([v.string(), v.array(v.string()), v.null()]), null),
-  transitive: v.optional(v.boolean(), true),
-  type: v.optional(v.union([v.string(), v.array(v.string()), v.null()]), null),
-  where: v.optional(v.union([v.record(v.string(), v.unknown()), v.null()]), null)
-})
-
-export const GraphQuery2Response = FindBatchResult
-
-
-/**
- * The newest entities and edits across every kind, newest write first (ADR 0078).
- *
- * Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
- * with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``
- * (days, "2026-01-31", both inclusive) keep what was last written in between, by the day of its ``updated``
- * stamp: the owner's year pulse opens one day with ``since`` = ``until``. One page,
- * at most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.
- */
-export const GraphRecentBody = v.strictObject({
-  limit: v.optional(v.pipe(v.number(), v.integer()), 25),
-  since: v.optional(v.union([v.string(), v.null()]), null),
-  type: v.optional(v.union([v.string(), v.array(v.string()), v.null()]), null),
-  until: v.optional(v.union([v.string(), v.null()]), null)
-})
-
-export const GraphRecentResponse = PageRecentRow
-
-
-/**
- * Check the whole vault: links that resolve to nothing (``broken_refs``) and
- * entities that disagree with their type's schema (``schema_findings``).
- */
-export const GraphValidateVaultResponse = ValidateVaultReport
-
-
-/**
- * Check the whole vault: links that resolve to nothing (``broken_refs``) and
- * entities that disagree with their type's schema (``schema_findings``).
- */
-export const GraphValidateVaultPostBody = v.strictObject({})
-
-export const GraphValidateVaultPostResponse = ValidateVaultReport
-
-
-/**
- * Walk the link graph from one entity, both directions, up to `steps` hops.
- *
- * `edge_filter` keeps only those edge types. Returns the entities reached and the edges walked; a
- * withheld entity is not reached. At most `limit` entities are reached; `truncated` says more were met.
- */
-export const GraphWalkBody = v.strictObject({
-  edge_filter: v.optional(v.union([v.array(v.string()), v.null()]), null),
-  id: v.string(),
-  limit: v.optional(v.pipe(v.number(), v.integer()), 300),
-  steps: v.optional(v.pipe(v.number(), v.integer()), 1),
-  type: v.string()
-})
-
-export const GraphWalkResponse = WalkResult
-
-
-/**
- * Discover plugins/groups/kinds, or a focused view: asks, stats, user, constitution, copilot,
- * skills (a2kay's own). Choose view/plugin/kinds (nonempty canonical array); group requires plugin.
- * Purpose: read (default), write rules, or both. complete=false requires next_call before writing. Pass cursors
- * unchanged. Find/read work directly; owner context explicit.
- */
-export const MetaIntroBody = v.strictObject({
-  cursor: v.optional(v.union([v.string(), v.null()]), null),
-  group: v.optional(v.union([v.string(), v.null()]), null),
-  kinds: v.optional(v.union([v.array(v.string()), v.null()]), null),
-  plugin: v.optional(v.union([v.string(), v.null()]), null),
-  purpose: v.optional(v.union([v.picklist(['read', 'write', 'both']), v.null()]), null),
-  view: v.optional(v.union([v.picklist(['overview', 'asks', 'stats', 'user', 'skills', 'constitution', 'copilot']), v.null()]), null)
-})
-
-export const MetaIntroResponse = IntroResult
-
-
-/**
- * List the vault's registered kinds, each with the file pattern its entities live under.
- */
-export const OntologyListTypesResponse = v.array(TypeSummary)
-
-
-/**
- * List the vault's registered kinds, each with the file pattern its entities live under.
- */
-export const OntologyListTypesPostBody = v.strictObject({})
-
-export const OntologyListTypesPostResponse = v.array(TypeSummary)
-
-
-/**
- * Every kind as the owner's web UI draws it: fields and their types, where each link points, the time and summary
- * fields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082).
- */
-export const OntologyUiResponse = UiModel
-
-
-/**
- * Every kind as the owner's web UI draws it: fields and their types, where each link points, the time and summary
- * fields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082).
- */
-export const OntologyUiPostBody = v.strictObject({})
-
-export const OntologyUiPostResponse = UiModel
-
-
-/**
- * Search this knowledge base for ``query``; one hit per entity, best first, with a score.
- *
- * Every word must occur somewhere in the entity; ids, dates and quoted phrases match
- * whole. ``match`` says how a hit matched (``name``, ``text``, ``related``); ``total``
- * counts the name and text matches. ``kinds`` keeps only those kinds; ``mode="lex"``
- * is an any-word keyword ranking.
- */
-export const SearchSearchBody = v.strictObject({
-  kinds: v.optional(v.union([v.array(v.string()), v.null()]), null),
-  limit: v.optional(v.pipe(v.number(), v.integer()), 8),
-  mode: v.optional(v.picklist(['hybrid', 'lex']), 'hybrid'),
-  query: v.string()
-})
-
-export const SearchSearchResponse = SearchPage
+export const GraphPending200Item = v.record(v.string(), v.unknown());
+export type GraphPending200Item = v.InferInput<typeof GraphPending200Item>;
+export type GraphPending200ItemOutput = v.InferOutput<typeof GraphPending200Item>;

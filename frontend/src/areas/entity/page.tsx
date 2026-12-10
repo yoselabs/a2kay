@@ -1,9 +1,9 @@
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { useEntityRead } from "@/gen/api/entity/entity";
+import { useOntologyUi } from "@/gen/api/ontology/ontology";
 import type { EntityRead, RefTitle, UiKind } from "@/gen/types";
-import { ApiError } from "@/shared/api/client";
-import { useOntologyUi } from "@/shared/api/ontology";
-import { useEntity } from "@/shared/api/reads";
+import { ApiError } from "@/shared/api/mutator";
 import { ApiErrorView } from "@/shared/components/api-error";
 import { KindPill, Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
@@ -81,7 +81,7 @@ function Loaded({ entity, kinds, now }: { entity: EntityRead; kinds: UiKind[]; n
 /** `/ui/e/<kind>/<id>`: one entity as a reader wants it (design section 2). The entity read feeds the header, panel, body and out links; the "Linked from" groups and "Contains" read for themselves. */
 export function EntityPage() {
   const { kind = "", id = "" } = useParams({ strict: false });
-  const entity = useEntity(`${kind}/${id}`, { full: true });
+  const entity = useEntityRead({ ref: `${kind}/${id}`, full: true });
   const ontology = useOntologyUi();
   const failed = !entity.data && entity.isError ? entity : !ontology.data && ontology.isError ? ontology : null;
   const error = failed?.error;

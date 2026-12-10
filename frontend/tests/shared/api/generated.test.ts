@@ -1,15 +1,11 @@
 import * as v from "valibot";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { UiModel } from "@/gen/types";
-import * as schemas from "@/gen/valibot";
+import * as schemas from "@/gen/valibot/index.valibot";
 import { calls, refusals, sample } from "../../contract";
+import { readThrough } from "./through-fetchers";
 
-const pascal = (call: string): string => call.replace(/(^|_)(\w)/g, (_, __, c: string) => c.toUpperCase());
-const schemaOf = (call: string): v.GenericSchema => {
-  const found = (schemas as Record<string, unknown>)[`${pascal(call)}Response`];
-  if (!found) throw new Error(`no generated schema for ${call}`);
-  return found as v.GenericSchema;
-};
+afterEach(() => vi.unstubAllGlobals());
 
 describe("the generated valibot schemas", () => {
   it.each(refusals())("a real %s refusal parses as the error envelope", (call) => {
@@ -17,9 +13,8 @@ describe("the generated valibot schemas", () => {
     expect(result.issues).toBeUndefined();
   });
 
-  it.each(calls())("a real %s reply parses", (call) => {
-    const result = v.safeParse(schemaOf(call), sample(call));
-    expect(result.issues).toBeUndefined();
+  it.each(calls())("a real %s reply parses, read through its generated fetcher", async (call) => {
+    expect(await readThrough(call)).toBeTruthy();
   });
 
   it("a find row keeps the keys of its fields, a string or a list each", () => {
@@ -36,6 +31,6 @@ describe("the generated valibot schemas", () => {
   });
 
   it("the generated schema and the generated type say the same shape (checked by tsc)", () => {
-    expectTypeOf<v.InferOutput<typeof schemas.OntologyUiResponse>>().toExtend<UiModel>();
+    expectTypeOf<v.InferOutput<typeof schemas.UiModel>>().toExtend<UiModel>();
   });
 });
