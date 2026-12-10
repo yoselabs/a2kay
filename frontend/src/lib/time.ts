@@ -49,3 +49,14 @@ export function formatDuration(seconds: number): string {
   const shown = parts.filter(([n]) => n > 0).slice(0, 2);
   return shown.length ? shown.map(([n, u]) => `${n} ${u}`).join(" ") : "0 s";
 }
+
+/** Like `relativeDay`, but a write less than a day old reads in minutes or hours ("12 min ago", "3 h ago"); `null` when `value` is no date. */
+export function relativeTime(value: unknown, now: Date): string | null {
+  const when = parseWhen(value);
+  if (!when) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return relativeDay(value, now); // a date has no clock time
+  const minutes = Math.floor((now.getTime() - when.getTime()) / 60_000);
+  if (minutes < 0 || minutes >= 24 * 60) return relativeDay(value, now);
+  if (minutes < 1) return "just now";
+  return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+}

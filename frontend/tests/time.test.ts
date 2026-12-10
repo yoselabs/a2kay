@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dayDiff, formatDuration, parseWhen, relativeDay } from "../src/lib/time";
+import { dayDiff, formatDuration, parseWhen, relativeDay, relativeTime } from "../src/lib/time";
 
 const NOW = new Date(2026, 11, 10, 15, 30); // 10 Dec 2026, local afternoon
 
@@ -63,4 +63,16 @@ it.each([
 it("a negative or fractional duration is rounded to whole seconds, floor at zero", () => {
   expect(formatDuration(-5)).toBe("0 s");
   expect(formatDuration(59.6)).toBe("1 min");
+});
+
+it.each([
+  ["2026-12-10T15:30:00", "just now"],
+  ["2026-12-10T15:18:00", "12 min ago"],
+  ["2026-12-10T12:29:00", "3 h ago"],
+  ["2026-12-09T15:00:00", "yesterday"], // a day or more: the day word
+  ["2026-12-10", "today"],
+  ["2026-12-11T09:00:00", "tomorrow"], // in the future: the day word
+  ["x", null],
+])("a write at %s is %s", (when, text) => {
+  expect(relativeTime(when, NOW)).toBe(text);
 });

@@ -9,6 +9,7 @@ import {
   useFind,
   useFindBatch,
   useHealth,
+  useInstanceInfo,
   useProblems,
   useRecent,
   useSearch,
@@ -34,6 +35,7 @@ const read = async (call: string, hook: () => { isSuccess: boolean; data?: unkno
 it.each([
   ["graph_activity", "/v1/graph_activity", () => useActivity()],
   ["admin_health", "/v1/admin_health", () => useHealth()],
+  ["admin_instance_info", "/v1/admin_instance_info", () => useInstanceInfo()],
   ["admin_problems", "/v1/admin_problems", () => useProblems()],
   ["graph_doctor", "/v1/graph_doctor", () => useDoctor()],
 ])("the %s hook is one GET of %s and hands back the parsed sample", async (call, url, hook) => {

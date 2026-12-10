@@ -8,6 +8,7 @@ import {
   type vGraphQueryArgs,
   type vGraphRecentArgs,
   vHealthResult,
+  vInstanceInfo,
   vPageRecentRow,
   vProblemsDigest,
   vSearchPage,
@@ -76,6 +77,15 @@ const healthOptions = () =>
     staleTime: FRESH,
   });
 export const useHealth = () => useQuery(healthOptions());
+
+const instanceOptions = () =>
+  queryOptions({
+    queryKey: ["admin_instance_info"],
+    queryFn: ({ signal }) => apiGet("admin_instance_info", vInstanceInfo, {}, signal),
+    staleTime: FRESH,
+  });
+/** The instance's name and how many entities it holds (`node_count`, 0 for an empty vault). */
+export const useInstanceInfo = () => useQuery(instanceOptions());
 
 const doctorOptions = () =>
   queryOptions({

@@ -1,8 +1,9 @@
-import { createRootRoute, createRoute, createRouter, Outlet, redirect } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
 import { RouteError, RouteNotFound } from "@/components/api-error";
 import { Shell } from "@/components/shell";
 import { Tile } from "@/components/ui/surface";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { OverviewPage } from "./pages/overview";
 import { PalettePage } from "./pages/palette";
 
 const rootRoute = createRootRoute({
@@ -17,9 +18,7 @@ const rootRoute = createRootRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  beforeLoad: () => {
-    throw redirect({ to: "/palette" });
-  },
+  component: OverviewPage,
 });
 const paletteRoute = createRoute({ getParentRoute: () => rootRoute, path: "/palette", component: PalettePage });
 // The Work page is its own ticket; the bar already names it, so its address answers.
@@ -33,7 +32,18 @@ const workRoute = createRoute({
     </>
   ),
 });
-const routeTree = rootRoute.addChildren([indexRoute, paletteRoute, workRoute]);
+// A kind's list page is its own ticket; the Overview's tiles already link here.
+const kindRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/k/$kind",
+  component: () => (
+    <>
+      <h1 className="title">Kind</h1>
+      <Tile>This page is not built yet.</Tile>
+    </>
+  ),
+});
+const routeTree = rootRoute.addChildren([indexRoute, paletteRoute, workRoute, kindRoute]);
 
 export const router = createRouter({
   routeTree,

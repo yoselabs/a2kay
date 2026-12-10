@@ -21,16 +21,19 @@ function Locked({ as: Title }: { as: Heading }) {
 /**
  * The one view of a failed or refused read (design section 0): the client's `ApiError` as a tile.
  * Locked has no retry (only the owner ends it); not found points back to the pages; anything else shows the server's message and
- * hint with a Retry when the caller can retry. `as` is the heading level: `h1` when the error is the page, `h2` or `h3` inside one.
+ * hint with a Retry when the caller can retry (`title` words the heading). `as` is the heading level: `h1` when the error is the page, `h2` or `h3` inside one.
  */
 export function ApiErrorView({
   error,
   onRetry,
   as: Title = "h2",
+  title = "Something went wrong",
 }: {
   error: unknown;
   onRetry?: () => void;
   as?: Heading;
+  /** What the heading says for a failure that is not locked or missing: a block names itself ("Recent could not load"). */
+  title?: string;
 }) {
   const api = error instanceof ApiError ? error : null;
   if (api?.code === "vault_locked") return <Locked as={Title} />;
@@ -49,7 +52,7 @@ export function ApiErrorView({
   }
   return (
     <Tile role="alert" className="err">
-      <Title>Something went wrong</Title>
+      <Title>{title}</Title>
       <p>{message}</p>
       {api?.hint ? <p className="text-muted">{api.hint}</p> : null}
       {onRetry ? <Button onClick={onRetry}>Retry</Button> : null}

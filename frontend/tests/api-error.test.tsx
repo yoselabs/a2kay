@@ -79,3 +79,11 @@ it("an address with no page shows the not-found view as the page", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "Not found" })).toBeTruthy();
   expect(screen.getByText("No page lives at this address.")).toBeTruthy();
 });
+
+it("a block words its own heading for a failure, but a locked vault keeps its fixed one", () => {
+  render(<ApiErrorView error={new ApiError(400, "bad_request", "Bad input.")} title="Recent could not load" />);
+  expect(screen.getByRole("heading", { name: "Recent could not load" })).toBeTruthy();
+  cleanup();
+  render(<ApiErrorView error={new ApiError(503, "vault_locked", "locked")} title="Recent could not load" />);
+  expect(screen.getByRole("heading", { name: "The vault is locked" })).toBeTruthy();
+});

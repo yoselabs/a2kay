@@ -7,11 +7,11 @@ beforeEach(() => {
   localStorage.clear();
   document.documentElement.classList.remove("dark");
   useTheme.setState({ theme: "light" });
-  window.history.replaceState({}, "", "/ui/");
+  window.history.replaceState({}, "", "/ui/palette");
 });
 afterEach(cleanup);
 
-it("the home route lands on the palette", async () => {
+it("the palette route opens the palette", async () => {
   render(<App />);
   expect(await screen.findByRole("heading", { level: 1, name: "Palette" })).toBeTruthy();
   expect(window.location.pathname).toBe("/ui/palette");

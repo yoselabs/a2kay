@@ -1,0 +1,50 @@
+import { Stamp } from "@/components/stamp";
+import { Sheet } from "@/components/ui/surface";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { RecentRow } from "@/gen/types.gen";
+import { relativeTime } from "@/lib/time";
+import { cn } from "@/lib/utils";
+
+/** The newest writes, one row each: title with its kind stamp, the kind, whether it is new or changed (a filled or an open dot, and the word), and when. */
+export function RecentTable({ items, now }: { items: RecentRow[]; now: Date }) {
+  if (!items.length) return <Sheet>No writes yet.</Sheet>;
+  return (
+    <Sheet className="tb">
+      <Table aria-label="Recent writes">
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Title</TableHead>
+            <TableHead scope="col">Kind</TableHead>
+            <TableHead scope="col">Change</TableHead>
+            <TableHead scope="col" numeric>
+              When
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((row) => (
+            <TableRow key={row.ref}>
+              <TableCell className="nm kd">
+                {row.type ? <Stamp kind={row.type} size="sm" /> : null}
+                <a className="ttl" href={`/ui/e/${row.ref}`}>
+                  {row.title ?? row.ref}
+                </a>
+              </TableCell>
+              <TableCell className="kd">{row.type}</TableCell>
+              <TableCell>
+                <span className={cn("chg", row.change ?? "new")}>{row.change ?? "new"}</span>
+              </TableCell>
+              <TableCell numeric className="dt">
+                {row.updated ? (
+                  <time dateTime={row.updated} title={row.updated}>
+                    {relativeTime(row.updated, now)}
+                  </time>
+                ) : null}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Sheet>
+  );
+}
