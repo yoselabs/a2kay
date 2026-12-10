@@ -72,3 +72,5 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
   route, and the `/e/<kind>/<id>` redirect lands on `/ui/e/<kind>/<id>` (ADR 0089 amended). Vite `base` is `/ui/`. The build is flat (`index.html`, `app.js`,
   `index.css`, no sub-folder), which `ui_static` and `tests/packaging/test_wheel_ui.py` rely on. zustand and valibot join with
   the first code that uses them (zustand holds the theme); pnpm stays at 10.32.1.
+- 2026-12-10: scenario harness (a2kay-lsdg.3) is `@amiceli/vitest-cucumber` 8.0.1: features in `frontend/tests/features/`, shared steps in
+  `frontend/tests/steps/`, phrases in `frontend/tests/STEPS.md`. The library matches a step by keyword type, so shared steps are registered with `Step`.

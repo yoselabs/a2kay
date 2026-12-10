@@ -42,17 +42,6 @@ it("the palette shows each section of the foundation", async () => {
   }
 });
 
-it("the theme toggle flips the page between light and dark and remembers it", async () => {
-  render(<App />);
-  const toggle = await screen.findByRole("button", { name: "Switch to dark theme" });
-  fireEvent.click(toggle);
-  expect(document.documentElement.classList.contains("dark")).toBe(true);
-  expect(localStorage.getItem("a2kay-theme")).toBe("dark");
-  fireEvent.click(await screen.findByRole("button", { name: "Switch to light theme" }));
-  expect(document.documentElement.classList.contains("dark")).toBe(false);
-  expect(localStorage.getItem("a2kay-theme")).toBe("light");
-});
-
 it("a nav link scrolls to its section and a section scrolled into view is marked current", async () => {
   const scrolled: string[] = [];
   Element.prototype.scrollIntoView = function (this: Element) {
