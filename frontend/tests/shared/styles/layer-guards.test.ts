@@ -1,7 +1,7 @@
 // @vitest-environment node
-// The CSS layer is being replaced by utilities and shadcn (docs/design/web-ui/ui-kit-reassessment-2026-12.md, section 4).
-// Until the last page moves, these guards run in warn mode: each prints what is left of the old layer and fails only when the
-// count GROWS past the ceiling written next to it. A ticket that removes offenders lowers its ceiling in the same change.
+// The web UI is utilities and shadcn (ADR 0099 item 6; docs/design/web-ui/ui-kit-reassessment-2026-12.md, section 4). These guards
+// FAIL on any violation; none is a ratchet. G6 (raw Radix only in src/shared/ui) is the dependency-cruiser rule
+// `radix-only-in-shared-ui`, pinned in tests/architecture.test.ts.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
@@ -12,7 +12,7 @@ const read = (name: string) => readFileSync(src + name, "utf8");
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"\n]*"/g, '""');
 
 /** G1: the stylesheets allowed to exist. */
-const ALLOWED_CSS = ["shared/styles/index.css", "shared/styles/theme.css"];
+const ALLOWED_CSS = ["shared/styles/index.css", "shared/styles/theme.css", "shared/styles/base.css"];
 
 function strayStylesheets(files: string[]): string[] {
   return files.filter((f) => f.endsWith(".css") && !ALLOWED_CSS.includes(f));
@@ -54,6 +54,10 @@ function selectorOffenders(css: string): string[] {
   const bad: string[] = [];
   for (const { prelude, body } of blocks(strip(css))) {
     if (THEME_AT_RULES.test(prelude)) continue;
+    if (/^@media \(prefers-reduced-motion: reduce\)$/.test(prelude)) {
+      for (const inner of blocks(body)) if (!ELEMENT_ONLY.test(inner.prelude)) bad.push(inner.prelude);
+      continue;
+    }
     if (/^@layer base$/.test(prelude)) {
       for (const inner of blocks(body)) if (!ELEMENT_ONLY.test(inner.prelude)) bad.push(inner.prelude);
       continue;
@@ -78,53 +82,86 @@ function legacyClassUses(code: string): string[] {
   return strings.flatMap((s) => s.split(/\s+/)).filter((w) => LEGACY_CLASSES.includes(w));
 }
 
-/** G6 lives in .dependency-cruiser.cjs (an error today, no offender); the rule is pinned in tests/architecture.test.ts. */
+/** G7: names of the Harbor-era tokens, gone for good: a colour utility or a `var()` that spells one. */
+const OLD_TOKENS =
+  /var\(--(bg|ink|acc|on-acc|tile|well|line|bad)\)|\b(?:bg|text|border|ring|fill|stroke)-(bg|ink|acc|on-acc|tile|well|line|bad)\b/g;
+/** G3: a raw colour in a class: an arbitrary hex or one of Tailwind's own palette names (the theme's tokens are the colours). */
+const RAW_COLOUR =
+  /\b(?:bg|text|border|ring|fill|stroke|from|to|via)-(?:\[#[0-9a-f]+\]|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3})\b/g;
 
-const CEILING = { strayStylesheets: 3, selectorOffenders: 0, legacyClassUses: 5 };
+const pages = () => walk().filter((f) => /\.tsx?$/.test(f) && !f.startsWith("gen/"));
+const where = (files: string[], pattern: RegExp) =>
+  files.flatMap((f) => [...read(f).matchAll(pattern)].map((m) => `${f}: ${m[0]}`));
 
-function report(name: string, found: string[], ceiling: number) {
-  console.warn(
-    `${name}: ${found.length} (ceiling ${ceiling})${found.length ? `\n  ${[...new Set(found)].join("\n  ")}` : ""}`,
-  );
-  expect(found.length, `${name} grew past ${ceiling}`).toBeLessThanOrEqual(ceiling);
-}
+/** The files `shadcn add` wrote: everything under shared/ui, and nothing else lives there. */
+const kit = () => walk().filter((f) => f.startsWith("shared/ui/"));
+/** The one CLI file that carries no `data-slot`. */
+const NO_SLOT = ["shared/ui/spinner.tsx"];
+/** What the CLI's files import: React, its own helpers, Radix, lucide. Never a page, a shared module or a stylesheet. */
+const CLI_IMPORTS = /from "(react|cn|class-variance-authority|radix-ui|lucide-react)"/;
 
 test("the scanners see what they guard", () => {
-  expect(strayStylesheets(["shared/styles/index.css", "shared/styles/theme.css", "app/shell.css"])).toEqual([
+  expect(strayStylesheets(["shared/styles/index.css", "shared/styles/base.css", "app/shell.css"])).toEqual([
     "app/shell.css",
   ]);
   expect(
-    selectorOffenders(":root { --a: 1 } .dark { --a: 2 } @theme inline { --c: 1 } @utility k0 { --h: 1 }"),
+    selectorOffenders(
+      ":root { --a: 1 } .dark { --a: 2 } @theme inline { --c: 1 } @utility k0 { --h: 1 } @media (prefers-reduced-motion: reduce) { *, *::before { x: y } }",
+    ),
   ).toEqual([]);
   expect(
     selectorOffenders("@layer base { a { color: red } * { x: y } } .btn { x: y } @layer components { .tile { x: y } }"),
   ).toEqual([".btn", "@layer components"]);
   expect(selectorOffenders("@layer base { .card { @apply p-4 } }")).toEqual([".card", "@apply"]);
+  expect(selectorOffenders("@media (prefers-reduced-motion: reduce) { .x { y: z } }")).toEqual([".x"]);
   expect(
     legacyClassUses('<a className="btn pri x" /> <b className={cn("tile", on && "sheet-x")} /> <i data-slot="tile" />'),
   ).toEqual(["btn", "tile"]);
   expect(legacyClassUses('cva("btn", { variants: {} })')).toEqual(["btn"]);
 });
 
-test("G1: no stylesheet but the Tailwind entry and the theme", () => {
-  report("G1 stray stylesheets", strayStylesheets(walk()), CEILING.strayStylesheets);
+test("G1: no stylesheet but the Tailwind entry, the theme and the base", () => {
+  expect(strayStylesheets(walk())).toEqual([]);
+  expect(walk().filter((f) => f.endsWith(".css"))).toEqual([...ALLOWED_CSS].sort((a, b) => a.localeCompare(b)));
 });
 
-test("G2: the entry and the theme hold no selector but theme scopes, theme at-rules and an element reset", () => {
-  const found = ALLOWED_CSS.flatMap((f) => selectorOffenders(read(f)));
-  report("G2 selectors in the entry and the theme", found, CEILING.selectorOffenders);
+test("G2: the three stylesheets hold no selector but theme scopes, theme at-rules, an element reset and reduced motion", () => {
+  expect(ALLOWED_CSS.flatMap((f) => selectorOffenders(read(f)))).toEqual([]);
 });
 
 test("G5: no legacy class name in a className", () => {
-  const found = walk()
-    .filter((f) => /\.tsx$/.test(f) && !f.startsWith("gen/") && !f.startsWith("shared/ui/legacy/"))
-    .flatMap((f) => legacyClassUses(read(f)).map((w) => `${f}: ${w}`));
-  report("G5 legacy class names", found, CEILING.legacyClassUses);
+  expect(pages().flatMap((f) => legacyClassUses(read(f)).map((w) => `${f}: ${w}`))).toEqual([]);
 });
 
-test("the migrated areas and the shell have no stylesheet and import nothing of the legacy kit", () => {
-  const migrated = walk().filter((f) => /^(areas\/(overview|kind-list|entity)\/|app\/|shared\/components\/)/.test(f));
-  expect(migrated.filter((f) => f.endsWith(".css"))).toEqual([]);
-  const legacy = migrated.filter((f) => /\.tsx?$/.test(f) && /shared\/ui\/(legacy|surface)|\.css["']/.test(read(f)));
-  expect(legacy).toEqual([]);
+test("G3: no raw colour in a class", () => {
+  expect(where(pages(), RAW_COLOUR)).toEqual([]);
+});
+
+test("G7: no Harbor-era token name anywhere, in code or in the theme", () => {
+  expect(where([...pages(), ...ALLOWED_CSS], OLD_TOKENS)).toEqual([]);
+  expect(read("shared/styles/theme.css")).not.toMatch(/--(bg|ink|acc|on-acc|tile|well|line|bad):/);
+});
+
+test("only the entry point imports a stylesheet, and no area or shared module owns one", () => {
+  expect(
+    where(
+      pages().filter((f) => f !== "main.tsx"),
+      /import\s+["'][^"']*\.css["']/g,
+    ),
+  ).toEqual([]);
+  expect(walk().filter((f) => /^(areas|app|shared\/components)\/.*\.css$/.test(f))).toEqual([]);
+});
+
+test("G8: shared/ui holds only shadcn CLI files: its imports, its helper package, its data-slot", () => {
+  const files = kit();
+  expect(files.length).toBeGreaterThan(10);
+  for (const f of files) {
+    const code = read(f);
+    expect(f, "a kit file is a .tsx").toMatch(/\.tsx$/);
+    for (const line of code.split("\n").filter((l) => /^\s*(import|\} from)\b/.test(l) || /\bfrom "/.test(l))) {
+      expect(line, `${f} imports something the CLI does not write`).toMatch(CLI_IMPORTS);
+    }
+    if (/\bcn\(/.test(code)) expect(code, `${f} takes cn from the package`).toContain('import { cn } from "cn"');
+    if (!NO_SLOT.includes(f)) expect(code, `${f} has no data-slot`).toContain('data-slot="');
+  }
 });

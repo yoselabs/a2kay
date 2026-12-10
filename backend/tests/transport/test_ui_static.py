@@ -93,7 +93,7 @@ def test_it_serves_the_bundle_and_nothing_else(root: Path, path: str, status: in
         assert body == b"inner"  # not the UI's: the wrapped app answers
 
 
-@pytest.mark.parametrize("path", ["/ui/palette", "/ui/sub", "/ui/e/doc/q3-notes", "/ui/e/doc/x.y_z-1", "/ui/e/doc/a/b", "/ui/e/doc/q3.js"])
+@pytest.mark.parametrize("path", ["/ui/kit", "/ui/sub", "/ui/e/doc/q3-notes", "/ui/e/doc/x.y_z-1", "/ui/e/doc/a/b", "/ui/e/doc/q3.js"])
 def test_a_route_that_is_no_built_file_gets_the_page_so_a_reload_keeps_the_url(root: Path, path: str) -> None:
     """History routing (ADR 0098): `/ui/<route>` is the app's, not a file; the fallback is the page, never another file."""
     status, headers, body = _get(root, path)
@@ -101,7 +101,7 @@ def test_a_route_that_is_no_built_file_gets_the_page_so_a_reload_keeps_the_url(r
     assert headers[b"content-type"].startswith(b"text/html")
 
 
-@pytest.mark.parametrize("path", ["/ui/palette.js", "/ui/a/b.js", "/ui/e/../outside.js", "/ui/..%5Coutside.js", "/ui/x.py", "/ui/sub/.."])
+@pytest.mark.parametrize("path", ["/ui/kit.js", "/ui/a/b.js", "/ui/e/../outside.js", "/ui/..%5Coutside.js", "/ui/x.py", "/ui/sub/.."])
 def test_the_fallback_never_serves_a_file_name_that_is_nested_or_not_a_served_kind(root: Path, path: str) -> None:
     status, _headers, body = _get(root, path)
     assert status == 404

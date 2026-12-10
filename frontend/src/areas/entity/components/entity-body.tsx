@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import type { EntityRead, UiKind } from "@/gen/types";
+import { GlossNote, GlossRow } from "@/shared/components/gloss";
 import { SectionTitle } from "@/shared/components/headings";
 import { Anchor } from "@/shared/components/link";
 import { MarkdownBlock, type WikilinkRenderer } from "@/shared/components/markdown";
@@ -16,24 +16,12 @@ const WRITTEN = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short
 /** The unresolved link's gloss: its words as written, the bad shape, and why it is not a link. */
 const WAITS = "link waits for its target";
 
-/** One line of the margin: a stamp (or a blank) and the name beside it, with a small note under. */
-function GlossRow({ lead, children }: { lead: ReactNode; children: ReactNode }) {
-  return (
-    <div data-slot="gloss" className="grid grid-cols-[1.375rem_minmax(0,1fr)] items-start gap-2">
-      {lead}
-      <span>{children}</span>
-    </div>
-  );
-}
-
-const NOTE = "block text-muted-foreground text-xs";
-
 function Gloss({ row }: { row: MarginRow }) {
   if (row.ref === null) {
     return (
       <GlossRow lead={<span aria-hidden />}>
         <Status shape="bad" label={row.title} />
-        <small className={NOTE}>{WAITS}</small>
+        <GlossNote>{WAITS}</GlossNote>
       </GlossRow>
     );
   }
@@ -49,7 +37,7 @@ function Gloss({ row }: { row: MarginRow }) {
       <Anchor className="block font-semibold no-underline" href={`/ui/e/${row.ref}`}>
         {row.title}
       </Anchor>
-      <small className={NOTE}>{row.label}</small>
+      <GlossNote>{row.label}</GlossNote>
     </GlossRow>
   );
 }

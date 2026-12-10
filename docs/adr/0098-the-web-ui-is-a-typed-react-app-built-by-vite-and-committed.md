@@ -13,7 +13,7 @@ updated: 2026-12-10
 ## Context
 
 The UI was plain ES modules with no bundler (ADR 0078 item 6, ADR 0093 item 8). Its size and the views the owner wants
-(an overview, a work page, a graph, a component palette) outgrew hand-written DOM code: state, routing, server data and
+(an overview, a work page, a graph, a component page) outgrew hand-written DOM code: state, routing, server data and
 components were each rebuilt by hand. The owner chose a component stack over more plain JavaScript (2026-12-09, grill).
 The old UI is kept at the git tag `ui-legacy-plain-js`.
 
@@ -36,10 +36,10 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
    schemas; both are committed and a gate step regenerates and diffs them. Query hooks take their types from them. This
    extends ADR 0093 item 3: the contract's `schema.json` and samples stay, and the generated types are checked against
    them.
-6. **Routing** is TanStack Router with browser history under the base `/ui` (`/ui/palette`, `/ui/e/<kind>/<id>`). Entity links stay
+6. **Routing** is TanStack Router with browser history under the base `/ui` (`/ui/kit`, `/ui/e/<kind>/<id>`). Entity links stay
    `/e/<kind>/<id>` (ADR 0089) and redirect to `/ui/e/<kind>/<id>`; the server answers any `/ui/<route>` that is not a built file
    with the page (history fallback).
-7. **Pages, in order**: a foundation page first, `/palette`, listing every component with its states; then three core pages:
+7. **Pages, in order**: a foundation page first, `/kit`, listing the theme tokens and every component with its variants (it was `/palette` until 2026-12-11); then three core pages:
    Overview (home: browse, recent, problems), Entity (fields, body, links, backlinks), and Work (the task board and the
    attention list as one page, replacing the separate Board and Triage views). The graph (with its play button) comes
    after the core. The map page is dropped. Desktop first; a narrow layout comes later. The Overview tiles and the entity
@@ -67,6 +67,7 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
 
 ## History
 
+- 2026-12-11: the styling is utilities and shadcn on a theme-token file, no bespoke CSS (ADR 0099 item 6 amended); the foundation page is `/ui/kit`, not `/ui/palette`.
 - 2026-12-09: owner decided in a grill. Amends ADR 0078 item 6 and ADR 0093 items 2, 4 and 8.
 - 2026-12-09: scaffold (a2kay-lsdg.1). TypeScript 7.0.2 is stable, so item 1's caveat no longer applies; dependency-cruiser cannot
   read TypeScript 7, so it parses through `@swc/core` (`parser: "swc"`). Routes use browser history under `/ui` (owner, same day, over a first hash-history cut): `ui_static` falls back to the page for a

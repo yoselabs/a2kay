@@ -30,23 +30,23 @@ describeFeature(feature, ({ Scenario, ScenarioOutline, AfterEachScenario }) => {
   };
 
   ScenarioOutline("The bar links to each page", ({ Given, Then }, vars) => {
-    Given(`the owner opens the page "/ui/palette"`, () => world.open("/ui/palette"));
+    Given(`the owner opens the page "/ui/kit"`, () => world.open("/ui/kit"));
     Then(`the bar links to "<page>"`, () => links(vars.page));
   });
   ScenarioOutline("Following a bar link opens that page and marks it", ({ Given, When, Then }, vars) => {
-    Given(`the owner opens the page "/ui/palette"`, () => world.open("/ui/palette"));
+    Given(`the owner opens the page "/ui/kit"`, () => world.open("/ui/kit"));
     When(`the owner follows the bar link "<page>"`, () => {
       fireEvent.click(bar().getByRole("link", { name: vars.page }));
     });
     Then(`the bar marks "<page>" as the current page`, () => marks(vars.page));
   });
   Scenario("The slash key goes to the search box", ({ Given, When, Then }) => {
-    Given(`the owner opens the page "/ui/palette"`, () => world.open("/ui/palette"));
+    Given(`the owner opens the page "/ui/kit"`, () => world.open("/ui/kit"));
     When(`the owner presses "/"`, () => press("/"));
     Then(`the search box is "focused"`, () => focus("focused"));
   });
   Scenario("Escape leaves the search box", ({ Given, And, When, Then }) => {
-    Given(`the owner opens the page "/ui/palette"`, () => world.open("/ui/palette"));
+    Given(`the owner opens the page "/ui/kit"`, () => world.open("/ui/kit"));
     And(`the owner presses "/"`, () => press("/"));
     When(`the owner presses "Escape"`, () => press("Escape"));
     Then(`the search box is "not focused"`, () => focus("not focused"));

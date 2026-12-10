@@ -1,7 +1,7 @@
 ---
 id: 0099
 title: The web UI is divided into areas: areas import shared, never each other
-statement: The web UI source is divided into areas (`overview`, `entity`, `kind-list`, `palette`), each owning its page, components, lib code, styles and tests; what two areas need lives in `shared/`; an area never imports another area, `shared/` never imports an area or the app, and the gate's `arch` step (dependency-cruiser) enforces it.
+statement: The web UI source is divided into areas (`overview`, `entity`, `kind-list`, `kit`), each owning its page, components, lib code and tests (the CSS is utilities and shadcn: no area css); what two areas need lives in `shared/`; an area never imports another area, `shared/` never imports an area or the app, and the gate's `arch` step (dependency-cruiser) enforces it.
 concerns: [ui]
 status: accepted
 decided_by: owner
@@ -19,14 +19,14 @@ another's parts. The owner decided on 2026-12-10: "We need to use slicing"; the 
 ## Decision
 
 1. **Layout** (`frontend/src/`):
-   - `areas/<area>/`: `page.tsx`, `components/`, `lib/` and `<area>.css`, which the page imports. The areas are `overview`,
-     `entity`, `kind-list` and `palette`.
+   - `areas/<area>/`: `page.tsx`, `components/` and `lib/`. The areas are `overview`,
+     `entity`, `kind-list` and `kit`.
    - `shared/`: `ui/` (the shadcn parts), `api/` (client, ontology, the per-verb read hooks), `lib/`, `components/` and
-     `styles/` (Tailwind entry, tokens, base, the component classes more than one area uses).
-   - `app/`: the router, providers and the shell (header, theme toggle, `shell.css`).
+     `styles/` (`index.css` the Tailwind entry, `theme.css` the tokens, `base.css`: nothing else).
+   - `app/`: the router, providers and the shell (header, theme toggle).
    - `gen/` (generated, ADR 0098 item 5) and `main.tsx` (the entry) stay at the root of `src/`.
 2. **A file used by exactly one area lives in that area; a file used by two or more lives in `shared/`.** Decided by
-   who imports it, not by its name. The `palette` area is the showcase of shared pieces and imports `shared/` only.
+   who imports it, not by its name. The `kit` area (`/ui/kit`) is the showcase of the theme, the shadcn parts and the shared pieces, and imports `shared/` only.
 3. **The rules**, in `frontend/.dependency-cruiser.cjs`, run by the `arch` gate step:
    - `area-no-area`: an area never imports another area.
    - `shared-no-areas`: `shared/` never imports an area or `app/`.
@@ -38,8 +38,8 @@ another's parts. The owner decided on 2026-12-10: "We need to use slicing"; the 
    areas and shared pieces alike.
 5. **Tests mirror the tree**: `frontend/tests/areas/<area>/`, `tests/app/`, `tests/shared/`. Shared steps stay in
    `tests/steps/`.
-6. **CSS**: each area's rules are in its own `<area>.css`; the build stays flat (`dist/index.html`, `app.js`, `index.css`).
-7. **To add an area**: make `src/areas/<name>/page.tsx` (and `<name>.css`, imported by the page), route it in
+6. **CSS**: utilities and shadcn, no area css, no css beyond the entry, theme and base (`shared/styles/index.css`, `theme.css`, `base.css`). Colours, radii and shadows are theme tokens; a page is drawn with utilities and the `shared/ui` parts. Guards in `frontend/tests/shared/styles/layer-guards.test.ts` fail on any other stylesheet, selector or legacy class name. The build stays flat (`dist/index.html`, `app.js`, `index.css`).
+7. **To add an area**: make `src/areas/<name>/page.tsx` , route it in
    `app/router.tsx`, put its tests in `tests/areas/<name>/`. If it needs something another area has, move that to
    `shared/` first (the gate fails the import until then). No rule changes.
 
@@ -58,5 +58,6 @@ another's parts. The owner decided on 2026-12-10: "We need to use slicing"; the 
 
 ## History
 
+- 2026-12-11: owner decided "any of the old CSS must get removed, only new" (ui-kit-reassessment-2026-12). Amends item 6 (CSS: utilities and shadcn, no area css, none beyond the entry, theme and base), items 1 and 7 (no `<area>.css`, no `shell.css`) and renames the `palette` area to `kit` (route `/ui/kit`; `/ui/palette` no longer exists, no redirect: core is greenfield).
 - 2026-12-10: owner decided. Amends ADR 0098 item 8 (the feature files moved from `frontend/tests/features/` to
   `frontend/tests/areas/<area>/` and `frontend/tests/app/`).

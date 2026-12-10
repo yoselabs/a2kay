@@ -116,7 +116,7 @@ the file holds the reasons, the rejected options and the history.
 
 ## ui
 
-- [0099](0099-the-web-ui-is-divided-into-areas-areas-import-shared-never-each-other.md) **The web UI is divided into areas: areas import shared, never each other**: The web UI source is divided into areas (`overview`, `entity`, `kind-list`, `palette`), each owning its page, components, lib code, styles and tests; what two areas need lives in `shared/`; an area never imports another area, `shared/` never imports an area or the app, and the gate's `arch` step (dependency-cruiser) enforces it.
+- [0099](0099-the-web-ui-is-divided-into-areas-areas-import-shared-never-each-other.md) **The web UI is divided into areas: areas import shared, never each other**: The web UI source is divided into areas (`overview`, `entity`, `kind-list`, `kit`), each owning its page, components, lib code and tests (the CSS is utilities and shadcn: no area css); what two areas need lives in `shared/`; an area never imports another area, `shared/` never imports an area or the app, and the gate's `arch` step (dependency-cruiser) enforces it.
 - [0100](0100-generated-types-and-valibot-schemas-come-from-orval-not-hey-api.md) **Generated types and valibot schemas come from Orval, not hey-api**: The UI's TypeScript types and valibot schemas are generated from contract/openapi.json by Orval 8.52.0 (pinned exactly, run from frontend/ on TypeScript 7, no second package); the query hooks are generated too (see Hooks), every reply validated through the generated schemas by one hand-written mutator; the generated-keys test guards that no schema drops a key.
 
 ## Proposed, not in force

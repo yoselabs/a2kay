@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { App } from "@/app/app";
 
-beforeEach(() => window.history.replaceState({}, "", "/ui/palette"));
+beforeEach(() => window.history.replaceState({}, "", "/ui/kit"));
 afterEach(cleanup);
 
 it("renders the shell", async () => {

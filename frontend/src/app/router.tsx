@@ -1,8 +1,8 @@
 import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
 import { EntityPage } from "@/areas/entity/page";
 import { KindListPage } from "@/areas/kind-list/page";
+import { KitPage } from "@/areas/kit/page";
 import { OverviewPage } from "@/areas/overview/page";
-import { PalettePage } from "@/areas/palette/page";
 import { RouteError, RouteNotFound } from "@/shared/components/api-error";
 import { PageTitle } from "@/shared/components/headings";
 import { Tile } from "@/shared/components/tile";
@@ -23,7 +23,7 @@ const indexRoute = createRoute({
   path: "/",
   component: OverviewPage,
 });
-const paletteRoute = createRoute({ getParentRoute: () => rootRoute, path: "/palette", component: PalettePage });
+const kitRoute = createRoute({ getParentRoute: () => rootRoute, path: "/kit", component: KitPage });
 // The Work page is its own ticket; the bar already names it, so its address answers.
 const workRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -37,7 +37,7 @@ const workRoute = createRoute({
 });
 const kindRoute = createRoute({ getParentRoute: () => rootRoute, path: "/k/$kind", component: KindListPage });
 const entityRoute = createRoute({ getParentRoute: () => rootRoute, path: "/e/$kind/$id", component: EntityPage });
-const routeTree = rootRoute.addChildren([indexRoute, paletteRoute, workRoute, kindRoute, entityRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, kitRoute, workRoute, kindRoute, entityRoute]);
 
 export const router = createRouter({
   routeTree,

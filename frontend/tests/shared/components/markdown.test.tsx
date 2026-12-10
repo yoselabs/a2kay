@@ -63,11 +63,11 @@ it("a table keeps its header, its alignment and its cells", () => {
 });
 
 it("a link to a web page, a mail address or a page of this site stays a link", () => {
-  const root = html("[a](https://example.com/x) [b](mailto:a@example.com) [c](/ui/palette) [d](#top)");
+  const root = html("[a](https://example.com/x) [b](mailto:a@example.com) [c](/ui/kit) [d](#top)");
   expect([...root.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
     "https://example.com/x",
     "mailto:a@example.com",
-    "/ui/palette",
+    "/ui/kit",
     "#top",
   ]);
   expect(root.querySelector("a")?.getAttribute("rel")).toBe("noopener noreferrer");

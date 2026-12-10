@@ -1,9 +1,9 @@
-@spec:ui-palette
-Feature: The palette shows every component, in either theme
-  The owner reads the foundation page to see how each component looks, and flips it between the light and the dark theme.
+@spec:ui-kit
+Feature: The kit page shows every component, in either theme
+  The owner reads the kit page to see how each token and component looks, and flips it between the light and the dark theme.
 
   Background:
-    Given the owner opens the palette
+    Given the owner opens the kit
 
   Scenario: The theme toggle flips the page
     When the owner switches to the dark theme
@@ -13,19 +13,19 @@ Feature: The palette shows every component, in either theme
 
   Scenario: The theme choice is remembered when the page is opened again
     When the owner switches to the dark theme
-    And the owner opens the palette again
+    And the owner opens the kit again
     Then the page is dark
 
   Scenario: A light choice is remembered too
     When the owner switches to the dark theme
     And the owner switches to the light theme
-    And the owner opens the palette again
+    And the owner opens the kit again
     Then the page is light
 
   Scenario: A kind's stamp keeps its letters and its hue
     Then the stamp of "kind-a" reads "Ka"
     And the stamp and the name of "kind-a" share one hue
-    When the owner opens the palette again
+    When the owner opens the kit again
     Then the stamp of "kind-a" has the hue it had before
 
   Scenario Outline: A preset status keeps the shape it was drawn with

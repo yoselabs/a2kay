@@ -123,7 +123,7 @@ _NAVIGATE = {"host": "127.0.0.1:7842", "sec-fetch-site": "cross-site", "sec-fetc
         ("GET", "/ui", _NAVIGATE, 200),
         # where the /e/ redirect lands: a redirect keeps the initiator, so it is cross-site too
         ("GET", "/ui/e/doc/q3-notes", _NAVIGATE, 200),
-        ("GET", "/ui/palette", _NAVIGATE, 200),
+        ("GET", "/ui/kit", _NAVIGATE, 200),
         ("GET", "/", _NAVIGATE, 200),
         # and nothing else: the API and the MCP endpoint stay shut to a page from elsewhere
         ("GET", "/v1/entity_read", _NAVIGATE, 403),

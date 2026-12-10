@@ -65,8 +65,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 </Link>
               </Button>
               <Button asChild variant="ghost" className={NAV_LINK}>
-                <Link to="/palette" activeProps={{ "aria-current": "page" }}>
-                  Palette
+                <Link to="/kit" activeProps={{ "aria-current": "page" }}>
+                  Kit
                 </Link>
               </Button>
             </nav>
@@ -92,7 +92,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <ThemeToggle />
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="focus:outline-none">
+        <main id="main" tabIndex={-1} className="animate-page-in focus:outline-none">
           {children}
         </main>
       </div>

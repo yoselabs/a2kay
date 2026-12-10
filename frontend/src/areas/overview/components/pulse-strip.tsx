@@ -1,16 +1,9 @@
 import { useMemo, useState } from "react";
-import { FOCUS_RING } from "@/shared/components/link";
-import { kindBucket } from "@/shared/lib/kind";
-import { cn } from "@/shared/lib/utils";
+import { PulseCell, QuietCell } from "@/shared/components/pulse-cell";
 import { type PulseDay, pulseGrid } from "../lib/pulse";
 
 const HINT = "Hover or focus a square for that day's writes";
 const describe = (day: PulseDay) => `${day.date}: ${day.counts.map(([kind, n]) => `${kind} ${n}`).join(", ")}`;
-
-/** A day's square: the kind's hue at the theme's two intensities (the quiet days are a pressed-in well). */
-const LIT =
-  "bg-[oklch(var(--heat-l)_var(--heat-c)_var(--h))] shadow-none data-[level=high]:bg-[oklch(var(--heat-hi-l)_var(--heat-hi-c)_var(--h))]";
-const SQUARE = "block aspect-square rounded-[3px] border-0 bg-muted p-0 shadow-(--press-s)";
 
 /**
  * The year as one square a day, in the hue of the kind written most that day, brighter above the 90th percentile.
@@ -30,11 +23,10 @@ export function PulseStrip({ days, today }: { days: Record<string, Record<string
         >
           {grid.map((day) =>
             day.top ? (
-              <button
+              <PulseCell
                 key={day.date}
-                type="button"
-                data-level={day.hi ? "high" : "normal"}
-                className={cn(SQUARE, LIT, FOCUS_RING, `k${kindBucket(day.top)}`)}
+                kind={day.top}
+                high={day.hi}
                 aria-label={describe(day)}
                 title={describe(day)}
                 onMouseEnter={() => setReading(describe(day))}
@@ -43,7 +35,7 @@ export function PulseStrip({ days, today }: { days: Record<string, Record<string
                 onBlur={() => setReading(null)}
               />
             ) : (
-              <span key={day.date} aria-hidden className={cn(SQUARE, day.future && "invisible")} />
+              <QuietCell key={day.date} className={day.future ? "invisible" : undefined} />
             ),
           )}
         </div>
