@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { KindPill, Stamp } from "@/components/stamp";
-import { STATUS_VALUES, Status } from "@/components/status";
-import { Tile } from "@/components/ui/surface";
+import { STATUS_PRESETS, Status } from "@/components/status";
+import { Cap, Tile } from "@/components/ui/surface";
+import { statusShape } from "@/lib/status";
 import { useTheme } from "@/lib/theme";
 import { Example, Section } from "./section";
 
@@ -125,19 +126,57 @@ export function KindAccent() {
   );
 }
 
+/** The palette's fixed day, so the demo and its scenarios read the same on any date. */
+export const DEMO_NOW = new Date(2026, 11, 10, 9, 0);
+
+const DEMO_CLASSES = { "class-x": ["open", "active"], "class-y": ["done"] };
+const DEMO_RULE = [
+  { label: "Harbor migration, due in 5 days", value: "open", due: "2026-12-15" },
+  { label: "Harbor migration, due tomorrow", value: "active", due: "2026-12-11" },
+  { label: "Harbor migration, 3 days late", value: "open", due: "2026-12-07" },
+  { label: "Harbor migration, finished", value: "done", due: "2026-12-07" },
+];
+
 export function StatusSection() {
   return (
     <Section
       id="status"
       index="03"
       title="Status"
-      note="Four states told apart by shape: a dot, a half, a diamond, a ring. The word stays in ink, so colour is never the only signal."
+      note="A shape and a free label. The shape tells the state apart (a dot, a half, a diamond, a ring); the label stays in ink, so colour is never the only signal."
     >
-      <Tile className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        {STATUS_VALUES.map((v) => (
-          <Status key={v} value={v} />
-        ))}
-      </Tile>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Tile>
+          <Cap>Presets</Cap>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            {STATUS_PRESETS.map((p) => (
+              <Status key={p.label} {...p} />
+            ))}
+          </div>
+        </Tile>
+        <Tile>
+          <Cap>The shape from the ontology's classes and the due date</Cap>
+          <ul className="space-y-2">
+            {DEMO_RULE.map((row) => (
+              <li key={row.label}>
+                <Status
+                  label={row.label}
+                  shape={statusShape({
+                    value: row.value,
+                    classes: DEMO_CLASSES,
+                    waiting: "class-x",
+                    due: row.due,
+                    today: DEMO_NOW,
+                  })}
+                />
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[13px] text-muted">
+            Ring: not waiting. Dot: waiting. Half: waiting, due within two days. Diamond: waiting, past due.
+          </p>
+        </Tile>
+      </div>
     </Section>
   );
 }

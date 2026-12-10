@@ -1,0 +1,68 @@
+import type { ErrorComponentProps } from "@tanstack/react-router";
+import { ApiError } from "@/api/client";
+import { Button } from "@/components/ui/button";
+import { Tile } from "@/components/ui/surface";
+
+type Heading = "h1" | "h2" | "h3";
+
+/** The one failure the owner can end, in words the owner can act on. Every other failure shows the server's own message and hint. */
+function Locked({ as: Title }: { as: Heading }) {
+  return (
+    <Tile role="status" className="err">
+      <Title>The vault is locked</Title>
+      <p>
+        The vault is locked by a merge conflict. Reads are refused until the owner resolves it and runs{" "}
+        <code>a2kay sync</code>.
+      </p>
+    </Tile>
+  );
+}
+
+/**
+ * The one view of a failed or refused read (design section 0): the client's `ApiError` as a tile.
+ * Locked has no retry (only the owner ends it); not found points back to the pages; anything else shows the server's message and
+ * hint with a Retry when the caller can retry. `as` is the heading level: `h1` when the error is the page, `h2` or `h3` inside one.
+ */
+export function ApiErrorView({
+  error,
+  onRetry,
+  as: Title = "h2",
+}: {
+  error: unknown;
+  onRetry?: () => void;
+  as?: Heading;
+}) {
+  const api = error instanceof ApiError ? error : null;
+  if (api?.code === "vault_locked") return <Locked as={Title} />;
+  const message = error instanceof Error ? error.message : String(error);
+  if (api?.code === "not_found") {
+    return (
+      <Tile role="alert" className="err">
+        <Title>Not found</Title>
+        <p>{message}</p>
+        {api.hint ? <p className="text-muted">{api.hint}</p> : null}
+        <p>
+          Use the search box above, or go to <a href="/ui/">Overview</a>.
+        </p>
+      </Tile>
+    );
+  }
+  return (
+    <Tile role="alert" className="err">
+      <Title>Something went wrong</Title>
+      <p>{message}</p>
+      {api?.hint ? <p className="text-muted">{api.hint}</p> : null}
+      {onRetry ? <Button onClick={onRetry}>Retry</Button> : null}
+    </Tile>
+  );
+}
+
+/** The router's error view: a page whose load or render threw becomes this, inside the shell. */
+export function RouteError({ error, reset }: ErrorComponentProps) {
+  return <ApiErrorView error={error} onRetry={reset} as="h1" />;
+}
+
+/** The router's view of an address no route owns. */
+export function RouteNotFound() {
+  return <ApiErrorView error={new ApiError(404, "not_found", "No page lives at this address.")} as="h1" />;
+}

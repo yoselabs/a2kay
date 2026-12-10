@@ -37,6 +37,9 @@ it("the palette shows each section of the foundation", async () => {
     "Empty state",
     "Entity header",
     "Board column",
+    "Error views",
+    "Field values",
+    "Markdown body",
   ]) {
     expect(await screen.findByRole("heading", { level: 2, name })).toBeTruthy();
   }

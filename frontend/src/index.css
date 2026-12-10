@@ -805,6 +805,173 @@
     font-weight: 600;
   }
 
+  /* the shell: a skip link that shows on focus, and the search box in the bar */
+  .skip {
+    position: absolute;
+    left: -999px;
+    top: 8px;
+    z-index: 9;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: var(--navy);
+    color: var(--on-navy);
+    font-weight: 600;
+  }
+  .skip:focus {
+    left: 12px;
+  }
+  .srch {
+    position: relative;
+    width: 280px;
+    margin-right: 6px;
+  }
+  .srch kbd {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font: 600 11px var(--font-mono);
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .srch .in:focus ~ kbd {
+    display: none;
+  }
+  main:focus {
+    outline: none;
+  }
+
+  /* a failed or refused read: one tile */
+  .err {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+  }
+  .err :where(h1, h2, h3) {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 22px;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .err :where(h1) {
+    font-size: 30px;
+  }
+  .err .btn {
+    justify-self: start;
+  }
+  .err p {
+    margin: 0;
+    max-width: 62ch;
+  }
+  .err code,
+  .md code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+  }
+
+  /* a field value that is an object: a disclosure of its entries */
+  .obj summary {
+    cursor: pointer;
+    color: var(--acc);
+  }
+  dl.spec .obj dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 12px;
+    margin: 6px 0 0;
+    font-size: 12.5px;
+    font-weight: 400;
+  }
+  dl.spec .obj dt,
+  dl.spec .obj dd {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+  dl.spec.fields {
+    grid-template-columns: 120px 1fr;
+  }
+
+  /* a Markdown body: what the reading sheet needs beyond the paragraph */
+  .md > :first-child {
+    margin-top: 0;
+  }
+  .md h3,
+  .md h4,
+  .md h5,
+  .md h6 {
+    font-family: var(--font-serif);
+    line-height: 1.25;
+    font-weight: 700;
+    margin: 1.4em 0 0.5em;
+  }
+  .md h3 {
+    font-size: 22px;
+  }
+  .md h4 {
+    font-size: 19px;
+  }
+  .md :where(ul, ol) {
+    margin: 0 0 1.05em;
+    padding-left: 1.4em;
+  }
+  .md :where(ul) {
+    list-style: disc;
+  }
+  .md :where(ol) {
+    list-style: decimal;
+  }
+  .md li > :where(p) {
+    margin: 0;
+  }
+  .md blockquote {
+    margin: 0 0 1.05em;
+    padding: 0 0 0 16px;
+    border-left: 3px solid var(--line);
+    color: var(--soft);
+  }
+  .md blockquote > :last-child {
+    margin-bottom: 0;
+  }
+  .md pre {
+    margin: 0 0 1.05em;
+    padding: 12px 14px;
+    overflow-x: auto;
+    border-radius: 12px;
+    background: var(--well);
+    box-shadow: var(--press-s);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .md hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 1.4em 0;
+  }
+  .md table {
+    border-collapse: collapse;
+    margin: 0 0 1.05em;
+    font-family: var(--font-sans);
+    font-size: 14px;
+  }
+  .md :where(th, td) {
+    padding: 6px 14px;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+  }
+  .md :where(th) {
+    border-bottom-color: var(--line);
+  }
+  .md [data-align="right"] {
+    text-align: right;
+  }
+  .md [data-align="center"] {
+    text-align: center;
+  }
+
   /* the palette page itself */
   .side {
     position: sticky;

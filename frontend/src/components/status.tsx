@@ -1,21 +1,21 @@
+import type { Shape } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-/** Four states, told apart by shape (dot, half, diamond, ring) so colour is never the only signal; the text stays ink. */
-const SHAPE = {
-  "on track": "s-ok",
-  "due soon": "s-warn",
-  blocked: "s-bad",
-  closed: "s-idle",
-} as const;
+/** A shape (dot, half, diamond, ring) so colour is never the only signal, and a free label; the label stays ink. */
+const SHAPE_CLASS: Record<Shape, string> = { ok: "s-ok", warn: "s-warn", bad: "s-bad", idle: "s-idle" };
 
-export type StatusValue = keyof typeof SHAPE;
-
-export const STATUS_VALUES = Object.keys(SHAPE) as StatusValue[];
-
-export function Status({ value, className }: { value: StatusValue; className?: string }) {
+export function Status({ shape, label, className }: { shape: Shape; label: string; className?: string }) {
   return (
-    <span data-slot="status" className={cn("st", SHAPE[value], className)}>
-      {value}
+    <span data-slot="status" data-shape={shape} className={cn("st", SHAPE_CLASS[shape], className)}>
+      {label}
     </span>
   );
 }
+
+/** The four labels the palette first drew, kept as presets to show each shape: not a vocabulary the pages use. */
+export const STATUS_PRESETS: { label: string; shape: Shape }[] = [
+  { label: "on track", shape: "ok" },
+  { label: "due soon", shape: "warn" },
+  { label: "blocked", shape: "bad" },
+  { label: "closed", shape: "idle" },
+];

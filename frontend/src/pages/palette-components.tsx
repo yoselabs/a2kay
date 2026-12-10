@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { KindPill, Stamp } from "@/components/stamp";
-import { Status, type StatusValue } from "@/components/status";
+import { STATUS_PRESETS, Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Cap, Sheet, Tile } from "@/components/ui/surface";
@@ -91,10 +91,9 @@ export function Badges() {
           <Tag>q3</Tag>
         </Example>
         <Example label="Status" className="flex flex-wrap items-center gap-5">
-          <Status value="on track" />
-          <Status value="due soon" />
-          <Status value="blocked" />
-          <Status value="closed" />
+          {STATUS_PRESETS.map((p) => (
+            <Status key={p.label} {...p} />
+          ))}
         </Example>
       </div>
     </Section>
@@ -128,7 +127,7 @@ export function Cards() {
             <Stamp kind="kind-a" />
             <b>Confirm seat count</b>
             <div className="who">
-              Robin Vale <Status value="due soon" />
+              Robin Vale <Status shape="warn" label="due soon" />
             </div>
           </div>
         </div>
@@ -145,7 +144,7 @@ const ROWS: {
   words: string;
   arr: string;
   updated: string;
-  status: StatusValue;
+  status: (typeof STATUS_PRESETS)[number];
   selected?: boolean;
 }[] = [
   {
@@ -156,7 +155,7 @@ const ROWS: {
     words: "3,410",
     arr: "1,204.50",
     updated: "13 Nov 2026",
-    status: "on track",
+    status: STATUS_PRESETS[0] as (typeof STATUS_PRESETS)[number],
   },
   {
     name: "Fabrikam onboarding",
@@ -166,7 +165,7 @@ const ROWS: {
     words: "1,926",
     arr: "688.00",
     updated: "12 Nov 2026",
-    status: "due soon",
+    status: STATUS_PRESETS[1] as (typeof STATUS_PRESETS)[number],
     selected: true,
   },
   {
@@ -177,7 +176,7 @@ const ROWS: {
     words: "212",
     arr: "312.75",
     updated: "12 Nov 2026",
-    status: "blocked",
+    status: STATUS_PRESETS[2] as (typeof STATUS_PRESETS)[number],
   },
   {
     name: "Budget review",
@@ -187,7 +186,7 @@ const ROWS: {
     words: "1,048",
     arr: "96.20",
     updated: "26 Nov 2026",
-    status: "closed",
+    status: STATUS_PRESETS[3] as (typeof STATUS_PRESETS)[number],
   },
 ];
 
@@ -226,7 +225,7 @@ export function Tables() {
                 </TableCell>
                 <TableCell>{r.owner}</TableCell>
                 <TableCell>
-                  <Status value={r.status} />
+                  <Status {...r.status} />
                 </TableCell>
                 <TableCell numeric>{r.links}</TableCell>
                 <TableCell numeric>{r.words}</TableCell>

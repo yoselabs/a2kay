@@ -1,9 +1,12 @@
+import { ApiError } from "@/api/client";
+import { ApiErrorView } from "@/components/api-error";
 import { KindPill, Stamp } from "@/components/stamp";
-import { Status, type StatusValue } from "@/components/status";
+import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Cap, Sheet, Tile } from "@/components/ui/surface";
 import { Tag } from "@/components/ui/tag";
+import type { Shape } from "@/lib/status";
 import { Section } from "./section";
 
 export function Loading() {
@@ -98,7 +101,7 @@ export function EntityHeader() {
             <div className="row">
               <Tag>planning</Tag>
               <Tag>q4</Tag>
-              <Status value="on track" />
+              <Status shape="ok" label="on track" />
             </div>
           </div>
           <dl className="spec">
@@ -167,25 +170,47 @@ export function EntityHeader() {
 
 const COLUMNS: {
   title: string;
-  cards: { title: string; who: string; kind: string; status?: StatusValue; tag?: string }[];
+  cards: { title: string; who: string; kind: string; status?: { label: string; shape: Shape }; tag?: string }[];
 }[] = [
   {
     title: "Open",
     cards: [
-      { title: "Send Acme renewal draft, both terms", who: "Robin Vale", kind: "kind-g", status: "due soon" },
+      {
+        title: "Send Acme renewal draft, both terms",
+        who: "Robin Vale",
+        kind: "kind-g",
+        status: { label: "due soon", shape: "warn" },
+      },
       { title: "Write to the Fabrikam sponsor", who: "Mira Solen", kind: "kind-g", tag: "q4" },
     ],
   },
   {
     title: "In progress",
     cards: [
-      { title: "Read the Contoso data room, first batch", who: "Tobin Ashe", kind: "kind-g", status: "on track" },
-      { title: "Re-forecast the first-quarter budget", who: "Robin Vale", kind: "kind-g", status: "blocked" },
+      {
+        title: "Read the Contoso data room, first batch",
+        who: "Tobin Ashe",
+        kind: "kind-g",
+        status: { label: "on track", shape: "ok" },
+      },
+      {
+        title: "Re-forecast the first-quarter budget",
+        who: "Robin Vale",
+        kind: "kind-g",
+        status: { label: "blocked", shape: "bad" },
+      },
     ],
   },
   {
     title: "Done",
-    cards: [{ title: "Circulate the call minutes", who: "Mira Solen", kind: "kind-g", status: "closed" }],
+    cards: [
+      {
+        title: "Circulate the call minutes",
+        who: "Mira Solen",
+        kind: "kind-g",
+        status: { label: "closed", shape: "idle" },
+      },
+    ],
   },
 ];
 
@@ -209,12 +234,36 @@ export function BoardColumn() {
                 <b>{card.title}</b>
                 <div className="who">
                   {card.who}
-                  {card.status ? <Status value={card.status} /> : <Tag>{card.tag}</Tag>}
+                  {card.status ? <Status {...card.status} /> : <Tag>{card.tag}</Tag>}
                 </div>
               </div>
             ))}
           </div>
         ))}
+      </div>
+    </Section>
+  );
+}
+
+export function ErrorViews() {
+  return (
+    <Section
+      id="errors"
+      index="18"
+      title="Error views"
+      note="One tile for a read that failed or was refused. Locked has no retry; not found points back; the rest show the server's message and hint."
+    >
+      <div className="grid gap-[14px] lg:grid-cols-3">
+        <ApiErrorView error={new ApiError(503, "vault_locked", "locked")} />
+        <ApiErrorView
+          error={new ApiError(404, "not_found", "No entity kind-a/item-1.", "Check the id in the address.")}
+        />
+        <ApiErrorView
+          error={
+            new ApiError(500, "internal", "The recent list could not load.", "Retry; the other blocks still work.")
+          }
+          onRetry={() => {}}
+        />
       </div>
     </Section>
   );
