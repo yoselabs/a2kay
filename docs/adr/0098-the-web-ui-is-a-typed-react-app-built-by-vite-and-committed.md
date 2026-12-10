@@ -42,7 +42,8 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
 7. **Pages, in order**: a foundation page first, `/palette`, listing every component with its states; then three core pages:
    Overview (home: browse, recent, problems), Entity (fields, body, links, backlinks), and Work (the task board and the
    attention list as one page, replacing the separate Board and Triage views). The graph (with its play button) comes
-   after the core. The map page is dropped. Desktop first; a narrow layout comes later.
+   after the core. The map page is dropped. Desktop first; a narrow layout comes later. The Overview tiles and the entity
+   breadcrumb link to a small fourth route, a kind list at `/ui/k/<kind>`. Page designs: `docs/design/web-ui/core-pages-2026-12.md`.
 8. **UI behaviour is tested as scenarios.** `.feature` files under `frontend/tests/` run through vitest-cucumber on
    happy-dom inside `just check`, tests first, at the highest level that observes the behaviour (the rule of ADR 0047).
    A real browser runs a few smoke checks outside the gate, as the evals do for models.
@@ -77,3 +78,7 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
 - 2026-12-10: contract generator (a2kay-lsdg.2) is `@hey-api/openapi-ts` 0.99.0 (TypeScript types and valibot schemas, no SDK), in `frontend/gen/` on its own
   TypeScript 5.9.3, writing `frontend/src/gen/`; it replaces openapi-typescript and `api.d.ts`. `contract/openapi.json` is made lean in
   `backend/tools/contract/contract.py` (the schemas a 200 response reaches drop `required` for fields the wire leaves out), so a real reply parses.
+- 2026-12-10: Markdown body (a2kay-lsdg.13) is `marked` 18.4.1, not `markdown-it`: its lexer returns a nested token tree (no flat nesting
+  stack to rebuild), it takes the `[[kind/id|name]]` wikilink as an inline extension, ships its own types and has no dependencies
+  (about 60 KB source against markdown-it's plus linkify-it, mdurl, punycode and `@types/markdown-it`); only the lexer is used, nothing is
+  rendered to HTML, so item 6 of ADR 0078 holds by construction (a raw HTML token is drawn as text).

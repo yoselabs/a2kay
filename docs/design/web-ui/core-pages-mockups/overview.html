@@ -1,0 +1,984 @@
+<!doctype html>
+<html lang="en" class="light">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overview · a2kay</title>
+<style>
+
+/* Clay Folio, palette Harbor: mist blue-grey surfaces, bronze amber acts, navy structures. System fonts only (CSP: no remote
+   fonts). `.light` and `.dark` are scopes: a panel can pin its own theme inside a page of the other one. */
+
+:root,
+.light {
+  color-scheme: light;
+  --bg: oklch(0.925 0.012 240);
+  --tile: oklch(0.96 0.009 240);
+  --well: oklch(0.895 0.017 240);
+  --sheet: oklch(0.975 0.006 240);
+  --ink: oklch(0.26 0.025 250);
+  --soft: oklch(0.4 0.025 250);
+  --muted: oklch(0.47 0.025 250);
+  --line: oklch(0.86 0.017 240);
+  --rule: oklch(0.905 0.009 240);
+  --acc: oklch(0.49 0.1 68);
+  --on-acc: oklch(0.975 0.012 85);
+  --navy: oklch(0.33 0.055 255);
+  --on-navy: oklch(0.95 0.012 250);
+  --navy-ink: oklch(0.37 0.07 255);
+  --ok: oklch(0.52 0.1 155);
+  --warn: oklch(0.56 0.12 70);
+  --bad: oklch(0.52 0.15 28);
+  --idle: oklch(0.56 0.02 250);
+  --k-bg-l: 0.86;
+  --k-bg-c: 0.04;
+  --k-fg-l: 0.34;
+  --k-fg-c: 0.055;
+  --sh: 250;
+  --r: 22px;
+  --clay:
+    inset 0 1px 0 oklch(1 0 0 / 0.85), inset 0 -2px 5px oklch(0.45 0.03 var(--sh) / 0.08), 0 14px 24px -16px oklch(
+      0.3 0.04 var(--sh) /
+      0.42
+    ), 0 1px 2px oklch(0.3 0.03 var(--sh) / 0.12);
+  --clay-s:
+    inset 0 1px 0 oklch(1 0 0 / 0.85), inset 0 -1px 3px oklch(0.45 0.03 var(--sh) / 0.08), 0 7px 12px -8px oklch(
+      0.3 0.04 var(--sh) /
+      0.42
+    ), 0 1px 1px oklch(0.3 0.03 var(--sh) / 0.12);
+  --clay-ink:
+    inset 0 1px 0 oklch(1 0 0 / 0.2), inset 0 -2px 4px oklch(0 0 0 / 0.14),
+    0 8px 14px -9px oklch(0.3 0.04 var(--sh) / 0.6);
+  --float:
+    inset 0 1px 0 oklch(1 0 0 / 0.85), 0 18px 30px -18px oklch(0.3 0.04 var(--sh) / 0.5),
+    0 1px 2px oklch(0.3 0.03 var(--sh) / 0.14);
+  --press: inset 0 2px 5px oklch(0.4 0.04 var(--sh) / 0.2), inset 0 -1px 0 oklch(1 0 0 / 0.55);
+  --press-s: inset 0 1px 2px oklch(0.4 0.04 var(--sh) / 0.18);
+  --paper: 0 0 0 1px var(--line), 0 1px 2px oklch(0.3 0.03 var(--sh) / 0.05);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: oklch(0.205 0.018 250);
+  --tile: oklch(0.255 0.0207 250);
+  --well: oklch(0.175 0.018 250);
+  --sheet: oklch(0.235 0.0162 250);
+  --ink: oklch(0.91 0.012 245);
+  --soft: oklch(0.78 0.015 245);
+  --muted: oklch(0.69 0.015 245);
+  --line: oklch(0.33 0.0216 250);
+  --rule: oklch(0.29 0.018 250);
+  --acc: oklch(0.8 0.11 75);
+  --on-acc: oklch(0.22 0.03 70);
+  --navy: oklch(0.38 0.06 255);
+  --on-navy: oklch(0.94 0.015 250);
+  --navy-ink: oklch(0.8 0.06 250);
+  --ok: oklch(0.72 0.11 155);
+  --warn: oklch(0.76 0.11 78);
+  --bad: oklch(0.7 0.13 28);
+  --idle: oklch(0.62 0.02 250);
+  --k-bg-l: 0.36;
+  --k-bg-c: 0.04;
+  --k-fg-l: 0.89;
+  --k-fg-c: 0.045;
+  --clay:
+    inset 0 1px 0 oklch(1 0 0 / 0.06), inset 0 -2px 5px oklch(0 0 0 / 0.22), 0 14px 24px -16px oklch(0 0 0 / 0.75),
+    0 1px 2px oklch(0 0 0 / 0.4);
+  --clay-s:
+    inset 0 1px 0 oklch(1 0 0 / 0.06), inset 0 -1px 3px oklch(0 0 0 / 0.2), 0 7px 12px -8px oklch(0 0 0 / 0.7),
+    0 1px 1px oklch(0 0 0 / 0.4);
+  --clay-ink: inset 0 1px 0 oklch(1 0 0 / 0.1), inset 0 -2px 4px oklch(0 0 0 / 0.2), 0 8px 14px -9px oklch(0 0 0 / 0.7);
+  --float: inset 0 1px 0 oklch(1 0 0 / 0.07), 0 18px 30px -18px oklch(0 0 0 / 0.85), 0 1px 2px oklch(0 0 0 / 0.45);
+  --press: inset 0 2px 6px oklch(0 0 0 / 0.5), inset 0 -1px 0 oklch(1 0 0 / 0.04);
+  --press-s: inset 0 1px 3px oklch(0 0 0 / 0.45);
+  --paper: 0 0 0 1px var(--line);
+}
+
+
+/* A kind's colour bucket (lib/kind.ts: hash of the kind id mod 8). No selector names a kind. */
+.k0 {
+  --h: 25;
+}
+.k1 {
+  --h: 70;
+}
+.k2 {
+  --h: 115;
+}
+.k3 {
+  --h: 160;
+}
+.k4 {
+  --h: 205;
+}
+.k5 {
+  --h: 250;
+}
+.k6 {
+  --h: 295;
+}
+.k7 {
+  --h: 340;
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    margin: 0;
+    padding: 0 28px 64px;
+  }
+  a {
+    color: var(--acc);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  ::selection {
+    background: oklch(0.55 0.1 68 / 0.3);
+  }
+}
+
+@layer components {
+  .page {
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+
+  /* stamps: two letters on the kind's hue */
+  .stamp {
+    --stamp-sh:
+      inset 0 1px 0 oklch(1 0 0 / 0.7), inset 0 -2px 3px oklch(0.4 0.05 var(--h) / 0.2),
+      0 4px 7px -4px oklch(0.3 0.05 var(--h) / 0.5);
+    width: 28px;
+    height: 28px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    border-radius: 34%;
+    background: oklch(var(--k-bg-l) var(--k-bg-c) var(--h));
+    color: oklch(var(--k-fg-l) var(--k-fg-c) var(--h));
+    box-shadow: var(--stamp-sh);
+  }
+  .dark .stamp {
+    --stamp-sh:
+      inset 0 1px 0 oklch(1 0 0 / 0.1), inset 0 -2px 3px oklch(0 0 0 / 0.28), 0 4px 7px -4px oklch(0 0 0 / 0.6);
+  }
+  .light .stamp {
+    --stamp-sh:
+      inset 0 1px 0 oklch(1 0 0 / 0.7), inset 0 -2px 3px oklch(0.4 0.05 var(--h) / 0.2),
+      0 4px 7px -4px oklch(0.3 0.05 var(--h) / 0.5);
+  }
+  .stamp.lg {
+    width: 64px;
+    height: 64px;
+    font-size: 22px;
+    font-family: var(--font-serif);
+  }
+  .stamp.sm {
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
+  }
+  .stamp.none {
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+    border: 2px dashed var(--line);
+  }
+  .kind {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 11px;
+    border-radius: 99px;
+    background: oklch(var(--k-bg-l) var(--k-bg-c) var(--h));
+    color: oklch(var(--k-fg-l) var(--k-fg-c) var(--h));
+  }
+
+  /* the nav is the only thing that floats */
+  .hd {
+    position: sticky;
+    top: 12px;
+    z-index: 5;
+    margin: 12px 0 18px;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 8px 7px 18px;
+    border-radius: 18px;
+    background: var(--tile);
+    box-shadow: var(--float);
+  }
+  .brand {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+    margin-right: 14px;
+  }
+  .brand i {
+    font-style: normal;
+    color: var(--acc);
+  }
+  .bar nav {
+    display: flex;
+    gap: 2px;
+  }
+  .bar :where(nav a) {
+    text-decoration: none;
+    color: var(--soft);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 12px;
+  }
+  .bar :where(nav a):hover {
+    background: var(--well);
+  }
+  .bar :where(nav a)[aria-current] {
+    background: var(--navy);
+    color: var(--on-navy);
+    box-shadow: var(--clay-ink);
+  }
+  .sp {
+    flex: 1;
+  }
+
+  .in {
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--well);
+    border: 0;
+    border-radius: 12px;
+    padding: 8px 14px;
+    width: 100%;
+    box-shadow: var(--press);
+  }
+  .in::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .in:focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 1px;
+  }
+  .in:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+  .in[aria-invalid="true"] {
+    outline: 2px solid var(--bad);
+    outline-offset: 1px;
+  }
+
+  /* tiles are fired slabs: a lit top edge, a darker foot */
+  .tile {
+    background: var(--tile);
+    border-radius: var(--r);
+    padding: 20px 22px;
+    box-shadow: var(--clay);
+  }
+  .cap {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 10px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .cap span {
+    color: var(--navy-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* the sheet is where reading happens: flat, pale, serif */
+  .sheet {
+    background: var(--sheet);
+    border-radius: var(--r);
+    padding: 30px 34px 34px;
+    box-shadow: var(--paper);
+  }
+  .sheet h2.sh {
+    font-family: var(--font-serif);
+    font-size: 24px;
+    line-height: 1.2;
+    margin: 0 0 4px;
+    letter-spacing: -0.01em;
+  }
+  .sheet .meta {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0 0 20px;
+  }
+  .prose {
+    font-family: var(--font-serif);
+    font-size: 17px;
+    line-height: 1.72;
+  }
+  .prose .par {
+    display: grid;
+    grid-template-columns: minmax(0, 62ch) minmax(150px, 1fr);
+    column-gap: 28px;
+  }
+  .prose p {
+    margin: 0 0 1.05em;
+    hyphens: auto;
+  }
+  .gloss {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--soft);
+    padding-top: 5px;
+    display: grid;
+    gap: 8px;
+    align-content: start;
+  }
+  .gloss div {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+  }
+  .gloss :where(a) {
+    font-weight: 600;
+    text-decoration: none;
+    display: block;
+  }
+  .gloss small {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  /* entity header */
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 28px;
+    padding: 24px 26px;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .id {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .title {
+    font-family: var(--font-serif);
+    font-size: 42px;
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .lede {
+    margin: 0 0 14px;
+    max-width: 60ch;
+    color: var(--soft);
+    font-size: 15.5px;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  dl.spec {
+    margin: 0;
+    background: var(--well);
+    border-radius: 14px;
+    padding: 6px 16px;
+    display: grid;
+    grid-template-columns: 104px 1fr;
+    box-shadow: var(--press);
+  }
+  dl.spec dt,
+  dl.spec dd {
+    margin: 0;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+  }
+  dl.spec dt {
+    color: var(--soft);
+  }
+  dl.spec dd {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  dl.spec dt:nth-last-of-type(1),
+  dl.spec dd:nth-last-of-type(1) {
+    border-bottom: 0;
+  }
+
+  .linklist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .linklist li {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+  }
+  .linklist :where(a) {
+    font-weight: 600;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .linklist :where(a):hover {
+    text-decoration: underline;
+  }
+  .rel {
+    font-size: 12px;
+    color: var(--navy-ink);
+    font-weight: 600;
+  }
+  .count {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    background: var(--navy);
+    color: var(--on-navy);
+    border-radius: var(--r);
+    padding: 16px 22px;
+    box-shadow: var(--clay-ink);
+  }
+  .count b {
+    font-family: var(--font-serif);
+    font-size: 38px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .count span {
+    font-size: 13.5px;
+  }
+
+  /* table: on a sheet, hairlines, no pills; 36px cells plus the 1px rule make 37px rows */
+  .sheet.tb {
+    padding: 22px 10px 12px;
+  }
+  .sheet.tb .cap {
+    padding: 0 14px;
+  }
+  .sheet table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 14px;
+  }
+  .sheet th {
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    font-weight: 700;
+    padding: 6px 14px 8px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .sheet td {
+    padding: 7px 14px;
+    border-bottom: 1px solid var(--rule);
+    height: 36px;
+    white-space: nowrap;
+  }
+  .sheet tr:last-child td {
+    border-bottom: 0;
+  }
+  .sheet tbody tr:hover td {
+    background: var(--tile);
+  }
+  .sheet tbody tr[data-state="selected"] td {
+    background: var(--well);
+  }
+  .sheet td.nm {
+    font-weight: 600;
+  }
+  .sheet td.nm a {
+    text-decoration: none;
+  }
+  .sheet td.n,
+  .sheet th.n {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .sheet td.kd {
+    color: var(--soft);
+  }
+  .sheet td.kd .stamp {
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  .sheet td.dt {
+    color: var(--soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .sheet td.id {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  /* board */
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .col {
+    background: var(--well);
+    border-radius: var(--r);
+    padding: 12px;
+    box-shadow: var(--press);
+  }
+  .col h3 {
+    margin: 2px 8px 10px;
+    font-size: 13.5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .col h3 span {
+    font-size: 12px;
+    color: var(--navy-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .card {
+    background: var(--tile);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    box-shadow: var(--clay-s);
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+  .card:last-child {
+    margin-bottom: 0;
+  }
+  .card b {
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .card .who {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--soft);
+  }
+
+  /* controls */
+  .btn {
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 12px;
+    border: 0;
+    background: var(--tile);
+    color: var(--ink);
+    cursor: pointer;
+    box-shadow: var(--clay-s);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .btn:active,
+  .btn[aria-pressed="true"] {
+    box-shadow: var(--press);
+    background: var(--well);
+  }
+  .btn.pri {
+    background: var(--acc);
+    color: var(--on-acc);
+    box-shadow: var(--clay-ink);
+  }
+  .btn.pri:active {
+    box-shadow: var(--press);
+  }
+  .btn.ghost {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .btn.sm {
+    padding: 4px 12px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
+  .btn.ic {
+    padding: 8px;
+  }
+  .btn:disabled {
+    color: var(--muted);
+    background: var(--well);
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+  .btn:focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+  }
+  .seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 13px;
+    background: var(--well);
+    box-shadow: var(--press);
+  }
+  .seg .btn {
+    padding: 5px 11px;
+    border-radius: 10px;
+    font-size: 13px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--soft);
+  }
+  .seg .btn[aria-pressed="true"],
+  .seg .btn[data-state="active"] {
+    background: var(--tile);
+    color: var(--ink);
+    box-shadow: var(--clay-s);
+  }
+  .tag {
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 8px;
+    background: var(--well);
+    color: var(--soft);
+    box-shadow: var(--press-s);
+  }
+  .tag::before {
+    content: "#";
+    color: var(--muted);
+    margin-right: 1px;
+  }
+
+  /* status: the shape carries the state, the text stays ink */
+  .st {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .st::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .s-ok {
+    --c: var(--ok);
+  }
+  .s-warn {
+    --c: var(--warn);
+  }
+  .s-warn::before {
+    background: linear-gradient(90deg, var(--c) 50%, transparent 50%);
+    box-shadow: inset 0 0 0 2px var(--c);
+  }
+  .s-bad {
+    --c: var(--bad);
+  }
+  .s-bad::before {
+    border-radius: 2px;
+    transform: rotate(45deg);
+  }
+  .s-idle {
+    --c: var(--idle);
+  }
+  .s-idle::before {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--c);
+  }
+
+  .empty {
+    text-align: center;
+    padding: 34px 20px;
+  }
+  .empty :where(.stamp) {
+    margin: 0 auto 14px;
+    display: grid;
+  }
+  .empty h4 {
+    font-family: var(--font-serif);
+    margin: 0 0 4px;
+    font-size: 20px;
+  }
+  .empty p {
+    margin: 0 auto 16px;
+    color: var(--soft);
+    max-width: 36ch;
+  }
+  .skel {
+    display: grid;
+    gap: 12px;
+  }
+  .skel i {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--well);
+    box-shadow: var(--press-s);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  .skel i:nth-child(1) {
+    height: 22px;
+    width: 42%;
+  }
+  .skel i:nth-child(3) {
+    width: 94%;
+  }
+  .skel i:nth-child(4) {
+    width: 80%;
+  }
+  .skel i:nth-child(5) {
+    width: 60%;
+  }
+
+  .tip {
+    z-index: 50;
+    border-radius: 10px;
+    background: var(--tile);
+    color: var(--ink);
+    box-shadow: var(--float);
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  /* the palette page itself */
+  .side {
+    position: sticky;
+    top: 76px;
+    align-self: start;
+  }
+  .side :where(a) {
+    display: block;
+    text-decoration: none;
+    color: var(--soft);
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .side :where(a):hover {
+    background: var(--well);
+  }
+  .side :where(a)[aria-current="true"] {
+    background: var(--navy);
+    color: var(--on-navy);
+    box-shadow: var(--clay-ink);
+  }
+  .swatch {
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--tile);
+    box-shadow: var(--clay-s);
+  }
+  .depth {
+    height: 72px;
+    border-radius: 16px;
+    background: var(--tile);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--soft);
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+main {
+  animation: page-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}
+
+
+:root{--font-sans:"Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--font-serif:"Iowan Old Style","Charter","Palatino Linotype","Book Antiqua",Georgia,serif;--font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+body{padding-bottom:80px}
+.hd .bar .srch{width:280px;position:relative}
+.hd .bar .srch kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:600 11px var(--font-mono);color:var(--muted)}
+.skip{position:absolute;left:-999px;top:8px;background:var(--navy);color:var(--on-navy);padding:6px 12px;border-radius:10px;z-index:9}
+.skip:focus{left:12px}
+h1.pg{font-family:var(--font-serif);font-size:34px;line-height:1.1;margin:6px 0 4px;letter-spacing:-.02em}
+.sub{color:var(--soft);margin:0 0 22px;font-size:14.5px}
+.sub b{color:var(--ink)}
+h2.sec{font-family:var(--font-serif);font-size:21px;margin:30px 0 12px;display:flex;align-items:baseline;gap:12px}
+h2.sec small{font:600 12.5px var(--font-sans);color:var(--muted)}
+h2.sec a{margin-left:auto;font:600 13px var(--font-sans)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:22px;align-items:start}
+.stack{display:grid;gap:18px}
+.banner{display:flex;gap:12px;align-items:center;background:var(--tile);border-radius:16px;padding:10px 18px;box-shadow:var(--clay-s);margin-bottom:18px;font-size:14px}
+.banner a{font-weight:600;margin-left:auto}
+.kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ktile{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-decoration:none;color:var(--ink);background:var(--tile);border-radius:18px;padding:14px 16px;box-shadow:var(--clay-s)}
+.ktile:hover{box-shadow:var(--clay)}
+.ktile:focus-visible,.sheet a:focus-visible,.card a:focus-visible,.gloss a:focus-visible,.linklist a:focus-visible,.btn:focus-visible,.seg .btn:focus-visible,.cell:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
+.ktile b{font-size:15px}
+.ktile .n{font:700 20px var(--font-serif);font-variant-numeric:tabular-nums}
+.ktile small{grid-column:2/4;color:var(--muted);font-size:12.5px}
+.grp{font:700 11.5px var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 2px 8px}
+.grp:first-child{margin-top:0}
+.pulse{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,auto);grid-template-columns:repeat(53,minmax(0,1fr));gap:3px;width:100%}
+.cell{aspect-ratio:1;border-radius:3px;background:var(--well);box-shadow:var(--press-s);display:block}
+.cell.on{background:oklch(var(--k-bg-l) calc(var(--k-bg-c) + .03) var(--h));box-shadow:none}
+.cell.hi{background:oklch(calc(var(--k-bg-l) - .12) .09 var(--h));box-shadow:none}
+.dark .cell.on{background:oklch(.46 .07 var(--h))}
+.dark .cell.hi{background:oklch(.66 .12 var(--h))}
+.pulse-wrap{display:flex}
+.legend{font-size:12.5px;color:var(--muted);display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.legend i.q{background:var(--well)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.chg{font-size:12.5px;font-weight:600;color:var(--soft);display:inline-flex;gap:6px;align-items:center}
+.chg::before{content:"";width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--navy-ink)}
+.chg.new::before{background:var(--navy-ink)}
+.prob{display:grid;grid-template-columns:1fr auto;gap:0}
+.prob div{padding:9px 0;border-bottom:1px solid var(--rule);font-size:14px;display:contents}
+.prob dt,.prob dd{margin:0;padding:9px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.prob dd{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft)}
+.prob dt:nth-last-of-type(1),.prob dd:nth-last-of-type(1){border-bottom:0}
+.prob a{font-weight:600}
+.sheet.tb table a{color:var(--ink)}
+.sheet.tb table a:hover{text-decoration:underline}
+.specimen{margin-top:44px;border-top:2px dashed var(--line);padding-top:18px}
+.specimen>p{color:var(--muted);font-size:13px;margin:0 0 14px}
+.sgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.sgrid .tile{padding:16px}
+.sgrid .empty{padding:10px 6px}
+.sgrid .empty h4{font-size:17px}
+.sgrid .cap{margin-bottom:8px}
+.err{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.err .st{margin-top:3px}
+.err p{margin:0 0 8px;color:var(--soft)}
+.theme{margin-left:6px}
+.crumb{font-size:13px;color:var(--muted);margin:0 0 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.crumb a{color:var(--soft);font-weight:600;text-decoration:none}
+.crumb a:hover{text-decoration:underline}
+.crumb i{font-style:normal;color:var(--line)}
+.lnk{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.rel-h{display:flex;align-items:baseline;gap:10px;margin:0 0 6px;font-size:13.5px}
+.rel-h b{font-weight:700}
+.rel-h span{color:var(--muted);font-size:12.5px}
+.rel-h a{margin-left:auto;font-size:12.5px;font-weight:600}
+.rel-g+.rel-g{margin-top:16px}
+.note{font-size:13px;color:var(--soft);background:var(--well);border-radius:12px;padding:8px 14px;box-shadow:var(--press-s);margin:0 0 18px;display:flex;gap:10px;align-items:center}
+.note a{margin-left:auto;font-weight:600}
+.lead{font-family:var(--font-serif);font-size:19px;line-height:1.55}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.foot{display:flex;gap:26px;flex-wrap:wrap;color:var(--muted);font-size:12.5px;margin-top:6px}
+.foot b{color:var(--soft);font-weight:600}
+.mono{font-family:var(--font-mono);font-size:12px}
+.pg-in{color:var(--soft);font-size:13px}
+
+
+</style></head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page">
+<header class="hd"><div class="bar">
+<span class="brand">a<i>2</i>kay</span>
+<nav aria-label="Pages"><a href="#" aria-current="page">Overview</a><a href="#">Work</a><a href="#">Palette</a></nav>
+<span class="sp"></span>
+<label class="srch"><span class="sr" hidden>Search</span><input class="in" type="search" placeholder="Search the vault" aria-label="Search the vault"><kbd>/</kbd></label>
+<button class="btn ic theme" type="button" id="theme" aria-label="Switch theme">◐</button>
+</div></header>
+<main id="main">
+
+<div class="banner" role="status"><span class="st s-warn">2 findings</span><span>The vault doctor reports 2 data-quality findings.</span><a href="#problems">See problems</a></div>
+<h1 class="pg">Overview</h1>
+<p class="sub"><b>kay-demo</b> · 2,597 entities in 8 kinds · last write 12 minutes ago · <a href="#">7 things need your attention</a></p>
+
+<section aria-labelledby="h-browse"><h2 class="sec" id="h-browse">Browse <small>every kind, ordered by its group</small></h2><div class="kgrid"><a class="ktile" href="#"><span aria-hidden="true" class="stamp k5 ">Ke</span><b>kind-e</b><span class="n">402</span><small>calls · leaf · today</small></a><a class="ktile" href="#"><span aria-hidden="true" class="stamp k7 ">Kg</span><b>kind-g</b><span class="n">1,210</span><small>notes · leaf · today</small></a><a class="ktile" href="#"><span aria-hidden="true" class="stamp k3 ">Kc</span><b>kind-c</b><span class="n">188</span><small>people · leaf · today</small></a><a class="ktile" href="#"><span aria-hidden="true" class="stamp k6 ">Kh</span><b>kind-h</b><span class="n">64</span><small>people · leaf · today</small></a><a class="ktile" href="#"><span aria-hidden="true" class="stamp k4 ">Kf</span><b>kind-f</b><span class="n">5</span><small>system · queue · today</small></a><a class="ktile" href="#"><span aria-hidden="true" class="stamp k1 ">Ka</span><b>kind-a</b><span class="n">312</span><small>work · container · today</small></a><a class="ktile" href="#"><span aria-hidden="true" class="stamp k0 ">Kb</span><b>kind-b</b><span class="n">940</span><small>work · leaf, board · today</small></a><a class="ktile" href="#"><span aria-hidden="true" class="stamp k2 ">Kd</span><b>kind-d</b><span class="n">76</span><small>work · leaf · today</small></a></div></section>
+
+<section aria-labelledby="h-pulse"><h2 class="sec" id="h-pulse">Last year <small>one square a day, coloured by the kind written most</small></h2>
+<div class="tile"><div class="pulse-wrap"><div class="pulse" role="img" aria-label="Activity, last 53 weeks"><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k1" href="#" aria-label="day 6: kind-a"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 13: kind-e"></a><a class="cell on k2" href="#" aria-label="day 14: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 17: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k2" href="#" aria-label="day 20: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k5" href="#" aria-label="day 24: kind-e"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 27: kind-e"></a><a class="cell on k2" href="#" aria-label="day 28: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k1" href="#" aria-label="day 34: kind-a"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k6" href="#" aria-label="day 37: kind-h"></a><a class="cell on k3" href="#" aria-label="day 38: kind-c"></a><a class="cell hi k2" href="#" aria-label="day 39: kind-d"></a><span class="cell" aria-hidden="true"></span><a class="cell on k6" href="#" aria-label="day 41: kind-h"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 44: kind-f"></a><a class="cell on k2" href="#" aria-label="day 45: kind-d"></a><a class="cell on k0" href="#" aria-label="day 46: kind-b"></a><a class="cell on k2" href="#" aria-label="day 47: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k0" href="#" aria-label="day 50: kind-b"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 55: kind-e"></a><a class="cell on k4" href="#" aria-label="day 56: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k7" href="#" aria-label="day 59: kind-g"></a><a class="cell on k0" href="#" aria-label="day 60: kind-b"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k4" href="#" aria-label="day 66: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 71: kind-e"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k0" href="#" aria-label="day 75: kind-b"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 79: kind-c"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 85: kind-e"></a><a class="cell on k7" href="#" aria-label="day 86: kind-g"></a><a class="cell on k2" href="#" aria-label="day 87: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k2" href="#" aria-label="day 94: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 101: kind-c"></a><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 103: kind-f"></a><span class="cell" aria-hidden="true"></span><a class="cell hi k7" href="#" aria-label="day 105: kind-g"></a><a class="cell hi k1" href="#" aria-label="day 106: kind-a"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 110: kind-c"></a><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 112: kind-f"></a><a class="cell on k2" href="#" aria-label="day 113: kind-d"></a><a class="cell on k5" href="#" aria-label="day 114: kind-e"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 118: kind-e"></a><a class="cell hi k2" href="#" aria-label="day 119: kind-d"></a><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 121: kind-c"></a><a class="cell on k5" href="#" aria-label="day 122: kind-e"></a><a class="cell on k1" href="#" aria-label="day 123: kind-a"></a><a class="cell on k6" href="#" aria-label="day 124: kind-h"></a><span class="cell" aria-hidden="true"></span><a class="cell on k7" href="#" aria-label="day 126: kind-g"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k1" href="#" aria-label="day 129: kind-a"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k7" href="#" aria-label="day 133: kind-g"></a><a class="cell on k1" href="#" aria-label="day 134: kind-a"></a><a class="cell on k2" href="#" aria-label="day 135: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k6" href="#" aria-label="day 138: kind-h"></a><a class="cell on k6" href="#" aria-label="day 139: kind-h"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 144: kind-c"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k1" href="#" aria-label="day 147: kind-a"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k6" href="#" aria-label="day 151: kind-h"></a><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 153: kind-e"></a><span class="cell" aria-hidden="true"></span><a class="cell on k7" href="#" aria-label="day 155: kind-g"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 158: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k6" href="#" aria-label="day 161: kind-h"></a><span class="cell" aria-hidden="true"></span><a class="cell on k2" href="#" aria-label="day 163: kind-d"></a><a class="cell on k6" href="#" aria-label="day 164: kind-h"></a><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 166: kind-c"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 169: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 173: kind-c"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k6" href="#" aria-label="day 178: kind-h"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k1" href="#" aria-label="day 185: kind-a"></a><a class="cell on k4" href="#" aria-label="day 186: kind-f"></a><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 188: kind-e"></a><a class="cell hi k6" href="#" aria-label="day 189: kind-h"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 193: kind-f"></a><a class="cell hi k4" href="#" aria-label="day 194: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 198: kind-c"></a><span class="cell" aria-hidden="true"></span><a class="cell hi k2" href="#" aria-label="day 200: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k0" href="#" aria-label="day 203: kind-b"></a><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 205: kind-c"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k1" href="#" aria-label="day 209: kind-a"></a><span class="cell" aria-hidden="true"></span><a class="cell on k0" href="#" aria-label="day 211: kind-b"></a><a class="cell on k0" href="#" aria-label="day 212: kind-b"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k0" href="#" aria-label="day 217: kind-b"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k2" href="#" aria-label="day 220: kind-d"></a><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 222: kind-e"></a><a class="cell on k7" href="#" aria-label="day 223: kind-g"></a><a class="cell on k2" href="#" aria-label="day 224: kind-d"></a><a class="cell on k2" href="#" aria-label="day 225: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k6" href="#" aria-label="day 229: kind-h"></a><a class="cell on k7" href="#" aria-label="day 230: kind-g"></a><span class="cell" aria-hidden="true"></span><a class="cell hi k4" href="#" aria-label="day 232: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 238: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k4" href="#" aria-label="day 244: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k0" href="#" aria-label="day 250: kind-b"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k3" href="#" aria-label="day 254: kind-c"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 257: kind-e"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k2" href="#" aria-label="day 260: kind-d"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k5" href="#" aria-label="day 265: kind-e"></a><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 267: kind-c"></a><a class="cell on k7" href="#" aria-label="day 268: kind-g"></a><a class="cell hi k0" href="#" aria-label="day 269: kind-b"></a><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 271: kind-c"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k6" href="#" aria-label="day 274: kind-h"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k7" href="#" aria-label="day 278: kind-g"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k5" href="#" aria-label="day 284: kind-e"></a><a class="cell on k1" href="#" aria-label="day 285: kind-a"></a><span class="cell" aria-hidden="true"></span><a class="cell on k0" href="#" aria-label="day 287: kind-b"></a><span class="cell" aria-hidden="true"></span><a class="cell on k1" href="#" aria-label="day 289: kind-a"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 293: kind-c"></a><a class="cell on k6" href="#" aria-label="day 294: kind-h"></a><a class="cell hi k7" href="#" aria-label="day 295: kind-g"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 301: kind-f"></a><span class="cell" aria-hidden="true"></span><a class="cell on k7" href="#" aria-label="day 303: kind-g"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 306: kind-e"></a><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 308: kind-e"></a><a class="cell on k6" href="#" aria-label="day 309: kind-h"></a><a class="cell on k4" href="#" aria-label="day 310: kind-f"></a><a class="cell on k0" href="#" aria-label="day 311: kind-b"></a><a class="cell on k4" href="#" aria-label="day 312: kind-f"></a><a class="cell on k1" href="#" aria-label="day 313: kind-a"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k4" href="#" aria-label="day 316: kind-f"></a><a class="cell on k3" href="#" aria-label="day 317: kind-c"></a><a class="cell on k6" href="#" aria-label="day 318: kind-h"></a><span class="cell" aria-hidden="true"></span><a class="cell on k2" href="#" aria-label="day 320: kind-d"></a><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 322: kind-f"></a><a class="cell on k3" href="#" aria-label="day 323: kind-c"></a><a class="cell on k0" href="#" aria-label="day 324: kind-b"></a><span class="cell" aria-hidden="true"></span><a class="cell on k1" href="#" aria-label="day 326: kind-a"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k1" href="#" aria-label="day 330: kind-a"></a><span class="cell" aria-hidden="true"></span><a class="cell on k2" href="#" aria-label="day 332: kind-d"></a><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 334: kind-f"></a><a class="cell on k5" href="#" aria-label="day 335: kind-e"></a><a class="cell on k7" href="#" aria-label="day 336: kind-g"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k5" href="#" aria-label="day 339: kind-e"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k4" href="#" aria-label="day 343: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 346: kind-e"></a><span class="cell" aria-hidden="true"></span><a class="cell on k7" href="#" aria-label="day 348: kind-g"></a><span class="cell" aria-hidden="true"></span><a class="cell on k5" href="#" aria-label="day 350: kind-e"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell on k3" href="#" aria-label="day 355: kind-c"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><a class="cell hi k3" href="#" aria-label="day 358: kind-c"></a><a class="cell on k2" href="#" aria-label="day 359: kind-d"></a><a class="cell hi k5" href="#" aria-label="day 360: kind-e"></a><a class="cell on k6" href="#" aria-label="day 361: kind-h"></a><a class="cell on k4" href="#" aria-label="day 362: kind-f"></a><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span><span class="cell" aria-hidden="true"></span></div></div>
+<div class="legend"><span>Quiet <i class="q"></i></span><span>Hover or focus a square for that day's writes</span></div></div></section>
+
+<div class="two">
+<section aria-labelledby="h-recent"><h2 class="sec" id="h-recent">Recent <small>newest write first</small><a href="#">All recent</a></h2>
+<div class="sheet tb"><table><thead><tr><th scope="col">Title</th><th scope="col">Kind</th><th scope="col">Change</th><th scope="col" class="n">When</th></tr></thead><tbody><tr><td class="nm kd"><span aria-hidden="true" class="stamp k5 sm">Ke</span><a href="#">Weekly sync with Acme</a></td><td class="kd">kind-e</td><td><span class="chg new">new</span></td><td class="dt n">12 min ago</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k1 sm">Ka</span><a href="#">Acme Rollout</a></td><td class="kd">kind-a</td><td><span class="chg changed">changed</span></td><td class="dt n">1 h ago</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k0 sm">Kb</span><a href="#">Draft the Fabrikam schedule</a></td><td class="kd">kind-b</td><td><span class="chg new">new</span></td><td class="dt n">2 h ago</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k2 sm">Kd</span><a href="#">Use one manifest</a></td><td class="kd">kind-d</td><td><span class="chg changed">changed</span></td><td class="dt n">yesterday</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k3 sm">Kc</span><a href="#">Robin Vale</a></td><td class="kd">kind-c</td><td><span class="chg changed">changed</span></td><td class="dt n">yesterday</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k7 sm">Kg</span><a href="#">Contoso onboarding notes</a></td><td class="kd">kind-g</td><td><span class="chg new">new</span></td><td class="dt n">2 days ago</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k6 sm">Kh</span><a href="#">Fabrikam</a></td><td class="kd">kind-h</td><td><span class="chg new">new</span></td><td class="dt n">2 days ago</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k0 sm">Kb</span><a href="#">Confirm the pilot dates</a></td><td class="kd">kind-b</td><td><span class="chg changed">changed</span></td><td class="dt n">3 days ago</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k4 sm">Kf</span><a href="#">Which warehouse goes first?</a></td><td class="kd">kind-f</td><td><span class="chg new">new</span></td><td class="dt n">3 days ago</td></tr><tr><td class="nm kd"><span aria-hidden="true" class="stamp k5 sm">Ke</span><a href="#">Budget review with Contoso</a></td><td class="kd">kind-e</td><td><span class="chg new">new</span></td><td class="dt n">4 days ago</td></tr></tbody></table></div></section>
+<section aria-labelledby="problems"><h2 class="sec" id="problems">Problems</h2>
+<div class="stack">
+<div class="tile"><p class="cap">Vault health</p><dl class="prob">
+<dt><span class="st s-ok">Vault writable, stores present</span></dt><dd>ok</dd>
+<dt><span class="st s-warn">Data-quality findings</span></dt><dd><a href="#">2</a></dd>
+<dt><span class="st s-ok">Broken links</span></dt><dd>0</dd></dl></div>
+<div class="tile"><p class="cap">Server</p><dl class="prob">
+<dt><span class="st s-ok">History: tracked, in sync</span></dt><dd>0 unpushed</dd>
+<dt><span class="st s-idle">Remote sync</span></dt><dd>not configured</dd></dl></div>
+<div class="tile"><p class="cap">Pipeline</p><dl class="prob">
+<dt><span class="st s-ok">Jobs, 10 valid</span></dt><dd>last run 3 min ago</dd>
+<dt><span class="st s-ok">Projection queue</span></dt><dd>empty</dd>
+<dt><span class="st s-warn">Embeddings</span></dt><dd>86% indexed</dd></dl></div>
+</div></section></div>
+<section class="specimen" aria-label="State specimens"><p>Design notes, not part of the page: the four states every block has (loading, empty, error, refused).</p><div class="sgrid"><div class="tile"><p class="cap">Loading</p><div class="skel" role="status" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i></div></div><div class="tile"><p class="cap">Empty vault</p><div class="empty"><h4>Nothing here yet</h4><p>Entities appear as agents and jobs write them. Connect an agent to start.</p></div></div><div class="tile"><p class="cap">Error</p><div class="err"><span class="st s-bad"></span><div><p><b>Recent could not load.</b></p><p>graph_recent answered 500. The other blocks are unaffected.</p><button class="btn sm" type="button">Retry</button></div></div></div><div class="tile"><p class="cap">Vault locked</p><div class="err"><span class="st s-bad"></span><div><p><b>The vault is locked by a merge conflict.</b></p><p>Every read but health is refused until the owner resolves it and runs <code>a2kay sync</code>.</p></div></div></div></div></section>
+</main>
+</div>
+<script>
+(function(){var r=document.documentElement,q=location.search.indexOf("dark")>-1;
+function set(d){r.classList.toggle("dark",d);r.classList.toggle("light",!d)}
+set(q);document.getElementById("theme").addEventListener("click",function(){set(!r.classList.contains("dark"))});
+document.addEventListener("keydown",function(e){if(e.key==="/"&&document.activeElement.tagName!=="INPUT"){e.preventDefault();document.querySelector(".srch input").focus()}});})();
+</script>
+</body></html>
