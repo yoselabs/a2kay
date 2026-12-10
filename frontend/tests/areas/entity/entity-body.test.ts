@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { bodyBlocks, mentionResolver } from "@/areas/entity/lib/entity-body";
-import type { LinkRow, UiKind } from "@/gen/types.gen";
+import type { LinkRow, UiKind } from "@/gen/types";
 import { parseWikilink } from "@/shared/lib/markdown";
 
 const kind: UiKind = { name: "kind-a", fields: [{ name: "boss", type: "link" }] };

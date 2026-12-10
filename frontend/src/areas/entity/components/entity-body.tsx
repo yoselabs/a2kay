@@ -1,4 +1,4 @@
-import type { EntityRead, UiKind } from "@/gen/types.gen";
+import type { EntityRead, UiKind } from "@/gen/types";
 import { MarkdownBlock, type WikilinkRenderer } from "@/shared/components/markdown";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";

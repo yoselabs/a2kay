@@ -1,5 +1,5 @@
 import type { Token } from "marked";
-import type { LinkRow, UiKind } from "@/gen/types.gen";
+import type { LinkRow, UiKind } from "@/gen/types";
 import { parseMarkdown, type Wikilink, wikilinksIn } from "@/shared/lib/markdown";
 import { humanise, orderedFields } from "./entity-fields";
 import { kindOf, refsOf } from "./entity-links";

@@ -1,5 +1,5 @@
 import { Link, useParams } from "@tanstack/react-router";
-import type { UiKind } from "@/gen/types.gen";
+import type { UiKind } from "@/gen/types";
 import { ApiError } from "@/shared/api/client";
 import { useOntologyUi } from "@/shared/api/ontology";
 import { useFindPages } from "@/shared/api/reads";

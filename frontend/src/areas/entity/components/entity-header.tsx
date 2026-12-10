@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import type { EntityRead, UiKind } from "@/gen/types.gen";
+import type { EntityRead, UiKind } from "@/gen/types";
 import { FieldValue } from "@/shared/components/field-value";
 import { KindPill, Stamp } from "@/shared/components/stamp";
 import { Tile } from "@/shared/ui/surface";

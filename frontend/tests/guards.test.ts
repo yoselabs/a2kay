@@ -18,7 +18,7 @@ const HTML_SINKS = [
   "srcdoc",
 ];
 const files = (readdirSync(src, { recursive: true, encoding: "utf8" }) as string[])
-  .filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".gen.ts"))
+  .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("gen/"))
   .sort();
 const read = (name: string) => readFileSync(src + name, "utf8");
 

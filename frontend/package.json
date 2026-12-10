@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "gen": "orval --config orval.config.ts",
     "build": "vite build",
     "lint": "biome ci --error-on-warnings .",
     "types": "tsc --noEmit",
@@ -42,6 +43,7 @@
     "dependency-cruiser": "18.9.1",
     "happy-dom": "21.0.4",
     "knip": "6.55.0",
+    "orval": "8.52.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.4.2",

@@ -1,4 +1,4 @@
-import type { RecentRow } from "@/gen/types.gen";
+import type { RecentRow } from "@/gen/types";
 import { Stamp } from "@/shared/components/stamp";
 import { relativeTime } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";

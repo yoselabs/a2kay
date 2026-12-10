@@ -1,4 +1,4 @@
-import type { UiKind } from "@/gen/types.gen";
+import type { UiKind } from "@/gen/types";
 
 export interface KindTile {
   name: string;

@@ -1,6 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import type { UiField } from "@/gen/types.gen";
+import type { UiField } from "@/gen/types";
 import { FieldValue, isEmptyValue } from "@/shared/components/field-value";
 
 afterEach(cleanup);

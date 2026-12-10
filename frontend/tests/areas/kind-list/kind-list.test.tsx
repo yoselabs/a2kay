@@ -1,7 +1,7 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
-import type { FindPage } from "@/gen/types.gen";
+import type { FindPage } from "@/gen/types";
 import { sample } from "../../contract";
 import { Server } from "../../steps/server";
 import { freshBrowser, World } from "../../steps/world";

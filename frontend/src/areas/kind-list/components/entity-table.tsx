@@ -1,6 +1,6 @@
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { EntityRow, UiField, UiKind } from "@/gen/types.gen";
+import type { EntityRow, UiField, UiKind } from "@/gen/types";
 import { FieldValue } from "@/shared/components/field-value";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";

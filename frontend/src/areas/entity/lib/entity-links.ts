@@ -1,4 +1,4 @@
-import type { LinkRow, UiKind } from "@/gen/types.gen";
+import type { LinkRow, UiKind } from "@/gen/types";
 import { humanise, orderedFields, uiHints } from "./entity-fields";
 
 /** One entity a group points to. `withheld`: the server named it but kept its title (private): drawn as a word, not a link. */

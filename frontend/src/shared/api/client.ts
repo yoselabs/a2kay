@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { vErrorEnvelope } from "@/gen/valibot.gen";
+import { ErrorEnvelope } from "@/gen/valibot";
 
 /** A refused or failed call: the owner API's typed error (`ErrorEnvelope`), or the HTTP status when the body is not one. */
 export class ApiError extends Error {
@@ -32,7 +32,7 @@ export async function apiGet<S extends v.GenericSchema>(
   const response = await fetch(`/v1/${verb}${search}`, { headers: { accept: "application/json" }, signal });
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const error = v.safeParse(vErrorEnvelope, body);
+    const error = v.safeParse(ErrorEnvelope, body);
     if (error.success) throw new ApiError(response.status, error.output.code, error.output.message, error.output.hint);
     throw new ApiError(response.status, "http_error", `${verb}: HTTP ${response.status}`);
   }
@@ -57,7 +57,7 @@ export async function apiPost<S extends v.GenericSchema>(
   });
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const error = v.safeParse(vErrorEnvelope, body);
+    const error = v.safeParse(ErrorEnvelope, body);
     if (error.success) throw new ApiError(response.status, error.output.code, error.output.message, error.output.hint);
     throw new ApiError(response.status, "http_error", `${verb}: HTTP ${response.status}`);
   }

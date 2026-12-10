@@ -1,4 +1,4 @@
-import type { EntityRead, EntityRow, UiKind } from "@/gen/types.gen";
+import type { EntityRead, EntityRow, UiKind } from "@/gen/types";
 import { useFindPages } from "@/shared/api/reads";
 import { Block, mapped } from "@/shared/components/block";
 import { Stamp } from "@/shared/components/stamp";

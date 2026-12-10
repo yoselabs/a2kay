@@ -2,7 +2,7 @@ import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
 import { isoDay } from "@/areas/overview/lib/pulse";
-import type { ActivityResult, PageRecentRow, ProblemsDigest } from "@/gen/types.gen";
+import type { ActivityResult, PageRecentRow, ProblemsDigest } from "@/gen/types";
 import { kindBucket } from "@/shared/lib/kind";
 import { sample } from "../../contract";
 import { Server } from "../../steps/server";

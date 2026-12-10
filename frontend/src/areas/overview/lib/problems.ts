@@ -1,4 +1,4 @@
-import type { HealthResult, ProblemsDigest } from "@/gen/types.gen";
+import type { HealthResult, ProblemsDigest } from "@/gen/types";
 import type { Shape } from "@/shared/lib/status";
 
 /** One line of the Problems block: a status shape and its label, and the value on the right. */

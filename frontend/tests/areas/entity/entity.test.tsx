@@ -1,7 +1,7 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
-import type { OntologyUiResponse, UiModel } from "@/gen/types.gen";
+import type { UiModel } from "@/gen/types";
 import { sample } from "../../contract";
 import { FIXTURES, holding } from "../../steps/entity";
 import { Server } from "../../steps/server";
@@ -452,9 +452,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         ),
       );
       And("the contents find asked for the summary fields of every kind in the ontology", () => {
-        const wanted = [
-          ...new Set(((sample("ontology_ui") as OntologyUiResponse).kinds ?? []).flatMap((k) => k.summary ?? [])),
-        ];
+        const wanted = [...new Set(((sample("ontology_ui") as UiModel).kinds ?? []).flatMap((k) => k.summary ?? []))];
         expect(wanted.length).toBeGreaterThan(0);
         expect(asked("graph_query").find((b) => b.parent === vars.ref)?.fields).toEqual(wanted);
       });

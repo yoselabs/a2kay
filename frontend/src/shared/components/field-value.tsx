@@ -1,4 +1,4 @@
-import type { UiField } from "@/gen/types.gen";
+import type { UiField } from "@/gen/types";
 import { statusShape } from "@/shared/lib/status";
 import { formatDuration, parseWhen, relativeDay } from "@/shared/lib/time";
 import { Tag } from "@/shared/ui/tag";

@@ -1,6 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { EntityRead, RefTitle, UiKind } from "@/gen/types.gen";
+import type { EntityRead, RefTitle, UiKind } from "@/gen/types";
 import { ApiError } from "@/shared/api/client";
 import { useOntologyUi } from "@/shared/api/ontology";
 import { useEntity } from "@/shared/api/reads";

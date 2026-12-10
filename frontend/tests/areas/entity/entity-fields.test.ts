@@ -8,7 +8,7 @@ import {
   summaryLine,
   uiHints,
 } from "@/areas/entity/lib/entity-fields";
-import type { UiKind } from "@/gen/types.gen";
+import type { UiKind } from "@/gen/types";
 
 const NOW = new Date(2026, 0, 20, 12);
 const kind = (fields: UiKind["fields"], ui: UiKind["ui"] = null, summary: string[] = []): UiKind => ({

@@ -22,7 +22,7 @@ images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.ha
 workflows = [".github/workflows/*", "mise.*", "*config/mise.*"]
 size = ["*.py", "*pyproject.toml"]
 generated-contract = ["contract/*", "backend/src/*", "backend/tools/*", "backend/pyproject.toml", "backend/uv.lock", "*pyproject.toml"]
-generated-ui-api-types = ["frontend/src/gen/*", "frontend/gen/*", "contract/*", "mise.toml", "mise.lock", "*pyproject.toml"]
+generated-ui-api-types = ["frontend/src/gen/*", "frontend/orval.config.ts", "frontend/package.json", "frontend/pnpm-lock.yaml", "contract/*", "mise.toml", "mise.lock", "*pyproject.toml"]
 
 [wide]
 blueprint = "reads-everything: guard, preset, the render check and the audit read repo-wide facts"

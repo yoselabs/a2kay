@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { EntityRead, EntityRow, FindPage, UiKind } from "@/gen/types.gen";
+import type { EntityRead, EntityRow, FindPage, UiKind } from "@/gen/types";
 import { useFindPages, useFinds } from "@/shared/api/reads";
 import { Block, type BlockQuery, mapped } from "@/shared/components/block";
 import { Stamp } from "@/shared/components/stamp";

@@ -1,4 +1,4 @@
-import type { UiField } from "@/gen/types.gen";
+import type { UiField } from "@/gen/types";
 import { FieldValue } from "@/shared/components/field-value";
 import { Markdown } from "@/shared/components/markdown";
 import { Sheet, Tile } from "@/shared/ui/surface";

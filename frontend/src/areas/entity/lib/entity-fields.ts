@@ -1,4 +1,4 @@
-import type { UiField, UiKind } from "@/gen/types.gen";
+import type { UiField, UiKind } from "@/gen/types";
 import { isEmptyValue } from "@/shared/components/field-value";
 import { formatDuration, relativeDay } from "@/shared/lib/time";
 
