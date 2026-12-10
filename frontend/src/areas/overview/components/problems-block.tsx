@@ -22,10 +22,12 @@ function Findings() {
               <li key={n} data-slot="finding">
                 <Status className="fs" shape={severityShape(f.severity ?? "info")} label={f.severity ?? "info"} />
                 <b>{f.check}</b> {f.reason}
-                {f.type ? <span className="text-muted"> ({f.type})</span> : null}
+                {f.type ? <span className="text-muted-foreground"> ({f.type})</span> : null}
               </li>
             ))}
-            {found.length > SHOWN ? <li className="text-muted">{`${found.length - SHOWN} more not shown`}</li> : null}
+            {found.length > SHOWN ? (
+              <li className="text-muted-foreground">{`${found.length - SHOWN} more not shown`}</li>
+            ) : null}
           </ul>
         );
       }}

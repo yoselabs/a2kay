@@ -48,3 +48,21 @@ it("Escape in the box leaves it; another key keeps it", async () => {
   fireEvent.keyDown(box, { key: "Escape" });
   expect(document.activeElement).not.toBe(box);
 });
+
+it("the sticky bar covers the gap above it, so scrolled content does not show through", async () => {
+  render(<App />);
+  const header = await screen.findByRole("banner");
+  // happy-dom lays nothing out: the rule is asserted where it is written, in the classes.
+  expect(header.classList).toContain("sticky");
+  expect(header.classList).toContain("top-0");
+  expect(header.classList).toContain("bg-background");
+});
+
+it("the nav marks the current page and the slash hint leaves with focus", async () => {
+  render(<App />);
+  const box = await screen.findByRole("searchbox", { name: "Search the vault" });
+  const hint = box.nextElementSibling;
+  expect(hint?.tagName).toBe("KBD");
+  expect(box.classList).toContain("peer");
+  expect(hint?.classList).toContain("peer-focus:hidden");
+});

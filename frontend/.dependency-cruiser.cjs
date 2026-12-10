@@ -29,6 +29,14 @@ module.exports = {
       from: { path: "^src/areas/" },
       to: { path: "^src/app/" },
     },
+    {
+      name: "radix-only-in-shared-ui",
+      comment:
+        "Raw Radix primitives are imported only by the kit, src/shared/ui/ (the shadcn files): the rest of the UI uses the kit.",
+      severity: "error",
+      from: { pathNot: "^src/shared/ui/" },
+      to: { path: "node_modules/(radix-ui|@radix-ui)/" },
+    },
   ],
   options: {
     doNotFollow: { path: "node_modules" },

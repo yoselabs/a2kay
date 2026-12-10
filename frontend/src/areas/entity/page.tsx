@@ -7,7 +7,7 @@ import { ApiError } from "@/shared/api/mutator";
 import { ApiErrorView } from "@/shared/components/api-error";
 import { KindPill, Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
-import { Skeleton } from "@/shared/ui/skeleton";
+import { Skeleton } from "@/shared/ui/legacy/skeleton";
 import { Tile } from "@/shared/ui/surface";
 import { EntityBody } from "./components/entity-body";
 import { Contains } from "./components/entity-contains";

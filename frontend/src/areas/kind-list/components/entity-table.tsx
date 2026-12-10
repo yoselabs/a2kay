@@ -6,9 +6,9 @@ import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
 import { rowKind } from "@/shared/lib/kind";
 import { relativeDay } from "@/shared/lib/time";
-import { Button } from "@/shared/ui/button";
+import { Button } from "@/shared/ui/legacy/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/legacy/table";
 import { Sheet } from "@/shared/ui/surface";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 
 /** A row is 36 px of cell and 1 px of rule (index.css, `.sheet td`): the virtualiser needs the number, the stylesheet keeps it true. */
 const ROW = 37;

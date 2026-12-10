@@ -1,6 +1,8 @@
 @import "tailwindcss" source("../..");
 @import "tw-animate-css";
-@import "./tokens.css";
+@import "./theme.css";
 @import "./base.css";
 @import "./components.css";
 @source not "../../gen";
+/* the bucket classes are composed (`k${n}`), so the scanner cannot see them */
+@source inline("k{0,1,2,3,4,5,6,7}");

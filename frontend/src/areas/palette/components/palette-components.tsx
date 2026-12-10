@@ -1,13 +1,13 @@
 import { Search } from "lucide-react";
 import { KindPill, Stamp } from "@/shared/components/stamp";
 import { STATUS_PRESETS, Status } from "@/shared/components/status";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
+import { Button } from "@/shared/ui/legacy/button";
+import { Input } from "@/shared/ui/legacy/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/legacy/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/legacy/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/legacy/tooltip";
 import { Cap, Sheet, Tile } from "@/shared/ui/surface";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Tag } from "@/shared/ui/tag";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { Example, Section } from "./section";
 
 export function Buttons() {

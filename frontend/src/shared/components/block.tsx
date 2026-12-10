@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Skeleton } from "@/shared/ui/skeleton";
+import { Skeleton } from "@/shared/ui/legacy/skeleton";
 import { Tile } from "@/shared/ui/surface";
 import { ApiErrorView } from "./api-error";
 

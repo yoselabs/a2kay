@@ -4,7 +4,12 @@
 import { createRequire } from "node:module";
 import { expect, test } from "vitest";
 
-type Rule = { name: string; severity: string; from: { path?: string }; to: { path?: string; pathNot?: string } };
+type Rule = {
+  name: string;
+  severity: string;
+  from: { path?: string; pathNot?: string };
+  to: { path?: string; pathNot?: string };
+};
 const config = createRequire(import.meta.url)("../.dependency-cruiser.cjs") as { forbidden: Rule[] };
 const rule = (name: string): Rule => {
   const found = config.forbidden.find((r) => r.name === name);
@@ -31,6 +36,13 @@ test("an area never imports the app", () => {
   expect(r.severity).toBe("error");
   expect(r.from.path).toBe("^src/areas/");
   expect(r.to.path).toBe("^src/app/");
+});
+
+test("raw Radix is imported only by the kit", () => {
+  const r = rule("radix-only-in-shared-ui");
+  expect(r.severity).toBe("error");
+  expect(r.from).toEqual({ pathNot: "^src/shared/ui/" });
+  expect(r.to.path).toBe("node_modules/(radix-ui|@radix-ui)/");
 });
 
 test("the generic rules stay", () => {

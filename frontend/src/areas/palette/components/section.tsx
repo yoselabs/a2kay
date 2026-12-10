@@ -17,7 +17,7 @@ export function Section({
     <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-24">
       <div className="mb-5 max-w-prose">
         <div className="flex items-baseline gap-3">
-          <span aria-hidden className="font-mono text-xs text-muted tabular-nums">
+          <span aria-hidden className="font-mono text-xs text-muted-foreground tabular-nums">
             {index}
           </span>
           <h2 id={`${id}-h`} className="font-serif text-[26px] leading-tight font-bold tracking-[-0.01em]">

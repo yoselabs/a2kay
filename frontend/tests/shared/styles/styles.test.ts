@@ -12,7 +12,6 @@ const read = (path: string) =>
   );
 const base = read("shared/styles/base.css");
 const components = read("shared/styles/components.css");
-const shell = read("app/shell.css");
 
 /** A selector list split at its top-level commas (`:is(a, b)` stays whole). */
 const listOf = (selectors: string): string[] =>
@@ -81,8 +80,4 @@ it("the field panel keeps its own height beside a tall header", () => {
 it("the body does not hyphenate, and leaves 80 px under the last block", () => {
   expect(components).not.toContain("hyphens");
   expect(rule(base, "body")).toMatchObject({ padding: "0 28px 80px" });
-});
-
-it("the sticky bar covers the gap above it, so scrolled content does not show through", () => {
-  expect(rule(shell, ".hd")).toMatchObject({ position: "sticky", top: "0", background: "var(--bg)" });
 });

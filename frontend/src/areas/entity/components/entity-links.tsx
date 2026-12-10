@@ -4,7 +4,7 @@ import { useFindPages, useFinds } from "@/shared/api/reads";
 import { Block, type BlockQuery, mapped } from "@/shared/components/block";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
-import { Button } from "@/shared/ui/button";
+import { Button } from "@/shared/ui/legacy/button";
 import { Tile } from "@/shared/ui/surface";
 import { humanise } from "../lib/entity-fields";
 import { incomingGroups, kindOf, type LinkGroup, MENTION, type RefRow } from "../lib/entity-links";

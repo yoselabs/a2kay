@@ -1,6 +1,6 @@
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { ApiError } from "@/shared/api/mutator";
-import { Button } from "@/shared/ui/button";
+import { Button } from "@/shared/ui/legacy/button";
 import { Tile } from "@/shared/ui/surface";
 
 type Heading = "h1" | "h2" | "h3";
@@ -43,7 +43,7 @@ export function ApiErrorView({
       <Tile role="alert" className="err">
         <Title>Not found</Title>
         <p>{message}</p>
-        {api.hint ? <p className="text-muted">{api.hint}</p> : null}
+        {api.hint ? <p className="text-muted-foreground">{api.hint}</p> : null}
         <p>
           Use the search box above, or go to <a href="/ui/">Overview</a>.
         </p>
@@ -54,7 +54,7 @@ export function ApiErrorView({
     <Tile role="alert" className="err">
       <Title>{title}</Title>
       <p>{message}</p>
-      {api?.hint ? <p className="text-muted">{api.hint}</p> : null}
+      {api?.hint ? <p className="text-muted-foreground">{api.hint}</p> : null}
       {onRetry ? <Button onClick={onRetry}>Retry</Button> : null}
     </Tile>
   );

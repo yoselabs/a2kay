@@ -13,7 +13,7 @@ const TOKENS = [
   { name: "sheet", swatch: "bg-sheet", text: "text-ink" },
   { name: "ink", swatch: "bg-ink", text: "text-bg" },
   { name: "soft", swatch: "bg-soft", text: "text-bg" },
-  { name: "muted", swatch: "bg-muted", text: "text-bg" },
+  { name: "muted-foreground", swatch: "bg-muted-foreground", text: "text-bg" },
   { name: "line", swatch: "bg-line", text: "text-ink" },
   { name: "acc", swatch: "bg-acc", text: "text-on-acc" },
   { name: "navy", swatch: "bg-navy", text: "text-on-navy" },
@@ -45,7 +45,7 @@ function Swatch({ name, swatch, text }: (typeof TOKENS)[number]) {
       </div>
       <div className="px-2.5 py-2">
         <p className="font-mono text-xs">{name}</p>
-        <p className="truncate font-mono text-[11px] leading-4 text-muted tabular-nums">{value || " "}</p>
+        <p className="truncate font-mono text-[11px] leading-4 text-muted-foreground tabular-nums">{value || " "}</p>
       </div>
     </li>
   );
@@ -172,7 +172,7 @@ export function StatusSection() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[13px] text-muted">
+          <p className="mt-3 text-[13px] text-muted-foreground">
             Ring: not waiting. Dot: waiting. Half: waiting, due within two days. Diamond: waiting, past due.
           </p>
         </Tile>
@@ -212,7 +212,7 @@ export function Depth() {
         {DEPTHS.map((d) => (
           <li key={d.name}>
             <div className={`depth ${DEPTH_CLASS[d.name]}`}>{d.name}</div>
-            <p className="mt-2 text-xs text-muted">{d.note}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{d.note}</p>
           </li>
         ))}
       </ul>
@@ -232,9 +232,9 @@ const SCALE = [
   { cls: "font-serif text-[17px] leading-[1.72]", label: "reading", size: "serif 17/1.72 400" },
   { cls: "text-[15px] leading-[1.55]", label: "ui", size: "sans 15/1.55 400" },
   { cls: "text-sm font-semibold", label: "ui strong", size: "sans 14 600" },
-  { cls: "text-[13px] text-muted", label: "meta", size: "sans 13 400" },
+  { cls: "text-[13px] text-muted-foreground", label: "meta", size: "sans 13 400" },
   {
-    cls: "text-[11.5px] leading-4 font-bold tracking-[0.08em] uppercase text-muted",
+    cls: "text-[11.5px] leading-4 font-bold tracking-[0.08em] uppercase text-muted-foreground",
     label: "caption",
     size: "sans 11.5 700 caps",
     sample: "Links",
@@ -252,20 +252,20 @@ export function TypeScale() {
       <div className="sheet p-0">
         {SCALE.map((s, i) => (
           <div key={s.label} className={`flex items-baseline gap-6 px-6 py-3 ${i ? "border-t border-rule" : ""}`}>
-            <span className="w-24 shrink-0 font-mono text-xs text-muted">{s.label}</span>
+            <span className="w-24 shrink-0 font-mono text-xs text-muted-foreground">{s.label}</span>
             <span className={`${s.cls} grow truncate`}>{s.sample ?? "Quarterly review with Acme"}</span>
-            <span className="shrink-0 font-mono text-xs text-muted">{s.size}</span>
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">{s.size}</span>
           </div>
         ))}
         <div className="flex items-baseline gap-6 border-t border-rule px-6 py-3">
-          <span className="w-24 shrink-0 font-mono text-xs text-muted">mono</span>
+          <span className="w-24 shrink-0 font-mono text-xs text-muted-foreground">mono</span>
           <span className="id grow">meeting-a/quarterly-planning-call</span>
-          <span className="shrink-0 font-mono text-xs text-muted">ui-monospace 12</span>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">ui-monospace 12</span>
         </div>
         <div className="flex items-baseline gap-6 border-t border-rule px-6 py-3">
-          <span className="w-24 shrink-0 font-mono text-xs text-muted">tabular</span>
+          <span className="w-24 shrink-0 font-mono text-xs text-muted-foreground">tabular</span>
           <span className="grow tabular-nums">1,111.00 and 8,888.00 line up</span>
-          <span className="shrink-0 font-mono text-xs text-muted">tabular-nums</span>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">tabular-nums</span>
         </div>
       </div>
     </Section>
@@ -301,7 +301,7 @@ export function Spacing() {
           <ul className="space-y-2">
             {STEPS.map((s) => (
               <li key={s.name} className="flex items-center gap-4">
-                <span className="w-10 font-mono text-xs text-muted tabular-nums">{s.name}</span>
+                <span className="w-10 font-mono text-xs text-muted-foreground tabular-nums">{s.name}</span>
                 <span className={`h-3 rounded-sm bg-acc ${s.bar}`} />
               </li>
             ))}
@@ -311,7 +311,7 @@ export function Spacing() {
           {RADII.map((r) => (
             <div key={r.name} className="text-center">
               <div className={`size-16 bg-well shadow-[var(--press)] ${r.cls}`} />
-              <p className="mt-2 font-mono text-xs text-muted tabular-nums">{r.name}</p>
+              <p className="mt-2 font-mono text-xs text-muted-foreground tabular-nums">{r.name}</p>
             </div>
           ))}
         </Tile>

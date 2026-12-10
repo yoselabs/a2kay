@@ -24,10 +24,13 @@
   }
 }
 
-/* Every link shows the one focus ring. Unlayered on purpose: no layer or order can put a browser default back over it. */
-a:focus-visible {
+/* Every link and button shows the one focus ring, Harbor's 2 px accent outline: the kit's own ring (a box-shadow) is switched off
+   here. Unlayered on purpose: no layer, order or `outline-none` utility can put a browser default back over it. */
+a:focus-visible,
+button:focus-visible {
   outline: 2px solid var(--acc);
   outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
 }
 
 @keyframes pulse {

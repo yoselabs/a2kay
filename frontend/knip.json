@@ -16,5 +16,11 @@
   },
   "ignoreDependencies": [
     "@swc/core"
-  ]
+  ],
+  "ignoreIssues": {
+    "src/shared/ui/*.tsx": [
+      "files",
+      "exports"
+    ]
+  }
 }

@@ -1,11 +1,13 @@
-/** Placeholder bars that keep the height of what is coming. */
-export function Skeleton({ lines = 5 }: { lines?: number }) {
+import { cn } from "cn"
+
+function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="skeleton" aria-hidden className="skel">
-      {Array.from({ length: lines }, (_, n) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed, never-reordered list of bars
-        <i key={n} />
-      ))}
-    </div>
-  );
+    <div
+      data-slot="skeleton"
+      className={cn("animate-pulse rounded-md bg-accent", className)}
+      {...props}
+    />
+  )
 }
+
+export { Skeleton }

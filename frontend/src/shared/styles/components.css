@@ -1,9 +1,4 @@
 @layer components {
-  .page {
-    max-width: 1240px;
-    margin: 0 auto;
-  }
-
   /* stamps: two letters on the kind's hue */
   .stamp {
     --stamp-sh:
@@ -49,7 +44,7 @@
 
   .stamp.none {
     background: transparent;
-    color: var(--muted);
+    color: var(--muted-foreground);
     box-shadow: none;
     border: 2px dashed var(--line);
   }
@@ -78,7 +73,7 @@
   }
 
   .in::placeholder {
-    color: var(--muted);
+    color: var(--muted-foreground);
     opacity: 1;
   }
 
@@ -88,7 +83,7 @@
   }
 
   .in:disabled {
-    color: var(--muted);
+    color: var(--muted-foreground);
     cursor: not-allowed;
   }
 
@@ -110,7 +105,7 @@
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--muted);
+    color: var(--muted-foreground);
     margin: 0 0 10px;
     display: flex;
     justify-content: space-between;
@@ -139,7 +134,7 @@
 
   .sheet .meta {
     font-size: 13px;
-    color: var(--muted);
+    color: var(--muted-foreground);
     margin: 0 0 20px;
   }
 
@@ -192,7 +187,7 @@
 
   .gloss small {
     font-size: 11.5px;
-    color: var(--muted);
+    color: var(--muted-foreground);
   }
 
   /* entity header */
@@ -213,7 +208,7 @@
   .id {
     font-family: var(--font-mono);
     font-size: 12px;
-    color: var(--muted);
+    color: var(--muted-foreground);
   }
 
   .title {
@@ -326,7 +321,7 @@
     font-size: 11.5px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--muted);
+    color: var(--muted-foreground);
     text-align: left;
     font-weight: 700;
     padding: 6px 14px 8px;
@@ -458,7 +453,7 @@
   }
 
   .btn:disabled {
-    color: var(--muted);
+    color: var(--muted-foreground);
     background: var(--well);
     box-shadow: none;
     cursor: not-allowed;
@@ -506,7 +501,7 @@
 
   .tag::before {
     content: "#";
-    color: var(--muted);
+    color: var(--muted-foreground);
     margin-right: 1px;
   }
 
@@ -623,10 +618,6 @@
     padding: 6px 12px;
     font-size: 12.5px;
     font-weight: 600;
-  }
-
-  main:focus {
-    outline: none;
   }
 
   /* a failed or refused read: one tile */
@@ -828,7 +819,7 @@
 
   h2.sec small {
     font: 600 12.5px var(--font-sans);
-    color: var(--muted);
+    color: var(--muted-foreground);
   }
 
   .two {
