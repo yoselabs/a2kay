@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type * as v from "valibot";
 import {
   vActivityResult,
@@ -51,6 +51,17 @@ const findOptions = (args: FindArgs) =>
     staleTime: FRESH,
   });
 export const useFind = (args: FindArgs) => useQuery(findOptions(args));
+
+/** One `find` read page after page by its cursor: `fetchNextPage` asks for the next while `hasNextPage` (`next_cursor` is set). */
+export const useFindPages = (args: Omit<FindArgs, "cursor">) =>
+  useInfiniteQuery({
+    queryKey: ["find_pages", args],
+    queryFn: ({ pageParam, signal }) =>
+      apiPost("graph_query", vFindPage, pageParam ? { ...args, cursor: pageParam } : args, signal),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next_cursor || undefined,
+    staleTime: FRESH,
+  });
 
 /** Several `find`s in one call, answered in the order sent (`queries`). */
 const findBatchOptions = (queries: FindArgs[]) =>

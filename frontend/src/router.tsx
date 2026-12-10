@@ -3,6 +3,7 @@ import { RouteError, RouteNotFound } from "@/components/api-error";
 import { Shell } from "@/components/shell";
 import { Tile } from "@/components/ui/surface";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { KindListPage } from "./pages/kind-list";
 import { OverviewPage } from "./pages/overview";
 import { PalettePage } from "./pages/palette";
 
@@ -32,17 +33,7 @@ const workRoute = createRoute({
     </>
   ),
 });
-// A kind's list page is its own ticket; the Overview's tiles already link here.
-const kindRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/k/$kind",
-  component: () => (
-    <>
-      <h1 className="title">Kind</h1>
-      <Tile>This page is not built yet.</Tile>
-    </>
-  ),
-});
+const kindRoute = createRoute({ getParentRoute: () => rootRoute, path: "/k/$kind", component: KindListPage });
 const routeTree = rootRoute.addChildren([indexRoute, paletteRoute, workRoute, kindRoute]);
 
 export const router = createRouter({
