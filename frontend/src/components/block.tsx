@@ -23,6 +23,17 @@ export function both<A, B>(a: BlockQuery<A>, b: BlockQuery<B>): BlockQuery<[A, B
   };
 }
 
+/** A read seen through `pick`: the same state and refetch, its data (once it came) as `pick` makes it (a paged read's pages as rows). */
+export function mapped<T, U>(query: BlockQuery<T>, pick: (data: T) => U): BlockQuery<U> {
+  return {
+    data: query.data === undefined ? undefined : pick(query.data),
+    error: query.error,
+    isError: query.isError,
+    isFetching: query.isFetching,
+    refetch: query.refetch,
+  };
+}
+
 /**
  * One block of a page that owns its read (design section 0): a skeleton the height of what is coming, then the data, or its own
  * error tile ("<label> could not load", the server's message and hint, Retry). A block that fails leaves the others alone.

@@ -8,6 +8,7 @@ import {
   useEntity,
   useFind,
   useFindBatch,
+  useFinds,
   useHealth,
   useInstanceInfo,
   useProblems,
@@ -70,6 +71,15 @@ it("a batch of finds is one POST of {queries}", async () => {
     method: "POST",
     body: JSON.stringify({ queries: [{ type: "x" }] }),
   });
+});
+
+it("several finds are one POST each, answered one by one", async () => {
+  const fetch = answer(sample("graph_query"));
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(() => useFinds([{ type: "x" }, { type: "y", limit: 5 }]), { wrapper });
+  await waitFor(() => expect(result.current.every((q) => q.isSuccess)).toBe(true));
+  const bodies = fetch.mock.calls.map((call) => call[1]?.body);
+  expect(bodies).toEqual([JSON.stringify({ type: "x" }), JSON.stringify({ type: "y", limit: 5 })]);
 });
 
 it("an empty search is not sent, and the doctor waits until asked", async () => {

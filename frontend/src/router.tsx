@@ -3,6 +3,7 @@ import { RouteError, RouteNotFound } from "@/components/api-error";
 import { Shell } from "@/components/shell";
 import { Tile } from "@/components/ui/surface";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { EntityPage } from "./pages/entity";
 import { KindListPage } from "./pages/kind-list";
 import { OverviewPage } from "./pages/overview";
 import { PalettePage } from "./pages/palette";
@@ -34,7 +35,8 @@ const workRoute = createRoute({
   ),
 });
 const kindRoute = createRoute({ getParentRoute: () => rootRoute, path: "/k/$kind", component: KindListPage });
-const routeTree = rootRoute.addChildren([indexRoute, paletteRoute, workRoute, kindRoute]);
+const entityRoute = createRoute({ getParentRoute: () => rootRoute, path: "/e/$kind/$id", component: EntityPage });
+const routeTree = rootRoute.addChildren([indexRoute, paletteRoute, workRoute, kindRoute, entityRoute]);
 
 export const router = createRouter({
   routeTree,

@@ -1,4 +1,4 @@
-import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import type * as v from "valibot";
 import {
   vActivityResult,
@@ -51,6 +51,9 @@ const findOptions = (args: FindArgs) =>
     staleTime: FRESH,
   });
 export const useFind = (args: FindArgs) => useQuery(findOptions(args));
+
+/** Several `find`s, each its own query: one that fails or waits leaves the others alone (a page of independent blocks). */
+export const useFinds = (queries: FindArgs[]) => useQueries({ queries: queries.map(findOptions) });
 
 /** One `find` read page after page by its cursor: `fetchNextPage` asks for the next while `hasNextPage` (`next_cursor` is set). */
 export const useFindPages = (args: Omit<FindArgs, "cursor">) =>
