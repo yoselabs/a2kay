@@ -2,9 +2,11 @@
   /* the nav is the only thing that floats */
   .hd {
     position: sticky;
-    top: 12px;
+    top: 0;
     z-index: 5;
-    margin: 12px 0 18px;
+    margin: 0 0 18px;
+    padding: 12px 0 6px;
+    background: var(--bg);
   }
 
   .bar {

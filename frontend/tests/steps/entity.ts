@@ -133,7 +133,6 @@ function inside(held: number, body: Body) {
     return {
       ref: `${decision ? "decision" : "task"}/item-${n}`,
       title,
-      type: decision ? "decision" : "task",
       when: "2026-01-19T08:00:00Z",
       fields: decision ? { date: "2026-01-19", status: "accepted" } : { due: "2026-01-21" },
     };
@@ -163,7 +162,6 @@ export function holding(state: { inside: number; links: Record<string, number> }
       (_, n): Json => ({
         ref: `${kind}/${key.replace(".", "-")}-${n}`,
         title: `${kind} ${n + 1}`,
-        type: kind,
         when: "2026-01-19T08:00:00Z",
       }),
     );

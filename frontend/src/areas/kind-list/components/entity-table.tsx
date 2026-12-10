@@ -4,6 +4,7 @@ import type { EntityRow, UiField, UiKind } from "@/gen/types";
 import { FieldValue } from "@/shared/components/field-value";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
+import { rowKind } from "@/shared/lib/kind";
 import { relativeDay } from "@/shared/lib/time";
 import { Button } from "@/shared/ui/button";
 import { Sheet } from "@/shared/ui/surface";
@@ -112,7 +113,7 @@ export function EntityTable({
                     ) : (
                       <>
                         <TableCell className="nm kd">
-                          <Stamp kind={row.type ?? row.ref.split("/")[0] ?? ""} size="sm" />
+                          <Stamp kind={rowKind(row)} size="sm" />
                           <a className="ttl" href={`/ui/e/${row.ref}`}>
                             {row.title ?? row.ref}
                           </a>
@@ -144,7 +145,7 @@ export function EntityTable({
         </div>
       </Sheet>
       {hasMore ? (
-        <p className="more">
+        <p className="more sr-only focus-within:not-sr-only">
           <Button onClick={onMore} disabled={loading}>
             Load more
           </Button>

@@ -155,9 +155,15 @@
     column-gap: 28px;
   }
 
+  /* a grid item may not be wider than its track: a long unbreakable line scrolls inside its block, not the page */
+  .prose .par > :not(.gloss) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+
   .prose p {
     margin: 0 0 1.05em;
-    hyphens: auto;
   }
 
   .gloss {
@@ -235,6 +241,9 @@
   }
 
   dl.spec {
+    align-self: start;
+    align-content: start;
+    grid-auto-rows: auto;
     margin: 0;
     background: var(--well);
     border-radius: 14px;
@@ -631,6 +640,7 @@
     margin: 0;
     font-family: var(--font-serif);
     font-size: 22px;
+    font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.01em;
   }
@@ -649,7 +659,7 @@
   }
 
   .err code,
-  .md code {
+  :is(.md, .prose) code {
     font-family: var(--font-mono);
     font-size: 0.88em;
   }
@@ -690,52 +700,57 @@
   .md h3,
   .md h4,
   .md h5,
-  .md h6 {
+  .md h6,
+  .prose h3,
+  .prose h4,
+  .prose h5,
+  .prose h6 {
     font-family: var(--font-serif);
     line-height: 1.25;
     font-weight: 700;
     margin: 1.4em 0 0.5em;
   }
 
-  .md h3 {
+  :is(.md, .prose) h3 {
     font-size: 22px;
   }
 
-  .md h4 {
+  :is(.md, .prose) h4 {
     font-size: 19px;
   }
 
-  .md :where(ul, ol) {
+  :is(.md, .prose) :where(ul, ol) {
     margin: 0 0 1.05em;
     padding-left: 1.4em;
   }
 
-  .md :where(ul) {
+  :is(.md, .prose) :where(ul) {
     list-style: disc;
   }
 
-  .md :where(ol) {
+  :is(.md, .prose) :where(ol) {
     list-style: decimal;
   }
 
-  .md li > :where(p) {
+  :is(.md, .prose) li > :where(p) {
     margin: 0;
   }
 
-  .md blockquote {
+  :is(.md, .prose) blockquote {
     margin: 0 0 1.05em;
     padding: 0 0 0 16px;
     border-left: 3px solid var(--line);
     color: var(--soft);
   }
 
-  .md blockquote > :last-child {
+  :is(.md, .prose) blockquote > :last-child {
     margin-bottom: 0;
   }
 
-  .md pre {
+  :is(.md, .prose) pre {
     margin: 0 0 1.05em;
     padding: 12px 14px;
+    max-width: 100%;
     overflow-x: auto;
     border-radius: 12px;
     background: var(--well);
@@ -744,34 +759,39 @@
     line-height: 1.5;
   }
 
-  .md hr {
+  :is(.md, .prose) hr {
     border: 0;
     border-top: 1px solid var(--line);
     margin: 1.4em 0;
   }
 
-  .md table {
+  :is(.md, .prose) table {
     border-collapse: collapse;
     margin: 0 0 1.05em;
     font-family: var(--font-sans);
     font-size: 14px;
   }
 
-  .md :where(th, td) {
+  .prose .par > table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  :is(.md, .prose) :where(th, td) {
     padding: 6px 14px;
     border-bottom: 1px solid var(--rule);
     text-align: left;
   }
 
-  .md :where(th) {
+  :is(.md, .prose) :where(th) {
     border-bottom-color: var(--line);
   }
 
-  .md [data-align="right"] {
+  :is(.md, .prose) [data-align="right"] {
     text-align: right;
   }
 
-  .md [data-align="center"] {
+  :is(.md, .prose) [data-align="center"] {
     text-align: center;
   }
 
@@ -780,6 +800,7 @@
     font-family: var(--font-serif);
     font-size: 34px;
     line-height: 1.1;
+    font-weight: 700;
     margin: 6px 0 4px;
     letter-spacing: -0.02em;
   }
@@ -798,6 +819,7 @@
   h2.sec {
     font-family: var(--font-serif);
     font-size: 21px;
+    font-weight: 700;
     margin: 30px 0 12px;
     display: flex;
     align-items: baseline;

@@ -76,3 +76,12 @@ it("incoming groups come from the ontology, once each, and ui.order pulls a fiel
   ]);
   expect(incomingGroups(undefined)).toEqual([]);
 });
+
+it("an inline kind has no incoming group: find takes no inline kind as a type", () => {
+  const incoming = [
+    { kind: "kind-b", field: "a" },
+    { kind: "kind-i", field: "p" },
+  ];
+  const kinds = [kind({ name: "kind-b" }), kind({ name: "kind-i", storage: "inline" })];
+  expect(incomingGroups(kind({ incoming }), kinds).map((g) => g.key)).toEqual(["kind-b.a"]);
+});

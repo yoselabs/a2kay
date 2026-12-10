@@ -85,13 +85,20 @@ export function outGroups(kind: UiKind | undefined, values: Record<string, unkno
   return groups;
 }
 
-/** The panels under "Linked from": one per `incoming` entry of the kind (the kind that links in, and its field); `ui.order` names a field to pull to the front. */
-export function incomingGroups(kind: UiKind | undefined): { key: string; from: string; field: string }[] {
+/**
+ * The panels under "Linked from": one per `incoming` entry of the kind (the kind that links in, and its field); `ui.order` names a
+ * field to pull to the front. An inline kind (an item held inside another entity) is no `type` a find may take, so it has no panel.
+ */
+export function incomingGroups(
+  kind: UiKind | undefined,
+  kinds: UiKind[] = [],
+): { key: string; from: string; field: string }[] {
+  const inline = new Set(kinds.filter((k) => k.storage === "inline").map((k) => k.name));
   const order = uiHints(kind).order;
   const seen = new Set<string>();
   const all = (kind?.incoming ?? []).flatMap((entry) => {
     const key = `${entry.kind}.${entry.field}`;
-    if (!entry.kind || !entry.field || seen.has(key)) return [];
+    if (!entry.kind || !entry.field || inline.has(entry.kind) || seen.has(key)) return [];
     seen.add(key);
     return [{ key, from: entry.kind, field: entry.field }];
   });

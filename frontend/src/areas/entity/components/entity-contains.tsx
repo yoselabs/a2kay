@@ -3,12 +3,12 @@ import { useFindPages } from "@/shared/api/reads";
 import { Block, mapped } from "@/shared/components/block";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
+import { rowKind } from "@/shared/lib/kind";
 import { relativeDay } from "@/shared/lib/time";
 import { Button } from "@/shared/ui/button";
 import { Sheet, Tile } from "@/shared/ui/surface";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { summaryLine } from "../lib/entity-fields";
-import { kindOf } from "../lib/entity-links";
 
 const PAGE = 20;
 const COUNT = new Intl.NumberFormat("en-US");
@@ -65,7 +65,7 @@ export function Contains({ entity, kinds, now }: { entity: EntityRead; kinds: Ui
                       </TableHeader>
                       <TableBody>
                         {rows.map((row) => {
-                          const name = row.type ?? kindOf(row.ref);
+                          const name = rowKind(row);
                           const stub = Boolean(row.withheld) || (Boolean(row.sensitivity) && !row.title);
                           return (
                             <TableRow key={row.ref} data-slot="child-row">

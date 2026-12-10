@@ -256,6 +256,17 @@ Feature: The Entity page shows one entity: who it is, its fields, its text with 
       | research.projects     |
       | mention               |
 
+  Scenario Outline: An inline kind that links in gets no group and no failed read
+    Given the server reads the entity fixture "person"
+    When the owner opens the page "/ui/e/person/robin-vale"
+    Then the page did not ask who links in from the kind "<kind>"
+    And the page shows "Nothing links here."
+
+    Examples:
+      | kind    |
+      | speaker |
+      | excerpt |
+
   Scenario Outline: All N opens the group inline and pages twenty at a time
     Given the server holds 45 entities that link in through "conversation.projects"
     When the owner opens the page "/ui/e/project/acme-rollout"
@@ -307,6 +318,16 @@ Feature: The Entity page shows one entity: who it is, its fields, its text with 
       | title              | cells                          |
       | Use one manifest   | decision / yesterday · accepted / yesterday |
       | Draft the schedule | task / tomorrow / yesterday          |
+
+  Scenario Outline: A child row wears the stamp of the kind its ref names, though the find sends no type
+    Given the server holds 2 entities inside the entity
+    When the owner opens the page "/ui/e/project/acme-rollout"
+    Then the contents row "<title>" has the stamp "<stamp>"
+
+    Examples:
+      | title              | stamp |
+      | Use one manifest   | De    |
+      | Draft the schedule | Ta    |
 
   Scenario Outline: A long container pages by the cursor
     Given the server holds 45 entities inside the entity

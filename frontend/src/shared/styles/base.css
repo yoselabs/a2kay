@@ -9,7 +9,7 @@
   }
   body {
     margin: 0;
-    padding: 0 28px 64px;
+    padding: 0 28px 80px;
   }
   a {
     color: var(--acc);
@@ -22,6 +22,12 @@
   ::selection {
     background: oklch(0.55 0.1 68 / 0.3);
   }
+}
+
+/* Every link shows the one focus ring. Unlayered on purpose: no layer or order can put a browser default back over it. */
+a:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
 }
 
 @keyframes pulse {

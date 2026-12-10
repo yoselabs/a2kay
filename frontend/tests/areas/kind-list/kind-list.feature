@@ -24,6 +24,15 @@ Feature: A kind's list page shows its entities, newest first, a page at a time
     When the owner opens the page "/ui/k/project"
     Then the table row "Acme Rollout" shows "active, 2026-Q2" under the columns
 
+  Scenario Outline: A row wears the stamp of the kind its ref names, though the find sends no type
+    When the owner opens the page "/ui/k/<kind>"
+    Then the table row "Acme Rollout" has the stamp "<stamp>"
+
+    Examples:
+      | kind     | stamp |
+      | project  | Pr    |
+      | decision | Pr    |
+
   Scenario Outline: The page asks for the kind newest first, a page at a time
     When the owner opens the page "/ui/k/<kind>"
     Then the page asked for the kind "<kind>" newest first, 50 at a time with "<fields>"

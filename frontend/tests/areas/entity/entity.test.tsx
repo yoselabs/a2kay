@@ -483,6 +483,35 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     );
   });
 
+  ScenarioOutline(
+    "A child row wears the stamp of the kind its ref names, though the find sends no type",
+    ({ Given, When, Then }, vars) => {
+      Given("the server holds 2 entities inside the entity", () => {
+        held.inside = 2;
+      });
+      When(`the owner opens the page "/ui/e/project/acme-rollout"`, () => open("/ui/e/project/acme-rollout"));
+      Then(`the contents row "<title>" has the stamp "<stamp>"`, () =>
+        waitFor(() => {
+          const row = childRows().find((r) => text(r.querySelector("a")) === vars.title) as HTMLElement;
+          expect(text(row.querySelector(".stamp"))).toBe(vars.stamp);
+        }),
+      );
+    },
+  );
+
+  ScenarioOutline(
+    "An inline kind that links in gets no group and no failed read",
+    ({ Given, When, Then, And }, vars) => {
+      Given(`the server reads the entity fixture "person"`, () => fixture("person"));
+      When(`the owner opens the page "/ui/e/person/robin-vale"`, () => open("/ui/e/person/robin-vale"));
+      Then(`the page did not ask who links in from the kind "<kind>"`, async () => {
+        await waitFor(() => expect(asked("graph_query")).toContainEqual(expect.objectContaining({ edge: "mention" })));
+        expect(asked("graph_query").filter((b) => b.type === vars.kind)).toEqual([]);
+      });
+      And(`the page shows "Nothing links here."`, () => shows("Nothing links here."));
+    },
+  );
+
   ScenarioOutline("A long container pages by the cursor", ({ Given, When, Then }, vars) => {
     Given("the server holds 45 entities inside the entity", () => {
       held.inside = 45;

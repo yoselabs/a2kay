@@ -70,7 +70,7 @@ function Loaded({ entity, kinds, now }: { entity: EntityRead; kinds: UiKind[]; n
       <EntityBody entity={entity} kind={kind} now={now} />
       <div className="two">
         <LinksOut groups={outGroups(kind, entity.fields ?? {}, entity.links ?? [])} cut={entity.links_cut ?? 0} />
-        <LinkedFrom entity={entity} kind={kind} />
+        <LinkedFrom entity={entity} kind={kind} kinds={kinds} />
       </div>
       {kind?.shape === "container" ? <Contains entity={entity} kinds={kinds} now={now} /> : null}
       <EntityFooter entity={entity} />

@@ -152,8 +152,8 @@ function InGroup({
  * Who points here: one group per field of another kind that links to this kind (the ontology's `incoming`), each its own
  * read, then the weaker tier of entities that only mention this one in their text. A group with no entity is not drawn.
  */
-export function LinkedFrom({ entity, kind }: { entity: EntityRead; kind: UiKind | undefined }) {
-  const groups = incomingGroups(kind);
+export function LinkedFrom({ entity, kind, kinds }: { entity: EntityRead; kind: UiKind | undefined; kinds: UiKind[] }) {
+  const groups = incomingGroups(kind, kinds);
   const heads = [
     ...groups.map((group) => ({ backlinks_of: entity.ref, type: group.from, edge: group.field, order: "-when" })),
     { backlinks_of: entity.ref, edge: MENTION, order: "-when" },

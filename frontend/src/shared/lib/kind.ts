@@ -9,6 +9,14 @@ export function kindBucket(kind: string): number {
   return (h >>> 0) % 8;
 }
 
+/**
+ * The kind a `find` row is of: its `type`, else the part of its `ref` before the slash. The wire sends no `type` on a plain row
+ * and the validated reader fills it with "", so absence here is "empty", not `undefined`.
+ */
+export function rowKind(row: { ref: string; type?: string | null }): string {
+  return row.type || row.ref.split("/")[0] || "";
+}
+
 /** The two letters on a kind's stamp: the first letters of a hyphenated name, else the first two letters. */
 export function stampLetters(kind: string): string {
   const parts = kind.split(/[-_\s]+/).filter(Boolean);

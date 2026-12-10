@@ -117,6 +117,16 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     },
   );
 
+  ScenarioOutline(
+    "A row wears the stamp of the kind its ref names, though the find sends no type",
+    ({ When, Then }, vars) => {
+      When(`the owner opens the page "/ui/k/<kind>"`, () => open(`/ui/k/${vars.kind}`));
+      Then(`the table row "Acme Rollout" has the stamp "<stamp>"`, () =>
+        waitFor(() => expect(text(rowOf("Acme Rollout").row.querySelector(".stamp"))).toBe(vars.stamp)),
+      );
+    },
+  );
+
   Scenario("A row shows the values of the summary fields the find returned for it", ({ Given, When, Then }) => {
     Given(`the server returns each project row with the fields "status" as "active" and "horizon" as "2026-Q2"`, () => {
       const page = sample("graph_query") as FindPage;
