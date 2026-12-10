@@ -28,7 +28,6 @@
   "include": [
     "src",
     "tests",
-    "api.d.ts",
     "vite.config.ts",
     "vitest.config.ts"
   ]

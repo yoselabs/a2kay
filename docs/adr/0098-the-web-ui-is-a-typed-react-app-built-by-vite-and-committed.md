@@ -74,3 +74,6 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
   the first code that uses them (zustand holds the theme); pnpm stays at 10.32.1.
 - 2026-12-10: scenario harness (a2kay-lsdg.3) is `@amiceli/vitest-cucumber` 8.0.1: features in `frontend/tests/features/`, shared steps in
   `frontend/tests/steps/`, phrases in `frontend/tests/STEPS.md`. The library matches a step by keyword type, so shared steps are registered with `Step`.
+- 2026-12-10: contract generator (a2kay-lsdg.2) is `@hey-api/openapi-ts` 0.99.0 (TypeScript types and valibot schemas, no SDK), in `frontend/gen/` on its own
+  TypeScript 5.9.3, writing `frontend/src/gen/`; it replaces openapi-typescript and `api.d.ts`. `contract/openapi.json` is made lean in
+  `backend/tools/contract/contract.py` (the schemas a 200 response reaches drop `required` for fields the wire leaves out), so a real reply parses.

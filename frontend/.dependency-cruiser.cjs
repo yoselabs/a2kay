@@ -4,7 +4,7 @@ module.exports = {
     {
       name: "no-orphans",
       severity: "error",
-      from: { orphan: true, pathNot: ["^src/main\\.tsx$", "\\.d\\.ts$"] },
+      from: { orphan: true, pathNot: ["^src/main\\.tsx$", "^src/gen/", "\\.d\\.ts$"] },
       to: {},
     },
   ],

@@ -1,5 +1,6 @@
 @import "tailwindcss" source(".");
 @import "tw-animate-css";
+@source not "./gen";
 
 /* Clay Folio, palette Harbor: mist blue-grey surfaces, bronze amber acts, navy structures. System fonts only (CSP: no remote
    fonts). `.light` and `.dark` are scopes: a panel can pin its own theme inside a page of the other one. */

@@ -4,7 +4,7 @@
     "enabled": false
   },
   "files": {
-    "includes": ["src/**", "tests/**", "*.ts", "*.cjs", "!api.d.ts", "!dist"]
+    "includes": ["src/**", "tests/**", "*.ts", "*.cjs", "!src/gen", "!dist"]
   },
   "formatter": {
     "enabled": true,

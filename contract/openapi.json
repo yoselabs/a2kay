@@ -70,10 +70,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "question"
-        ],
         "title": "AskLine",
         "type": "object"
       },
@@ -146,10 +142,7 @@
           }
         },
         "required": [
-          "name",
-          "media_type",
-          "size",
-          "role"
+          "size"
         ],
         "title": "AttachmentInfo",
         "type": "object"
@@ -244,10 +237,6 @@
             "title": "Text"
           }
         },
-        "required": [
-          "ref",
-          "name"
-        ],
         "title": "AttachmentResult",
         "type": "object"
       },
@@ -302,9 +291,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "source_uri"
-        ],
         "title": "BrokenRefRow",
         "type": "object"
       },
@@ -348,12 +334,6 @@
             "$ref": "#/components/schemas/DiscoveryCall"
           }
         },
-        "required": [
-          "name",
-          "category",
-          "about",
-          "next"
-        ],
         "title": "CatalogCard",
         "type": "object"
       },
@@ -436,8 +416,6 @@
           }
         },
         "required": [
-          "revision",
-          "items",
           "total"
         ],
         "title": "CatalogPage",
@@ -520,9 +498,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "args"
-        ],
         "title": "DiscoveryCall",
         "type": "object"
       },
@@ -558,12 +533,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "source_uri",
-          "edge_type",
-          "text",
-          "origin"
-        ],
         "title": "EdgeRow",
         "type": "object"
       },
@@ -1221,7 +1190,6 @@
           }
         },
         "required": [
-          "value",
           "count"
         ],
         "title": "FacetValue",
@@ -1255,9 +1223,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "field"
-        ],
         "title": "Facets",
         "type": "object"
       },
@@ -1279,9 +1244,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "results"
-        ],
         "title": "FindBatchResult",
         "type": "object"
       },
@@ -1511,10 +1473,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "group",
-          "kinds"
-        ],
         "title": "GroupLine",
         "type": "object"
       },
@@ -1692,10 +1650,6 @@
             "$ref": "#/components/schemas/PendingPaths"
           }
         },
-        "required": [
-          "history",
-          "pending"
-        ],
         "title": "HistoryStatusResult",
         "type": "object"
       },
@@ -1715,8 +1669,6 @@
           }
         },
         "required": [
-          "field",
-          "kind",
           "count"
         ],
         "title": "InlineCount",
@@ -1750,9 +1702,6 @@
           }
         },
         "required": [
-          "instance",
-          "vault_root",
-          "derived_root",
           "node_count"
         ],
         "title": "InstanceInfo",
@@ -2085,10 +2034,6 @@
             "title": "Ref As"
           }
         },
-        "required": [
-          "code",
-          "message"
-        ],
         "title": "ItemRefusal",
         "type": "object"
       },
@@ -2144,7 +2089,6 @@
           }
         },
         "required": [
-          "name",
           "found"
         ],
         "title": "JobStatusReport",
@@ -2239,7 +2183,6 @@
           }
         },
         "required": [
-          "name",
           "valid"
         ],
         "title": "JobSummary",
@@ -2273,9 +2216,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "name"
-        ],
         "title": "KindAspect",
         "type": "object"
       },
@@ -2302,9 +2242,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "policy"
-        ],
         "title": "KindBody",
         "type": "object"
       },
@@ -2466,10 +2403,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "name",
-          "type"
-        ],
         "title": "KindField",
         "type": "object"
       },
@@ -2535,10 +2468,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "name",
-          "type"
-        ],
         "title": "KindFilter",
         "type": "object"
       },
@@ -2562,9 +2491,6 @@
             "title": "When To Use"
           }
         },
-        "required": [
-          "kind"
-        ],
         "title": "KindLink",
         "type": "object"
       },
@@ -2608,8 +2534,6 @@
           }
         },
         "required": [
-          "source",
-          "target",
           "count"
         ],
         "title": "KindPair",
@@ -2943,9 +2867,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "kind"
-        ],
         "title": "KindStructure",
         "type": "object"
       },
@@ -3030,9 +2951,7 @@
           }
         },
         "required": [
-          "ref",
-          "edge",
-          "dir"
+          "edge"
         ],
         "title": "LinkRow",
         "type": "object"
@@ -3058,7 +2977,6 @@
           }
         },
         "required": [
-          "day",
           "jobs",
           "attempts",
           "exhausted"
@@ -3080,8 +2998,7 @@
           }
         },
         "required": [
-          "ref",
-          "name"
+          "ref"
         ],
         "title": "NameGuess",
         "type": "object"
@@ -3126,9 +3043,7 @@
         },
         "required": [
           "ref",
-          "type",
-          "edge",
-          "dir"
+          "edge"
         ],
         "title": "Neighbour",
         "type": "object"
@@ -3153,8 +3068,6 @@
           }
         },
         "required": [
-          "id",
-          "heading",
           "level",
           "chars"
         ],
@@ -3287,9 +3200,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "text"
-        ],
         "title": "Passage",
         "type": "object"
       },
@@ -3388,9 +3298,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "status"
-        ],
         "title": "ProjectionInfo",
         "type": "object"
       },
@@ -3412,9 +3319,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "results"
-        ],
         "title": "ReadBatchResult",
         "type": "object"
       },
@@ -3476,9 +3380,7 @@
           }
         },
         "required": [
-          "ref",
-          "type",
-          "change"
+          "ref"
         ],
         "title": "RecentRow",
         "type": "object"
@@ -3550,10 +3452,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "ask",
-          "call"
-        ],
         "title": "Route",
         "type": "object"
       },
@@ -3577,11 +3475,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "type",
-          "check",
-          "reason"
-        ],
         "title": "SchemaFindingRow",
         "type": "object"
       },
@@ -3648,9 +3541,6 @@
           }
         },
         "required": [
-          "ref",
-          "type",
-          "snippet",
           "score"
         ],
         "title": "SearchHit",
@@ -3713,9 +3603,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "name"
-        ],
         "title": "SkillLine",
         "type": "object"
       },
@@ -3842,9 +3729,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "name"
-        ],
         "title": "TypeLine",
         "type": "object"
       },
@@ -3888,11 +3772,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "name",
-          "file_pattern",
-          "shape"
-        ],
         "title": "TypeSummary",
         "type": "object"
       },
@@ -3978,10 +3857,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "name",
-          "type"
-        ],
         "title": "UiField",
         "type": "object"
       },
@@ -3997,10 +3872,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "kind",
-          "field"
-        ],
         "title": "UiIncoming",
         "type": "object"
       },
@@ -4089,10 +3960,6 @@
             "title": "Ui"
           }
         },
-        "required": [
-          "name",
-          "shape"
-        ],
         "title": "UiKind",
         "type": "object"
       },
@@ -4324,10 +4191,6 @@
             "title": "Target Uri"
           }
         },
-        "required": [
-          "source_uri",
-          "edge_type"
-        ],
         "title": "WalkEdge",
         "type": "object"
       },

@@ -83,6 +83,25 @@ def test_a_field_the_wire_can_leave_out_is_not_required(built: Built) -> None:
     assert kept  # something is still required, or the schema checks nothing
 
 
+def _at(node: object, *keys: str) -> object:
+    for key in keys:
+        node = cast("dict[str, object]", node)[key]
+    return node
+
+
+def test_a_real_reply_validates_against_the_openapis_200_schema(built: Built) -> None:
+    """The UI's valibot schemas are generated from the OpenAPI, so a real reply must fit its 200 schema: the wire leaves empty values
+    out, and the document says so. A request schema keeps what it requires, and so does the error envelope."""
+    document: object = json.loads(contract.build_openapi())
+    components = _at(document, "components")
+    for call, reply in built["samples"].items():
+        operation = next(iter(cast("dict[str, object]", _at(document, "paths", f"/v1/{call}")).values()))
+        schema = cast("dict[str, object]", _at(operation, "responses", "200", "content", "application/json", "schema"))
+        jsonschema.validate(reply, {**schema, "components": components})
+    assert _at(components, "schemas", "entity_read_args", "required")
+    assert _at(components, "schemas", "ErrorEnvelope", "required") == ["code", "message", "retryable"]
+
+
 def test_the_kinds_are_the_shipped_ones_sorted(built: Built) -> None:
     kinds = built["kinds"]
     assert kinds == sorted(set(kinds))

@@ -2,12 +2,12 @@
   "name": "a2kay-ui-gen",
   "private": true,
   "type": "module",
-  "description": "The generator of frontend/api.d.ts from contract/openapi.json (the document the owner API serves). Its own package because openapi-typescript drives the TypeScript 5 compiler API, which TypeScript 7 (frontend/) no longer has.",
+  "description": "The generator of frontend/src/gen/ (TypeScript types and valibot schemas) from contract/openapi.json. Its own package because @hey-api/openapi-ts drives the TypeScript 5 compiler API, which TypeScript 7 (frontend/) no longer has.",
   "scripts": {
-    "gen": "openapi-typescript ../../contract/openapi.json -o ../api.d.ts --default-non-nullable false"
+    "gen": "cd ../.. && frontend/gen/node_modules/.bin/openapi-ts -f frontend/gen/openapi-ts.config.ts"
   },
   "devDependencies": {
-    "openapi-typescript": "7.13.0",
+    "@hey-api/openapi-ts": "0.99.0",
     "typescript": "5.9.3"
   },
   "packageManager": "pnpm@10.32.1"

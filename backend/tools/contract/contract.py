@@ -144,14 +144,44 @@ def _lean_schema(schema: Document) -> Document:
     """``schema`` as the wire is: a field whose value can be empty is not ``required``, since the reply leaves an empty value out
     (a2kay-wl94.22: an absent key means empty). A model says what a field is; the wire says when it is not sent."""
     defs = schema["$defs"]
-    for node in [*defs.values(), *schema["properties"].values()]:
+    _lean_nodes([*defs.values(), *schema["properties"].values()], defs)
+    return schema
+
+
+def _lean_nodes(nodes: list[Schema], defs: dict[str, Schema]) -> None:
+    for node in nodes:
         properties = cast("dict[str, Schema]", node.get("properties", {}))
         kept = [name for name in cast("list[str]", node.get("required", [])) if not _can_be_empty(properties[name], defs)]
         if kept:
             node["required"] = kept
         else:
             node.pop("required", None)
-    return schema
+
+
+def _reachable(node: object, schemas: dict[str, Schema], seen: set[str]) -> None:
+    """Add to ``seen`` the name of every component schema ``node`` refers to, directly or through another."""
+    if isinstance(node, dict):
+        children = cast("dict[str, object]", node)
+        ref = children.get("$ref")
+        if isinstance(ref, str) and (name := ref.rsplit("/", 1)[-1]) not in seen:
+            seen.add(name)
+            _reachable(schemas[name], schemas, seen)
+        for value in children.values():
+            _reachable(value, schemas, seen)
+    elif isinstance(node, list):
+        for item in cast("list[object]", node):
+            _reachable(item, schemas, seen)
+
+
+def _lean_openapi(document: Schema) -> None:
+    """The same rule for the reply models of an OpenAPI document: every schema a ``200`` response reaches. A request schema
+    (``*_args``) and the error envelope are not replies: what they require, they require."""
+    schemas = cast("dict[str, Schema]", cast("Schema", document["components"])["schemas"])
+    reachable: set[str] = set()
+    for operations in cast("dict[str, Schema]", document["paths"]).values():
+        for operation in cast("dict[str, Schema]", operations).values():
+            _reachable(cast("Schema", operation["responses"])["200"], schemas, reachable)
+    _lean_nodes([schemas[name] for name in sorted(reachable)], schemas)
 
 
 def build_kinds() -> list[str]:
@@ -220,7 +250,7 @@ def _replies(c: Components) -> dict[str, object]:
 
 
 def build_openapi() -> str:
-    """The OpenAPI 3.1 document the owner API serves at ``/openapi.json`` (mcp-http), the UI's types are generated from it."""
+    """The OpenAPI 3.1 document the owner API serves at ``/openapi.json`` (mcp-http); the UI's types and valibot schemas come from it."""
 
     async def fetch(c: Components) -> str:
         async def inner(*_: object) -> None:
@@ -232,6 +262,7 @@ def build_openapi() -> str:
 
     with tempfile.TemporaryDirectory() as tmp:
         document = json.loads(asyncio.run(fetch(_open(Path(tmp)))))
+    _lean_openapi(cast("Schema", document))
     document["info"]["version"] = "0"  # the running build's own, which a committed copy leaves out
     return _text(document)
 

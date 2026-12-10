@@ -8,6 +8,9 @@
     "src/**/*.{ts,tsx,css}",
     "tests/**/*.{ts,tsx}"
   ],
+  "ignore": [
+    "src/gen/**"
+  ],
   "compilers": {
     "css": true
   },
