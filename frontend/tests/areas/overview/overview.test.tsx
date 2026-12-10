@@ -12,9 +12,9 @@ const feature = await loadFeature("tests/areas/overview/overview.feature"); // r
 
 const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
 const region = (name: string) => screen.findByRole("region", { name });
-const tiles = () => [...document.querySelectorAll<HTMLElement>(".ktile")];
+const tiles = () => [...document.querySelectorAll<HTMLElement>("[data-slot=kind-tile]")];
 const tileOf = (kind: string) => {
-  const tile = tiles().find((t) => text(t.querySelector("b")) === kind);
+  const tile = tiles().find((t) => text(t.querySelector("[data-slot=kind-name]")) === kind);
   if (!tile) throw new Error(`no tile for ${kind}`);
   return tile;
 };
@@ -77,8 +77,15 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   const absent = (snippet: string) => expect(document.body.textContent).not.toContain(snippet);
   // An outline's phrases are written out in it (a shared `Step` does not match there), so these are plain functions.
   const tilesRead = (names: string) =>
-    waitFor(() => expect(tiles().map((t) => text(t.querySelector("b")))).toEqual(names.split(", ")));
-  const folded = (label: string) => waitFor(() => expect(text(document.querySelector(".fold summary"))).toBe(label));
+    waitFor(() =>
+      expect(tiles().map((t) => text(t.querySelector("[data-slot=kind-name]")))).toEqual(names.split(", ")),
+    );
+  const folded = (label: string) =>
+    waitFor(() =>
+      expect(text(within(document.querySelector("[data-slot=empty-kinds]") as HTMLElement).getByRole("button"))).toBe(
+        label,
+      ),
+    );
   const litSquares = (n: number) => waitFor(() => expect(squares()).toHaveLength(n));
   const hue = (day: string, kind: string) => expect(hueOf(squareOf(day))).toBe(`k${kindBucket(kind)}`);
   const doctorUnread = () => expect(server.asked("graph_doctor")).toEqual([]);
@@ -86,7 +93,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     waitFor(() => expect(problemOf(label).status.getAttribute("data-shape")).toBe(wanted));
   const noBanner = async () => {
     await shape("Broken links", "ok"); // the problems have loaded
-    expect(document.querySelector(".banner")).toBeNull();
+    expect(document.querySelector("[data-slot=banner]")).toBeNull();
   };
   const reads = (label: string, wanted: string) => waitFor(() => expect(text(problemOf(label).value)).toBe(wanted));
   const heldRecent = (held: string) => {
@@ -120,7 +127,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     Then(`the tile of "<kind>" says "<line>"`, () =>
       waitFor(() => {
         const tile = tileOf(vars.kind as string);
-        expect(`${text(tile.querySelector(".n"))} · ${text(tile.querySelector("small"))}`).toBe(vars.line);
+        expect(`${text(tile.querySelector("[data-slot=kind-count]"))} · ${text(tile.querySelector("small"))}`).toBe(
+          vars.line,
+        );
       }),
     );
     And(`the tile of "<kind>" links to "<href>"`, () => {
@@ -141,10 +150,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     Then("the pulse strip has <lit> lit squares", () => litSquares(Number(vars.lit)));
     And(`the square for "2026-01-16" has the hue of "project"`, () => hue("2026-01-16", "project"));
     And(`the square for "2026-01-16" is marked "high"`, () => {
-      expect(squareOf("2026-01-16").classList.contains("hi")).toBe(true);
+      expect(squareOf("2026-01-16").dataset.level).toBe("high");
     });
     And(`the square for "2026-01-15" is marked "<mark>"`, () => {
-      expect(squareOf("2026-01-15").classList.contains("hi")).toBe(vars.mark === "high");
+      expect(squareOf("2026-01-15").dataset.level).toBe(vars.mark);
     });
   });
   ScenarioOutline("Pointing at a square reads that day's writes", ({ Given, When, And, Then }, vars) => {
@@ -186,7 +195,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       Given("the server holds 12 recent writes", () => heldRecent("12"));
       When(`the owner opens the page "/ui/"`, () => open("/ui/"));
       Then(`the row "<title>" is marked "<change>"`, () =>
-        waitFor(() => expect(text(rowOf(vars.title as string).row.querySelector(".chg"))).toBe(vars.change)),
+        waitFor(() =>
+          expect(text(rowOf(vars.title as string).row.querySelector("[data-slot=change]"))).toBe(vars.change),
+        ),
       );
       And(`the row "<title>" is of the kind "<kind>"`, () => {
         expect(text(rowOf(vars.title as string).row.querySelector("td:nth-child(2)"))).toBe(vars.kind);
@@ -203,7 +214,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       When(`the owner opens the page "/ui/"`, () => open("/ui/"));
       Then("there is no problem banner", async () => {
         await shape("Broken links", "ok"); // the problems have loaded
-        expect(document.querySelector(".banner")).toBeNull();
+        expect(document.querySelector("[data-slot=banner]")).toBeNull();
       });
       And(`the problem "Broken links" has the "ok" shape`, () => shape("Broken links", "ok"));
       And(`the problem "Data-quality findings" has the "idle" shape`, () => shape("Data-quality findings", "idle"));
@@ -221,7 +232,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       });
       When(`the owner opens the page "/ui/"`, () => open("/ui/"));
       Then(`the problem banner says "<banner>"`, () =>
-        waitFor(() => expect(text(document.querySelector(".banner [data-slot=status]"))).toBe(vars.banner)),
+        waitFor(() => expect(text(document.querySelector("[data-slot=banner] [data-slot=status]"))).toBe(vars.banner)),
       );
       And(`the problem "Broken links" has the "<shape>" shape`, () => shape("Broken links", vars.shape as string));
       And(`the problem "Broken links" reads "<broken>"`, () => reads("Broken links", vars.broken as string));

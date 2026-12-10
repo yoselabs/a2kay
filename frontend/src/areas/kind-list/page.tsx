@@ -1,28 +1,37 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { useOntologyUi } from "@/gen/api/ontology/ontology";
 import type { UiKind } from "@/gen/types";
 import { ApiError } from "@/shared/api/mutator";
 import { useFindPages } from "@/shared/api/reads";
 import { ApiErrorView } from "@/shared/components/api-error";
 import { Block } from "@/shared/components/block";
-import { Tile } from "@/shared/ui/surface";
+import { Crumbs } from "@/shared/components/crumbs";
+import { PageSub, PageTitle } from "@/shared/components/headings";
+import { Link } from "@/shared/components/link";
+import { Tile } from "@/shared/components/tile";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/shared/ui/empty";
 import { EntityTable } from "./components/entity-table";
-import "./kind-list.css";
 
 const PAGE = 50;
 const COUNT = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many: string) => `${COUNT.format(n)} ${n === 1 ? one : many}`;
 
-function Crumbs({ kind }: { kind: string }) {
+function KindCrumbs({ kind }: { kind: string }) {
   return (
-    <nav aria-label="Breadcrumb" className="crumbs">
-      <ol>
-        <li>
-          <Link to="/">Overview</Link>
-        </li>
-        <li aria-current="page">{kind}</li>
-      </ol>
-    </nav>
+    <Crumbs
+      trail={[
+        {
+          key: "overview",
+          label: "Overview",
+          link: (
+            <Link to="/" className="no-underline hover:underline">
+              Overview
+            </Link>
+          ),
+        },
+        { key: "kind", label: kind },
+      ]}
+    />
   );
 }
 
@@ -38,24 +47,26 @@ function Entities({ name, kind }: { name: string; kind: UiKind }) {
         const withheld = data.pages[0]?.withheld ?? 0;
         if (total === 0 && withheld === 0 && rows.length === 0) {
           return (
-            <Tile className="empty">
-              <h2>Nothing of this kind yet.</h2>
-              <p>Rows appear here as agents and jobs write them.</p>
+            <Tile>
+              <Empty className="p-4 md:p-4">
+                <EmptyHeader>
+                  <EmptyTitle className="font-bold font-serif text-xl">Nothing of this kind yet.</EmptyTitle>
+                  <EmptyDescription>Rows appear here as agents and jobs write them.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             </Tile>
           );
         }
         return (
           <>
-            <div className="sub">
-              <p className="st-line" data-slot="list-count">
+            <PageSub>
+              <p data-slot="list-count">
                 {total > rows.length
                   ? `${COUNT.format(rows.length)} of ${plural(total, "entity", "entities")}`
                   : plural(total, "entity", "entities")}
               </p>
-              {withheld > 0 ? (
-                <p className="st-line">{`${plural(withheld, "private entity", "private entities")} withheld`}</p>
-              ) : null}
-            </div>
+              {withheld > 0 ? <p>{`${plural(withheld, "private entity", "private entities")} withheld`}</p> : null}
+            </PageSub>
             <EntityTable
               kind={kind}
               rows={rows}
@@ -88,8 +99,8 @@ export function KindListPage() {
   }
   return (
     <>
-      <Crumbs kind={kind} />
-      <h1 className="pg">{kind}</h1>
+      <KindCrumbs kind={kind} />
+      <PageTitle>{kind}</PageTitle>
       <section aria-label="Entities">
         <Block query={ontology} label="Entities" lines={8}>
           {() => (known ? <Entities name={kind} kind={known} /> : null)}

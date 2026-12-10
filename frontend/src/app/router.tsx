@@ -4,7 +4,8 @@ import { KindListPage } from "@/areas/kind-list/page";
 import { OverviewPage } from "@/areas/overview/page";
 import { PalettePage } from "@/areas/palette/page";
 import { RouteError, RouteNotFound } from "@/shared/components/api-error";
-import { Tile } from "@/shared/ui/surface";
+import { PageTitle } from "@/shared/components/headings";
+import { Tile } from "@/shared/components/tile";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 import { Shell } from "./shell";
 
@@ -29,7 +30,7 @@ const workRoute = createRoute({
   path: "/work",
   component: () => (
     <>
-      <h1 className="title">Work</h1>
+      <PageTitle>Work</PageTitle>
       <Tile>This page is not built yet.</Tile>
     </>
   ),

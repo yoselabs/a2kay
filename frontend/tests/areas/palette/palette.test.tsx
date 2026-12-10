@@ -7,13 +7,14 @@ import { freshBrowser, World } from "../../steps/world";
 const feature = await loadFeature("tests/areas/palette/palette.feature"); // relative to frontend/, vitest's cwd
 
 const nameOf = (kind: string): HTMLElement => {
-  const name = screen.getAllByText(kind).find((el) => el.classList.contains("kind"));
+  const name = screen.getAllByText(kind).find((el) => el.getAttribute("data-slot") === "kind-pill");
   if (!name) throw new Error(`no kind pill for ${kind}`);
   return name;
 };
 const stampOf = (kind: string): HTMLElement => {
   const stamp = nameOf(kind).previousElementSibling;
-  if (!(stamp instanceof HTMLElement) || !stamp.classList.contains("stamp")) throw new Error(`no stamp beside ${kind}`);
+  if (!(stamp instanceof HTMLElement) || stamp.getAttribute("data-slot") !== "stamp")
+    throw new Error(`no stamp beside ${kind}`);
   return stamp;
 };
 const hueOf = (el: HTMLElement): string => {
@@ -70,7 +71,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     const term = within(section("fields")).getByText(label, { selector: "dt" });
     expect(term.nextElementSibling?.textContent).toBe(text);
   };
-  const markdown = () => section("markdown").querySelector<HTMLElement>(".md") as HTMLElement;
+  const markdown = () => section("markdown").querySelector<HTMLElement>("[data-slot=markdown]") as HTMLElement;
   ScenarioOutline("A preset status keeps the shape it was drawn with", ({ Then }, vars) => {
     Then(`the status "<label>" has the "<shape>" shape`, () => shapeOf(vars.label as string, vars.shape as string));
   });

@@ -1,12 +1,14 @@
 import { ApiError } from "@/shared/api/mutator";
 import { ApiErrorView } from "@/shared/components/api-error";
-import { KindPill, Stamp } from "@/shared/components/stamp";
+import { FieldList } from "@/shared/components/field-list";
+import { Anchor } from "@/shared/components/link";
+import { KindPill, Stamp, StampFace } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
+import { Tag } from "@/shared/components/tag";
 import type { Shape } from "@/shared/lib/status";
 import { Button } from "@/shared/ui/legacy/button";
 import { Skeleton } from "@/shared/ui/legacy/skeleton";
 import { Cap, Sheet, Tile } from "@/shared/ui/surface";
-import { Tag } from "@/shared/ui/tag";
 import { Section } from "./section";
 
 export function Loading() {
@@ -29,9 +31,9 @@ export function EmptyState() {
   return (
     <Section id="empty" index="15" title="Empty state" note="Say what is missing and what to do next, in one breath.">
       <Tile className="empty max-w-xl">
-        <span aria-hidden className="stamp lg none">
+        <StampFace size="lg" empty className="mx-auto mb-3.5 grid">
           +
-        </span>
+        </StampFace>
         <h4>No backlinks yet</h4>
         <p>No entity links to this one. Backlinks appear when another entity mentions it.</p>
         <Button>Browse entities</Button>
@@ -67,7 +69,7 @@ function LinkList({ items }: { items: { kind: string; title: string; rel: string
       {items.map((l) => (
         <li key={l.title}>
           <Stamp kind={l.kind} />
-          <a href="/ui/palette">{l.title}</a>
+          <Anchor href="/ui/palette">{l.title}</Anchor>
           <span className="rel">{l.rel}</span>
         </li>
       ))}
@@ -104,14 +106,7 @@ export function EntityHeader() {
               <Status shape="ok" label="on track" />
             </div>
           </div>
-          <dl className="spec">
-            {SPEC.map(([term, value]) => (
-              <div key={term} className="contents">
-                <dt>{term}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <FieldList items={SPEC.map(([term = "", value = ""]) => ({ key: term, label: term, value }))} />
         </Tile>
         <Sheet className="lg:col-span-8">
           <h4 className="sh font-serif text-2xl leading-tight font-bold">Minutes</h4>
@@ -126,7 +121,7 @@ export function EntityHeader() {
                 <div>
                   <Stamp kind="kind-a" size="sm" />
                   <span>
-                    <a href="/ui/palette">Acme</a>
+                    <Anchor href="/ui/palette">Acme</Anchor>
                     <small>mentioned</small>
                   </span>
                 </div>
@@ -141,7 +136,7 @@ export function EntityHeader() {
                 <div>
                   <Stamp kind="kind-b" size="sm" />
                   <span>
-                    <a href="/ui/palette">Fabrikam onboarding</a>
+                    <Anchor href="/ui/palette">Fabrikam onboarding</Anchor>
                     <small>mentioned</small>
                   </span>
                 </div>

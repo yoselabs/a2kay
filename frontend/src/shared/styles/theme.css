@@ -40,6 +40,18 @@
   --k-bg-c: 0.04;
   --k-fg-l: 0.34;
   --k-fg-c: 0.055;
+  /* the kind stamp's edge light and foot shadow (`kind-lift`), the pulse squares' two intensities (`heat`): per theme, hue per bucket */
+  --lift-hi: 0.7;
+  --lift-in-l: 0.4;
+  --lift-in-c: 0.05;
+  --lift-in-a: 0.2;
+  --lift-out-l: 0.3;
+  --lift-out-c: 0.05;
+  --lift-out-a: 0.5;
+  --heat-l: 0.86;
+  --heat-c: 0.07;
+  --heat-hi-l: 0.74;
+  --heat-hi-c: 0.09;
   --sh: 250;
   --r: 22px;
   --clay:
@@ -96,6 +108,17 @@
   --k-bg-c: 0.04;
   --k-fg-l: 0.89;
   --k-fg-c: 0.045;
+  --lift-hi: 0.1;
+  --lift-in-l: 0;
+  --lift-in-c: 0;
+  --lift-in-a: 0.28;
+  --lift-out-l: 0;
+  --lift-out-c: 0;
+  --lift-out-a: 0.6;
+  --heat-l: 0.46;
+  --heat-c: 0.07;
+  --heat-hi-l: 0.66;
+  --heat-hi-c: 0.12;
   --clay:
     inset 0 1px 0 oklch(1 0 0 / 0.06), inset 0 -2px 5px oklch(0 0 0 / 0.22), 0 14px 24px -16px oklch(0 0 0 / 0.75),
     0 1px 2px oklch(0 0 0 / 0.4);
@@ -164,6 +187,7 @@
   --color-well: var(--well);
   --color-line: var(--line);
   --color-bad: var(--bad);
+  --text-display: 2.625rem;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -203,4 +227,18 @@
 }
 @utility k7 {
   --h: 340;
+}
+
+/* A kind's tint (stamp, pill, pulse square): the bucket's hue on the theme's lightness and chroma. */
+@utility kind-tint {
+  background: oklch(var(--k-bg-l) var(--k-bg-c) var(--h));
+  color: oklch(var(--k-fg-l) var(--k-fg-c) var(--h));
+}
+
+/* The stamp's raised edge: a lit top, a darker foot, both on the kind's hue. */
+@utility kind-lift {
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / var(--lift-hi)),
+    inset 0 -2px 3px oklch(var(--lift-in-l) var(--lift-in-c) var(--h) / var(--lift-in-a)),
+    0 4px 7px -4px oklch(var(--lift-out-l) var(--lift-out-c) var(--h) / var(--lift-out-a));
 }

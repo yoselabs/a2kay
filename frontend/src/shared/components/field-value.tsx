@@ -1,8 +1,9 @@
 import type { UiField } from "@/gen/types";
 import { statusShape } from "@/shared/lib/status";
 import { formatDuration, parseWhen, relativeDay } from "@/shared/lib/time";
-import { Tag } from "@/shared/ui/tag";
+import { Anchor, FOCUS_RING } from "./link";
 import { Status } from "./status";
+import { Tag } from "./tag";
 
 /** What a status shape needs beyond the field: the queue's waiting class and the item's due date (both read from the ontology and the item). */
 export interface StatusContext {
@@ -48,7 +49,7 @@ function Link({ value }: { value: unknown }) {
   if (!ref) return toText(value);
   // A withheld entity comes back without its title: a ring and one word, no link (the UI reads at normal visibility).
   if (ref.sensitivity && !ref.title) return <Status shape="idle" label="private" />;
-  return <a href={`/ui/e/${ref.ref}`}>{ref.title ?? ref.ref}</a>;
+  return <Anchor href={`/ui/e/${ref.ref}`}>{ref.title ?? ref.ref}</Anchor>;
 }
 
 function Structured({ value }: { value: unknown }) {
@@ -59,13 +60,15 @@ function Structured({ value }: { value: unknown }) {
       : [];
   if (!entries.length) return toText(value);
   return (
-    <details className="obj">
-      <summary>{`${entries.length} ${entries.length === 1 ? "item" : "items"}`}</summary>
-      <dl>
+    <details>
+      <summary
+        className={`cursor-pointer rounded-sm text-primary ${FOCUS_RING}`}
+      >{`${entries.length} ${entries.length === 1 ? "item" : "items"}`}</summary>
+      <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 font-normal text-xs">
         {entries.map(([key, entry]) => (
           <div key={key} className="contents">
             <dt>{key}</dt>
-            <dd>{toText(entry)}</dd>
+            <dd className="wrap-anywhere">{toText(entry)}</dd>
           </div>
         ))}
       </dl>
@@ -128,7 +131,7 @@ export function FieldValue({
     const keys = keysOf(value);
     const tags = field.type === "string" && !field.classes;
     return (
-      <span className="row">
+      <span className="flex flex-wrap items-center gap-2">
         {value.map((item, n) => {
           const key = keys[n] ?? "";
           return tags ? (

@@ -1,16 +1,19 @@
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { EntityRow, UiField, UiKind } from "@/gen/types";
+import { DataCell, DataHead, DataRow } from "@/shared/components/data-table";
 import { FieldValue } from "@/shared/components/field-value";
+import { Anchor, FOCUS_RING } from "@/shared/components/link";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
+import { Sheet } from "@/shared/components/tile";
 import { rowKind } from "@/shared/lib/kind";
 import { relativeDay } from "@/shared/lib/time";
-import { Button } from "@/shared/ui/legacy/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/legacy/table";
-import { Sheet } from "@/shared/ui/surface";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
+import { TableBody, TableCell, TableHeader, TableRow } from "@/shared/ui/table";
 
-/** A row is 36 px of cell and 1 px of rule (index.css, `.sheet td`): the virtualiser needs the number, the stylesheet keeps it true. */
+/** A row is 36 px of cell and 1 px of rule (`DataRow`, `DataCell`): the virtualiser needs the number, those two keep it true. */
 const ROW = 37;
 const OVERSCAN = 8;
 /** How near the end of what is loaded the owner scrolls before the next page is asked for. */
@@ -25,6 +28,9 @@ const isStub = (row: EntityRow) => Boolean(row.withheld) || Boolean(row.sensitiv
  * The entities of one kind as a table whose columns are the kind's `summary` fields (ADR 0082) and whose 37 px rows are
  * virtualised: only the rows in view (and a few beside them) are drawn, between two spacers that hold the scroll height.
  * Scrolling to the end of what is loaded asks for the next page; the button asks too. Sorting is the server's `-when` alone.
+ *
+ * The kit's `Table` wraps its table in a scroller of its own, which would take the sticky header and the scroll position from
+ * the list: this one owns its scroller and uses the kit's row and cell parts.
  */
 export function EntityTable({
   kind,
@@ -77,76 +83,78 @@ export function EntityTable({
   const span = columns.length + 2;
   return (
     <>
-      <Sheet className="tb">
-        <div ref={scroller} className="lst">
-          <Table aria-label="Entities">
+      <Sheet className="px-2.5 pt-5.5 pb-3">
+        <div ref={scroller} data-slot="list-scroller" className="max-h-[70vh] overflow-auto">
+          <table aria-label="Entities" data-slot="table" className="w-full table-fixed border-collapse text-sm">
             <TableHeader>
-              <TableRow>
-                <TableHead scope="col">Title</TableHead>
+              <TableRow className="hover:bg-transparent">
+                <DataHead className="sticky top-0 z-1 w-[34%]">Title</DataHead>
                 {columns.map((field) => (
-                  <TableHead key={field.name} scope="col">
+                  <DataHead key={field.name} className="sticky top-0 z-1 truncate">
                     {field.name}
-                  </TableHead>
+                  </DataHead>
                 ))}
-                <TableHead scope="col" numeric>
+                <DataHead numeric className="sticky top-0 z-1 w-28">
                   When
-                </TableHead>
+                </DataHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {before > 0 ? (
-                <tr aria-hidden className="pad before">
-                  <td colSpan={span} />
+                <tr aria-hidden data-slot="spacer">
+                  <td colSpan={span} className="h-(--pad-before) border-0 p-0" />
                 </tr>
               ) : null}
               {items.map((item) => {
                 const row = rows[item.index] as EntityRow;
                 return (
-                  <TableRow key={row.ref} data-slot="entity-row" data-index={item.index}>
+                  <DataRow key={row.ref} data-slot="entity-row" data-index={item.index}>
                     {isStub(row) ? (
                       <>
-                        <TableCell className="nm kd">
+                        <DataCell tone="name">
                           <Status shape="idle" label="private" />
-                        </TableCell>
+                        </DataCell>
                         <TableCell colSpan={span - 1} />
                       </>
                     ) : (
                       <>
-                        <TableCell className="nm kd">
-                          <Stamp kind={rowKind(row)} size="sm" />
-                          <a className="ttl" href={`/ui/e/${row.ref}`}>
-                            {row.title ?? row.ref}
-                          </a>
-                        </TableCell>
+                        <DataCell tone="name" className="overflow-hidden">
+                          <span className="flex items-center gap-2">
+                            <Stamp kind={rowKind(row)} size="sm" />
+                            <Anchor tone="quiet" className="truncate" href={`/ui/e/${row.ref}`}>
+                              {row.title ?? row.ref}
+                            </Anchor>
+                          </span>
+                        </DataCell>
                         {columns.map((field) => (
-                          <TableCell key={field.name}>
+                          <DataCell key={field.name} className="truncate">
                             <FieldValue field={field} value={row.fields?.[field.name ?? ""]} now={now} />
-                          </TableCell>
+                          </DataCell>
                         ))}
-                        <TableCell numeric className="dt">
+                        <DataCell numeric tone="soft">
                           {row.when ? (
                             <time dateTime={row.when} title={row.when}>
                               {relativeDay(row.when, now)}
                             </time>
                           ) : null}
-                        </TableCell>
+                        </DataCell>
                       </>
                     )}
-                  </TableRow>
+                  </DataRow>
                 );
               })}
               {after > 0 ? (
-                <tr aria-hidden className="pad after">
-                  <td colSpan={span} />
+                <tr aria-hidden data-slot="spacer">
+                  <td colSpan={span} className="h-(--pad-after) border-0 p-0" />
                 </tr>
               ) : null}
             </TableBody>
-          </Table>
+          </table>
         </div>
       </Sheet>
       {hasMore ? (
-        <p className="more sr-only focus-within:not-sr-only">
-          <Button onClick={onMore} disabled={loading}>
+        <p className="sr-only mt-3.5 text-center focus-within:not-sr-only">
+          <Button variant="outline" className={cn(FOCUS_RING)} onClick={onMore} disabled={loading}>
             Load more
           </Button>
         </p>

@@ -9,7 +9,7 @@ const html = (source: string, wikilink?: Parameters<typeof Markdown>[0]["wikilin
 
 it("raw markup in the body is text, never an element", () => {
   const root = html("Hello <b>bold</b> <img src=x onerror=alert(1)>\n\n<script>alert(1)</script>\n\n<div>block</div>");
-  expect(root.querySelector(".md :is(b, img, script, div)")).toBeNull();
+  expect(root.querySelector("[data-slot=markdown] :is(b, img, script, div)")).toBeNull();
   expect(root.textContent).toContain("<b>bold</b>");
   expect(root.textContent).toContain("<script>alert(1)</script>");
 });
@@ -41,7 +41,7 @@ it("a fenced block keeps its text exactly", () => {
 
 it("lists keep their order, their start and their nesting", () => {
   const root = html("3. three\n4. four\n   - inner\n\n- a\n- b");
-  const [ordered, bullet] = [...root.querySelectorAll(".md > ol, .md > ul")];
+  const [ordered, bullet] = [...root.querySelectorAll("[data-slot=markdown] > ol, [data-slot=markdown] > ul")];
   expect(ordered?.tagName).toBe("OL");
   expect(ordered?.getAttribute("start")).toBe("3");
   expect(ordered?.querySelector("ul li")?.textContent).toBe("inner");

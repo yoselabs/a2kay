@@ -1,13 +1,14 @@
 import { Search } from "lucide-react";
+import { Anchor } from "@/shared/components/link";
 import { KindPill, Stamp } from "@/shared/components/stamp";
 import { STATUS_PRESETS, Status } from "@/shared/components/status";
+import { Tag } from "@/shared/components/tag";
 import { Button } from "@/shared/ui/legacy/button";
 import { Input } from "@/shared/ui/legacy/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/legacy/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/legacy/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/legacy/tooltip";
 import { Cap, Sheet, Tile } from "@/shared/ui/surface";
-import { Tag } from "@/shared/ui/tag";
 import { Example, Section } from "./section";
 
 export function Buttons() {
@@ -217,10 +218,10 @@ export function Tables() {
             {ROWS.map((r) => (
               <TableRow key={r.name} data-state={r.selected ? "selected" : undefined}>
                 <TableCell className="nm">
-                  <a href="/ui/palette">{r.name}</a>
+                  <Anchor href="/ui/palette">{r.name}</Anchor>
                 </TableCell>
                 <TableCell className="kd">
-                  <Stamp kind={r.kind} size="sm" />
+                  <Stamp kind={r.kind} size="sm" className="mr-2 align-middle" />
                   {r.kind}
                 </TableCell>
                 <TableCell>{r.owner}</TableCell>

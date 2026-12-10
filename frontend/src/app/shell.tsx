@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
+import { FOCUS_RING } from "@/shared/components/link";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Kbd } from "@/shared/ui/kbd";
@@ -27,11 +29,12 @@ function useSearchShortcut() {
   return box;
 }
 
-// The shell is drawn in px (the root is 15px, so rem-based spacing would drift off the design).
-const NAV_LINK =
-  "h-auto rounded-lg px-[14px] py-[6px] text-[14px] font-semibold text-soft hover:bg-accent dark:hover:bg-accent aria-[current]:bg-navy aria-[current]:text-on-navy aria-[current]:shadow-clay-ink aria-[current]:hover:bg-navy";
+const NAV_LINK = cn(
+  "h-auto rounded-lg px-3.5 py-1.5 font-semibold text-soft text-sm hover:bg-accent aria-[current]:bg-navy aria-[current]:text-on-navy aria-[current]:shadow-(--clay-ink) aria-[current]:hover:bg-navy dark:hover:bg-accent",
+  FOCUS_RING,
+);
 const SEARCH =
-  "peer h-auto rounded-lg border-0 bg-muted px-[14px] py-[8px] text-[14px] shadow-press placeholder:text-muted-foreground md:text-[14px] dark:bg-muted focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-solid focus-visible:outline-ring";
+  "peer h-auto rounded-lg border-0 bg-muted px-3.5 py-2 text-sm shadow-(--press) placeholder:text-muted-foreground md:text-sm dark:bg-muted focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-solid focus-visible:outline-ring";
 
 /** The chrome around every page: skip link, the bar (pages, search, theme), and the page's own `main`. */
 export function Shell({ children }: { children: ReactNode }) {
@@ -39,18 +42,18 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <a
-        className="sr-only focus:not-sr-only focus:absolute focus:top-[8px] focus:left-[12px] focus:z-[9] focus:rounded-md focus:bg-navy focus:px-[12px] focus:py-[6px] focus:font-semibold focus:text-on-navy"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-3 focus:z-10 focus:rounded-md focus:bg-navy focus:px-3 focus:py-1.5 focus:font-semibold focus:text-on-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         href="#main"
       >
         Skip to content
       </a>
-      <div className="mx-auto max-w-[1240px]">
-        <header className="sticky top-0 z-[5] mb-[18px] bg-background pt-[12px] pb-[6px]">
-          <div className="flex items-center gap-[6px] rounded-bar bg-card py-[7px] pr-[8px] pl-[18px] shadow-float">
-            <span className="mr-[14px] font-bold font-serif text-[19px] tracking-[-0.01em]">
+      <div className="mx-auto max-w-310">
+        <header className="sticky top-0 z-5 mb-4.5 bg-background pt-3 pb-1.5">
+          <div className="flex items-center gap-1.5 rounded-[18px] bg-card py-1.75 pr-2 pl-4.5 shadow-(--float)">
+            <span className="mr-3.5 font-bold font-serif text-xl tracking-tight">
               a<i className="text-primary not-italic">2</i>kay
             </span>
-            <nav aria-label="Pages" className="flex gap-[2px]">
+            <nav aria-label="Pages" className="flex gap-0.5">
               <Button asChild variant="ghost" className={NAV_LINK}>
                 <Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>
                   Overview
@@ -68,7 +71,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </Button>
             </nav>
             <span className="flex-1" />
-            <div className="relative mr-[6px] w-[280px]">
+            <div className="relative mr-1.5 w-70">
               <Input
                 ref={box}
                 type="search"
@@ -81,7 +84,7 @@ export function Shell({ children }: { children: ReactNode }) {
               />
               <Kbd
                 aria-hidden
-                className="absolute top-1/2 right-[10px] h-auto min-w-0 -translate-y-1/2 bg-transparent p-0 font-mono font-semibold text-[11px] text-muted-foreground peer-focus:hidden"
+                className="absolute top-1/2 right-2.5 h-auto min-w-0 -translate-y-1/2 bg-transparent p-0 font-mono font-semibold text-muted-foreground text-xs peer-focus:hidden"
               >
                 /
               </Kbd>

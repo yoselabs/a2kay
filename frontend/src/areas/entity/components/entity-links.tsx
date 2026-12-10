@@ -2,10 +2,15 @@ import { useState } from "react";
 import type { EntityRead, EntityRow, FindPage, UiKind } from "@/gen/types";
 import { useFindPages, useFinds } from "@/shared/api/reads";
 import { Block, type BlockQuery, mapped } from "@/shared/components/block";
+import { SectionTitle } from "@/shared/components/headings";
+import { Anchor, FOCUS_RING } from "@/shared/components/link";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
-import { Button } from "@/shared/ui/legacy/button";
-import { Tile } from "@/shared/ui/surface";
+import { Tile } from "@/shared/components/tile";
+import { cn } from "@/shared/lib/utils";
+import { Alert } from "@/shared/ui/alert";
+import { Button } from "@/shared/ui/button";
+import { Empty, EmptyDescription } from "@/shared/ui/empty";
 import { humanise } from "../lib/entity-fields";
 import { incomingGroups, kindOf, type LinkGroup, MENTION, type RefRow } from "../lib/entity-links";
 
@@ -18,7 +23,7 @@ const COUNT = new Intl.NumberFormat("en-US");
 /** One entity of a group: its kind stamp and title as a link; a private one is a word, not a link. */
 function Item({ row: { ref, title, withheld, note } }: { row: RefRow }) {
   return (
-    <li>
+    <li className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2.5 py-1.5">
       {withheld ? (
         <>
           <span aria-hidden />
@@ -27,10 +32,12 @@ function Item({ row: { ref, title, withheld, note } }: { row: RefRow }) {
       ) : (
         <>
           <Stamp kind={kindOf(ref)} />
-          <a href={`/ui/e/${ref}`}>{title ?? ref}</a>
+          <Anchor className="truncate font-semibold no-underline hover:underline" href={`/ui/e/${ref}`}>
+            {title ?? ref}
+          </Anchor>
         </>
       )}
-      <span className="rel">{note}</span>
+      <span className="font-semibold text-navy-ink text-xs">{note}</span>
     </li>
   );
 }
@@ -44,7 +51,7 @@ const rowOf = (row: EntityRow): RefRow => ({
 
 function Items({ rows }: { rows: RefRow[] }) {
   return (
-    <ul className="linklist">
+    <ul className="list-none">
       {rows.map((row) => (
         <Item key={row.ref} row={row} />
       ))}
@@ -52,28 +59,45 @@ function Items({ rows }: { rows: RefRow[] }) {
   );
 }
 
+/** The line over a group: its name, and what the group is. */
+function GroupHead({ heading, sub, children }: { heading: string; sub: string; children?: React.ReactNode }) {
+  return (
+    <div data-slot="group-head" className="mb-1.5 flex items-baseline gap-2.5 text-sm">
+      <b className="font-bold">{heading}</b>
+      <span className="text-muted-foreground text-xs">{sub}</span>
+      {children}
+    </div>
+  );
+}
+
+/** A quiet line of fact inside a tile. */
+function Note({ children }: { children: React.ReactNode }) {
+  return (
+    <Alert role="note" className="mt-3 rounded-xl border-0 bg-muted px-3.5 py-2 text-soft text-sm shadow-(--press-s)">
+      <span className="col-start-2">{children}</span>
+    </Alert>
+  );
+}
+
 /** What this entity points to: one group per link field it holds, any other outgoing edge, and the entities its body mentions. */
 export function LinksOut({ groups, cut }: { groups: LinkGroup[]; cut: number }) {
   return (
     <section aria-labelledby="h-out">
-      <h2 className="sec" id="h-out">
-        Links <small>what this points to, by field</small>
-      </h2>
+      <SectionTitle id="h-out" note="what this points to, by field">
+        Links
+      </SectionTitle>
       <Tile>
         {groups.length ? (
           groups.map((group) => (
-            <div className="rel-g" key={group.key} data-slot="link-group" data-group={group.key}>
-              <div className="rel-h">
-                <b>{group.heading}</b>
-                <span>{group.sub}</span>
-              </div>
+            <div className="not-first:mt-4" key={group.key} data-slot="link-group" data-group={group.key}>
+              <GroupHead heading={group.heading} sub={group.sub} />
               <Items rows={group.rows} />
             </div>
           ))
         ) : (
           <p>Nothing links out from here.</p>
         )}
-        {cut > 0 ? <p className="note">{`${COUNT.format(cut)} more links are not shown.`}</p> : null}
+        {cut > 0 ? <Note>{`${COUNT.format(cut)} more links are not shown.`}</Note> : null}
       </Tile>
     </section>
   );
@@ -88,8 +112,10 @@ function AllRows({ args, total }: { args: Parameters<typeof useFindPages>[0]; to
         <>
           <Items rows={rows.map(rowOf)} />
           {pages.hasNextPage ? (
-            <p className="more">
+            <p className="mt-3.5 text-center">
               <Button
+                variant="outline"
+                className={FOCUS_RING}
                 disabled={pages.isFetchingNextPage}
                 onClick={() => {
                   void pages.fetchNextPage();
@@ -129,16 +155,21 @@ function InGroup({
         const more = !open && total > rows.length;
         return (
           <Tile>
-            <div className="rel-g" data-slot="link-group" data-group={heading}>
-              <div className="rel-h">
-                <b>{heading}</b>
-                <span>{`${sub}${sub ? " · " : ""}${more ? `${rows.length} of ${COUNT.format(total)}` : COUNT.format(total)}`}</span>
+            <div data-slot="link-group" data-group={heading}>
+              <GroupHead
+                heading={heading}
+                sub={`${sub}${sub ? " · " : ""}${more ? `${rows.length} of ${COUNT.format(total)}` : COUNT.format(total)}`}
+              >
                 {more ? (
-                  <button type="button" className="lnk" onClick={() => setOpen(true)}>
+                  <Button
+                    variant="link"
+                    className={cn("ml-auto h-auto p-0 font-semibold text-xs", FOCUS_RING)}
+                    onClick={() => setOpen(true)}
+                  >
                     {`All ${COUNT.format(total)}`}
-                  </button>
+                  </Button>
                 ) : null}
-              </div>
+              </GroupHead>
               {open ? <AllRows args={args} total={total} /> : <Items rows={rows} />}
             </div>
           </Tile>
@@ -162,10 +193,10 @@ export function LinkedFrom({ entity, kind, kinds }: { entity: EntityRead; kind: 
   const empty = queries.every((query) => query.data && totalOf(query.data) === 0);
   return (
     <section aria-labelledby="h-in">
-      <h2 className="sec" id="h-in">
-        Linked from <small>who points here, by field</small>
-      </h2>
-      <div className="stack">
+      <SectionTitle id="h-in" note="who points here, by field">
+        Linked from
+      </SectionTitle>
+      <div className="grid gap-4.5">
         {groups.map((group, n) => (
           <InGroup
             key={group.key}
@@ -182,8 +213,10 @@ export function LinkedFrom({ entity, kind, kinds }: { entity: EntityRead; kind: 
           query={queries[groups.length] as BlockQuery<FindPage>}
         />
         {empty ? (
-          <Tile className="empty">
-            <p>Nothing links here.</p>
+          <Tile>
+            <Empty className="p-4 md:p-4">
+              <EmptyDescription>Nothing links here.</EmptyDescription>
+            </Empty>
           </Tile>
         ) : null}
       </div>

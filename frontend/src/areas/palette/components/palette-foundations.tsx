@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { KindPill, Stamp } from "@/shared/components/stamp";
+import { KindPill, Stamp, StampFace } from "@/shared/components/stamp";
 import { STATUS_PRESETS, Status } from "@/shared/components/status";
 import { statusShape } from "@/shared/lib/status";
 import { useTheme } from "@/shared/lib/theme";
@@ -103,7 +103,7 @@ export function KindAccent() {
         <Example label="The eight buckets" className="flex flex-wrap gap-3">
           {BUCKETS.map((n) => (
             <span key={n} className={`k${n} flex items-center gap-2 text-xs text-soft`}>
-              <span className="stamp">{`k${n}`}</span>
+              <StampFace>{`k${n}`}</StampFace>
             </span>
           ))}
         </Example>

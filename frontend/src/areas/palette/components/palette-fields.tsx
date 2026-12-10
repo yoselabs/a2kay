@@ -1,5 +1,7 @@
 import type { UiField } from "@/gen/types";
+import { FieldList } from "@/shared/components/field-list";
 import { FieldValue } from "@/shared/components/field-value";
+import { Anchor } from "@/shared/components/link";
 import { Markdown } from "@/shared/components/markdown";
 import { Sheet, Tile } from "@/shared/ui/surface";
 import { DEMO_NOW } from "./palette-foundations";
@@ -44,16 +46,13 @@ export function FieldValues() {
       note="One renderer per field type, chosen from what the ontology says the field is. Days are counted from a fixed demo day (10 Dec 2026), with the written value on hover."
     >
       <Tile className="max-w-2xl">
-        <dl className="spec fields">
-          {ROWS.map((row) => (
-            <div key={row.label} className="contents">
-              <dt>{row.label}</dt>
-              <dd>
-                <FieldValue field={row.field} value={row.value} now={DEMO_NOW} context={row.context} />
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <FieldList
+          items={ROWS.map((row) => ({
+            key: row.label,
+            label: row.label,
+            value: <FieldValue field={row.field} value={row.value} now={DEMO_NOW} context={row.context} />,
+          }))}
+        />
       </Tile>
     </Section>
   );
@@ -94,7 +93,10 @@ export function MarkdownSample() {
     >
       <Example label="On the reading sheet, wikilinks resolved to links">
         <Sheet className="prose max-w-3xl">
-          <Markdown body={BODY} wikilink={(link) => <a href={`/ui/e/${link.target}`}>{link.alias ?? link.target}</a>} />
+          <Markdown
+            body={BODY}
+            wikilink={(link) => <Anchor href={`/ui/e/${link.target}`}>{link.alias ?? link.target}</Anchor>}
+          />
         </Sheet>
       </Example>
     </Section>

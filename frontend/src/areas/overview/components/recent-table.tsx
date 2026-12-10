@@ -1,47 +1,65 @@
 import type { RecentRow } from "@/gen/types";
+import { DataCell, DataHead, DataRow } from "@/shared/components/data-table";
+import { Anchor } from "@/shared/components/link";
 import { Stamp } from "@/shared/components/stamp";
+import { Sheet } from "@/shared/components/tile";
 import { relativeTime } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/legacy/table";
-import { Sheet } from "@/shared/ui/surface";
+import { Table, TableBody, TableHeader, TableRow } from "@/shared/ui/table";
+
+/** A change is a filled dot when the row is new and an open one when it was changed; the word stays beside the shape. */
+function Change({ change }: { change: string }) {
+  return (
+    <span data-slot="change" className="inline-flex items-center gap-1.5 font-semibold text-soft text-xs">
+      <span
+        aria-hidden
+        className={cn(
+          "size-2 rounded-full shadow-[inset_0_0_0_2px_var(--navy-ink)]",
+          change === "new" && "bg-navy-ink",
+        )}
+      />
+      {change}
+    </span>
+  );
+}
 
 /** The newest writes, one row each: title with its kind stamp, the kind, whether it is new or changed (a filled or an open dot, and the word), and when. */
 export function RecentTable({ items, now }: { items: RecentRow[]; now: Date }) {
-  if (!items.length) return <Sheet>No writes yet.</Sheet>;
+  if (!items.length) return <Sheet className="px-5.5 py-5 text-sm">No writes yet.</Sheet>;
   return (
-    <Sheet className="tb">
+    <Sheet className="px-2.5 pt-5.5 pb-3">
       <Table aria-label="Recent writes">
         <TableHeader>
-          <TableRow>
-            <TableHead scope="col">Title</TableHead>
-            <TableHead scope="col">Kind</TableHead>
-            <TableHead scope="col">Change</TableHead>
-            <TableHead scope="col" numeric>
-              When
-            </TableHead>
+          <TableRow className="hover:bg-transparent">
+            <DataHead>Title</DataHead>
+            <DataHead>Kind</DataHead>
+            <DataHead>Change</DataHead>
+            <DataHead numeric>When</DataHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {items.map((row) => (
-            <TableRow key={row.ref}>
-              <TableCell className="nm kd">
-                {row.type ? <Stamp kind={row.type} size="sm" /> : null}
-                <a className="ttl" href={`/ui/e/${row.ref}`}>
-                  {row.title ?? row.ref}
-                </a>
-              </TableCell>
-              <TableCell className="kd">{row.type}</TableCell>
-              <TableCell>
-                <span className={cn("chg", row.change ?? "new")}>{row.change ?? "new"}</span>
-              </TableCell>
-              <TableCell numeric className="dt">
+            <DataRow key={row.ref}>
+              <DataCell tone="name">
+                <span className="flex items-center gap-2">
+                  {row.type ? <Stamp kind={row.type} size="sm" /> : null}
+                  <Anchor tone="quiet" href={`/ui/e/${row.ref}`}>
+                    {row.title ?? row.ref}
+                  </Anchor>
+                </span>
+              </DataCell>
+              <DataCell tone="soft">{row.type}</DataCell>
+              <DataCell>
+                <Change change={row.change ?? "new"} />
+              </DataCell>
+              <DataCell numeric tone="soft">
                 {row.updated ? (
                   <time dateTime={row.updated} title={row.updated}>
                     {relativeTime(row.updated, now)}
                   </time>
                 ) : null}
-              </TableCell>
-            </TableRow>
+              </DataCell>
+            </DataRow>
           ))}
         </TableBody>
       </Table>

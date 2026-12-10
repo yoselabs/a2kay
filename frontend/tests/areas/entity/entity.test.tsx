@@ -13,7 +13,7 @@ const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
 const all = (selector: string, root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>(selector)];
 const one = (selector: string, root: ParentNode = document) => root.querySelector<HTMLElement>(selector);
 const crumbs = () => within(screen.getByRole("navigation", { name: "Breadcrumb" }));
-const panel = () => one("dl.spec[aria-label=Fields]") as HTMLElement;
+const panel = () => one("[data-slot=field-list][aria-label=Fields]") as HTMLElement;
 const panelValue = (label: string) => {
   const term = rowLabels().find((dt) => text(dt) === label);
   return term?.nextElementSibling as HTMLElement;
@@ -59,7 +59,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   const asked = (verb: string) => server.asked(verb) as Record<string, unknown>[];
   const retryIn = async (label: string) => {
     const heading = await screen.findByRole("heading", { name: `${label} could not load` });
-    fireEvent.click(within(heading.closest("section") as HTMLElement).getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(heading.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Retry" }));
   };
   const placeholder = async (block: string) => {
     await waitFor(() => {
@@ -113,8 +113,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       When(`the owner opens the page "/ui/e/<ref>"`, () => open(`/ui/e/${vars.ref}`));
       Then(`the page says "<title>"`, () => says(vars.title as string));
       And(`the header shows the kind "<kind>" and the ref "<ref>"`, () => {
-        expect(text(one(".head .kind"))).toBe(vars.kind);
-        expect(text(one(".head .id"))).toBe(vars.ref);
+        expect(text(one("[data-slot=entity-header] [data-slot=kind-pill]"))).toBe(vars.kind);
+        expect(text(one("[data-slot=entity-header] [data-slot=entity-ref]"))).toBe(vars.ref);
       });
       And(`the page asked for the whole body of "<ref>"`, () =>
         waitFor(() => expect(server.askedQuery("entity_read")[0]).toEqual({ ref: vars.ref, full: "true" })),
@@ -143,7 +143,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   ScenarioOutline("The summary line is the kind's summary fields, in order", ({ Given, When, Then }, vars) => {
     Given(`the server reads the entity fixture "<fixture>"`, () => fixture(vars.fixture as string));
     When(`the owner opens the page "/ui/e/<ref>"`, () => open(`/ui/e/${vars.ref}`));
-    Then(`the summary line reads "<line>"`, () => waitFor(() => expect(text(one(".head .lede"))).toBe(vars.line)));
+    Then(`the summary line reads "<line>"`, () =>
+      waitFor(() => expect(text(one("[data-slot=entity-header] [data-slot=lede]"))).toBe(vars.line)),
+    );
   });
 
   ScenarioOutline("The status chip takes its shape from the ontology", ({ Given, When, Then }, vars) => {
@@ -151,7 +153,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     When(`the owner opens the page "/ui/e/<ref>"`, () => open(`/ui/e/${vars.ref}`));
     Then(`the header status reads "<status>" with the "<shape>" shape`, () =>
       waitFor(() => {
-        const chip = one(".head .row [data-slot=status]");
+        const chip = one("[data-slot=entity-meta] [data-slot=status]");
         expect(text(chip)).toBe(vars.status);
         expect(shape(chip)).toBe(vars.shape);
       }),
@@ -162,7 +164,11 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     Given(`the server reads the entity fixture "restricted"`, () => fixture("restricted"));
     When(`the owner opens the page "/ui/e/project/acme-rollout"`, () => open("/ui/e/project/acme-rollout"));
     Then(`the header shows the chip "<chip>"`, () =>
-      waitFor(() => expect(all(".head .row .chip").map(text)).toContain(vars.chip as string)),
+      waitFor(() =>
+        expect(all("[data-slot=entity-meta] > :is([data-slot=chip], [data-slot=lock])").map(text)).toContain(
+          vars.chip as string,
+        ),
+      ),
     );
   });
 
@@ -316,7 +322,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       waitFor(() => expect(text(one("[data-slot=body-cut]"))).toBe("Showing the lead and outline")),
     );
     And(`the outline lists "<sections>"`, () =>
-      expect(all(".outline li").map(text).join(", ")).toBe((vars.sections as string) ?? ""),
+      expect(all("[aria-label=Outline] li").map(text).join(", ")).toBe((vars.sections as string) ?? ""),
     );
   });
 
@@ -343,7 +349,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       Given(`the server reads the entity fixture "<fixture>"`, () => fixture(vars.fixture as string));
       When(`the owner opens the page "/ui/e/<ref>"`, () => open(`/ui/e/${vars.ref}`));
       Then(`the links group "<group>" says "<sub>"`, () =>
-        waitFor(() => expect(text(one(".rel-h span", groupOut(vars.group as string)))).toBe(vars.sub)),
+        waitFor(() => expect(text(one("[data-slot=group-head] span", groupOut(vars.group as string)))).toBe(vars.sub)),
       );
       And(`the links group "<group>" lists "<titles>"`, () =>
         expect(titles(groupOut(vars.group as string))).toBe(vars.titles),
@@ -365,13 +371,13 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       );
       When(`the owner opens the page "/ui/e/project/acme-rollout"`, () => open("/ui/e/project/acme-rollout"));
       Then(`the linked-from group "<group>" says "<line>"`, () =>
-        waitFor(() => expect(text(one(".rel-h span", groupIn(vars.group as string)))).toBe(vars.line)),
+        waitFor(() => expect(text(one("[data-slot=group-head] span", groupIn(vars.group as string)))).toBe(vars.line)),
       );
       And(`the linked-from group "<group>" lists "<titles>"`, () =>
         expect(titles(groupIn(vars.group as string))).toBe(vars.titles),
       );
       And(`the linked-from group "<group>" offers "<button>"`, () =>
-        expect(text(one(".rel-h button", groupIn(vars.group as string)))).toBe(vars.button ?? ""),
+        expect(text(one("[data-slot=group-head] button", groupIn(vars.group as string)))).toBe(vars.button ?? ""),
       );
     },
   );
@@ -493,7 +499,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       Then(`the contents row "<title>" has the stamp "<stamp>"`, () =>
         waitFor(() => {
           const row = childRows().find((r) => text(r.querySelector("a")) === vars.title) as HTMLElement;
-          expect(text(row.querySelector(".stamp"))).toBe(vars.stamp);
+          expect(text(row.querySelector("[data-slot=stamp]"))).toBe(vars.stamp);
         }),
       );
     },

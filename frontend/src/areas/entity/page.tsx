@@ -1,39 +1,48 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEntityRead } from "@/gen/api/entity/entity";
 import { useOntologyUi } from "@/gen/api/ontology/ontology";
 import type { EntityRead, RefTitle, UiKind } from "@/gen/types";
 import { ApiError } from "@/shared/api/mutator";
 import { ApiErrorView } from "@/shared/components/api-error";
+import { Crumbs as Trail } from "@/shared/components/crumbs";
+import { Anchor, Link } from "@/shared/components/link";
+import { LoadingLines } from "@/shared/components/loading-lines";
 import { KindPill, Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
-import { Skeleton } from "@/shared/ui/legacy/skeleton";
-import { Tile } from "@/shared/ui/surface";
+import { Tile } from "@/shared/components/tile";
 import { EntityBody } from "./components/entity-body";
 import { Contains } from "./components/entity-contains";
-import { EntityFooter, EntityHeader } from "./components/entity-header";
+import { EntityFooter, EntityHeader, Lede } from "./components/entity-header";
 import { LinkedFrom, LinksOut } from "./components/entity-links";
 import { outGroups } from "./lib/entity-links";
-import "./entity.css";
 
 /** `kind / ancestors, root first / this one`: the kind is a link to its list, each ancestor to its page. */
 function Crumbs({ kind, ancestors, current }: { kind: string; ancestors: RefTitle[]; current: string }) {
   return (
-    <nav aria-label="Breadcrumb" className="crumbs">
-      <ol>
-        <li>
-          <Link to="/k/$kind" params={{ kind }}>
-            {kind}
-          </Link>
-        </li>
-        {ancestors.map((ancestor) => (
-          <li key={ancestor.ref}>
-            <a href={`/ui/e/${ancestor.ref}`}>{ancestor.title ?? ancestor.ref}</a>
-          </li>
-        ))}
-        <li aria-current="page">{current}</li>
-      </ol>
-    </nav>
+    <Trail
+      trail={[
+        {
+          key: "kind",
+          label: kind,
+          link: (
+            <Link to="/k/$kind" params={{ kind }} className="no-underline hover:underline">
+              {kind}
+            </Link>
+          ),
+        },
+        ...ancestors.map((ancestor) => ({
+          key: ancestor.ref,
+          label: ancestor.title ?? ancestor.ref,
+          link: (
+            <Anchor href={`/ui/e/${ancestor.ref}`} className="no-underline hover:underline">
+              {ancestor.title ?? ancestor.ref}
+            </Anchor>
+          ),
+        })),
+        { key: "current", label: current },
+      ]}
+    />
   );
 }
 
@@ -42,16 +51,16 @@ function Stand({ kind, id, title = id, children }: { kind: string; id: string; t
   return (
     <>
       <Crumbs kind={kind} ancestors={[]} current={id} />
-      <Tile className="head" data-slot="entity-stand">
+      <Tile className="grid grid-cols-[minmax(0,1fr)_23.75rem] gap-7 px-6.5 py-6" data-slot="entity-stand">
         <div>
-          <div className="top">
+          <div className="mb-3.5 flex items-center gap-3">
             <Stamp kind={kind} size="lg" />
-            <div className="row">
+            <div className="flex flex-wrap items-center gap-2">
               <KindPill kind={kind} />
-              <span className="id">{`${kind}/${id}`}</span>
+              <span className="font-mono text-muted-foreground text-xs">{`${kind}/${id}`}</span>
             </div>
           </div>
-          <h1 className="title">{title}</h1>
+          <h1 className="mb-3 text-balance font-bold font-serif text-display leading-[1.08] tracking-tight">{title}</h1>
           {children}
         </div>
       </Tile>
@@ -68,7 +77,7 @@ function Loaded({ entity, kinds, now }: { entity: EntityRead; kinds: UiKind[]; n
       <Crumbs kind={name} ancestors={entity.ancestors ?? []} current={entity.title ?? id} />
       <EntityHeader entity={entity} kind={kind} now={now} />
       <EntityBody entity={entity} kind={kind} now={now} />
-      <div className="two">
+      <div className="grid grid-cols-[minmax(0,1fr)_25rem] items-start gap-5.5">
         <LinksOut groups={outGroups(kind, entity.fields ?? {}, entity.links ?? [])} cut={entity.links_cut ?? 0} />
         <LinkedFrom entity={entity} kind={kind} kinds={kinds} />
       </div>
@@ -90,18 +99,18 @@ export function EntityPage() {
   if (code === "private_withheld") {
     return (
       <Stand kind={kind} id={id}>
-        <p className="lede">
+        <Lede>
           <Status shape="idle" label="private" /> Private entity, withheld. The UI reads at normal visibility.
-        </p>
+        </Lede>
       </Stand>
     );
   }
   if (code === "not_found") {
     return (
       <Stand kind={kind} id={id} title="Not found">
-        <p className="lede">{`No entity ${kind}/${id} exists.`}</p>
+        <Lede>{`No entity ${kind}/${id} exists.`}</Lede>
         <p>
-          Use the search box above, or go to <a href="/ui/">Overview</a>.
+          Use the search box above, or go to <Anchor href="/ui/">Overview</Anchor>.
         </p>
       </Stand>
     );
@@ -121,7 +130,7 @@ export function EntityPage() {
   if (!entity.data || !ontology.data) {
     return (
       <Stand kind={kind} id={id}>
-        <Skeleton lines={4} />
+        <LoadingLines lines={4} />
       </Stand>
     );
   }

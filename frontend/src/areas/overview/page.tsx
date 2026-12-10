@@ -4,14 +4,15 @@ import { useOntologyUi } from "@/gen/api/ontology/ontology";
 import { ApiError } from "@/shared/api/mutator";
 import { ApiErrorView } from "@/shared/components/api-error";
 import { Block } from "@/shared/components/block";
+import { PageSub, PageTitle, SectionTitle } from "@/shared/components/headings";
+import { Tile } from "@/shared/components/tile";
 import { relativeTime } from "@/shared/lib/time";
-import { Tile } from "@/shared/ui/surface";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/shared/ui/empty";
 import { KindTiles } from "./components/kind-tile";
 import { ProblemBanner, ProblemsSection } from "./components/problems-block";
 import { PulseStrip } from "./components/pulse-strip";
 import { RecentTable } from "./components/recent-table";
 import { kindTiles } from "./lib/tiles";
-import "./overview.css";
 
 const RECENT = 10;
 const COUNT = new Intl.NumberFormat("en-US");
@@ -23,21 +24,21 @@ function TitleLine({ now }: { now: Date }) {
   const activity = useGraphActivity();
   const recent = useGraphRecent({ limit: RECENT });
   return (
-    <div className="sub">
+    <PageSub>
       <Block query={info} label="Instance" lines={1}>
         {(i) => {
           const kinds = Object.values(activity.data?.kinds ?? {}).filter((n) => n > 0).length;
           const last = recent.data?.items?.[0]?.updated;
           return (
-            <p className="st-line">
-              <b className="inst">{i.instance}</b> · {plural(i.node_count, "entity", "entities")}
+            <p>
+              <b className="text-foreground">{i.instance}</b> · {plural(i.node_count, "entity", "entities")}
               {activity.data ? ` in ${plural(kinds, "kind", "kinds")}` : ""}
               {last ? ` · last write ${relativeTime(last, now)}` : ""}
             </p>
           );
         }}
       </Block>
-    </div>
+    </PageSub>
   );
 }
 
@@ -55,9 +56,7 @@ function Browse({ now }: { now: Date }) {
   };
   return (
     <section aria-label="Browse">
-      <h2 className="sec">
-        Browse <small>every kind, ordered by its group</small>
-      </h2>
+      <SectionTitle note="every kind, ordered by its group">Browse</SectionTitle>
       <Block query={query} label="Kinds">
         {([model, counts]) => {
           const { tiles, empty } = kindTiles(model.kinds ?? [], counts.kinds ?? {}, counts.days ?? {});
@@ -72,9 +71,7 @@ function Pulse() {
   const activity = useGraphActivity();
   return (
     <section aria-label="Last year">
-      <h2 className="sec">
-        Last year <small>one square a day, coloured by the kind written most</small>
-      </h2>
+      <SectionTitle note="one square a day, coloured by the kind written most">Last year</SectionTitle>
       <Block query={activity} label="Activity" lines={4}>
         {(a) => (
           <Tile>
@@ -90,9 +87,7 @@ function Recent({ now }: { now: Date }) {
   const recent = useGraphRecent({ limit: RECENT });
   return (
     <section aria-label="Recent">
-      <h2 className="sec">
-        Recent <small>newest write first</small>
-      </h2>
+      <SectionTitle note="newest write first">Recent</SectionTitle>
       <Block query={recent} label="Recent" lines={5}>
         {(page) => <RecentTable items={page.items ?? []} now={now} />}
       </Block>
@@ -110,20 +105,24 @@ export function OverviewPage() {
   return (
     <>
       <ProblemBanner />
-      <h1 className="pg">Overview</h1>
+      <PageTitle>Overview</PageTitle>
       <TitleLine now={now} />
       {locked ? (
         <ApiErrorView error={locked.error} />
       ) : empty ? (
-        <Tile className="empty">
-          <h2>Nothing here yet.</h2>
-          <p>Entities appear as agents and jobs write them.</p>
+        <Tile>
+          <Empty className="p-4 md:p-4">
+            <EmptyHeader>
+              <EmptyTitle className="font-bold font-serif text-xl">Nothing here yet.</EmptyTitle>
+              <EmptyDescription>Entities appear as agents and jobs write them.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         </Tile>
       ) : (
         <>
           <Browse now={now} />
           <Pulse />
-          <div className="two">
+          <div className="grid grid-cols-[minmax(0,1fr)_25rem] items-start gap-5.5">
             <Recent now={now} />
             <ProblemsSection />
           </div>

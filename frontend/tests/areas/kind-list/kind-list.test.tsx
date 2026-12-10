@@ -122,7 +122,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     ({ When, Then }, vars) => {
       When(`the owner opens the page "/ui/k/<kind>"`, () => open(`/ui/k/${vars.kind}`));
       Then(`the table row "Acme Rollout" has the stamp "<stamp>"`, () =>
-        waitFor(() => expect(text(rowOf("Acme Rollout").row.querySelector(".stamp"))).toBe(vars.stamp)),
+        waitFor(() => expect(text(rowOf("Acme Rollout").row.querySelector("[data-slot=stamp]"))).toBe(vars.stamp)),
       );
     },
   );

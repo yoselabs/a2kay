@@ -80,7 +80,7 @@ function legacyClassUses(code: string): string[] {
 
 /** G6 lives in .dependency-cruiser.cjs (an error today, no offender); the rule is pinned in tests/architecture.test.ts. */
 
-const CEILING = { strayStylesheets: 6, selectorOffenders: 0, legacyClassUses: 14 };
+const CEILING = { strayStylesheets: 3, selectorOffenders: 0, legacyClassUses: 5 };
 
 function report(name: string, found: string[], ceiling: number) {
   console.warn(
@@ -120,4 +120,11 @@ test("G5: no legacy class name in a className", () => {
     .filter((f) => /\.tsx$/.test(f) && !f.startsWith("gen/") && !f.startsWith("shared/ui/legacy/"))
     .flatMap((f) => legacyClassUses(read(f)).map((w) => `${f}: ${w}`));
   report("G5 legacy class names", found, CEILING.legacyClassUses);
+});
+
+test("the migrated areas and the shell have no stylesheet and import nothing of the legacy kit", () => {
+  const migrated = walk().filter((f) => /^(areas\/(overview|kind-list|entity)\/|app\/|shared\/components\/)/.test(f));
+  expect(migrated.filter((f) => f.endsWith(".css"))).toEqual([]);
+  const legacy = migrated.filter((f) => /\.tsx?$/.test(f) && /shared\/ui\/(legacy|surface)|\.css["']/.test(read(f)));
+  expect(legacy).toEqual([]);
 });

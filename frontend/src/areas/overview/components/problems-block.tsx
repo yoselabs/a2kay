@@ -2,8 +2,13 @@ import { useState } from "react";
 import { useAdminHealth, useAdminProblems } from "@/gen/api/admin/admin";
 import { useGraphDoctor } from "@/gen/api/graph/graph";
 import { Block, both } from "@/shared/components/block";
+import { SectionTitle } from "@/shared/components/headings";
+import { Anchor, FOCUS_RING } from "@/shared/components/link";
 import { Status } from "@/shared/components/status";
-import { Cap, Tile } from "@/shared/ui/surface";
+import { Caption, Tile } from "@/shared/components/tile";
+import { cn } from "@/shared/lib/utils";
+import { Alert } from "@/shared/ui/alert";
+import { Button } from "@/shared/ui/button";
 import { type ProblemRow, pipelineRows, serverRows, severityShape, troubled, vaultRows } from "../lib/problems";
 
 const SHOWN = 10;
@@ -16,11 +21,11 @@ function Findings() {
       {(report) => {
         const found = report.schema_findings ?? [];
         return (
-          <ul className="finds">
+          <ul className="mt-2 grid list-none gap-2 text-left text-[13px]">
             {found.slice(0, SHOWN).map((f, n) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: the doctor repeats a check and a reason for every file, so no field is a key
               <li key={n} data-slot="finding">
-                <Status className="fs" shape={severityShape(f.severity ?? "info")} label={f.severity ?? "info"} />
+                <Status className="mr-2" shape={severityShape(f.severity ?? "info")} label={f.severity ?? "info"} />
                 <b>{f.check}</b> {f.reason}
                 {f.type ? <span className="text-muted-foreground"> ({f.type})</span> : null}
               </li>
@@ -40,9 +45,14 @@ function Value({ row }: { row: ProblemRow }) {
   if (!row.expand) return row.value;
   return (
     <>
-      <button type="button" className="lnk" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button
+        variant="link"
+        className={cn("h-auto p-0 font-semibold tabular-nums", FOCUS_RING)}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {row.value}
-      </button>
+      </Button>
       {open ? <Findings /> : null}
     </>
   );
@@ -50,13 +60,13 @@ function Value({ row }: { row: ProblemRow }) {
 
 function Rows({ rows }: { rows: ProblemRow[] }) {
   return (
-    <dl className="prob">
+    <dl className="grid grid-cols-[1fr_auto] [&>div:last-child>*]:border-b-0">
       {rows.map((row) => (
         <div key={row.key} className="contents">
-          <dt className="pk">
+          <dt className="border-rule border-b py-2.5 text-sm">
             <Status shape={row.shape} label={row.label} />
           </dt>
-          <dd className="pv">
+          <dd className="border-rule border-b py-2.5 text-right text-sm text-soft tabular-nums">
             <Value row={row} />
           </dd>
         </div>
@@ -77,16 +87,18 @@ export function ProblemBanner() {
   ]);
   if (!trouble.length) return null;
   return (
-    <div className="banner" role="status">
-      <Status
-        shape={trouble.some((r) => r.shape === "bad") ? "bad" : "warn"}
-        label={`${trouble.length} ${trouble.length === 1 ? "problem" : "problems"}`}
-      />
-      <span>The vault, the server or the pipeline reports something that needs a look.</span>
-      <a className="go" href="#problems">
-        See problems
-      </a>
-    </div>
+    <Alert role="status" data-slot="banner" className="mb-4.5 rounded-2xl border-0 px-4.5 py-2.5 shadow-(--clay-s)">
+      <div className="col-start-2 flex items-center gap-3">
+        <Status
+          shape={trouble.some((r) => r.shape === "bad") ? "bad" : "warn"}
+          label={`${trouble.length} ${trouble.length === 1 ? "problem" : "problems"}`}
+        />
+        <span>The vault, the server or the pipeline reports something that needs a look.</span>
+        <Anchor className="ml-auto font-semibold" href="#problems">
+          See problems
+        </Anchor>
+      </div>
+    </Alert>
   );
 }
 
@@ -96,14 +108,12 @@ export function ProblemsSection() {
   const health = useAdminHealth();
   return (
     <section aria-label="Problems">
-      <h2 className="sec" id="problems">
-        Problems
-      </h2>
-      <div className="stack">
+      <SectionTitle id="problems">Problems</SectionTitle>
+      <div className="grid gap-4.5">
         <Block query={both(health, problems)} label="Vault health" lines={3}>
           {([h, p]) => (
             <Tile>
-              <Cap>Vault health</Cap>
+              <Caption>Vault health</Caption>
               <Rows rows={vaultRows(h, p)} />
             </Tile>
           )}
@@ -111,7 +121,7 @@ export function ProblemsSection() {
         <Block query={health} label="Server" lines={3}>
           {(h) => (
             <Tile>
-              <Cap>Server</Cap>
+              <Caption>Server</Caption>
               <Rows rows={serverRows(h)} />
             </Tile>
           )}
@@ -119,7 +129,7 @@ export function ProblemsSection() {
         <Block query={problems} label="Pipeline" lines={3}>
           {(p) => (
             <Tile>
-              <Cap>Pipeline</Cap>
+              <Caption>Pipeline</Caption>
               <Rows rows={pipelineRows(p)} />
             </Tile>
           )}

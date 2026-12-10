@@ -1,13 +1,17 @@
 import type { EntityRead, EntityRow, UiKind } from "@/gen/types";
 import { useFindPages } from "@/shared/api/reads";
 import { Block, mapped } from "@/shared/components/block";
+import { DataCell, DataHead, DataRow } from "@/shared/components/data-table";
+import { SectionTitle } from "@/shared/components/headings";
+import { Anchor, FOCUS_RING } from "@/shared/components/link";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
+import { Sheet, Tile } from "@/shared/components/tile";
 import { rowKind } from "@/shared/lib/kind";
 import { relativeDay } from "@/shared/lib/time";
-import { Button } from "@/shared/ui/legacy/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/legacy/table";
-import { Sheet, Tile } from "@/shared/ui/surface";
+import { Button } from "@/shared/ui/button";
+import { Empty, EmptyDescription } from "@/shared/ui/empty";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/shared/ui/table";
 import { summaryLine } from "../lib/entity-fields";
 
 const PAGE = 20;
@@ -37,30 +41,28 @@ export function Contains({ entity, kinds, now }: { entity: EntityRead; kinds: Ui
           const counts = (all[0]?.counts ?? []).flatMap((facet) => facet.values ?? []);
           return (
             <>
-              <h2 className="sec">
-                Contains <small>{total === 1 ? "1 entity" : `${COUNT.format(total)} entities`}</small>
-              </h2>
+              <SectionTitle note={total === 1 ? "1 entity" : `${COUNT.format(total)} entities`}>Contains</SectionTitle>
               {rows.length === 0 ? (
-                <Tile className="empty">
-                  <p>Nothing is inside this yet.</p>
+                <Tile>
+                  <Empty className="p-4 md:p-4">
+                    <EmptyDescription>Nothing is inside this yet.</EmptyDescription>
+                  </Empty>
                 </Tile>
               ) : (
                 <>
                   {counts.length ? (
-                    <p className="st-line" data-slot="contains-counts">
+                    <p data-slot="contains-counts" className="mb-3 text-sm text-soft">
                       {counts.map((count) => `${count.value} ${count.count}`).join(" · ")}
                     </p>
                   ) : null}
-                  <Sheet className="tb">
+                  <Sheet className="px-2.5 pt-5.5 pb-3">
                     <Table aria-label="Contents">
                       <TableHeader>
-                        <TableRow>
-                          <TableHead scope="col">Title</TableHead>
-                          <TableHead scope="col">Kind</TableHead>
-                          <TableHead scope="col">Summary</TableHead>
-                          <TableHead scope="col" numeric>
-                            Written
-                          </TableHead>
+                        <TableRow className="hover:bg-transparent">
+                          <DataHead>Title</DataHead>
+                          <DataHead>Kind</DataHead>
+                          <DataHead>Summary</DataHead>
+                          <DataHead numeric>Written</DataHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -68,48 +70,52 @@ export function Contains({ entity, kinds, now }: { entity: EntityRead; kinds: Ui
                           const name = rowKind(row);
                           const stub = Boolean(row.withheld) || (Boolean(row.sensitivity) && !row.title);
                           return (
-                            <TableRow key={row.ref} data-slot="child-row">
+                            <DataRow key={row.ref} data-slot="child-row">
                               {stub ? (
                                 <>
-                                  <TableCell className="nm kd">
+                                  <DataCell tone="name">
                                     <Status shape="idle" label="private" />
-                                  </TableCell>
+                                  </DataCell>
                                   <TableCell colSpan={3} />
                                 </>
                               ) : (
                                 <>
-                                  <TableCell className="nm kd">
-                                    <Stamp kind={name} size="sm" />
-                                    <a className="ttl" href={`/ui/e/${row.ref}`}>
-                                      {row.title ?? row.ref}
-                                    </a>
-                                  </TableCell>
-                                  <TableCell className="kd">{name}</TableCell>
-                                  <TableCell className="kd">
+                                  <DataCell tone="name">
+                                    <span className="flex items-center gap-2">
+                                      <Stamp kind={name} size="sm" />
+                                      <Anchor tone="quiet" href={`/ui/e/${row.ref}`}>
+                                        {row.title ?? row.ref}
+                                      </Anchor>
+                                    </span>
+                                  </DataCell>
+                                  <DataCell tone="soft">{name}</DataCell>
+                                  <DataCell tone="soft">
                                     {summaryLine(
                                       kinds.find((candidate) => candidate.name === name),
                                       row.fields ?? {},
                                       now,
                                     )}
-                                  </TableCell>
-                                  <TableCell numeric className="dt">
+                                  </DataCell>
+                                  <DataCell numeric tone="soft">
                                     {row.when ? (
                                       <time dateTime={row.when} title={row.when}>
                                         {relativeDay(row.when, now)}
                                       </time>
                                     ) : null}
-                                  </TableCell>
+                                  </DataCell>
                                 </>
                               )}
-                            </TableRow>
+                            </DataRow>
                           );
                         })}
                       </TableBody>
                     </Table>
                   </Sheet>
                   {pages.hasNextPage ? (
-                    <p className="more">
+                    <p className="mt-3.5 text-center">
                       <Button
+                        variant="outline"
+                        className={FOCUS_RING}
                         disabled={pages.isFetchingNextPage}
                         onClick={() => {
                           void pages.fetchNextPage();

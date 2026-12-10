@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Skeleton } from "@/shared/ui/legacy/skeleton";
-import { Tile } from "@/shared/ui/surface";
 import { ApiErrorView } from "./api-error";
+import { LoadingLines } from "./loading-lines";
+import { Tile } from "./tile";
 
 /** What a block needs of a read: the data when it came, how it failed, and a way to ask again (a `useQuery` result fits). */
 export interface BlockQuery<T> {
@@ -64,7 +64,7 @@ export function Block<T>({
   }
   return (
     <Tile>
-      <Skeleton lines={lines} />
+      <LoadingLines lines={lines} />
     </Tile>
   );
 }

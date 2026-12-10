@@ -1,10 +1,14 @@
 import { Moon, Sun } from "lucide-react";
+import { FOCUS_RING } from "@/shared/components/link";
 import { useTheme } from "@/shared/lib/theme";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 
-const TOGGLE =
-  "size-[32px] rounded-lg p-[8px] text-foreground shadow-clay-s hover:bg-secondary active:bg-muted active:shadow-press [&_svg:not([class*='size-'])]:size-[16px]";
+const TOGGLE = cn(
+  "size-8 rounded-lg p-2 text-foreground shadow-(--clay-s) hover:bg-secondary active:bg-muted active:shadow-(--press)",
+  FOCUS_RING,
+);
 
 export function ThemeToggle() {
   const { theme, toggle } = useTheme();
