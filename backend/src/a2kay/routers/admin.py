@@ -33,6 +33,7 @@ from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import frontmatter_out
 from a2kay.routers.admin_jobs import AdminJobs
+from a2kay.routers.admin_problems import AdminProblems
 from a2kay.services import addressing, duplicates
 from a2kay.services.audit.feedback_store import FeedbackStore
 from a2kay.services.audit.middleware import audited
@@ -113,7 +114,7 @@ def _parse_instant(value: str | None, *, argument: str = "since") -> datetime | 
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-class AdminRouter(AdminJobs):
+class AdminRouter(AdminProblems, AdminJobs):
     """The owner's maintenance: history and sync, jobs and trust, indexes, the audit log, export."""
 
     slug = "admin"

@@ -101,6 +101,16 @@ export const vCopilotSection = v.object({
 });
 
 /**
+ * CountAt
+ *
+ * One number and when it was taken.
+ */
+export const vCountAt = v.object({
+    checked_at: v.optional(v.string()),
+    count: v.pipe(v.number(), v.integer())
+});
+
+/**
  * DiscoveryCall
  *
  * An exact supported next call, rendered from one typed machine contract.
@@ -155,6 +165,20 @@ export const vEdgeRow = v.object({
     source_uri: v.optional(v.string()),
     target_uri: v.nullish(v.string(), null),
     text: v.optional(v.string())
+});
+
+/**
+ * EmbeddingCoverage
+ *
+ * How much of the vault's text the search has embedded (``/healthz`` ``search.coverage``, ADR 0073).
+ */
+export const vEmbeddingCoverage = v.object({
+    checked_at: v.optional(v.string()),
+    embedded: v.pipe(v.number(), v.integer()),
+    pending: v.pipe(v.number(), v.integer()),
+    percent: v.number(),
+    skipped: v.pipe(v.number(), v.integer()),
+    total: v.pipe(v.number(), v.integer())
 });
 
 /**
@@ -298,6 +322,17 @@ export const vItemRefusal = v.object({
     hint: v.nullish(v.string(), null),
     message: v.optional(v.string()),
     ref_as: v.nullish(v.string(), null)
+});
+
+/**
+ * JobStates
+ *
+ * The jobs counted by the state of their last run: ``success``, ``failed``, ``timed-out`` (as the run history says),
+ * ``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job).
+ */
+export const vJobStates = v.object({
+    checked_at: v.optional(v.string()),
+    states: v.optional(v.record(v.string(), v.pipe(v.number(), v.integer())), {})
 });
 
 /**
@@ -855,6 +890,32 @@ export const vSearchPage = v.object({
 });
 
 /**
+ * SeverityCounts
+ *
+ * What the doctor found, counted by how serious each finding is, and when it last looked.
+ */
+export const vSeverityCounts = v.object({
+    block: v.pipe(v.number(), v.integer()),
+    checked_at: v.optional(v.string()),
+    info: v.pipe(v.number(), v.integer()),
+    warn: v.pipe(v.number(), v.integer())
+});
+
+/**
+ * ProblemsDigest
+ *
+ * The owner's Problems at a glance: counts only, each with when it was taken. A reply is a cache of work done in the
+ * background, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``.
+ */
+export const vProblemsDigest = v.object({
+    broken_refs: v.optional(vCountAt),
+    embedding: v.optional(vEmbeddingCoverage),
+    findings: v.optional(vSeverityCounts),
+    jobs: v.optional(vJobStates),
+    pending: v.optional(vCountAt)
+});
+
+/**
  * SkillLine
  */
 export const vSkillLine = v.object({
@@ -1095,6 +1156,8 @@ export const vAdminJobStatusArgs = v.strictObject({
 
 export const vAdminListJobsArgs = v.strictObject({});
 
+export const vAdminProblemsArgs = v.strictObject({});
+
 export const vEntityAttachmentArgs = v.strictObject({
     bound: v.optional(v.picklist(['wire', 'store']), 'wire'),
     format: v.optional(v.string(), 'bytes'),
@@ -1105,6 +1168,7 @@ export const vEntityAttachmentArgs = v.strictObject({
 
 export const vEntityRead2Args = v.strictObject({
     aspect: v.nullish(v.string(), null),
+    full: v.optional(v.boolean(), false),
     outline: v.optional(v.boolean(), false),
     ref: v.nullish(v.string(), null),
     refs: v.array(v.unknown()),
@@ -1113,6 +1177,7 @@ export const vEntityRead2Args = v.strictObject({
 
 export const vEntityReadArgs = v.strictObject({
     aspect: v.nullish(v.string(), null),
+    full: v.optional(v.boolean(), false),
     outline: v.optional(v.boolean(), false),
     ref: v.string(),
     section: v.nullish(v.string(), null)
@@ -1201,7 +1266,9 @@ export const vGraphQueryArgs = v.strictObject({
 
 export const vGraphRecentArgs = v.strictObject({
     limit: v.optional(v.pipe(v.number(), v.integer()), 25),
-    type: v.nullish(v.union([v.string(), v.array(v.string())]), null)
+    since: v.nullish(v.string(), null),
+    type: v.nullish(v.union([v.string(), v.array(v.string())]), null),
+    until: v.nullish(v.string(), null)
 });
 
 export const vGraphValidateVaultArgs = v.strictObject({});
@@ -1310,6 +1377,18 @@ export const vAdminListJobsPostBody = vAdminListJobsArgs;
  */
 export const vAdminListJobsPostResponse = v.array(vJobSummary);
 
+/**
+ * The reply
+ */
+export const vAdminProblemsResponse = vProblemsDigest;
+
+export const vAdminProblemsPostBody = vAdminProblemsArgs;
+
+/**
+ * The reply
+ */
+export const vAdminProblemsPostResponse = vProblemsDigest;
+
 export const vEntityAttachmentQuery = v.object({
     ref: v.string(),
     name: v.nullish(v.string(), null),
@@ -1334,7 +1413,8 @@ export const vEntityReadQuery = v.object({
     ref: v.string(),
     section: v.nullish(v.string(), null),
     aspect: v.nullish(v.string(), null),
-    outline: v.optional(v.boolean(), false)
+    outline: v.optional(v.boolean(), false),
+    full: v.optional(v.boolean(), false)
 });
 
 /**

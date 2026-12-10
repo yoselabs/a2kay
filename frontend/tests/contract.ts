@@ -7,6 +7,11 @@ const root = `${resolve(import.meta.dirname, "../../contract")}/`;
 const read = (name: string): unknown => JSON.parse(readFileSync(root + name, "utf8"));
 
 export const kinds = (): string[] => read("kinds.json") as string[];
-/** The calls the contract holds a real reply for. */
-export const calls = (): string[] => readdirSync(`${root}samples`).map((f) => f.replace(/\.json$/, ""));
+/** The samples that are a refused call (the typed problem, `ErrorEnvelope`), not a 200 reply: `<verb>_<case>`. */
+export const refusals = (): string[] => ["entity_read_withheld"];
+/** The calls the contract holds a real 200 reply for. */
+export const calls = (): string[] =>
+  readdirSync(`${root}samples`)
+    .map((f) => f.replace(/\.json$/, ""))
+    .filter((c) => !refusals().includes(c));
 export const sample = (call: string): unknown => read(`samples/${call}.json`);

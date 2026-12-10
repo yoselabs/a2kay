@@ -371,6 +371,7 @@ def _wire_components(opened: _Opened) -> Components:
     graph_router.audit = emitter
     admin_router.audit = emitter
     admin_router.entities = entity_router
+    admin_router.doctor_report = graph_router.lint_vault
     meta_router.audit = emitter
     search_router.audit = emitter
 

@@ -68,6 +68,19 @@ _LIST_LIMIT = 20
 #: `recent`: the default page, and the most one call returns.
 _RECENT_LIMIT = 25
 _RECENT_MAX = 200
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _day(value: str | None, name: str) -> str | None:
+    """A ``since``/``until`` day as sent: empty is absent, anything but ``YYYY-MM-DD`` is refused."""
+    if is_empty(value):
+        return None
+    if value is None or not _DAY.fullmatch(value):
+        msg = f"invalid_argument: {name} {value!r} is not a day; write it as 2026-01-31"
+        raise InvalidArgumentError(msg, details={"argument": name, "value": value})
+    return value
+
+
 MAX_OVERVIEW = 500  # the owner's graph is a filtered view: never more entities than a canvas can draw
 
 # CLI-only operator surface (lean-mcp-surface): `query` is the MCP read-path that
@@ -214,18 +227,28 @@ class GraphRouter(GraphChecks, verb.Router):
     @verb.read(name="graph_recent", surfaces=_SPOKE)
     @audited("graph.recent")
     async def recent(
-        self, *, type_: Annotated[str | list[str] | None, Field(alias="type")] = None, limit: int = _RECENT_LIMIT
+        self,
+        *,
+        type_: Annotated[str | list[str] | None, Field(alias="type")] = None,
+        since: str | None = None,
+        until: str | None = None,
+        limit: int = _RECENT_LIMIT,
     ) -> Page[RecentRow]:
         """The newest entities and edits across every kind, newest write first (ADR 0078).
 
         Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
-        with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. One page,
+        with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``
+        (days, "2026-01-31", both inclusive) keep what was last written in between, by the day of its ``updated``
+        stamp: the owner's year pulse opens one day with ``since`` = ``until``. One page,
         at most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.
         """
         kinds = [type_] if isinstance(type_, str) else (type_ or None)
+        first, last = _day(since, "since"), _day(until, "until")
         visibility = base_visibility(current_call())
         found = await to_thread_joined(
-            lambda: self._graph.recent_nodes(limit=max(1, min(limit, _RECENT_MAX)), visibility=visibility, types=kinds)
+            lambda: self._graph.recent_nodes(
+                limit=max(1, min(limit, _RECENT_MAX)), visibility=visibility, types=kinds, since=first, until=last
+            )
         )
         return Page(
             items=[
@@ -501,6 +524,11 @@ class GraphRouter(GraphChecks, verb.Router):
         Writes nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).
         """
         report = await self.validate_vault()
+        return await to_thread_joined(lambda: self._lint_every_file(report))
+
+    async def lint_vault(self) -> ValidateVaultReport:
+        """The doctor's report, as `doctor` builds it, without being a call of its own: what the Problems digest refreshes from."""
+        report = await to_thread_joined(self._check_vault)
         return await to_thread_joined(lambda: self._lint_every_file(report))
 
     @verb.read(name="graph_pending", surfaces=_SPOKE)

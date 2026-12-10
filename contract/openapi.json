@@ -471,6 +471,24 @@
         "title": "CopilotSection",
         "type": "object"
       },
+      "CountAt": {
+        "description": "One number and when it was taken.",
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "CountAt",
+        "type": "object"
+      },
       "DiscoveryCall": {
         "description": "An exact supported next call, rendered from one typed machine contract.",
         "properties": {
@@ -534,6 +552,44 @@
           }
         },
         "title": "EdgeRow",
+        "type": "object"
+      },
+      "EmbeddingCoverage": {
+        "description": "How much of the vault's text the search has embedded (``/healthz`` ``search.coverage``, ADR 0073).",
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "embedded": {
+            "title": "Embedded",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "number"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "embedded",
+          "pending",
+          "skipped",
+          "percent"
+        ],
+        "title": "EmbeddingCoverage",
         "type": "object"
       },
       "EntityMeta": {
@@ -2037,6 +2093,25 @@
         "title": "ItemRefusal",
         "type": "object"
       },
+      "JobStates": {
+        "description": "The jobs counted by the state of their last run: ``success``, ``failed``, ``timed-out`` (as the run history says),\n``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job).",
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "States",
+            "type": "object"
+          }
+        },
+        "title": "JobStates",
+        "type": "object"
+      },
       "JobStatusReport": {
         "properties": {
           "duration_ms": {
@@ -3242,6 +3317,28 @@
         "title": "PendingPaths",
         "type": "object"
       },
+      "ProblemsDigest": {
+        "description": "The owner's Problems at a glance: counts only, each with when it was taken. A reply is a cache of work done in the\nbackground, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``.",
+        "properties": {
+          "broken_refs": {
+            "$ref": "#/components/schemas/CountAt"
+          },
+          "embedding": {
+            "$ref": "#/components/schemas/EmbeddingCoverage"
+          },
+          "findings": {
+            "$ref": "#/components/schemas/SeverityCounts"
+          },
+          "jobs": {
+            "$ref": "#/components/schemas/JobStates"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/CountAt"
+          }
+        },
+        "title": "ProblemsDigest",
+        "type": "object"
+      },
       "ProjectionInfo": {
         "description": "One attachment's projection (ADR 0054): ``pending``, ``done`` (``file`` is its Markdown,\nread with ``attachment(format=\"text\")``), ``failed``, or ``none`` (no converter reads it).",
         "properties": {
@@ -3582,6 +3679,34 @@
           }
         },
         "title": "SearchPage",
+        "type": "object"
+      },
+      "SeverityCounts": {
+        "description": "What the doctor found, counted by how serious each finding is, and when it last looked.",
+        "properties": {
+          "block": {
+            "title": "Block",
+            "type": "integer"
+          },
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "info": {
+            "title": "Info",
+            "type": "integer"
+          },
+          "warn": {
+            "title": "Warn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block",
+          "warn",
+          "info"
+        ],
+        "title": "SeverityCounts",
         "type": "object"
       },
       "SkillLine": {
@@ -4261,6 +4386,11 @@
         "properties": {},
         "type": "object"
       },
+      "admin_problems_args": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
       "entity_attachment_args": {
         "additionalProperties": false,
         "properties": {
@@ -4321,6 +4451,11 @@
             ],
             "default": null
           },
+          "full": {
+            "default": false,
+            "description": "The whole body, whatever its size (the owner API only).",
+            "type": "boolean"
+          },
           "outline": {
             "default": false,
             "type": "boolean"
@@ -4380,6 +4515,11 @@
               }
             ],
             "default": null
+          },
+          "full": {
+            "default": false,
+            "description": "The whole body, whatever its size (the owner API only).",
+            "type": "boolean"
           },
           "outline": {
             "default": false,
@@ -4992,6 +5132,17 @@
             "default": 25,
             "type": "integer"
           },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "type": {
             "anyOf": [
               {
@@ -5002,6 +5153,17 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
               },
               {
                 "type": "null"
@@ -5685,6 +5847,100 @@
         ]
       }
     },
+    "/v1/admin_problems": {
+      "get": {
+        "description": "The vault's problems as counts, each with the instant it was taken (`checked_at`): findings by severity (block,\nwarn, info), broken refs, jobs by the state of their last run, the projection queue and the embedding coverage.\nThe answer is the last digest, at most a minute old, refreshed in the background; the first call after a start waits\nfor the first one. The lists behind the counts are `graph_doctor` and `graph_validate_vault`. Not on MCP.",
+        "operationId": "admin_problems",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDigest"
+                }
+              }
+            },
+            "description": "The reply"
+          },
+          "304": {
+            "description": "The client's copy is current"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "The vault's problems as counts, each with the instant it was taken (`checked_at`): findings by severity (block,\nwarn, info), broken refs, jobs by the state of their last run, the projection queue and the embedding coverage.\nThe answer is the last digest, at most a minute old, refreshed in the background; the first call after a start waits\nfor the first one. The lists behind the counts are `graph_doctor` and `graph_validate_vault`. Not on MCP.",
+        "operationId": "admin_problems_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/admin_problems_args"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemsDigest"
+                }
+              }
+            },
+            "description": "The reply"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          },
+          "5XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "A typed error"
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/entity_attachment": {
       "get": {
         "description": "Get an entity's attachment: its bytes (URL-safe base64, up to 1 MiB), with `format` \"link\" its name, type and size, or with\n`format` \"text\" a text file, or a PDF, deck or page as its Markdown projection: `lines` \"A-B\" (\"A\" reads to the\nend; line 1 by default), at most 64 KB of whole lines, with the range read and the line_count. `name` picks\none; without it, the only one.",
@@ -5893,6 +6149,16 @@
             "required": false,
             "schema": {
               "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "The whole body, whatever its size (the owner API only).",
               "type": "boolean"
             }
           }
@@ -7221,7 +7487,7 @@
     },
     "/v1/graph_recent": {
       "post": {
-        "description": "The newest entities and edits across every kind, newest write first (ADR 0078).\n\nEach row says whether the entity is ``new`` (written once) or ``changed`` (written again),\nwith its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. One page,\nat most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.",
+        "description": "The newest entities and edits across every kind, newest write first (ADR 0078).\n\nEach row says whether the entity is ``new`` (written once) or ``changed`` (written again),\nwith its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``\n(days, \"2026-01-31\", both inclusive) keep what was last written in between, by the day of its ``updated``\nstamp: the owner's year pulse opens one day with ``since`` = ``until``. One page,\nat most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.",
         "operationId": "graph_recent",
         "requestBody": {
           "content": {

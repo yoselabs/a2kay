@@ -76,6 +76,7 @@ def entity_view(
     aspect: str | None = None,
     installed: Collection[str] | None = None,
     outline: bool = False,
+    full: bool = False,
     visibility: Visibility,
     line_keys: Callable[[str], frozenset[str]] | None = None,
 ) -> EntityRead:
@@ -85,7 +86,8 @@ def entity_view(
     The whole response stays within :data:`~a2kay.core.sections.READ_BYTES` (read-fits-a-client):
     the envelope is built first and the body gets what is left, whole or as its lead and an
     outline. A named ``section`` is a lean read (:func:`_section_view`); ``"*"`` is the whole
-    entity with the whole body, whatever its size.
+    entity with the whole body, whatever its size. ``full`` is a plain read with the whole body, whatever
+    its size (the owner API only; the agent's budget is the point of the cut).
 
     Under ``visibility`` (entity-sensitivity): an entity it does not admit is refused; a
     field declared above it is left out and named in ``withheld_fields``; a link, an
@@ -150,7 +152,7 @@ def entity_view(
         link_counts=counts,
         links_cut=cut,
     )
-    if section == sections.ALL:
+    if section == sections.ALL or full:
         return envelope.model_copy(update={"body": mask_withheld_links(graph, uri, entity.body, visibility)})
     room = sections.READ_BYTES - _wire_bytes(envelope) - _BODY_KEY_BYTES
     return _with_body(envelope, sections.budgeted(entity.body, budget=room, room=room - _CUT_BYTES), graph, uri, visibility)

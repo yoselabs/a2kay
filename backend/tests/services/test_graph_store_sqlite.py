@@ -217,3 +217,25 @@ def test_kind_alone_counts_file_entities_with_no_link_at_all_per_kind() -> None:
         assert store.kind_alone(visibility=FULL) == {"note": 1}  # the lone note; every call and project links, the item counting for call b
         assert store.kind_alone(visibility=FULL, until="2026-07-06") == {}  # a, p and q are all there is, and they link
         assert store.kind_alone(visibility=FULL, until="2026-07-08") == {"note": 1}  # the lone note arrives on day 8
+
+
+def test_recent_nodes_keep_the_days_between_since_and_until() -> None:
+    """graph_recent since/until: both inclusive, by the day of the ``updated`` stamp; no stamp, no match."""
+    with GraphStore.open(":memory:") as store:
+        for n, stamp in (
+            (1, "2026-07-01T23:59:59Z"),
+            (2, "2026-07-02T00:00:00Z"),
+            (3, "2026-07-02T18:30:00Z"),
+            (4, "2026-07-03T00:00:01Z"),
+            (5, None),
+        ):
+            props = (Prop("updated", stamp),) if stamp else ()
+            store.upsert_node(Node(uri=f"kay://entity/task/{n}", type="task", id=str(n), title=f"Task {n}", props=props))
+
+        def ids(**days: str) -> list[str]:
+            return [node.id for node, _, _ in store.recent_nodes(limit=10, visibility=FULL, **days)]
+
+        assert ids() == ["4", "3", "2", "1", "5"]
+        assert ids(since="2026-07-02", until="2026-07-02") == ["3", "2"]
+        assert ids(since="2026-07-03") == ["4"]
+        assert ids(until="2026-07-01") == ["1"]

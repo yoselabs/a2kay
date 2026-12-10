@@ -290,6 +290,22 @@ export type CopilotSection = {
 };
 
 /**
+ * CountAt
+ *
+ * One number and when it was taken.
+ */
+export type CountAt = {
+    /**
+     * Checked At
+     */
+    checked_at?: string;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * DiscoveryCall
  *
  * An exact supported next call, rendered from one typed machine contract.
@@ -333,6 +349,38 @@ export type EdgeRow = {
      * Text
      */
     text?: string;
+};
+
+/**
+ * EmbeddingCoverage
+ *
+ * How much of the vault's text the search has embedded (``/healthz`` ``search.coverage``, ADR 0073).
+ */
+export type EmbeddingCoverage = {
+    /**
+     * Checked At
+     */
+    checked_at?: string;
+    /**
+     * Embedded
+     */
+    embedded: number;
+    /**
+     * Pending
+     */
+    pending: number;
+    /**
+     * Percent
+     */
+    percent: number;
+    /**
+     * Skipped
+     */
+    skipped: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -1036,6 +1084,25 @@ export type ItemRefusal = {
 };
 
 /**
+ * JobStates
+ *
+ * The jobs counted by the state of their last run: ``success``, ``failed``, ``timed-out`` (as the run history says),
+ * ``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job).
+ */
+export type JobStates = {
+    /**
+     * Checked At
+     */
+    checked_at?: string;
+    /**
+     * States
+     */
+    states?: {
+        [key: string]: number;
+    };
+};
+
+/**
  * JobStatusReport
  */
 export type JobStatusReport = {
@@ -1653,6 +1720,20 @@ export type PendingPaths = {
 };
 
 /**
+ * ProblemsDigest
+ *
+ * The owner's Problems at a glance: counts only, each with when it was taken. A reply is a cache of work done in the
+ * background, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``.
+ */
+export type ProblemsDigest = {
+    broken_refs?: CountAt;
+    embedding?: EmbeddingCoverage;
+    findings?: SeverityCounts;
+    jobs?: JobStates;
+    pending?: CountAt;
+};
+
+/**
  * ProjectionInfo
  *
  * One attachment's projection (ADR 0054): ``pending``, ``done`` (``file`` is its Markdown,
@@ -1851,6 +1932,30 @@ export type SearchPage = {
      * Total
      */
     total?: number | null;
+};
+
+/**
+ * SeverityCounts
+ *
+ * What the doctor found, counted by how serious each finding is, and when it last looked.
+ */
+export type SeverityCounts = {
+    /**
+     * Block
+     */
+    block: number;
+    /**
+     * Checked At
+     */
+    checked_at?: string;
+    /**
+     * Info
+     */
+    info: number;
+    /**
+     * Warn
+     */
+    warn: number;
 };
 
 /**
@@ -2248,6 +2353,10 @@ export type AdminListJobsArgs = {
     [key: string]: never;
 };
 
+export type AdminProblemsArgs = {
+    [key: string]: never;
+};
+
 export type EntityAttachmentArgs = {
     bound?: 'wire' | 'store';
     format?: string;
@@ -2258,6 +2367,10 @@ export type EntityAttachmentArgs = {
 
 export type EntityRead2Args = {
     aspect?: string | null;
+    /**
+     * The whole body, whatever its size (the owner API only).
+     */
+    full?: boolean;
     outline?: boolean;
     ref?: string | null;
     refs: Array<string | {
@@ -2268,6 +2381,10 @@ export type EntityRead2Args = {
 
 export type EntityReadArgs = {
     aspect?: string | null;
+    /**
+     * The whole body, whatever its size (the owner API only).
+     */
+    full?: boolean;
     outline?: boolean;
     ref: string;
     section?: string | null;
@@ -2370,7 +2487,9 @@ export type GraphQueryArgs = {
 
 export type GraphRecentArgs = {
     limit?: number;
+    since?: string | null;
     type?: string | Array<string> | null;
+    until?: string | null;
 };
 
 export type GraphValidateVaultArgs = {
@@ -2701,6 +2820,64 @@ export type AdminListJobsPostResponses = {
 
 export type AdminListJobsPostResponse = AdminListJobsPostResponses[keyof AdminListJobsPostResponses];
 
+export type AdminProblemsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/admin_problems';
+};
+
+export type AdminProblemsErrors = {
+    /**
+     * A typed error
+     */
+    '4XX': ErrorEnvelope;
+    /**
+     * A typed error
+     */
+    '5XX': ErrorEnvelope;
+};
+
+export type AdminProblemsError = AdminProblemsErrors[keyof AdminProblemsErrors];
+
+export type AdminProblemsResponses = {
+    /**
+     * The reply
+     */
+    200: ProblemsDigest;
+};
+
+export type AdminProblemsResponse = AdminProblemsResponses[keyof AdminProblemsResponses];
+
+export type AdminProblemsPostData = {
+    body: AdminProblemsArgs;
+    path?: never;
+    query?: never;
+    url: '/v1/admin_problems';
+};
+
+export type AdminProblemsPostErrors = {
+    /**
+     * A typed error
+     */
+    '4XX': ErrorEnvelope;
+    /**
+     * A typed error
+     */
+    '5XX': ErrorEnvelope;
+};
+
+export type AdminProblemsPostError = AdminProblemsPostErrors[keyof AdminProblemsPostErrors];
+
+export type AdminProblemsPostResponses = {
+    /**
+     * The reply
+     */
+    200: ProblemsDigest;
+};
+
+export type AdminProblemsPostResponse = AdminProblemsPostResponses[keyof AdminProblemsPostResponses];
+
 export type EntityAttachmentData = {
     body?: never;
     path?: never;
@@ -2773,6 +2950,10 @@ export type EntityReadData = {
         section?: string | null;
         aspect?: string | null;
         outline?: boolean;
+        /**
+         * The whole body, whatever its size (the owner API only).
+         */
+        full?: boolean;
     };
     url: '/v1/entity_read';
 };

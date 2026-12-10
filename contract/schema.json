@@ -340,6 +340,24 @@
       "title": "CopilotSection",
       "type": "object"
     },
+    "CountAt": {
+      "description": "One number and when it was taken.",
+      "properties": {
+        "checked_at": {
+          "title": "Checked At",
+          "type": "string"
+        },
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "CountAt",
+      "type": "object"
+    },
     "DiscoveryCall": {
       "description": "An exact supported next call, rendered from one typed machine contract.",
       "properties": {
@@ -368,6 +386,44 @@
         }
       },
       "title": "DiscoveryCall",
+      "type": "object"
+    },
+    "EmbeddingCoverage": {
+      "description": "How much of the vault's text the search has embedded (``/healthz`` ``search.coverage``, ADR 0073).",
+      "properties": {
+        "checked_at": {
+          "title": "Checked At",
+          "type": "string"
+        },
+        "embedded": {
+          "title": "Embedded",
+          "type": "integer"
+        },
+        "pending": {
+          "title": "Pending",
+          "type": "integer"
+        },
+        "percent": {
+          "title": "Percent",
+          "type": "number"
+        },
+        "skipped": {
+          "title": "Skipped",
+          "type": "integer"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "embedded",
+        "pending",
+        "skipped",
+        "percent"
+      ],
+      "title": "EmbeddingCoverage",
       "type": "object"
     },
     "EntityMeta": {
@@ -940,6 +996,25 @@
         "count"
       ],
       "title": "InlineCount",
+      "type": "object"
+    },
+    "JobStates": {
+      "description": "The jobs counted by the state of their last run: ``success``, ``failed``, ``timed-out`` (as the run history says),\n``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job).",
+      "properties": {
+        "checked_at": {
+          "title": "Checked At",
+          "type": "string"
+        },
+        "states": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "States",
+          "type": "object"
+        }
+      },
+      "title": "JobStates",
       "type": "object"
     },
     "JobSummary": {
@@ -2256,6 +2331,34 @@
       "title": "SearchHit",
       "type": "object"
     },
+    "SeverityCounts": {
+      "description": "What the doctor found, counted by how serious each finding is, and when it last looked.",
+      "properties": {
+        "block": {
+          "title": "Block",
+          "type": "integer"
+        },
+        "checked_at": {
+          "title": "Checked At",
+          "type": "string"
+        },
+        "info": {
+          "title": "Info",
+          "type": "integer"
+        },
+        "warn": {
+          "title": "Warn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "block",
+        "warn",
+        "info"
+      ],
+      "title": "SeverityCounts",
+      "type": "object"
+    },
     "SkillLine": {
       "properties": {
         "description": {
@@ -2957,6 +3060,28 @@
         "$ref": "#/$defs/JobSummary"
       },
       "type": "array"
+    },
+    "admin_problems": {
+      "description": "The owner's Problems at a glance: counts only, each with when it was taken. A reply is a cache of work done in the\nbackground, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``.",
+      "properties": {
+        "broken_refs": {
+          "$ref": "#/$defs/CountAt"
+        },
+        "embedding": {
+          "$ref": "#/$defs/EmbeddingCoverage"
+        },
+        "findings": {
+          "$ref": "#/$defs/SeverityCounts"
+        },
+        "jobs": {
+          "$ref": "#/$defs/JobStates"
+        },
+        "pending": {
+          "$ref": "#/$defs/CountAt"
+        }
+      },
+      "title": "ProblemsDigest",
+      "type": "object"
     },
     "entity_read": {
       "description": "One entity as ``read`` returns it, on every surface (mcp-wire-v2 D3, D19).\n\n``type`` and ``id`` are in the ``ref``: the wire leaves them out, and a read back takes them from it.\n``fields`` are the effective fields (defaults filled, a link as ``{ref, title}``),\nwithout ``title`` and without any server-owned key. ``ancestors`` is the containment\nchain, root first, the parent last. ``links`` lists up to 20 authored links in and\nout that no field shown holds (an outgoing link a field holds is read there, once); ``link_counts``\ntotals them per ``<dir>:<type>:<edge>`` when any was left out, and ``links_cut`` says how many rows the cap left out.\nA read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts. A\n``outline`` read is leaner still: the body's size and outline in place of the body.",

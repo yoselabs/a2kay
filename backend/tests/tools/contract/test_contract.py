@@ -62,12 +62,24 @@ def _validate(schema: Schema, call: str, reply: object) -> None:
 def test_every_call_has_a_schema_entry_and_a_sample(built: Built) -> None:
     calls = set(contract.CALLS)
     assert set(built["schema"]["properties"]) == calls
-    assert set(built["samples"]) == calls
+    assert set(built["samples"]) == calls | set(contract.REFUSALS)
 
 
 def test_a_real_reply_validates_against_its_schema_entry(built: Built) -> None:
     for call, reply in built["samples"].items():
-        _validate(built["schema"], call, reply)
+        if call not in contract.REFUSALS:
+            _validate(built["schema"], call, reply)
+
+
+def test_a_private_entity_is_named_by_the_ref_asked_and_never_shown(built: Built) -> None:
+    """entity_read of a private ref (a2kay-lsdg.19): a typed refusal that carries the ref the caller sent, no title,
+    fields or body, and is shaped as the problem every refused call answers."""
+    reply = cast("dict[str, object]", built["samples"]["entity_read_withheld"])
+    assert reply["code"] == "private_withheld"
+    assert reply["details"] == {"ref": "person/ada-quill"}
+    assert not {"title", "fields", "body", "links", "ancestors"} & set(reply)
+    envelope = json.loads(contract.build_openapi())["components"]["schemas"]["ErrorEnvelope"]
+    assert set(cast("list[str]", envelope.get("required", []))) <= set(reply)
 
 
 def test_the_schema_refuses_a_reply_of_the_wrong_shape(built: Built) -> None:
@@ -95,6 +107,10 @@ def test_a_real_reply_validates_against_the_openapis_200_schema(built: Built) ->
     document: object = json.loads(contract.build_openapi())
     components = _at(document, "components")
     for call, reply in built["samples"].items():
+        if call in contract.REFUSALS:  # a refusal is the typed problem every refused call answers, not the 200 reply
+            error = cast("dict[str, object]", _at(components, "schemas", "ErrorEnvelope"))
+            jsonschema.validate(reply, {**error, "components": components})
+            continue
         operation = next(iter(cast("dict[str, object]", _at(document, "paths", f"/v1/{call}")).values()))
         schema = cast("dict[str, object]", _at(operation, "responses", "200", "content", "application/json", "schema"))
         jsonschema.validate(reply, {**schema, "components": components})

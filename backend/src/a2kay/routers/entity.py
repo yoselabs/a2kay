@@ -139,6 +139,7 @@ class EntityRouter(EntitySplits):
         section: str | None = None,
         aspect: str | None = None,
         outline: bool = False,
+        full: bool = False,
         sensitive: Sensitive | None = None,
         refs: None = None,
     ) -> EntityRead: ...
@@ -151,6 +152,7 @@ class EntityRouter(EntitySplits):
         section: str | None = None,
         aspect: str | None = None,
         outline: bool = False,
+        full: bool = False,
         sensitive: Sensitive | None = None,
     ) -> ReadBatchResult: ...
     @verb.read(name="entity_read")
@@ -162,6 +164,7 @@ class EntityRouter(EntitySplits):
         section: str | None = None,
         aspect: str | None = None,
         outline: bool = False,
+        full: Annotated[bool, Field(description="The whole body, whatever its size (the owner API only).")] = False,
         sensitive: Sensitive | None = None,
         refs: list[str | dict[str, object]] | None = None,
     ) -> EntityRead | ReadBatchResult:
@@ -176,6 +179,9 @@ class EntityRouter(EntitySplits):
         `refs` (up to 20 refs or {ref, section, aspect, outline, sensitive}): one result per ref, in order, a bad or
         withheld one refusing itself; keys beside it default every ref, an item's own win.
         """
+        if full and (refs is not None or outline or section is not None or aspect is not None):
+            msg = "invalid_argument: full is the whole body of one plain read: send it with a `ref` alone"
+            raise InvalidArgumentError(msg, details={"argument": "full"})
         if refs is not None:
             # An empty value is no default (one notion of absence, once, here); the options default every ref.
             sent = {"ref": ref, "section": section, "aspect": aspect, "outline": outline or None, "sensitive": sensitive}
@@ -202,6 +208,7 @@ class EntityRouter(EntitySplits):
             aspect=aspect,
             installed=self._ontology.installed_plugins(),
             outline=outline,
+            full=full,
             visibility=visibility,
             line_keys=lambda anchor: self._line_keys(anchor, visibility),
         )

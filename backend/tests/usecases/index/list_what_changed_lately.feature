@@ -46,3 +46,22 @@ Feature: List what changed lately
       """
     Then the server status is "200"
     And the result field "items.*.ref" is "project/7"
+
+  Scenario: One day, or a range of days, narrows the list by when each was last written
+    When the owner's browser asks for "graph_recent" over the server's API:
+      """
+      {"since": "2000-01-01", "until": "2000-12-31"}
+      """
+    Then the server status is "200"
+    And the result field "items.*.ref" is ""
+    When the owner's browser asks for "graph_recent" over the server's API:
+      """
+      {"since": "2000-01-01", "type": "project"}
+      """
+    Then the server status is "200"
+    And the result field "items.*.ref" is "project/7"
+    When the owner's browser asks for "graph_recent" over the server's API:
+      """
+      {"since": "next tuesday"}
+      """
+    Then the server status is "400"
