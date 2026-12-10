@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 
 /** A neutral tag: a pressed-in chip, the `#` drawn by the stylesheet. */
 export function Tag({ className, ...props }: React.ComponentProps<"span">) {

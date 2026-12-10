@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isLive, statusShape } from "../src/lib/status";
+import { isLive, statusShape } from "@/shared/lib/status";
 
 const classes = { "class-x": ["state-1", "state-2"], "class-y": ["state-3"] };
 const today = new Date(2026, 11, 10);

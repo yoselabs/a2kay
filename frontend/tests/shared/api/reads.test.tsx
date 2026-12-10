@@ -14,8 +14,8 @@ import {
   useProblems,
   useRecent,
   useSearch,
-} from "../src/api/reads";
-import { sample } from "./contract";
+} from "@/shared/api/reads";
+import { sample } from "../../contract";
 
 const answer = (body: unknown) =>
   vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body)));

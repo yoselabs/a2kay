@@ -1,8 +1,8 @@
-import { Status } from "@/components/status";
-import { Tag } from "@/components/ui/tag";
 import type { UiField } from "@/gen/types.gen";
-import { statusShape } from "@/lib/status";
-import { formatDuration, parseWhen, relativeDay } from "@/lib/time";
+import { statusShape } from "@/shared/lib/status";
+import { formatDuration, parseWhen, relativeDay } from "@/shared/lib/time";
+import { Tag } from "@/shared/ui/tag";
+import { Status } from "./status";
 
 /** What a status shape needs beyond the field: the queue's waiting class and the item's due date (both read from the ontology and the item). */
 export interface StatusContext {

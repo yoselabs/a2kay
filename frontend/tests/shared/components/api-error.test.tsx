@@ -7,8 +7,8 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ApiError } from "../src/api/client";
-import { ApiErrorView, RouteError, RouteNotFound } from "../src/components/api-error";
+import { ApiError } from "@/shared/api/client";
+import { ApiErrorView, RouteError, RouteNotFound } from "@/shared/components/api-error";
 
 afterEach(cleanup);
 

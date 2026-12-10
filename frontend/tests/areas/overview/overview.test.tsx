@@ -1,14 +1,14 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
-import type { ActivityResult, PageRecentRow, ProblemsDigest } from "../../src/gen/types.gen";
-import { kindBucket } from "../../src/lib/kind";
-import { isoDay } from "../../src/lib/pulse";
-import { sample } from "../contract";
-import { Server } from "../steps/server";
-import { freshBrowser, World } from "../steps/world";
+import { isoDay } from "@/areas/overview/lib/pulse";
+import type { ActivityResult, PageRecentRow, ProblemsDigest } from "@/gen/types.gen";
+import { kindBucket } from "@/shared/lib/kind";
+import { sample } from "../../contract";
+import { Server } from "../../steps/server";
+import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/features/overview.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/overview/overview.feature"); // relative to frontend/, vitest's cwd
 
 const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
 const region = (name: string) => screen.findByRole("region", { name });

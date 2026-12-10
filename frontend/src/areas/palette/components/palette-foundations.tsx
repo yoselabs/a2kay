@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { KindPill, Stamp } from "@/components/stamp";
-import { STATUS_PRESETS, Status } from "@/components/status";
-import { Cap, Tile } from "@/components/ui/surface";
-import { statusShape } from "@/lib/status";
-import { useTheme } from "@/lib/theme";
+import { KindPill, Stamp } from "@/shared/components/stamp";
+import { STATUS_PRESETS, Status } from "@/shared/components/status";
+import { statusShape } from "@/shared/lib/status";
+import { useTheme } from "@/shared/lib/theme";
+import { Cap, Tile } from "@/shared/ui/surface";
 import { Example, Section } from "./section";
 
 const TOKENS = [

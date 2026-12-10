@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { ApiError } from "./api/client";
+import { ApiError } from "@/shared/api/client";
 import { router } from "./router";
 
 // A refusal the server typed (locked, not found, a bad request) is its answer: asking again will not change it, and the

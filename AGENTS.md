@@ -4,7 +4,7 @@ The one instructions file: there is no CLAUDE.md. Design docs live under `docs/`
 
 **Layout** (shelf ADR 0034): two code bases, each in its own folder, and the root holds only what is repo-wide.
 `backend/` is the Python stack (`pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`, `evals/`, `tools/contract`,
-`tools/shipped_kind_history`); `frontend/` is the web UI (a React app built by Vite, `package.json`, its build committed in `frontend/dist/`, ADR 0098). The root keeps
+`tools/shipped_kind_history`); `frontend/` is the web UI (a React app built by Vite, `package.json`, its build committed in `frontend/dist/`, ADR 0098; `src/` is `areas/`, `shared/`, `app/`, ADR 0099). The root keeps
 `justfile`, `.config/` (tool config, ADR 0035), `blueprint.toml`, `docs/`, `contract/` (the file the two share, ADR 0093),
 `deploy/` (`Dockerfile`, `compose.yml`) and `tools/owner_install` + `packaging/`. In this file and in `docs/`, a bare `src/`,
 `tests/`, `evals/`, `pyproject.toml` or `uv.lock` means the one in `backend/`; `ui/` was renamed `frontend/`. Python commands run from
@@ -376,6 +376,7 @@ What a2kay adds to each lives here, under the file's name. Read a part when its 
 ### architecture.md
 
 - Edit the map and its enforcer config together; plant a forbidden edge, see the gate fail, remove it; record an ADR.
+- Frontend areas (ADR 0099): `frontend/src/areas/<area>/` imports `frontend/src/shared/` and itself, never another area or `app/`; `shared/` never imports an area or `app/`. Enforcer: `frontend/.dependency-cruiser.cjs` (`area-no-area`, `shared-no-areas`, `areas-no-app`), guarded by `frontend/tests/architecture.test.ts`. A thing two areas need moves to `shared/`.
 
 ### issue-tracker.md
 

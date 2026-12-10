@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 
 /** A table lives on a sheet: hairlines, no pills, 36 px cells (37 px rows with the rule). */
 function Table({ className, ...props }: React.ComponentProps<"table">) {

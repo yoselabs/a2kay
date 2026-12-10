@@ -13,7 +13,7 @@ export class World {
     vi.resetModules();
     window.history.replaceState({}, "", path);
     const { render, cleanup } = await import("@testing-library/react");
-    const { App } = await import("../../src/app");
+    const { App } = await import("@/app/app");
     render(<App />);
     this.unmount = cleanup;
     await screen.findByRole("heading", { level: 1 });

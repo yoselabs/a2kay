@@ -1,12 +1,12 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
-import type { FindPage } from "../../src/gen/types.gen";
-import { sample } from "../contract";
-import { Server } from "../steps/server";
-import { freshBrowser, World } from "../steps/world";
+import type { FindPage } from "@/gen/types.gen";
+import { sample } from "../../contract";
+import { Server } from "../../steps/server";
+import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/features/kind-list.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/kind-list/kind-list.feature"); // relative to frontend/, vitest's cwd
 
 const PAGE = 50;
 const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
@@ -116,6 +116,24 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       );
     },
   );
+
+  Scenario("A row shows the values of the summary fields the find returned for it", ({ Given, When, Then }) => {
+    Given(`the server returns each project row with the fields "status" as "active" and "horizon" as "2026-Q2"`, () => {
+      const page = sample("graph_query") as FindPage;
+      const items = (page.items ?? []).map((row) => ({
+        ...row,
+        fields: { status: "active", horizon: "2026-Q2" },
+      }));
+      server.answer("graph_query", { ...page, items });
+    });
+    When(`the owner opens the page "/ui/k/project"`, () => open("/ui/k/project"));
+    Then(`the table row "Acme Rollout" shows "active, 2026-Q2" under the columns`, () =>
+      waitFor(() => {
+        const cells = [...rowOf("Acme Rollout").row.querySelectorAll("td")].slice(1, 3).map(text);
+        expect(cells).toEqual(["active", "2026-Q2"]);
+      }),
+    );
+  });
 
   ScenarioOutline("The page asks for the kind newest first, a page at a time", ({ When, Then }, vars) => {
     When(`the owner opens the page "/ui/k/<kind>"`, () => open(`/ui/k/${vars.kind}`));

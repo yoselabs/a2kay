@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect } from "vitest";
 import { freshBrowser, World } from "../steps/world";
 
-const feature = await loadFeature("tests/features/page-shell.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/app/page-shell.feature"); // relative to frontend/, vitest's cwd
 
 const bar = () => within(screen.getByRole("navigation", { name: "Pages" }));
 const searchBox = () => screen.getByRole("searchbox", { name: "Search the vault" });

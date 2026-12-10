@@ -135,7 +135,7 @@ function inside(held: number, body: Body) {
       title,
       type: decision ? "decision" : "task",
       when: "2026-01-19T08:00:00Z",
-      summary: decision ? "accepted" : "due tomorrow",
+      fields: decision ? { date: "2026-01-19", status: "accepted" } : { due: "2026-01-21" },
     };
   });
   const decisions = Math.ceil(held / 2);

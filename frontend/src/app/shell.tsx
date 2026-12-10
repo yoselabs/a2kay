@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { Input } from "@/components/ui/input";
+import { Input } from "@/shared/ui/input";
+import { ThemeToggle } from "./theme-toggle";
+import "./shell.css";
 
 /** A field that takes typed text: a `/` pressed in one is a character, not the shortcut. */
 function takesText(target: EventTarget | null): boolean {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindBucket, stampLetters } from "../src/lib/kind";
+import { kindBucket, stampLetters } from "@/shared/lib/kind";
 
 it("a kind always lands on the same bucket", () => {
   expect(kindBucket("kind-a")).toBe(kindBucket("kind-a"));

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { LinkRow, UiKind } from "../src/gen/types.gen";
-import { asRef, incomingGroups, kindOf, outGroups, refsOf } from "../src/lib/entity-links";
+import { asRef, incomingGroups, kindOf, outGroups, refsOf } from "@/areas/entity/lib/entity-links";
+import type { LinkRow, UiKind } from "@/gen/types.gen";
 
 const kind = (over: Partial<UiKind>): UiKind => ({ name: "kind-a", ...over });
 const one = { name: "owner", type: "link", link_to: ["kind-b"] };

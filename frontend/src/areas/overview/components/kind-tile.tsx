@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { Stamp } from "@/components/stamp";
-import type { KindTile } from "@/lib/tiles";
-import { relativeDay } from "@/lib/time";
+import { Stamp } from "@/shared/components/stamp";
+import { relativeDay } from "@/shared/lib/time";
+import type { KindTile } from "../lib/tiles";
 
 const COUNT = new Intl.NumberFormat("en-US");
 

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isoDay, pulseGrid } from "../src/lib/pulse";
+import { isoDay, pulseGrid } from "@/areas/overview/lib/pulse";
 
 const today = new Date(2026, 0, 15); // a Thursday
 

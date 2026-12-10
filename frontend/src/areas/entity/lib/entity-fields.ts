@@ -1,6 +1,6 @@
-import { isEmptyValue } from "@/components/field-value";
 import type { UiField, UiKind } from "@/gen/types.gen";
-import { formatDuration, relativeDay } from "@/lib/time";
+import { isEmptyValue } from "@/shared/components/field-value";
+import { formatDuration, relativeDay } from "@/shared/lib/time";
 
 /** What a kind's `ui` block says about drawing one of its entities (design section 2). Every key is optional in the ontology. */
 export interface UiHints {

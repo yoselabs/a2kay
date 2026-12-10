@@ -3,10 +3,10 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as v from "valibot";
 import { afterEach, expect, it, vi } from "vitest";
-import { ApiError, apiGet } from "../src/api/client";
-import { useOntologyUi } from "../src/api/ontology";
-import { vOntologyUiResponse } from "../src/gen/valibot.gen";
-import { sample } from "./contract";
+import { vOntologyUiResponse } from "@/gen/valibot.gen";
+import { ApiError, apiGet } from "@/shared/api/client";
+import { useOntologyUi } from "@/shared/api/ontology";
+import { sample } from "../../contract";
 
 const answer = (body: unknown, status = 200) =>
   vi.fn(async (_url: string) => new Response(JSON.stringify(body), { status }));

@@ -1,13 +1,13 @@
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { FieldValue } from "@/components/field-value";
-import { Stamp } from "@/components/stamp";
-import { Status } from "@/components/status";
-import { Button } from "@/components/ui/button";
-import { Sheet } from "@/components/ui/surface";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { EntityRow, UiField, UiKind } from "@/gen/types.gen";
-import { relativeDay } from "@/lib/time";
+import { FieldValue } from "@/shared/components/field-value";
+import { Stamp } from "@/shared/components/stamp";
+import { Status } from "@/shared/components/status";
+import { relativeDay } from "@/shared/lib/time";
+import { Button } from "@/shared/ui/button";
+import { Sheet } from "@/shared/ui/surface";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 
 /** A row is 36 px of cell and 1 px of rule (index.css, `.sheet td`): the virtualiser needs the number, the stylesheet keeps it true. */
 const ROW = 37;

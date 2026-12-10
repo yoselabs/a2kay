@@ -1,8 +1,8 @@
 import type { Token } from "marked";
 import type { LinkRow, UiKind } from "@/gen/types.gen";
-import { humanise, orderedFields } from "@/lib/entity-fields";
-import { kindOf, refsOf } from "@/lib/entity-links";
-import { parseMarkdown, type Wikilink, wikilinksIn } from "@/lib/markdown";
+import { parseMarkdown, type Wikilink, wikilinksIn } from "@/shared/lib/markdown";
+import { humanise, orderedFields } from "./entity-fields";
+import { kindOf, refsOf } from "./entity-links";
 
 /** What a body's `[[...]]` stands for: the entity it names (`ref` null: the link waits for its target), how to call it, and why it is here. */
 interface Mention {

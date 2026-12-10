@@ -1,15 +1,16 @@
-import { ApiError } from "@/api/client";
-import { useOntologyUi } from "@/api/ontology";
-import { useActivity, useInstanceInfo, useRecent } from "@/api/reads";
-import { ApiErrorView } from "@/components/api-error";
-import { Block } from "@/components/block";
-import { KindTiles } from "@/components/kind-tile";
-import { ProblemBanner, ProblemsSection } from "@/components/problems-block";
-import { PulseStrip } from "@/components/pulse-strip";
-import { RecentTable } from "@/components/recent-table";
-import { Tile } from "@/components/ui/surface";
-import { kindTiles } from "@/lib/tiles";
-import { relativeTime } from "@/lib/time";
+import { ApiError } from "@/shared/api/client";
+import { useOntologyUi } from "@/shared/api/ontology";
+import { useActivity, useInstanceInfo, useRecent } from "@/shared/api/reads";
+import { ApiErrorView } from "@/shared/components/api-error";
+import { Block } from "@/shared/components/block";
+import { relativeTime } from "@/shared/lib/time";
+import { Tile } from "@/shared/ui/surface";
+import { KindTiles } from "./components/kind-tile";
+import { ProblemBanner, ProblemsSection } from "./components/problems-block";
+import { PulseStrip } from "./components/pulse-strip";
+import { RecentTable } from "./components/recent-table";
+import { kindTiles } from "./lib/tiles";
+import "./overview.css";
 
 const RECENT = 10;
 const COUNT = new Intl.NumberFormat("en-US");

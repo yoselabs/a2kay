@@ -1,7 +1,7 @@
 import type { ErrorComponentProps } from "@tanstack/react-router";
-import { ApiError } from "@/api/client";
-import { Button } from "@/components/ui/button";
-import { Tile } from "@/components/ui/surface";
+import { ApiError } from "@/shared/api/client";
+import { Button } from "@/shared/ui/button";
+import { Tile } from "@/shared/ui/surface";
 
 type Heading = "h1" | "h2" | "h3";
 

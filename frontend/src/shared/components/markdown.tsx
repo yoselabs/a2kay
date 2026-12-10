@@ -1,6 +1,6 @@
 import type { Token, Tokens } from "marked";
 import type { ReactNode } from "react";
-import { decodeEntities, isList, parseMarkdown, parseWikilink, safeHref, type Wikilink } from "@/lib/markdown";
+import { decodeEntities, isList, parseMarkdown, parseWikilink, safeHref, type Wikilink } from "@/shared/lib/markdown";
 
 /** How a wikilink is drawn. The page that knows the entity's links supplies it; with none, the link is its name as text. */
 export type WikilinkRenderer = (link: Wikilink) => ReactNode;

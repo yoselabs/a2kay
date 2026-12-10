@@ -1,12 +1,13 @@
 import { Link, useParams } from "@tanstack/react-router";
-import { ApiError } from "@/api/client";
-import { useOntologyUi } from "@/api/ontology";
-import { useFindPages } from "@/api/reads";
-import { ApiErrorView } from "@/components/api-error";
-import { Block } from "@/components/block";
-import { EntityTable } from "@/components/entity-table";
-import { Tile } from "@/components/ui/surface";
 import type { UiKind } from "@/gen/types.gen";
+import { ApiError } from "@/shared/api/client";
+import { useOntologyUi } from "@/shared/api/ontology";
+import { useFindPages } from "@/shared/api/reads";
+import { ApiErrorView } from "@/shared/components/api-error";
+import { Block } from "@/shared/components/block";
+import { Tile } from "@/shared/ui/surface";
+import { EntityTable } from "./components/entity-table";
+import "./kind-list.css";
 
 const PAGE = 50;
 const COUNT = new Intl.NumberFormat("en-US");

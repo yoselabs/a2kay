@@ -1,13 +1,13 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
-import type { UiModel } from "../../src/gen/types.gen";
-import { sample } from "../contract";
-import { FIXTURES, holding } from "../steps/entity";
-import { Server } from "../steps/server";
-import { freshBrowser, World } from "../steps/world";
+import type { OntologyUiResponse, UiModel } from "@/gen/types.gen";
+import { sample } from "../../contract";
+import { FIXTURES, holding } from "../../steps/entity";
+import { Server } from "../../steps/server";
+import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/features/entity.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/entity/entity.feature"); // relative to frontend/, vitest's cwd
 
 const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
 const all = (selector: string, root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>(selector)];
@@ -451,6 +451,13 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
           }),
         ),
       );
+      And("the contents find asked for the summary fields of every kind in the ontology", () => {
+        const wanted = [
+          ...new Set(((sample("ontology_ui") as OntologyUiResponse).kinds ?? []).flatMap((k) => k.summary ?? [])),
+        ];
+        expect(wanted.length).toBeGreaterThan(0);
+        expect(asked("graph_query").find((b) => b.parent === vars.ref)?.fields).toEqual(wanted);
+      });
       And(`the contents table columns read "Title, Kind, Summary, Written"`, () =>
         waitFor(() =>
           expect(within(contents()).getAllByRole("columnheader").map(text).join(", ")).toBe(

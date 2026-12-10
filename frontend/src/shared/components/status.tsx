@@ -1,5 +1,5 @@
-import type { Shape } from "@/lib/status";
-import { cn } from "@/lib/utils";
+import type { Shape } from "@/shared/lib/status";
+import { cn } from "@/shared/lib/utils";
 
 /** A shape (dot, half, diamond, ring) so colour is never the only signal, and a free label; the label stays ink. */
 const SHAPE_CLASS: Record<Shape, string> = { ok: "s-ok", warn: "s-warn", bad: "s-bad", idle: "s-idle" };

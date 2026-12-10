@@ -19,6 +19,11 @@ Feature: A kind's list page shows its entities, newest first, a page at a time
       | project  | Title, status, horizon, part_of, When    |
       | decision | Title, date, status, decided_by, When    |
 
+  Scenario: A row shows the values of the summary fields the find returned for it
+    Given the server returns each project row with the fields "status" as "active" and "horizon" as "2026-Q2"
+    When the owner opens the page "/ui/k/project"
+    Then the table row "Acme Rollout" shows "active, 2026-Q2" under the columns
+
   Scenario Outline: The page asks for the kind newest first, a page at a time
     When the owner opens the page "/ui/k/<kind>"
     Then the page asked for the kind "<kind>" newest first, 50 at a time with "<fields>"

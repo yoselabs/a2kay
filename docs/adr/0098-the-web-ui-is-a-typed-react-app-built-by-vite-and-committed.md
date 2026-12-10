@@ -44,7 +44,7 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
    attention list as one page, replacing the separate Board and Triage views). The graph (with its play button) comes
    after the core. The map page is dropped. Desktop first; a narrow layout comes later. The Overview tiles and the entity
    breadcrumb link to a small fourth route, a kind list at `/ui/k/<kind>`. Page designs: `docs/design/web-ui/core-pages-2026-12.md`.
-8. **UI behaviour is tested as scenarios.** `.feature` files under `frontend/tests/` run through vitest-cucumber on
+8. **UI behaviour is tested as scenarios.** `.feature` files under `frontend/tests/areas/` and `frontend/tests/app/` run through vitest-cucumber on
    happy-dom inside `just check`, tests first, at the highest level that observes the behaviour (the rule of ADR 0047).
    A real browser runs a few smoke checks outside the gate, as the evals do for models.
 9. **Browser security** (item 7 of ADR 0078) is the shelf's `asgi-gate` `BrowserGuard`, not a local module.
@@ -73,7 +73,7 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
   route, and the `/e/<kind>/<id>` redirect lands on `/ui/e/<kind>/<id>` (ADR 0089 amended). Vite `base` is `/ui/`. The build is flat (`index.html`, `app.js`,
   `index.css`, no sub-folder), which `ui_static` and `tests/packaging/test_wheel_ui.py` rely on. zustand and valibot join with
   the first code that uses them (zustand holds the theme); pnpm stays at 10.32.1.
-- 2026-12-10: scenario harness (a2kay-lsdg.3) is `@amiceli/vitest-cucumber` 8.0.1: features in `frontend/tests/features/`, shared steps in
+- 2026-12-10: scenario harness (a2kay-lsdg.3) is `@amiceli/vitest-cucumber` 8.0.1: features in `frontend/tests/areas/<area>/` (ADR 0099), shared steps in
   `frontend/tests/steps/`, phrases in `frontend/tests/STEPS.md`. The library matches a step by keyword type, so shared steps are registered with `Step`.
 - 2026-12-10: contract generator (a2kay-lsdg.2) is `@hey-api/openapi-ts` 0.99.0 (TypeScript types and valibot schemas, no SDK), in `frontend/gen/` on its own
   TypeScript 5.9.3, writing `frontend/src/gen/`; it replaces openapi-typescript and `api.d.ts`. `contract/openapi.json` is made lean in

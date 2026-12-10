@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import type { HealthResult, ProblemsDigest } from "../src/gen/types.gen";
-import { pipelineRows, serverRows, severityShape, troubled, vaultRows } from "../src/lib/problems";
-import { sample } from "./contract";
+import { pipelineRows, serverRows, severityShape, troubled, vaultRows } from "@/areas/overview/lib/problems";
+import type { HealthResult, ProblemsDigest } from "@/gen/types.gen";
+import { sample } from "../../contract";
 
 const digest = sample("admin_problems") as ProblemsDigest;
 const health = sample("admin_health") as HealthResult;

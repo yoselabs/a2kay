@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dayDiff, formatDuration, parseWhen, relativeDay, relativeTime } from "../src/lib/time";
+import { dayDiff, formatDuration, parseWhen, relativeDay, relativeTime } from "@/shared/lib/time";
 
 const NOW = new Date(2026, 11, 10, 15, 30); // 10 Dec 2026, local afternoon
 

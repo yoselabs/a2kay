@@ -1,7 +1,7 @@
-import { FieldValue } from "@/components/field-value";
-import { Markdown } from "@/components/markdown";
-import { Sheet, Tile } from "@/components/ui/surface";
 import type { UiField } from "@/gen/types.gen";
+import { FieldValue } from "@/shared/components/field-value";
+import { Markdown } from "@/shared/components/markdown";
+import { Sheet, Tile } from "@/shared/ui/surface";
 import { DEMO_NOW } from "./palette-foundations";
 import { Example, Section } from "./section";
 

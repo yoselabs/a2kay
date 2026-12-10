@@ -1,10 +1,10 @@
-import { MarkdownBlock, type WikilinkRenderer } from "@/components/markdown";
-import { Stamp } from "@/components/stamp";
-import { Status } from "@/components/status";
-import { Tile } from "@/components/ui/surface";
 import type { EntityRead, UiKind } from "@/gen/types.gen";
-import { type BodyBlock, bodyBlocks, type MarginRow, mentionResolver } from "@/lib/entity-body";
-import { relativeTime } from "@/lib/time";
+import { MarkdownBlock, type WikilinkRenderer } from "@/shared/components/markdown";
+import { Stamp } from "@/shared/components/stamp";
+import { Status } from "@/shared/components/status";
+import { relativeTime } from "@/shared/lib/time";
+import { Tile } from "@/shared/ui/surface";
+import { type BodyBlock, bodyBlocks, type MarginRow, mentionResolver } from "../lib/entity-body";
 
 const WRITTEN = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 

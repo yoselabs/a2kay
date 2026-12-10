@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { FieldValue, isEmptyValue } from "../src/components/field-value";
-import type { UiField } from "../src/gen/types.gen";
+import type { UiField } from "@/gen/types.gen";
+import { FieldValue, isEmptyValue } from "@/shared/components/field-value";
 
 afterEach(cleanup);
 const NOW = new Date(2026, 11, 10, 9, 0);

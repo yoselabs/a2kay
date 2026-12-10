@@ -1,10 +1,10 @@
 import { Fragment, type ReactNode } from "react";
-import { FieldValue } from "@/components/field-value";
-import { KindPill, Stamp } from "@/components/stamp";
-import { Tile } from "@/components/ui/surface";
 import type { EntityRead, UiKind } from "@/gen/types.gen";
-import { type FieldRow, fieldRows, statusContext, statusField, summaryLine } from "@/lib/entity-fields";
-import { kindOf } from "@/lib/entity-links";
+import { FieldValue } from "@/shared/components/field-value";
+import { KindPill, Stamp } from "@/shared/components/stamp";
+import { Tile } from "@/shared/ui/surface";
+import { type FieldRow, fieldRows, statusContext, statusField, summaryLine } from "../lib/entity-fields";
+import { kindOf } from "../lib/entity-links";
 
 /** How private the entity is, as a chip with a lock drawn by the stylesheet. */
 function Lock({ level }: { level: string }) {

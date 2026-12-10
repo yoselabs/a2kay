@@ -1,20 +1,33 @@
-import { useFindPages } from "@/api/reads";
-import { Block, mapped } from "@/components/block";
-import { Stamp } from "@/components/stamp";
-import { Status } from "@/components/status";
-import { Button } from "@/components/ui/button";
-import { Sheet, Tile } from "@/components/ui/surface";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { EntityRead, EntityRow } from "@/gen/types.gen";
-import { kindOf } from "@/lib/entity-links";
-import { relativeDay } from "@/lib/time";
+import type { EntityRead, EntityRow, UiKind } from "@/gen/types.gen";
+import { useFindPages } from "@/shared/api/reads";
+import { Block, mapped } from "@/shared/components/block";
+import { Stamp } from "@/shared/components/stamp";
+import { Status } from "@/shared/components/status";
+import { relativeDay } from "@/shared/lib/time";
+import { Button } from "@/shared/ui/button";
+import { Sheet, Tile } from "@/shared/ui/surface";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { summaryLine } from "../lib/entity-fields";
+import { kindOf } from "../lib/entity-links";
 
 const PAGE = 20;
 const COUNT = new Intl.NumberFormat("en-US");
 
-/** The entities inside a container, newest write first, a page at a time, with how many of each kind there are. */
-export function Contains({ entity, now }: { entity: EntityRead; now: Date }) {
-  const pages = useFindPages({ parent: entity.ref, order: "-when", limit: PAGE, counts: ["type"] });
+/** Every kind's `summary` field names, each once, in ontology order: the columns one find asks for when its rows are of mixed kinds (ADR 0082). */
+const summaryFields = (kinds: UiKind[]): string[] => [...new Set(kinds.flatMap((kind) => kind.summary ?? []))];
+
+/**
+ * The entities inside a container, newest write first, a page at a time, with how many of each kind there are. The one
+ * find asks for the summary columns of every kind; a row's Summary cell is its own kind's summary fields read from `fields`.
+ */
+export function Contains({ entity, kinds, now }: { entity: EntityRead; kinds: UiKind[]; now: Date }) {
+  const pages = useFindPages({
+    parent: entity.ref,
+    order: "-when",
+    limit: PAGE,
+    counts: ["type"],
+    fields: summaryFields(kinds),
+  });
   return (
     <section aria-label="Contains">
       <Block query={mapped(pages, (data) => data.pages)} label="Contains" lines={4}>
@@ -72,7 +85,13 @@ export function Contains({ entity, now }: { entity: EntityRead; now: Date }) {
                                     </a>
                                   </TableCell>
                                   <TableCell className="kd">{name}</TableCell>
-                                  <TableCell className="kd">{row.summary}</TableCell>
+                                  <TableCell className="kd">
+                                    {summaryLine(
+                                      kinds.find((candidate) => candidate.name === name),
+                                      row.fields ?? {},
+                                      now,
+                                    )}
+                                  </TableCell>
                                   <TableCell numeric className="dt">
                                     {row.when ? (
                                       <time dateTime={row.when} title={row.when}>

@@ -116,7 +116,7 @@ export const vCountAt = v.object({
  * An exact supported next call, rendered from one typed machine contract.
  */
 export const vDiscoveryCall = v.object({
-    args: v.optional(v.object({})),
+    args: v.optional(v.record(v.string(), v.union([v.string(), v.array(v.string())]))),
     tool: v.optional(v.literal('intro'), 'intro')
 });
 
@@ -572,7 +572,7 @@ export const vEntityRow = v.object({
     alias: v.nullish(v.string(), null),
     children: v.nullish(v.pipe(v.number(), v.integer()), null),
     derived_from: v.nullish(v.string(), null),
-    fields: v.nullish(v.object({}), null),
+    fields: v.nullish(v.record(v.string(), v.union([v.string(), v.array(v.string())])), null),
     handle: v.nullish(v.string(), null),
     hits: v.nullish(v.pipe(v.number(), v.integer()), null),
     id: v.optional(v.string(), ''),

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { App } from "../src/app";
-import { useTheme } from "../src/lib/theme";
+import { App } from "@/app/app";
+import { useTheme } from "@/shared/lib/theme";
 
 beforeEach(() => {
   localStorage.clear();

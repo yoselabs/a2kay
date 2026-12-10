@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useDoctor, useHealth, useProblems } from "@/api/reads";
-import { Block, both } from "@/components/block";
-import { Status } from "@/components/status";
-import { Cap, Tile } from "@/components/ui/surface";
-import { type ProblemRow, pipelineRows, serverRows, severityShape, troubled, vaultRows } from "@/lib/problems";
+import { useDoctor, useHealth, useProblems } from "@/shared/api/reads";
+import { Block, both } from "@/shared/components/block";
+import { Status } from "@/shared/components/status";
+import { Cap, Tile } from "@/shared/ui/surface";
+import { type ProblemRow, pipelineRows, serverRows, severityShape, troubled, vaultRows } from "../lib/problems";
 
 const SHOWN = 10;
 

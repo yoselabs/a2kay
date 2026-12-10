@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Badges, Buttons, Cards, Inputs, Tables, TabsDemo, Tooltips } from "./palette-components";
-import { FieldValues, MarkdownSample } from "./palette-fields";
-import { Colour, Depth, KindAccent, Spacing, StatusSection, TypeScale } from "./palette-foundations";
-import { BoardColumn, EmptyState, EntityHeader, ErrorViews, Loading } from "./palette-patterns";
+import { Badges, Buttons, Cards, Inputs, Tables, TabsDemo, Tooltips } from "./components/palette-components";
+import { FieldValues, MarkdownSample } from "./components/palette-fields";
+import { Colour, Depth, KindAccent, Spacing, StatusSection, TypeScale } from "./components/palette-foundations";
+import { BoardColumn, EmptyState, EntityHeader, ErrorViews, Loading } from "./components/palette-patterns";
+import "./palette.css";
 
 const NAV = [
   ["colour", "Colour"],

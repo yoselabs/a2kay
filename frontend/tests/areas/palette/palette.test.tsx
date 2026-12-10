@@ -1,10 +1,10 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { screen, within } from "@testing-library/react";
 import { expect } from "vitest";
-import "../steps/theme";
-import { freshBrowser, World } from "../steps/world";
+import "../../steps/theme";
+import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/features/palette.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/palette/palette.feature"); // relative to frontend/, vitest's cwd
 
 const nameOf = (kind: string): HTMLElement => {
   const name = screen.getAllByText(kind).find((el) => el.classList.contains("kind"));

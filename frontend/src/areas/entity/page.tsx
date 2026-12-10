@@ -1,19 +1,20 @@
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { ApiError } from "@/api/client";
-import { useOntologyUi } from "@/api/ontology";
-import { useEntity } from "@/api/reads";
-import { ApiErrorView } from "@/components/api-error";
-import { EntityBody } from "@/components/entity-body";
-import { Contains } from "@/components/entity-contains";
-import { EntityFooter, EntityHeader } from "@/components/entity-header";
-import { LinkedFrom, LinksOut } from "@/components/entity-links";
-import { KindPill, Stamp } from "@/components/stamp";
-import { Status } from "@/components/status";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Tile } from "@/components/ui/surface";
 import type { EntityRead, RefTitle, UiKind } from "@/gen/types.gen";
-import { outGroups } from "@/lib/entity-links";
+import { ApiError } from "@/shared/api/client";
+import { useOntologyUi } from "@/shared/api/ontology";
+import { useEntity } from "@/shared/api/reads";
+import { ApiErrorView } from "@/shared/components/api-error";
+import { KindPill, Stamp } from "@/shared/components/stamp";
+import { Status } from "@/shared/components/status";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { Tile } from "@/shared/ui/surface";
+import { EntityBody } from "./components/entity-body";
+import { Contains } from "./components/entity-contains";
+import { EntityFooter, EntityHeader } from "./components/entity-header";
+import { LinkedFrom, LinksOut } from "./components/entity-links";
+import { outGroups } from "./lib/entity-links";
+import "./entity.css";
 
 /** `kind / ancestors, root first / this one`: the kind is a link to its list, each ancestor to its page. */
 function Crumbs({ kind, ancestors, current }: { kind: string; ancestors: RefTitle[]; current: string }) {
@@ -71,7 +72,7 @@ function Loaded({ entity, kinds, now }: { entity: EntityRead; kinds: UiKind[]; n
         <LinksOut groups={outGroups(kind, entity.fields ?? {}, entity.links ?? [])} cut={entity.links_cut ?? 0} />
         <LinkedFrom entity={entity} kind={kind} />
       </div>
-      {kind?.shape === "container" ? <Contains entity={entity} now={now} /> : null}
+      {kind?.shape === "container" ? <Contains entity={entity} kinds={kinds} now={now} /> : null}
       <EntityFooter entity={entity} />
     </>
   );

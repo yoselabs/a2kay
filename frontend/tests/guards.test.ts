@@ -23,7 +23,7 @@ const files = (readdirSync(src, { recursive: true, encoding: "utf8" }) as string
 const read = (name: string) => readFileSync(src + name, "utf8");
 
 test("the guard has files to guard", () => {
-  expect(files).toContain("app.tsx");
+  expect(files).toContain("app/app.tsx");
 });
 
 test.each(files)("a file has no way to put markup in the page: %s", (file) => {

@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import type { UiKind } from "../src/gen/types.gen";
 import {
   fieldRows,
   humanise,
@@ -8,7 +7,8 @@ import {
   statusField,
   summaryLine,
   uiHints,
-} from "../src/lib/entity-fields";
+} from "@/areas/entity/lib/entity-fields";
+import type { UiKind } from "@/gen/types.gen";
 
 const NOW = new Date(2026, 0, 20, 12);
 const kind = (fields: UiKind["fields"], ui: UiKind["ui"] = null, summary: string[] = []): UiKind => ({

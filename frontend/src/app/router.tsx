@@ -1,12 +1,12 @@
 import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
-import { RouteError, RouteNotFound } from "@/components/api-error";
-import { Shell } from "@/components/shell";
-import { Tile } from "@/components/ui/surface";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { EntityPage } from "./pages/entity";
-import { KindListPage } from "./pages/kind-list";
-import { OverviewPage } from "./pages/overview";
-import { PalettePage } from "./pages/palette";
+import { EntityPage } from "@/areas/entity/page";
+import { KindListPage } from "@/areas/kind-list/page";
+import { OverviewPage } from "@/areas/overview/page";
+import { PalettePage } from "@/areas/palette/page";
+import { RouteError, RouteNotFound } from "@/shared/components/api-error";
+import { Tile } from "@/shared/ui/surface";
+import { TooltipProvider } from "@/shared/ui/tooltip";
+import { Shell } from "./shell";
 
 const rootRoute = createRootRoute({
   component: () => (

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { kindBucket } from "@/lib/kind";
-import { type PulseDay, pulseGrid } from "@/lib/pulse";
-import { cn } from "@/lib/utils";
+import { kindBucket } from "@/shared/lib/kind";
+import { cn } from "@/shared/lib/utils";
+import { type PulseDay, pulseGrid } from "../lib/pulse";
 
 const HINT = "Hover or focus a square for that day's writes";
 const describe = (day: PulseDay) => `${day.date}: ${day.counts.map(([kind, n]) => `${kind} ${n}`).join(", ")}`;

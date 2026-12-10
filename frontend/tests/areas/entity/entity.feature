@@ -289,6 +289,7 @@ Feature: The Entity page shows one entity: who it is, its fields, its text with 
     And the server holds 2 entities inside the entity
     When the owner opens the page "/ui/e/<ref>"
     Then the page asked for the contents of "<ref>" newest first, 20 at a time
+    And the contents find asked for the summary fields of every kind in the ontology
     And the contents table columns read "Title, Kind, Summary, Written"
     And the contents count line reads "decision 1 · task 1"
 
@@ -304,8 +305,8 @@ Feature: The Entity page shows one entity: who it is, its fields, its text with 
 
     Examples:
       | title              | cells                          |
-      | Use one manifest   | decision / accepted / yesterday |
-      | Draft the schedule | task / due tomorrow / yesterday          |
+      | Use one manifest   | decision / yesterday · accepted / yesterday |
+      | Draft the schedule | task / tomorrow / yesterday          |
 
   Scenario Outline: A long container pages by the cursor
     Given the server holds 45 entities inside the entity

@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 
 /** The fired slab: a lit top edge, a darker foot. */
 function Tile({ className, ...props }: React.ComponentProps<"section">) {

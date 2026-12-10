@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { UiKind } from "../src/gen/types.gen";
-import { kindTiles } from "../src/lib/tiles";
+import { kindTiles } from "@/areas/overview/lib/tiles";
+import type { UiKind } from "@/gen/types.gen";
 
 // Names are fictional: the tiles are derived from whatever the ontology says (ADR 0082).
 const kind = (name: string, group: string | undefined, extra: Partial<UiKind> = {}): UiKind => ({

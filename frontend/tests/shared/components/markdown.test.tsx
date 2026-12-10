@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { Markdown, MarkdownBlock } from "../src/components/markdown";
-import { parseMarkdown, parseWikilink, safeHref, wikilinksIn } from "../src/lib/markdown";
+import { Markdown, MarkdownBlock } from "@/shared/components/markdown";
+import { parseMarkdown, parseWikilink, safeHref, wikilinksIn } from "@/shared/lib/markdown";
 
 afterEach(cleanup);
 const html = (source: string, wikilink?: Parameters<typeof Markdown>[0]["wikilink"]) =>

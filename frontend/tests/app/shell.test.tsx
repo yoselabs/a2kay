@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { App } from "../src/app";
+import { App } from "@/app/app";
 
 beforeEach(() => window.history.replaceState({}, "", "/ui/palette"));
 afterEach(cleanup);

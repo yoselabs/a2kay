@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import type { LinkRow, UiKind } from "../src/gen/types.gen";
-import { bodyBlocks, mentionResolver } from "../src/lib/entity-body";
-import { parseWikilink } from "../src/lib/markdown";
+import { bodyBlocks, mentionResolver } from "@/areas/entity/lib/entity-body";
+import type { LinkRow, UiKind } from "@/gen/types.gen";
+import { parseWikilink } from "@/shared/lib/markdown";
 
 const kind: UiKind = { name: "kind-a", fields: [{ name: "boss", type: "link" }] };
 const row = (text: string, ref: string | null, over: Partial<LinkRow> = {}): LinkRow => ({

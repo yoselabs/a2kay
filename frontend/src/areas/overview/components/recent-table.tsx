@@ -1,9 +1,9 @@
-import { Stamp } from "@/components/stamp";
-import { Sheet } from "@/components/ui/surface";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { RecentRow } from "@/gen/types.gen";
-import { relativeTime } from "@/lib/time";
-import { cn } from "@/lib/utils";
+import { Stamp } from "@/shared/components/stamp";
+import { relativeTime } from "@/shared/lib/time";
+import { cn } from "@/shared/lib/utils";
+import { Sheet } from "@/shared/ui/surface";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 
 /** The newest writes, one row each: title with its kind stamp, the kind, whether it is new or changed (a filled or an open dot, and the word), and when. */
 export function RecentTable({ items, now }: { items: RecentRow[]; now: Date }) {

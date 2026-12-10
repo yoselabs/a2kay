@@ -1,12 +1,12 @@
-import { ApiError } from "@/api/client";
-import { ApiErrorView } from "@/components/api-error";
-import { KindPill, Stamp } from "@/components/stamp";
-import { Status } from "@/components/status";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Cap, Sheet, Tile } from "@/components/ui/surface";
-import { Tag } from "@/components/ui/tag";
-import type { Shape } from "@/lib/status";
+import { ApiError } from "@/shared/api/client";
+import { ApiErrorView } from "@/shared/components/api-error";
+import { KindPill, Stamp } from "@/shared/components/stamp";
+import { Status } from "@/shared/components/status";
+import type { Shape } from "@/shared/lib/status";
+import { Button } from "@/shared/ui/button";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { Cap, Sheet, Tile } from "@/shared/ui/surface";
+import { Tag } from "@/shared/ui/tag";
 import { Section } from "./section";
 
 export function Loading() {
