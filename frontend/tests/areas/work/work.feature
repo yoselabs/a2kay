@@ -105,11 +105,11 @@ Feature: The Work page shows what waits on the owner and the state of the work a
 
     Examples:
       | title                          | href                    | meta                                      |
-      | Send Acme the revised schedule | /ui/e/task/send-acme    | overdue 2 d, soon, firm, Acme, person/robin-vale |
+      | Send Acme the revised schedule | /ui/e/task/send-acme    | overdue 2 d, soon, firm, Acme, Robin Vale |
       | Confirm the pilot dates        | /ui/e/task/confirm-pilot | due tomorrow, Fabrikam                   |
 
-  Scenario Outline: A kind with a board and no queue opens the first class listed
-    Given the ontology gives "task" no queue
+  Scenario Outline: A kind with a board and neither a queue nor an open hint opens the first class listed
+    Given the ontology gives "task" no queue and no open hint
     And the ontology lists the classes of "task" as "<classes>"
     When the owner opens the page "/ui/work"
     Then the board lanes read "proposed, open, doing, done, dropped"
@@ -120,6 +120,18 @@ Feature: The Work page shows what waits on the owner and the state of the work a
       | classes    | open     | total | folded   | ftotal |
       | live, done | proposed | 1     | done     | 3            |
       | done, live | done     | 3     | proposed | 1            |
+
+  Scenario Outline: A kind that says which class is open opens on it, whatever the order of its classes
+    Given the ontology lists the classes of "task" as "<classes>"
+    And the ontology says "task" opens on the class "<open class>"
+    When the owner opens the page "/ui/work"
+    Then the lane "<open>" is open and counts <total>
+    And the lane "<folded>" is folded and counts <ftotal>
+
+    Examples:
+      | classes    | open class | open     | total | folded   | ftotal |
+      | done, live | live       | proposed | 1     | done     | 3      |
+      | live, done | done       | done     | 3     | proposed | 1      |
 
   Scenario Outline: More than one board kind makes a switcher, and the choice is kept in the address
     Given the ontology holds <boards> board kinds

@@ -18,26 +18,36 @@ class DashboardStore(StoreBase):
     """Counts and links over the whole graph, from SQL rather than the rows."""
 
     @whole
-    def activity(self, *, since: str, visibility: Visibility) -> Activity:
-        """File entities counted per kind, and by ``when_lo`` per day from ``since`` ("2026-01-01") and per month throughout.
+    def activity(self, *, since: str, today: str, visibility: Visibility) -> Activity:
+        """File entities counted per kind, and by the day of their last write per day from ``since`` ("2026-01-01") and per
+        month throughout.
 
+        A write is the entity's ``updated`` stamp, else its ``created`` (never the kind's own time field: a task's ``due`` is
+        no write). Days are the stamps' own UTC days. A stamp after ``today`` (a clock that ran ahead, a hand-edited file) counts
+        on ``today``: a write is never dropped and never lies in the future. An entity with neither stamp has no write day.
         Three grouped reads of one snapshot: the dashboard's tiles, heatmap and growth, from SQL rather than the rows.
         Derived inline nodes are left out, like the recent list.
         """
         base = "FROM node WHERE derived_from IS NULL AND sensitivity_eff <= ?"
         kinds = dict(self._all(tuple[str, int], f"SELECT type, count(*) {base} GROUP BY type", [visibility.ceiling]))
+        written = (
+            "FROM (SELECT n.type AS type, MIN(substr(COALESCE(u.value, c.value), 1, 10), ?) AS day FROM node n "
+            "LEFT JOIN node_prop u ON u.node_uri = n.uri AND u.key = 'updated' "
+            "LEFT JOIN node_prop c ON c.node_uri = n.uri AND c.key = 'created' "
+            "WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ?) WHERE day IS NOT NULL"
+        )
         days: dict[str, dict[str, int]] = {}
         for day, kind, n in self._all(
             tuple[str, str, int],
-            f"SELECT substr(when_lo, 1, 10), type, count(*) {base} AND when_lo >= ? GROUP BY 1, 2",
-            [visibility.ceiling, f"{since}"],
+            f"SELECT day, type, count(*) {written} AND day >= ? GROUP BY 1, 2",
+            [today, visibility.ceiling, since],
         ):
             days.setdefault(day, {})[kind] = n
         months: dict[str, dict[str, int]] = {}
         for month, kind, n in self._all(
             tuple[str, str, int],
-            f"SELECT substr(when_lo, 1, 7), type, count(*) {base} AND when_lo IS NOT NULL GROUP BY 1, 2",
-            [visibility.ceiling],
+            f"SELECT substr(day, 1, 7), type, count(*) {written} GROUP BY 1, 2",
+            [today, visibility.ceiling],
         ):
             months.setdefault(month, {})[kind] = n
         return Activity(kinds=kinds, days=days, months=months)

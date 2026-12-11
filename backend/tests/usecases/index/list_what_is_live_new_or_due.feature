@@ -80,6 +80,31 @@ Feature: List what is live, new or due
       """
     Then the result field "items.0.fields" is not set
 
+  Scenario: A link column arrives with the title of each entity it names, set or single, in full and compact rows
+    Given a task "Send the rota" with:
+      """
+      {"id": "1", "parent": "project/7", "fields": {"assignee": "person/robin", "owed_to": ["person/robin"]}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"date>=": "2026-08"}, "fields": ["status", "decided_by"]}
+      """
+    Then the result matches:
+      """
+      {"items": [{"ref": "decision/3", "fields": {"status": "accepted", "decided_by": "person/robin"}, "titles": {"person/robin": "Robin Vale"}}, {"ref": "decision/4", "titles": {"person/robin": "Robin Vale"}}]}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"date>=": "2026-08"}, "fields": ["status"]}
+      """
+    Then the result field "items.0.titles" is not set
+    When the agent calls "find" with:
+      """
+      {"type": "task", "rows": "compact", "fields": ["owed_to", "assignee"]}
+      """
+    Then the result field "items.0.titles.person/robin" is "Robin Vale"
+    And the result field "items.0.fields.owed_to" is "person/robin"
+
   @bug:a2kay-6x01.5
   Scenario: The agent lists only refs, titles and statuses when that is all it needs
     When the agent calls "find" with:
@@ -211,6 +236,57 @@ Feature: List what is live, new or due
       {"type": "assessment", "order": "-when"}
       """
     Then the results are "assessment/10, assessment/2"
+
+  @bug:a2kay-lsdg.27 @spec:time-and-order
+  Scenario: Tasks with no due date sort last by when, ascending and descending, and still say what stood in for it
+    Given a task "Undated first" with:
+      """
+      {"id": "1", "parent": "project/7"}
+      """
+    And a task "Due in March" with:
+      """
+      {"id": "2", "parent": "project/7", "fields": {"due": "2027-03-01"}}
+      """
+    And a task "Due in January" with:
+      """
+      {"id": "3", "parent": "project/7", "fields": {"due": "2027-01-15"}}
+      """
+    And a task "Undated second" with:
+      """
+      {"id": "4", "parent": "project/7"}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "task", "order": "when"}
+      """
+    Then the results are "task/3, task/2, task/1, task/4"
+    And the result field "items.2.when_source" is "created"
+    And the result field "items.0.when_source" is not set
+    When the agent calls "find" with:
+      """
+      {"type": "task", "order": "-when"}
+      """
+    Then the results are "task/2, task/3, task/1, task/4"
+    When the agent calls "find" with:
+      """
+      {"type": "task", "order": "when", "limit": 3}
+      """
+    Then the results are "task/3, task/2, task/1"
+    When the agent calls "find" with:
+      """
+      {"type": "task", "order": "when", "limit": 3, "cursor": "$next_cursor"}
+      """
+    Then the results are "task/4"
+    When the agent calls "find" with:
+      """
+      {"type": "task", "where": {"due<": "2027-02-01"}}
+      """
+    Then the results are "task/3"
+    When the agent calls "find" with:
+      """
+      {"type": ["task", "decision"], "order": "when"}
+      """
+    Then the result field "items.*.ref" contains "task/3"
 
   @bug:a2kay-p0h0.97
   Scenario: A negative limit is refused

@@ -2,7 +2,7 @@ import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
 import { Server } from "../../steps/server";
-import { WorkData, withBoards, withClasses, withoutQueue } from "../../steps/work-data";
+import { WorkData, withBoards, withClasses, withOpenClass, withoutQueue } from "../../steps/work-data";
 import { freshBrowser, World } from "../../steps/world";
 
 const feature = await loadFeature("tests/areas/work/work.feature"); // relative to frontend/, vitest's cwd
@@ -268,9 +268,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   });
 
   ScenarioOutline(
-    "A kind with a board and no queue opens the first class listed",
+    "A kind with a board and neither a queue nor an open hint opens the first class listed",
     ({ Given, And, When, Then }, vars) => {
-      Given(`the ontology gives "task" no queue`, () => withoutQueue(data.model, "task"));
+      Given(`the ontology gives "task" no queue and no open hint`, () => withoutQueue(data.model, "task"));
       And(`the ontology lists the classes of "task" as "<classes>"`, () =>
         withClasses(data.model, "task", (vars.classes as string).split(", ")),
       );
@@ -279,6 +279,25 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         waitFor(() => expect(lanes().map(laneName).join(", ")).toBe("proposed, open, doing, done, dropped")),
       );
       And(`the lane "<open>" is open and counts <total>`, () =>
+        laneIs(vars.open as string, "open", vars.total as string),
+      );
+      And(`the lane "<folded>" is folded and counts <ftotal>`, () =>
+        laneIs(vars.folded as string, "folded", vars.ftotal as string),
+      );
+    },
+  );
+
+  ScenarioOutline(
+    "A kind that says which class is open opens on it, whatever the order of its classes",
+    ({ Given, And, When, Then }, vars) => {
+      Given(`the ontology lists the classes of "task" as "<classes>"`, () =>
+        withClasses(data.model, "task", (vars.classes as string).split(", ")),
+      );
+      And(`the ontology says "task" opens on the class "<open class>"`, () =>
+        withOpenClass(data.model, "task", vars["open class"] as string),
+      );
+      When(`the owner opens the page "/ui/work"`, () => open("/ui/work"));
+      Then(`the lane "<open>" is open and counts <total>`, () =>
         laneIs(vars.open as string, "open", vars.total as string),
       );
       And(`the lane "<folded>" is folded and counts <ftotal>`, () =>

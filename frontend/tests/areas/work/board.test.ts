@@ -55,6 +55,17 @@ it("with no queue the first class listed is the open one (D4)", () => {
   expect(openClass(board(kind({ fields: [swapped] })))).toBe("over");
 });
 
+it("the kind's own word for the open class (ui.options.open) beats the queue and the order of the classes", () => {
+  const said = kind({}, { options: { board: "state", open: "over" }, queue: { status: "state", waiting: "live" } });
+  expect(openClass(board(said))).toBe("over");
+  expect(lanesOf(board(said)).map((l) => l.open)).toEqual([false, false, true, true]);
+});
+
+it("an open hint that names no class of the board field is not followed", () => {
+  expect(openClass(board(kind({}, { options: { board: "state", open: "nowhere" } })))).toBe("live");
+  expect(openClass(board(kind({}, { options: { board: "state", open: 3 } })))).toBe("live");
+});
+
 it("a queue that reads another field does not decide the lanes", () => {
   const other = kind({}, { options: { board: "state" }, queue: { status: "elsewhere", waiting: "over" } });
   expect(openClass(board(other))).toBe("live");

@@ -23,9 +23,9 @@ time: due
 summary: [due, due_approximate, urgency, firmness]
 body: expected
 parents: [project, research]
-# Hints for the owner UI (ADR 0082): a board of tasks groups by status; a live task, the proposed ones first of all, waits for the owner, so the kind is a queue.
+# Hints for the owner UI (ADR 0082): a board of tasks groups by status and opens on the `live` class; a live task, the proposed ones first of all, waits for the owner, so the kind is a queue.
 ui:
-  options: {board: status}
+  options: {board: status, open: live}
   queue: {status: status, waiting: live, owner: owed_by, due: due}
 fields:
   - name: title

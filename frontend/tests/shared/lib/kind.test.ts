@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kindBucket, stampLetters } from "@/shared/lib/kind";
+import { kindBucket, stampLetters, titledFields } from "@/shared/lib/kind";
 
 it("a kind always lands on the same bucket", () => {
   expect(kindBucket("kind-a")).toBe(kindBucket("kind-a"));
@@ -25,4 +25,19 @@ it("a stamp is two letters: the first letters of a hyphenated name, else its fir
   expect(stampLetters("alpha")).toBe("Al");
   expect(stampLetters("x")).toBe("X");
   expect(stampLetters("")).toBe("?");
+});
+
+it("a ref the server titled becomes {ref, title}, single or in a list; a ref with no title and any other value stay as sent", () => {
+  const row = {
+    fields: { who: "person/ada", all: ["person/ada", "person/bo"], tone: "soon", n: 3 },
+    titles: { "person/ada": "Ada Lovelace" },
+  };
+  expect(titledFields(row)).toEqual({
+    who: { ref: "person/ada", title: "Ada Lovelace" },
+    all: [{ ref: "person/ada", title: "Ada Lovelace" }, "person/bo"],
+    tone: "soon",
+    n: 3,
+  });
+  expect(titledFields({ fields: { who: "person/ada" } })).toEqual({ who: "person/ada" });
+  expect(titledFields({})).toEqual({});
 });

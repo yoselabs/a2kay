@@ -244,7 +244,7 @@ class Rows:
             return self._compact_rows(nodes, schemas, visibility, columns, shown)
         summaries = self._summaries(nodes, schemas, visibility)
         handles = self._handles(nodes, schemas)
-        chosen = self._columns_of(nodes, columns)
+        chosen, titles = self._columns_of(nodes, columns, visibility)
         children = self._graph.child_counts([n.uri for n in nodes], visibility=visibility)
         out: list[EntityRow] = []
         for node in nodes:
@@ -270,6 +270,7 @@ class Rows:
                     related=row.related,
                     alias=row.alias,
                     fields=chosen.get(node.uri),
+                    titles=titles.get(node.uri),
                 )
             )
         return out
@@ -295,7 +296,7 @@ class Rows:
         }
         shown = [n.uri for n in nodes if n.type in visible]
         held = self._graph.field_values(shown, ["status"], [])
-        chosen = self._columns_of(nodes, columns)
+        chosen, titles = self._columns_of(nodes, columns, visibility)
         out: list[EntityRow] = []
         for node in nodes:
             row = (matched or {}).get(node.uri, _NOT_SHOWN)
@@ -312,6 +313,7 @@ class Rows:
                     missing=row.missing,
                     weak=row.weak,
                     fields=chosen.get(node.uri),
+                    titles=titles.get(node.uri),
                 )
             )
         return out
@@ -331,15 +333,24 @@ class Rows:
                 out[uri] = label
         return out
 
-    def _columns_of(self, nodes: Sequence[Node], columns: Columns) -> dict[str, dict[str, str | list[str]]]:
-        """Each node's values of the chosen ``columns``, one query for the page (links as refs)."""
+    def _columns_of(
+        self, nodes: Sequence[Node], columns: Columns, visibility: Visibility
+    ) -> tuple[dict[str, dict[str, str | list[str]]], dict[str, dict[str, str]]]:
+        """Each node's values of the chosen ``columns`` (links as refs), and the title of each ref a link column holds.
+
+        One query for the values and one for every title of the page, never one per row. A ref whose entity
+        ``visibility`` does not admit gets no title: the title of a private entity is as withheld here as in a read.
+        """
         if not columns or not nodes:
-            return {}
+            return {}, {}
         held = self._graph.field_values(
             [n.uri for n in nodes], [c.field for c in columns if c.kind == "prop"], [c.field for c in columns if c.kind == "link"]
         )
         links = {c.field for c in columns if c.kind == "link"}
+        targets = sorted({v for values in held.values() for name in links for v in values.get(name, []) if v.startswith(ENTITY_PREFIX)})
+        known = {n.uri: n.title for n in self._graph.nodes_at_uris(targets, visibility=visibility)} if targets else {}
         out: dict[str, dict[str, str | list[str]]] = {}
+        named: dict[str, dict[str, str]] = {}
         for uri, values in held.items():
             row: dict[str, str | list[str]] = {}
             for column in columns:
@@ -348,7 +359,10 @@ class Rows:
                     row[column.field] = shown[0] if len(shown) == 1 else shown
             if row:
                 out[uri] = row
-        return out
+            titles = {ref_of(v): t for name in links for v in values.get(name, []) if (t := known.get(v))}
+            if titles:
+                named[uri] = titles
+        return out, named
 
     def _summaries(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType], visibility: Visibility) -> dict[str, str]:
         """Each row's ``summary`` from the index: ``field=value`` joined by `` · `` (D14); a

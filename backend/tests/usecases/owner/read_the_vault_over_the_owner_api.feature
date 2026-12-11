@@ -306,6 +306,47 @@ Feature: Read the vault over the server's owner API
     Then the result field "fields.asked_by" is "housekeeping"
     And the result field "fields.options" is "yes, no"
 
+  @bug:a2kay-lsdg.23 @spec:time-and-order
+  Scenario: A task's due date is no write: the year's activity counts what was written, on UTC days, never after today
+    Given the agent calls "create" with:
+      """
+      {"type": "task", "title": "Survey the berths", "parent": "project/7", "body": "Walk the quay for [[project/7]].\n", "fields": {"due": "2099-03-04"}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "File the old permit", "parent": "project/7", "body": "Overdue.\n", "fields": {"due": "2000-01-02"}}
+      """
+    When the owner's browser asks for "graph_activity" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result matches:
+      """
+      {"kinds": {"task": 2, "project": 1}}
+      """
+    And the result field "days" contains "task"
+    And the result field "days" does not contain "2099"
+    And the result field "days" does not contain "2000"
+    And the result field "months" does not contain "2099"
+    And the result field "months" does not contain "2000"
+    When the owner's browser asks for "graph_recent" over the server's API:
+      """
+      {"since": "2099-01-01"}
+      """
+    Then the result field "items.*.ref" is ""
+    When the owner's browser asks for "graph_recent" over the server's API:
+      """
+      {"since": "2000-01-01", "type": "task"}
+      """
+    Then the result field "items" has 2 items
+    When the owner's browser asks for "graph_overview" over the server's API:
+      """
+      {"min_degree": 1}
+      """
+    Then the server status is "200"
+    And the result field "dates" contains "2099-03-04"
+
   Scenario: The owner's browser reads what a container holds and where an entity sits
     Given the agent calls "create" with:
       """

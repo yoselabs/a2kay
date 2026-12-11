@@ -106,6 +106,7 @@ class EntityRow(Lean, BaseModel):
         "sensitivity",
         "withheld",
         "fields",
+        "titles",
         "handle",
     )
 
@@ -141,6 +142,9 @@ class EntityRow(Lean, BaseModel):
     #: The values of the columns ``find(fields=[…])`` asked for; a field the entity holds
     #: nothing for is left out. One value is a string, several are a list.
     fields: dict[str, str | list[str]] | None = None
+    #: The title of each entity a link column of ``fields`` names, by its ref: saves the caller a read per name. A ref
+    #: the call may not see, or one that waits for its entity, has none.
+    titles: dict[str, str] | None = None
     #: The entity's ``status``, on a compact row only; a full row asks for it as a column.
     status: str | None = None
     #: Whether the wire carries ``type``: set by a ``type`` given. Never itself on the wire.

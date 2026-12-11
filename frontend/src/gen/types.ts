@@ -341,6 +341,8 @@ export const EntityRowSensitivity = {
   restricted: 'restricted',
 } as const;
 
+export type EntityRowTitles = {[key: string]: string} | null;
+
 /**
  * Where a text query matched inside an entity: the section ``read(ref, section)``
  * opens, and the words around the match. No section for a frontmatter statement; in an
@@ -410,6 +412,7 @@ export interface EntityRow {
   status?: string | null;
   summary?: string | null;
   title?: string | null;
+  titles?: EntityRowTitles;
   type?: string;
   weak?: boolean | null;
   when?: string | null;

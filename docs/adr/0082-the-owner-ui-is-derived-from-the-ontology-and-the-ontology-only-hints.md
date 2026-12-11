@@ -63,3 +63,4 @@ not want a UI edit for each change: a new kind should have a page, a renamed fie
 - 2026-11-11 — accepted by the owner, with the epic `a2kay-bfxg` filed; the first ticket is the `ontology_ui` verb.
 - 2026-11-11 — the `queue` hint names the enum field (`status`) that carries the class, since classes belong to a field; and `options` is `{board, sort, calendar}` (a board's enum field, a list's order, a calendar on or off). Built in `a2kay-bfxg.2`.
 - 2026-11-12 — a queue may wait while one field is empty, and `owner` is optional (ADR 0086, a2kay-ba8o.68): an ask is a queue.
+- 2026-12-11 — `options.open` names the class of the board's enum field that is open, so a board opens on it and not on the first class on the wire (a2kay-lsdg.25). It needs a `board` and must be one of that field's classes; the meta-schema refuses it otherwise.

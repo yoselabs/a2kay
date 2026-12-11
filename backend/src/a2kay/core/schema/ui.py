@@ -32,9 +32,11 @@ class QueueSpec(Spec, BaseModel):
 
 
 class UiOptions(Spec, BaseModel):
-    """The views a kind offers (ADR 0082): the enum a board groups by, how a list is ordered, whether it has a calendar."""
+    """The views a kind offers (ADR 0082): the enum a board groups by, which of its classes is the open one, how a list is
+    ordered, whether it has a calendar."""
 
     board: str | None = None
+    open: str | None = None
     sort: str | None = None
     calendar: bool | None = None
 

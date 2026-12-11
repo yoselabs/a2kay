@@ -440,7 +440,7 @@ def test_a_full_ui_block_is_accepted() -> None:
         "order": ["status", "owner"],
         "together": [["started_at", "ended_at", "duration_sec"]],
         "hide": ["title"],
-        "options": {"board": "status", "sort": "-started_at", "calendar": False},
+        "options": {"board": "status", "open": "live", "sort": "-started_at", "calendar": False},
         "queue": {"status": "status", "waiting": "live", "owner": "owner", "due": "due"},
     }
     assert validate_type_definition({**_UI_KIND, "ui": ui}) == []
@@ -458,6 +458,8 @@ def test_a_queue_that_waits_while_a_field_is_empty_needs_no_owner() -> None:
         pytest.param({"together": [["started_at"]]}, "together", id="together-needs-two"),
         pytest.param({"together": [["started_at", "ended_at"], ["ended_at", "due"]]}, "ended_at", id="field-in-two-groups"),
         pytest.param({"options": {"board": "title"}}, "title", id="board-needs-an-enum"),
+        pytest.param({"options": {"board": "status", "open": "gone"}}, "gone", id="open-class-unknown"),
+        pytest.param({"options": {"open": "live"}}, "needs a board", id="open-needs-a-board"),
         pytest.param({"options": {"sort": "-nope"}}, "nope", id="sort-unknown-field"),
         pytest.param({"options": {"calendar": "yes"}}, "calendar", id="calendar-is-a-bool"),
         pytest.param({"queue": {"status": "nope", "waiting": "live", "owner": "owner"}}, "nope", id="queue-status-unknown"),

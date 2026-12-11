@@ -115,11 +115,14 @@ def _span_sql(lo_col: str, hi_col: str, op: str, span: tuple[datetime, datetime]
 class Sort:
     """The order of a page: one field, either way, ties broken by ``uri``. ``kind="column"``
     names a ``node`` column; ``field="uri"`` is the old order. A multi-valued property
-    sorts by its least value."""
+    sorts by its least value. ``kind="when"`` is the domain time: an entity of a kind in ``dated`` (kinds with a time
+    field of their own) that left that field empty has only ``created`` for a time, which is no date, so it sorts last
+    either way."""
 
     field: str
     kind: ValueKind
     descending: bool = False
+    dated: tuple[str, ...] = ()
 
     def expression(self) -> tuple[str, list[object]]:
         if self.field == "ref":
@@ -133,7 +136,9 @@ class Sort:
                 raise ValueError(msg)
             return f"n.{self.field}", []
         if self.kind == "when":
-            return "n.when_lo", []
+            if not self.dated:
+                return "n.when_lo", []
+            return f"CASE WHEN n.when_source = 'created' AND n.type IN {JSON_LIST} THEN NULL ELSE n.when_lo END", [as_json(self.dated)]
         column = {"time": "p.t_lo", "num": "p.num", "text": "p.value"}[self.kind]
         return f"(SELECT min({column}) FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ?)", [self.field]  # noqa: S608 — column is from the fixed map above
 

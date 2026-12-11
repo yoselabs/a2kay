@@ -723,6 +723,21 @@
           "default": null,
           "title": "Title"
         },
+        "titles": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Titles"
+        },
         "type": {
           "default": "",
           "title": "Type",

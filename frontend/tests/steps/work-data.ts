@@ -11,6 +11,9 @@ export interface Item {
   fields: Fields;
 }
 
+/** The names the server gives link values in `titles`: a ref -> title, for every ref a returned field holds. */
+const NAMES: Record<string, string> = { "person/robin-vale": "Robin Vale" };
+
 const task = (id: string, title: string, fields: Fields): Item => ({ ref: `task/${id}`, title, fields });
 const ask = (id: string, title: string, on: string): Item => ({
   ref: `ask/${id}`,
@@ -49,9 +52,17 @@ const asks = (): Item[] => [
 const ontology = () => sample("ontology_ui") as UiModel;
 const kindOf = (model: UiModel, name: string) => model.kinds?.find((k) => k.name === name) as UiKind;
 
+/** The kind with neither a queue nor a hint for its open class: only the order of its classes is left to say which is open. */
 export const withoutQueue = (model: UiModel, name: string) => {
-  const ui = { ...(kindOf(model, name).ui ?? {}) };
+  const ui = { ...(kindOf(model, name).ui ?? {}) } as Record<string, unknown>;
   delete ui.queue;
+  ui.options = { ...(ui.options as Record<string, unknown>), open: undefined };
+  kindOf(model, name).ui = ui;
+};
+/** The kind says which class of its board field is open (`ui.options.open`). */
+export const withOpenClass = (model: UiModel, name: string, cls: string) => {
+  const ui = { ...(kindOf(model, name).ui ?? {}) } as Record<string, unknown>;
+  ui.options = { ...(ui.options as Record<string, unknown>), open: cls };
   kindOf(model, name).ui = ui;
 };
 export const withClasses = (model: UiModel, name: string, order: string[]) => {
@@ -119,16 +130,26 @@ function find(body: unknown, store: Record<string, Item[]>, model: UiModel): Fin
   });
   const from = args.cursor ? Number(args.cursor) : 0;
   const limit = args.limit ?? 20;
-  const items = sorted.slice(from, from + limit).map((item) => ({
-    ref: item.ref,
-    title: item.title,
-    when: when(item) || null,
-    fields: Object.fromEntries(
+  const items = sorted.slice(from, from + limit).map((item) => {
+    const fields = Object.fromEntries(
       (args.fields ?? [])
         .filter((f) => item.fields[f] !== undefined)
         .map((f) => [f, item.fields[f] as string | string[]]),
-    ),
-  }));
+    );
+    const titles = Object.fromEntries(
+      Object.values(fields)
+        .flat()
+        .filter((v) => NAMES[v])
+        .map((v) => [v, NAMES[v] as string]),
+    );
+    return {
+      ref: item.ref,
+      title: item.title,
+      when: when(item) || null,
+      fields,
+      ...(Object.keys(titles).length ? { titles } : {}),
+    };
+  });
   const counts = (args.counts ?? []).map((field) => {
     const tally = new Map<string, number>();
     for (const item of held) tally.set(String(item.fields[field]), (tally.get(String(item.fields[field])) ?? 0) + 1);

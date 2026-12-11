@@ -152,6 +152,8 @@ class QueryShape:
         self._plain = _plain_kinds(by_kind)
         #: Each kind in scope and the fields holding its domain time (`when` reads the first filled).
         self._times = {kind: schemas[kind].time_fields for kind in by_kind if kind in schemas and schemas[kind].time_fields}
+        #: The kinds in scope with a time field of their own: one of theirs that left it empty is undated (`order` puts it last).
+        self.dated_kinds = tuple(sorted(self._times))
         self._fields: dict[str, list[_Field]] = {}
         self._opaque: set[str] = set()
         #: Each field's declared sensitivity rank, the highest among the kinds in scope.
@@ -540,7 +542,7 @@ def compile_order(shape: QueryShape, order: str | None) -> Sort:
             hint="order by `when`, `created`, `updated`, `id`, `title` or a scalar field of the kind; prefix `-` for newest first",
             details={"order": order, "allowed": allowed},
         )
-    return Sort(name, field.kind, descending)
+    return Sort(name, field.kind, descending, shape.dated_kinds if field.kind == "when" else ())
 
 
 __all__ = [

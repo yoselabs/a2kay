@@ -6,7 +6,7 @@ import { Anchor, FOCUS_RING } from "@/shared/components/link";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
 import { Sheet } from "@/shared/components/tile";
-import { isWithheld, rowKind } from "@/shared/lib/kind";
+import { isWithheld, rowKind, titledFields } from "@/shared/lib/kind";
 import { attentionCountArgs, type QueueKind } from "@/shared/lib/queue";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -61,7 +61,7 @@ function Group({
                 </TableHeader>
                 <TableBody>
                   {rows.map((row) => {
-                    const fields = row.fields ?? {};
+                    const fields = titledFields(row);
                     const title = row.title ?? row.ref;
                     const state = stateOf({ queue, field: statusField, fields, when: row.when, today });
                     const due = queue.due ? shortDate(fields[queue.due]) : null;

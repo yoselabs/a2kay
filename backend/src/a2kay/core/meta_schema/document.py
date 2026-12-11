@@ -99,6 +99,7 @@ META_SCHEMA: dict[str, object] = {
                     "additionalProperties": False,
                     "properties": {
                         "board": {"type": "string", "minLength": 1},
+                        "open": {"type": "string", "minLength": 1},
                         "sort": {"type": "string", "minLength": 1},
                         "calendar": {"type": "boolean"},
                     },

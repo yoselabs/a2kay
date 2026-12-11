@@ -40,9 +40,11 @@ export function boardKinds(kinds: UiKind[]): BoardKind[] {
   return out;
 }
 
-/** The class whose values are open: the queue's waiting class when the queue reads this field, else the first class listed (D4). `null`: no classes, so every lane is open. */
+/** The class whose values are open: the one the kind says (`ui.options.open`), else the queue's waiting class when the queue reads this field, else the first class listed (D4). `null`: no classes, so every lane is open. */
 export function openClass(board: BoardKind): string | null {
   const classes = board.field.classes ?? {};
+  const said = asRecord(asRecord(board.kind.ui)?.options)?.open;
+  if (typeof said === "string" && classes[said]) return said;
   const waiting = board.queue?.waiting;
   if (board.queue?.status === board.field.name && waiting && classes[waiting]) return waiting;
   return Object.keys(classes)[0] ?? null;

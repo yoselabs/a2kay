@@ -238,8 +238,8 @@ class GraphRouter(GraphChecks, verb.Router):
 
         Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
         with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``
-        (days, "2026-01-31", both inclusive) keep what was last written in between, by the day of its ``updated``
-        stamp: the owner's year pulse opens one day with ``since`` = ``until``. One page,
+        (days, "2026-01-31", both inclusive) keep what was last written in between, by the UTC day of its ``updated``
+        stamp, as ``graph_activity`` counts it: the owner's year pulse opens one day with ``since`` = ``until``. One page,
         at most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.
         """
         kinds = [type_] if isinstance(type_, str) else (type_ or None)
@@ -267,13 +267,18 @@ class GraphRouter(GraphChecks, verb.Router):
     @verb.read(name="graph_activity", surfaces=_SPOKE)
     @audited("graph.activity")
     async def activity(self) -> ActivityResult:
-        """Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.
+        """Entities per kind, and how many were last written per day over the last year and per month over all time.
 
+        A write is an entity's `updated` stamp, else its `created`; a kind's own time field (a task's `due`) is never a write.
+        Day keys ("2026-07-03") and month keys are UTC days, not the owner's: a client that shows local days converts the
+        instant itself (`graph_recent` rows carry the full stamps). No key is after today (UTC): a later stamp counts today.
         The owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.
         """
         visibility = base_visibility(current_call())
-        since = (datetime.now(UTC) - timedelta(days=366)).date().isoformat()
-        found = await to_thread_joined(lambda: self._graph.activity(since=since, visibility=visibility))
+        now = datetime.now(UTC)
+        since = (now - timedelta(days=366)).date().isoformat()
+        today = now.date().isoformat()
+        found = await to_thread_joined(lambda: self._graph.activity(since=since, today=today, visibility=visibility))
         return ActivityResult(kinds=found.kinds, days=found.days, months=found.months)
 
     @verb.read(name="graph_overview", surfaces=_SPOKE)
@@ -291,7 +296,8 @@ class GraphRouter(GraphChecks, verb.Router):
 
         `kinds` keeps those kinds, `since` and `until` (days, "2026-01-31") keep what happened in between by each entity's own
         time, `min_degree` keeps entities with at least that many links. At most `limit` (500) entities, the most linked
-        first; `truncated` says more passed. Shaped like `walk`, plus `dates` (the day each entity happened).
+        first; `truncated` says more passed. Shaped like `walk`, plus `dates` (the UTC day each entity happened by its own time,
+        which is no write day: a task's `due`).
         Not on MCP: an agent follows links with `walk` and `find`.
         """
         visibility = base_visibility(current_call())
@@ -427,8 +433,8 @@ class GraphRouter(GraphChecks, verb.Router):
         `type/id` or a name (`parent` "/": the roots); `edge` picks one link field. `where`: {"status": "open",
         "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}}; "@live" matches a status class; {"due":
         null} a missing field, {"due!=": null} a present one; undeclared names kinds lacking a field. `aspect` filters.
-        `order` "-when": newest first. `counts` (["status"]) counts by each field; `fields` adds
-        their values to each row; `rows` "compact" is ref, title, status (a text row adds match, missing). A text
+        `order` "-when": newest first. `counts` (["status"]) counts by field; `fields` adds
+        their values to each row (link titles: titles); `rows` "compact" is ref, title, status (a text row adds match, missing). A text
         page may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused
         with valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);
         `sensitive` opts in.

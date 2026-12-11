@@ -260,6 +260,30 @@ Feature: Find, then read
     Then "person/ada-quill" is not among the results
     And the result field "withheld" is "1"
 
+  Scenario: A link column names a private person by ref only, never by title, until the call opts in
+    Given a person "Ada Quill" with:
+      """
+      {"id": "ada-quill", "fields": {"sensitivity": "private"}}
+      """
+    And a task "Send the rota" with:
+      """
+      {"id": "1", "parent": "project/7", "fields": {"assignee": "person/ada-quill", "owed_to": ["person/robin", "person/ada-quill"]}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "task", "fields": ["assignee", "owed_to"]}
+      """
+    Then the result matches:
+      """
+      {"items": [{"ref": "task/1", "titles": {"person/robin": "Robin Vale"}}]}
+      """
+    And the result field "items.0.titles" does not contain "Ada"
+    When the agent calls "find" with:
+      """
+      {"type": "task", "fields": ["assignee"], "sensitive": {"level": "private", "reason": "the owner asked about the rota"}}
+      """
+    Then the result field "items.0.titles.person/ada-quill" is "Ada Quill"
+
   @bug:a2kay-ba8o.44
   Scenario: A restricted entity found by name is still not offered, only counted as nothing
     Given a project "Wellness plan" with:

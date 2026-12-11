@@ -34,3 +34,22 @@ export function stampLetters(kind: string): string {
 export function isWithheld(row: { withheld?: boolean | null; sensitivity?: unknown; title?: string | null }): boolean {
   return Boolean(row.withheld) || Boolean(row.sensitivity && !row.title);
 }
+
+/**
+ * A row's `fields` with each ref the server named a title for (`titles`, the ref -> title of the link columns) as `{ ref, title }`,
+ * so a link draws as the entity's name and not its ref. A ref with no title (private, or waiting for its entity) stays the bare ref.
+ */
+export function titledFields(row: {
+  fields?: Record<string, unknown> | null;
+  titles?: Record<string, string> | null;
+}): Record<string, unknown> {
+  const titles = row.titles ?? {};
+  const named = (value: unknown): unknown =>
+    typeof value === "string" && titles[value] ? { ref: value, title: titles[value] } : value;
+  return Object.fromEntries(
+    Object.entries(row.fields ?? {}).map(([name, value]) => [
+      name,
+      Array.isArray(value) ? value.map(named) : named(value),
+    ]),
+  );
+}

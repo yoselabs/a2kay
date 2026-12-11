@@ -276,6 +276,7 @@ export const EntityRow = v.pipe(v.object({
   status: v.optional(v.union([v.string(), v.null()]), null),
   summary: v.optional(v.union([v.string(), v.null()]), null),
   title: v.optional(v.union([v.string(), v.null()]), null),
+  titles: v.optional(v.union([v.record(v.string(), v.string()), v.null()]), null),
   type: v.optional(v.string(), ''),
   weak: v.optional(v.union([v.boolean(), v.null()]), null),
   when: v.optional(v.union([v.string(), v.null()]), null),

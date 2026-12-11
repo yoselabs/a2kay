@@ -63,17 +63,31 @@ def _ui_together_reasons(together: object, known: Callable[[str, object], bool])
 def _ui_options_reasons(
     options: dict[str, object], fields: dict[object, dict[str, object]], known: Callable[[str, object], bool]
 ) -> list[str]:
-    """``board`` names an enum field; ``sort`` a field or a column every entity has."""
+    """``board`` names an enum field; ``open`` a class of that field (the one a board shows first), so it needs a ``board``;
+    ``sort`` a field or a column every entity has."""
     reasons: list[str] = []
     board = options.get("board")
     if board is not None and known("options.board", board):
         field = fields[board]
         if not (field.get("enum") or str(field.get("type", "")).startswith("enum[")):
             reasons.append(f"ui.options.board:{board!r} is not an enum field — a board groups by one")
+    opened = options.get("open")
+    if opened is not None:
+        classes = _classes_of(fields.get(board)) if isinstance(board, str) else None
+        if classes is None:
+            reasons.append("ui.options.open: needs a board — it names the class of the board's enum field that is open")
+        elif opened not in classes:
+            reasons.append(f"ui.options.open:{opened!r} is not a class of {board!r} — its classes are {sorted(classes)}")
     sort = options.get("sort")
     if isinstance(sort, str) and sort.removeprefix("-") not in _SORT_COLUMNS:
         known("options.sort", sort.removeprefix("-"))
     return reasons
+
+
+def _classes_of(field: dict[str, object] | None) -> dict[str, object] | None:
+    """The ``classes`` a field declares, or ``None`` when it is not a field or has none to name."""
+    held = field.get("classes") if field is not None else None
+    return cast("dict[str, object]", held) if isinstance(held, dict) else None
 
 
 def _ui_queue_reasons(queue: dict[str, object], fields: dict[object, dict[str, object]], known: Callable[[str, object], bool]) -> list[str]:
@@ -88,8 +102,7 @@ def _ui_queue_reasons(queue: dict[str, object], fields: dict[object, dict[str, o
         if "waiting" not in queue or "status" not in queue:
             reasons.append("ui.queue: status and waiting go together")
         elif known("queue.status", status):
-            held = fields[status].get("classes")
-            classes: dict[str, object] = cast("dict[str, object]", held) if isinstance(held, dict) else {}
+            classes = _classes_of(fields[status]) or {}
             if queue.get("waiting") not in classes:
                 reasons.append(f"ui.queue:{queue.get('waiting')!r} is not a class of {status!r} — its classes are {sorted(classes)}")
     else:

@@ -3,7 +3,7 @@ import { FieldValue } from "@/shared/components/field-value";
 import { Anchor } from "@/shared/components/link";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
-import { isWithheld, rowKind } from "@/shared/lib/kind";
+import { isWithheld, rowKind, titledFields } from "@/shared/lib/kind";
 import { cn } from "@/shared/lib/utils";
 import { type BoardKind, linkField } from "../lib/board";
 import { cardMeta } from "../lib/card";
@@ -38,7 +38,7 @@ export function WorkCard({
         due: board.queue?.due ?? null,
         owner: board.queue?.owner ?? null,
         link: linkField(board.kind),
-        fields: row.fields ?? {},
+        fields: titledFields(row),
         live,
         today,
       });

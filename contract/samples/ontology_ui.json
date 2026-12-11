@@ -3575,7 +3575,8 @@
       ],
       "ui": {
         "options": {
-          "board": "status"
+          "board": "status",
+          "open": "live"
         },
         "queue": {
           "due": "due",

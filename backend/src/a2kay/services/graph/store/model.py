@@ -174,8 +174,9 @@ class Overview:
 
 @dataclass(frozen=True)
 class Activity:
-    """What the vault holds and when: file entities per kind, and per kind what happened on each day and in each month
-    (by each entity's own domain time, ``when_lo``). Kind-agnostic: the kinds are whatever the vault has."""
+    """What the vault holds and when it was written: file entities per kind, and per kind how many were last written on each
+    UTC day and in each month (by ``updated``, else ``created``: never the kind's own time). Kind-agnostic: the kinds are
+    whatever the vault has."""
 
     kinds: dict[str, int]
     days: dict[str, dict[str, int]]

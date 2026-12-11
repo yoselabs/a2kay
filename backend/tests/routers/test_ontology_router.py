@@ -333,6 +333,7 @@ def test_the_ui_model_carries_the_hints_a_kind_declares(tmp_path: Path) -> None:
     assert kinds["task"]["ui"]["queue"] == {"status": "status", "waiting": "live", "owner": "owed_by", "due": "due"}, (
         "a live task, the proposed ones among them, waits for the owner"
     )
+    assert kinds["task"]["ui"]["options"] == {"board": "status", "open": "live"}, "the board says which class is open, not its key order"
     assert kinds["conversation"]["ui"]["together"] == [["started_at", "ended_at", "duration_sec"]]
     duration = next(f for f in kinds["conversation"]["fields"] if f["name"] == "duration_sec")
     assert duration["format"] == "duration"

@@ -1107,6 +1107,21 @@
             "default": null,
             "title": "Title"
           },
+          "titles": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Titles"
+          },
           "type": {
             "default": "",
             "title": "Type",
@@ -6305,7 +6320,7 @@
     },
     "/v1/graph_activity": {
       "get": {
-        "description": "Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.\n\nThe owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.",
+        "description": "Entities per kind, and how many were last written per day over the last year and per month over all time.\n\nA write is an entity's `updated` stamp, else its `created`; a kind's own time field (a task's `due`) is never a write.\nDay keys (\"2026-07-03\") and month keys are UTC days, not the owner's: a client that shows local days converts the\ninstant itself (`graph_recent` rows carry the full stamps). No key is after today (UTC): a later stamp counts today.\nThe owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.",
         "operationId": "graph_activity",
         "parameters": [],
         "responses": {
@@ -6348,7 +6363,7 @@
         ]
       },
       "post": {
-        "description": "Entities per kind, and what happened per day over the last year and per month over all time, by each kind's own time.\n\nThe owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.",
+        "description": "Entities per kind, and how many were last written per day over the last year and per month over all time.\n\nA write is an entity's `updated` stamp, else its `created`; a kind's own time field (a task's `due`) is never a write.\nDay keys (\"2026-07-03\") and month keys are UTC days, not the owner's: a client that shows local days converts the\ninstant itself (`graph_recent` rows carry the full stamps). No key is after today (UTC): a later stamp counts today.\nThe owner dashboard's tiles, heatmap and growth chart. Not on MCP: an agent counts with `find`.",
         "operationId": "graph_activity_post",
         "requestBody": {
           "content": {
@@ -7232,7 +7247,7 @@
     },
     "/v1/graph_overview": {
       "post": {
-        "description": "The most linked entities of the vault, as the owner's graph: a filtered view, never all of it.\n\n`kinds` keeps those kinds, `since` and `until` (days, \"2026-01-31\") keep what happened in between by each entity's own\ntime, `min_degree` keeps entities with at least that many links. At most `limit` (500) entities, the most linked\nfirst; `truncated` says more passed. Shaped like `walk`, plus `dates` (the day each entity happened).\nNot on MCP: an agent follows links with `walk` and `find`.",
+        "description": "The most linked entities of the vault, as the owner's graph: a filtered view, never all of it.\n\n`kinds` keeps those kinds, `since` and `until` (days, \"2026-01-31\") keep what happened in between by each entity's own\ntime, `min_degree` keeps entities with at least that many links. At most `limit` (500) entities, the most linked\nfirst; `truncated` says more passed. Shaped like `walk`, plus `dates` (the UTC day each entity happened by its own time,\nwhich is no write day: a task's `due`).\nNot on MCP: an agent follows links with `walk` and `find`.",
         "operationId": "graph_overview",
         "requestBody": {
           "content": {
@@ -7385,7 +7400,7 @@
     },
     "/v1/graph_query": {
       "post": {
-        "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names\nfirst; ids, dates, \"quoted phrases\" and one word are looked up whole. A row has no match when it is a name or\ntext match (total counts those);\npartial (most words; missing names the rest) or related (close in meaning) say so. `text`\nmay be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the\n`section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take\n`type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\",\n\"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\":\nnull} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters.\n`order` \"-when\": newest first. `counts` ([\"status\"]) counts by each field; `fields` adds\ntheir values to each row; `rows` \"compact\" is ref, title, status (a text row adds match, missing). A text\npage may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused\nwith valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);\n`sensitive` opts in.\n`queries`: ≤10 questions, text or object; compact rows; others are defaults.\n`items` is TSV: a header line, a row a line, cells escape \\t \\n \\r \\\\; a nested value is JSON.\nColumns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),\nwhen_source created (no time field), children (it holds).",
+        "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names\nfirst; ids, dates, \"quoted phrases\" and one word are looked up whole. A row has no match when it is a name or\ntext match (total counts those);\npartial (most words; missing names the rest) or related (close in meaning) say so. `text`\nmay be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the\n`section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take\n`type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\",\n\"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\":\nnull} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters.\n`order` \"-when\": newest first. `counts` ([\"status\"]) counts by field; `fields` adds\ntheir values to each row (link titles: titles); `rows` \"compact\" is ref, title, status (a text row adds match, missing). A text\npage may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused\nwith valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);\n`sensitive` opts in.\n`queries`: ≤10 questions, text or object; compact rows; others are defaults.\n`items` is TSV: a header line, a row a line, cells escape \\t \\n \\r \\\\; a nested value is JSON.\nColumns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),\nwhen_source created (no time field), children (it holds).",
         "operationId": "graph_query",
         "requestBody": {
           "content": {
@@ -7436,7 +7451,7 @@
     },
     "/v1/graph_query_2": {
       "post": {
-        "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names\nfirst; ids, dates, \"quoted phrases\" and one word are looked up whole. A row has no match when it is a name or\ntext match (total counts those);\npartial (most words; missing names the rest) or related (close in meaning) say so. `text`\nmay be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the\n`section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take\n`type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\",\n\"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\":\nnull} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters.\n`order` \"-when\": newest first. `counts` ([\"status\"]) counts by each field; `fields` adds\ntheir values to each row; `rows` \"compact\" is ref, title, status (a text row adds match, missing). A text\npage may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused\nwith valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);\n`sensitive` opts in.\n`queries`: ≤10 questions, text or object; compact rows; others are defaults.\n`items` is TSV: a header line, a row a line, cells escape \\t \\n \\r \\\\; a nested value is JSON.\nColumns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),\nwhen_source created (no time field), children (it holds).",
+        "description": "Find entities by words, ids, kind, parent, links or field values. `text`: a question is ranked by meaning, names\nfirst; ids, dates, \"quoted phrases\" and one word are looked up whole. A row has no match when it is a name or\ntext match (total counts those);\npartial (most words; missing names the rest) or related (close in meaning) say so. `text`\nmay be a list: the question, then wider wordings. limit: 10 with text, else 20. A text row carries passages (the\n`section` `read` opens) and the other hits it links to (`edge`, dir in|out). `parent`, `backlinks_of`, `outgoing_of` take\n`type/id` or a name (`parent` \"/\": the roots); `edge` picks one link field. `where`: {\"status\": \"open\",\n\"date>=\": \"2026-07\"} or {\"date\": {\">=\": \"2026-07\", \"<\": \"2026-09\"}}; \"@live\" matches a status class; {\"due\":\nnull} a missing field, {\"due!=\": null} a present one; undeclared names kinds lacking a field. `aspect` filters.\n`order` \"-when\": newest first. `counts` ([\"status\"]) counts by field; `fields` adds\ntheir values to each row (link titles: titles); `rows` \"compact\" is ref, title, status (a text row adds match, missing). A text\npage may carry semantic off|partial: ranking is mostly keywords. An unknown kind, field or value is refused\nwith valid ones; total 0 adds filter, the call as read. Private and restricted are left out (withheld counts);\n`sensitive` opts in.\n`queries`: ≤10 questions, text or object; compact rows; others are defaults.\n`items` is TSV: a header line, a row a line, cells escape \\t \\n \\r \\\\; a nested value is JSON.\nColumns: weak (related, ranked low; the page's weak counts every page), hits (matching passages),\nwhen_source created (no time field), children (it holds).",
         "operationId": "graph_query_2",
         "requestBody": {
           "content": {
@@ -7487,7 +7502,7 @@
     },
     "/v1/graph_recent": {
       "post": {
-        "description": "The newest entities and edits across every kind, newest write first (ADR 0078).\n\nEach row says whether the entity is ``new`` (written once) or ``changed`` (written again),\nwith its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``\n(days, \"2026-01-31\", both inclusive) keep what was last written in between, by the day of its ``updated``\nstamp: the owner's year pulse opens one day with ``since`` = ``until``. One page,\nat most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.",
+        "description": "The newest entities and edits across every kind, newest write first (ADR 0078).\n\nEach row says whether the entity is ``new`` (written once) or ``changed`` (written again),\nwith its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``\n(days, \"2026-01-31\", both inclusive) keep what was last written in between, by the UTC day of its ``updated``\nstamp, as ``graph_activity`` counts it: the owner's year pulse opens one day with ``since`` = ``until``. One page,\nat most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.",
         "operationId": "graph_recent",
         "requestBody": {
           "content": {
