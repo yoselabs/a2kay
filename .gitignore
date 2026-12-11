@@ -53,3 +53,6 @@ frontend/.node-install.lock/
 
 # `just build`: the committed frontend build (frontend/dist/) copied for the wheel (tools/build_static.py).
 backend/src/a2kay/ui/
+
+# `just a11y` output (frontend/test-results/): the axe report, its screenshots and Playwright's run folder.
+frontend/test-results/

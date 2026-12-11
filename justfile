@@ -42,7 +42,18 @@ contract:
 install:
     uv sync --project backend --locked
     pnpm install --frozen-lockfile --dir frontend
+    pnpm --dir frontend exec playwright install chromium
     prek install
+
+# The accessibility checkup (on demand, never in `check` or `check-all`, strategy 2026-12-11 section 4): axe-core in Chromium over the
+# UI vault (backend/tools/contract/ui_vault.py, a real a2kay on a seeded throwaway vault, fake models) and the committed frontend/dist,
+# four routes in light and dark. Writes frontend/test-results/a11y/report.md (P1 critical, P2 serious, P3 the rest, check = axe cannot
+# decide), report.json and a PNG per violating node; exits 1 on a P1 or P2. `just a11y entity` runs the states whose name contains it.
+[group('test')]
+[script]
+[working-directory('frontend')]
+a11y route='.':
+    exec pnpm exec playwright test --project=a11y --grep "{{ route }}"
 
 # The one app: frontend/dist (the committed Vite build; `just frontend::build` makes it) into the backend package (tools/build_static.py;
 # no node needed), then the wheel (backend/dist/). The installed wheel serves the UI from `a2kay/ui`.

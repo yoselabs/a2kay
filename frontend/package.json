@@ -29,7 +29,9 @@
   },
   "devDependencies": {
     "@amiceli/vitest-cucumber": "8.0.1",
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.66.0",
     "@swc/core": "1.16.30",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",

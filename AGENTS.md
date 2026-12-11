@@ -373,6 +373,15 @@ What a2kay adds to each lives here, under the file's name. Read a part when its 
   hook runs the same gate; no hosted check is evidence of Done. The one workflow builds, publishes and deploys the image on every
   push to main (ADR 0094) and runs no check. `just eval` stays outside the gate.
 
+### testing.md
+
+- Real-browser lanes live in `frontend/tests/browser/` (Playwright, node; never picked up by vitest, whose glob is `*.test.*`). They run
+  against the UI vault: `backend/tools/contract/ui_vault.py` seeds 150 fictional entities in-process into a throwaway folder, fake
+  models, and `--serve --port 0` serves it with `frontend/dist` and prints `URL http://127.0.0.1:<port>`; `--out DIR` (empty) keeps it.
+- `just a11y [route]`: axe-core over four routes in light and dark, on demand, in neither `check` nor `check-all`. Report in
+  `frontend/test-results/a11y/` (gitignored): `report.md` (P1 critical, P2 serious, P3 the rest, `check` = axe cannot decide),
+  `report.json`, a PNG per violating node; exit 1 on P1 or P2. `just install` fetches Chromium. Plan: `docs/design/web-ui/ui-testing-strategy-2026-12.md`.
+
 ### architecture.md
 
 - Edit the map and its enforcer config together; plant a forbidden edge, see the gate fail, remove it; record an ADR.

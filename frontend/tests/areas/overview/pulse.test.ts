@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { pulseGrid } from "@/areas/overview/lib/pulse";
 
-const today = new Date(2026, 0, 15); // a Thursday
+const today = new Date(Date.UTC(2026, 0, 15, 12)); // a Thursday, UTC noon
 
 it("the grid is 53 weeks of 7 days, Monday first, ending with the week of today", () => {
   const grid = pulseGrid({}, today);

@@ -1,4 +1,4 @@
-import { isoDay } from "@/shared/lib/time";
+import { utcDay } from "@/shared/lib/time";
 
 const WEEKS = 53;
 
@@ -17,14 +17,19 @@ export interface PulseDay {
 
 /**
  * The year strip: 53 weeks of 7 days, Monday first, the last week being today's, in the order a column-first grid fills.
+ * The calendar is UTC, as the server's day keys are: its "today" is the UTC day, so the newest key never lands after it.
+ * A day after today is blank whatever the server sent.
  * Computed once from `graph_activity.days`; nothing here names a kind.
  */
 export function pulseGrid(days: Record<string, Record<string, number>>, today: Date): PulseDay[] {
-  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
+  const todayKey = utcDay(today);
+  const dayMs = 86_400_000;
+  const base = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const monday = base - ((today.getUTCDay() + 6) % 7) * dayMs;
   const cells = Array.from({ length: WEEKS * 7 }, (_, n) => {
-    const date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + n - (WEEKS - 1) * 7);
-    const key = isoDay(date);
-    const counts = Object.entries(days[key] ?? {})
+    const key = utcDay(new Date(monday + (n - (WEEKS - 1) * 7) * dayMs));
+    const future = key > todayKey;
+    const counts = Object.entries(future ? {} : (days[key] ?? {}))
       .filter(([, n]) => n > 0)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     return {
@@ -33,7 +38,7 @@ export function pulseGrid(days: Record<string, Record<string, number>>, today: D
       top: counts[0]?.[0] ?? null,
       counts,
       hi: false,
-      future: date.getTime() > today.getTime() && key !== isoDay(today),
+      future,
     };
   });
   const busy = cells

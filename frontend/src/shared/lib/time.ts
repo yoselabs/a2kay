@@ -66,3 +66,8 @@ export function isoDay(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+/** A day as `YYYY-MM-DD` in UTC: the key `graph_activity` buckets writes by (days after today are clamped to today's). Wording about a due date or an instant uses the local day instead (`dayDiff`, `isoDay`). */
+export function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
