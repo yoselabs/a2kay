@@ -381,6 +381,11 @@ What a2kay adds to each lives here, under the file's name. Read a part when its 
 - `just a11y [route]`: axe-core over four routes in light and dark, on demand, in neither `check` nor `check-all`. Report in
   `frontend/test-results/a11y/` (gitignored): `report.md` (P1 critical, P2 serious, P3 the rest, `check` = axe cannot decide),
   `report.json`, a PNG per violating node; exit 1 on P1 or P2. `just install` fetches Chromium. Plan: `docs/design/web-ui/ui-testing-strategy-2026-12.md`.
+- `just ui-browser [filter]`: the layout probes (`frontend/tests/browser/layout/*.spec.ts`, project `browser`): computed style and geometry, one test per
+  browser-pass defect, the defect number in the title. Not in `check`: it is the extra step `ui-browser` (`[tool.blueprint.gate] steps`), whose input
+  glob in `.config/gate-inputs.toml` matches no file, so `check` skips it and `check-all` (every step) runs it; T9 (a2kay-lsdg.36) widens the glob.
+  A known defect's probe calls `redUntilFixed()` (`test.fail`): it errors when the page is fixed, and the fix ticket deletes the call.
+  Defect 16 (head script) is the vitest `tests/dist-head.test.ts` (`test.fails`, same rule).
 
 ### architecture.md
 

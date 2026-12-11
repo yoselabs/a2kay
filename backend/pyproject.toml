@@ -997,6 +997,9 @@ adr-index = true
 image-pin-exempt = ["ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?"]
 # `just check-all`: every step over everything, the slow layer too, before a release.
 release-gate = true
+# The browser lane (`just ui-browser`, a2kay-lsdg.29): a step of its own so `check-all` runs it. Blueprint has no node step that only the
+# release gate runs, so `.config/gate-inputs.toml` gives it inputs no change ever matches: `check` skips it, `check-all` never does.
+steps = ["ui-browser"]
 
 # The committed files a tool builds: `generated-<name>` runs the command into a temp folder and fails when the repo's copy differs.
 # `contract/` is the wire contract the UI and the backend meet at (ADR 0093). The UI's own build (`frontend/dist/`, ADR 0098) is

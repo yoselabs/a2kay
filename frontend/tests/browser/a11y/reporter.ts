@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { FullResult, Reporter } from "@playwright/test/reporter";
+import type { FullConfig, FullResult, Reporter, Suite } from "@playwright/test/reporter";
 import { type Finding, OUT, STATES, type StateResult } from "./states";
 
 // Reads what the spec left in test-results/a11y, writes report.md and report.json beside it, and fails the run on a critical or serious
@@ -68,12 +68,16 @@ function markdown(results: StateResult[]): string {
 }
 
 export default class A11yReporter implements Reporter {
-  onBegin(): void {
-    rmSync(OUT, { recursive: true, force: true });
+  // Another lane (`just ui-browser`) runs through the same config: it neither erases nor writes the a11y report.
+  private active = false;
+
+  onBegin(_config: FullConfig, suite: Suite): void {
+    this.active = suite.allTests().some((test) => test.parent.project()?.name === "a11y");
+    if (this.active) rmSync(OUT, { recursive: true, force: true });
   }
 
   async onEnd(result: FullResult): Promise<{ status: FullResult["status"] } | undefined> {
-    if (!existsSync(OUT)) return undefined;
+    if (!this.active || !existsSync(OUT)) return undefined;
     const raw = readdirSync(OUT).filter((name) => name.endsWith(".raw.json"));
     const results: StateResult[] = raw.map((name) => JSON.parse(readFileSync(`${OUT}/${name}`, "utf8")));
     const order = STATES.map((s) => s.name);

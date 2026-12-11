@@ -4,3 +4,6 @@
 ui-test = ["contract/*"]
 # test: backend/tests/tools/contract/test_contract.py compares the code's output with the committed contract/ (a2kay-cydc).
 test = ["contract/*"]
+# ui-browser: the real-browser layout probes (`just ui-browser`, a2kay-lsdg.29). The release gate runs every step whatever changed (`steps-all`),
+# and `check` runs a step only when one of its inputs changed: a glob that matches no file keeps it out of `check` until T9 (a2kay-lsdg.36) promotes the lane.
+ui-browser = ["frontend/.ui-browser-not-in-check"]
