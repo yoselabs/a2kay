@@ -189,6 +189,52 @@ class JobSummary(BaseModel):
     timeout_seconds: int = 300
 
 
+class SeverityCounts(BaseModel):
+    """What the doctor found, counted by how serious each finding is, and when it last looked."""
+
+    block: int
+    warn: int
+    info: int
+    checked_at: str
+
+
+class CountAt(BaseModel):
+    """One number and when it was taken."""
+
+    count: int
+    checked_at: str
+
+
+class JobStates(BaseModel):
+    """The jobs counted by the state of their last run: ``success``, ``failed``, ``timed-out`` (as the run history says),
+    ``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job)."""
+
+    states: dict[str, int] = {}
+    checked_at: str
+
+
+class EmbeddingCoverage(BaseModel):
+    """How much of the vault's text the search has embedded (``/healthz`` ``search.coverage``, ADR 0073)."""
+
+    total: int
+    embedded: int
+    pending: int
+    skipped: int
+    percent: float
+    checked_at: str
+
+
+class ProblemsDigest(BaseModel):
+    """The owner's Problems at a glance: counts only, each with when it was taken. A reply is a cache of work done in the
+    background, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``."""
+
+    findings: SeverityCounts
+    broken_refs: CountAt
+    jobs: JobStates
+    pending: CountAt
+    embedding: EmbeddingCoverage
+
+
 class JobRunReport(BaseModel):
     name: str
     status: str  # success | failed | timed-out

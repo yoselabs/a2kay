@@ -1,0 +1,36 @@
+/* What utilities cannot say: the page itself (font, theme colours, the space under the last block), the selection, and reduced motion. */
+@layer base {
+  html {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    margin: 0;
+    padding: 0 28px 80px;
+  }
+  * {
+    /* the kit draws every border by width alone: its colour is the theme's */
+    border-color: var(--border);
+  }
+  ::selection {
+    background: oklch(0.55 0.1 68 / 0.3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every utility */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every utility */
+    animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every utility */
+    transition-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every utility */
+    scroll-behavior: auto !important;
+  }
+}

@@ -227,6 +227,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the embedding model is replaced by "{name}"` | implemented | stops the server and gives the index a different model name, so its built marker no longer matches |
 | `the chunk window is narrowed` | implemented | a smaller chunk size and overlap: the same notes now split into other chunk texts |
 | `the search index is rebuilt from the vault` | implemented | the index's own `build` over the vault, as a first start or a repair does |
+| `the vault's config turns sensitivity on` | implemented | adds `sensitivity: on` to the vault's config.yml before the server opens it (the product default is off); a served vault reads it at its next start (`the HTTP server restarts`) |
 | `the owner installs the test plugin "{plugin}"` | implemented | puts the test plugin's aspect files back into the vault and has the server reload its ontology |
 | `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
 | `the vault holds ".a2kay/ontology/{name}.yml" as a2kay shipped it at format 12` | implemented | overwrites the vault's kind file with the copy a vault migrated at format 12 held (`tests/usecases/fixtures/kinds_at_format_12/`: conversation, record, ask) |

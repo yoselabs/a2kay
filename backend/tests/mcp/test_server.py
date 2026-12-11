@@ -19,6 +19,7 @@ _OWNER_API_VERBS = frozenset(
         "admin_instance_info",
         "admin_job_status",
         "admin_list_jobs",
+        "admin_problems",
         "entity_attachment",
         "entity_read",
         "graph_activity",

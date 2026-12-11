@@ -80,7 +80,6 @@ def root(tmp_path: Path) -> Path:
         ("/ui/..%2Foutside.js", 404),
         ("/ui/%2e%2e/outside.js", 404),
         ("/ui/missing.css", 404),
-        ("/ui/sub", 404),
         ("/ui", 307),
         ("/", 307),
         ("/v1/entity_read", 200),
@@ -92,6 +91,21 @@ def test_it_serves_the_bundle_and_nothing_else(root: Path, path: str, status: in
     assert got == status
     if status == 200 and not path.startswith("/ui"):
         assert body == b"inner"  # not the UI's: the wrapped app answers
+
+
+@pytest.mark.parametrize("path", ["/ui/kit", "/ui/sub", "/ui/e/doc/q3-notes", "/ui/e/doc/x.y_z-1", "/ui/e/doc/a/b", "/ui/e/doc/q3.js"])
+def test_a_route_that_is_no_built_file_gets_the_page_so_a_reload_keeps_the_url(root: Path, path: str) -> None:
+    """History routing (ADR 0098): `/ui/<route>` is the app's, not a file; the fallback is the page, never another file."""
+    status, headers, body = _get(root, path)
+    assert (status, body) == (200, b"<p>page</p>")
+    assert headers[b"content-type"].startswith(b"text/html")
+
+
+@pytest.mark.parametrize("path", ["/ui/kit.js", "/ui/a/b.js", "/ui/e/../outside.js", "/ui/..%5Coutside.js", "/ui/x.py", "/ui/sub/.."])
+def test_the_fallback_never_serves_a_file_name_that_is_nested_or_not_a_served_kind(root: Path, path: str) -> None:
+    status, _headers, body = _get(root, path)
+    assert status == 404
+    assert body == b"not found"
 
 
 def test_a_file_carries_its_type_and_the_page_policy(root: Path) -> None:
@@ -111,11 +125,11 @@ def test_only_a_read_is_answered(root: Path) -> None:
 @pytest.mark.parametrize(
     ("path", "headers", "location"),
     [
-        ("/e/doc/q3-notes", {}, "/ui/#/e/doc/q3-notes"),
-        ("/e/project/085", {}, "/ui/#/e/project/85"),  # the canonical id, ADR 0032
-        ("/e/doc/x.y_z-1", {}, "/ui/#/e/doc/x.y_z-1"),
-        ("/e/doc/q3-notes", {"x-forwarded-prefix": "/kay"}, "/kay/ui/#/e/doc/q3-notes"),
-        ("/e/doc/q3-notes", {"x-forwarded-prefix": "//evil.example"}, "/ui/#/e/doc/q3-notes"),  # a header is not part of the address
+        ("/e/doc/q3-notes", {}, "/ui/e/doc/q3-notes"),
+        ("/e/project/085", {}, "/ui/e/project/85"),  # the canonical id, ADR 0032
+        ("/e/doc/x.y_z-1", {}, "/ui/e/doc/x.y_z-1"),
+        ("/e/doc/q3-notes", {"x-forwarded-prefix": "/kay"}, "/kay/ui/e/doc/q3-notes"),
+        ("/e/doc/q3-notes", {"x-forwarded-prefix": "//evil.example"}, "/ui/e/doc/q3-notes"),  # a header is not part of the address
     ],
 )
 def test_a_web_link_redirects_to_the_entity_in_the_ui(root: Path, path: str, headers: dict[str, str], location: str) -> None:

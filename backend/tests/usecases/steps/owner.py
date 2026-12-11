@@ -23,6 +23,7 @@ from pytest_bdd import given, parsers, then, when
 from a2kay.__main__ import main as a2kay_main
 from a2kay.app import init_vault
 from tests._helpers import as_map, dig, untsv
+from tests._vault import write_config
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -71,6 +72,12 @@ def place_path(agent: Agent, place: str, path: str) -> Path:
 @given("an empty folder the owner works in")
 def _empty_folder(agent: Agent) -> None:
     agent.vault.mkdir()
+
+
+@given("the vault's config turns sensitivity on")
+def _sensitivity_on(agent: Agent) -> None:
+    # The product default is off (ADR 0077): a scenario about withheld content asks for it before the server opens the vault.
+    write_config(agent.vault, "sensitivity: on\n")
 
 
 @given("the owner works in another folder, with A2KAY_VAULT naming the vault")

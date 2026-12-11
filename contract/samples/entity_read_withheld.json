@@ -1,0 +1,10 @@
+{
+  "code": "private_withheld",
+  "details": {
+    "ref": "person/ada-quill"
+  },
+  "envelope_version": "2",
+  "hint": "private: retry with sensitive={level: private, reason} only if the user asked about it",
+  "message": "private_withheld: person/ada-quill is private",
+  "retryable": false
+}

@@ -55,6 +55,7 @@ def _read_calls(c: Components) -> dict[str, Callable[[], Coroutine[object, objec
         "admin.job_status": lambda: admin.job_status(name="demo"),
         "admin.list_jobs": admin.list_jobs,
         "admin.locate": lambda: admin.locate(ref="project/7"),
+        "admin.problems": admin.problems,
         "admin.profile_get": admin.profile_get,
         "entity.attachment": lambda: entity.attachment(ref="project/7", name="brief.txt"),
         "entity.read": lambda: entity.read(ref="person/12"),

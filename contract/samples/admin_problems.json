@@ -1,0 +1,30 @@
+{
+  "broken_refs": {
+    "checked_at": "2026-01-15T09:30:00Z",
+    "count": 0
+  },
+  "embedding": {
+    "checked_at": "2026-01-15T09:30:00Z",
+    "embedded": 0,
+    "pending": 0,
+    "percent": 0.0,
+    "skipped": 0,
+    "total": 0
+  },
+  "findings": {
+    "block": 0,
+    "checked_at": "2026-01-15T09:30:00Z",
+    "info": 2,
+    "warn": 0
+  },
+  "jobs": {
+    "checked_at": "2026-01-15T09:30:00Z",
+    "states": {
+      "never_run": 10
+    }
+  },
+  "pending": {
+    "checked_at": "2026-01-15T09:30:00Z",
+    "count": 0
+  }
+}

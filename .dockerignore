@@ -5,10 +5,6 @@
 !backend/uv.lock
 !backend/README.md
 !backend/src/
-!frontend/
-frontend/node_modules
-frontend/tests
-frontend/scripts
-frontend/vitest.config.js
+!frontend/dist/
 **/__pycache__
 **/*.pyc

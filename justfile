@@ -44,8 +44,8 @@ install:
     pnpm install --frozen-lockfile --dir frontend
     prek install
 
-# The one app: the frontend's served files into frontend/dist and then into the backend package (tools/build_static.py; no node
-# needed, `style.css` is committed), then the wheel (backend/dist/). The installed wheel serves the UI from `a2kay/ui`.
+# The one app: frontend/dist (the committed Vite build; `just frontend::build` makes it) into the backend package (tools/build_static.py;
+# no node needed), then the wheel (backend/dist/). The installed wheel serves the UI from `a2kay/ui`.
 [group('setup')]
 build:
     python3 tools/build_static.py

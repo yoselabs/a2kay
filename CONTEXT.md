@@ -954,7 +954,7 @@ an agent writes `[ref](<base>/e/ref)` for each entity it names. Not a *link* (a 
 ADR 0089.
 
 ### UI
-The **web UI as a software piece**: the top-level `frontend/` project (plain ES modules, one page, committed `style.css`), built,
+The **web UI as a software piece**: the top-level `frontend/` project (a React app built by Vite, its build committed in `frontend/dist/`, ADR 0098), built,
 tested and gated on its own, and shipped inside the wheel for the server to serve. Not the [web UI](#web-ui) as the
 owner's view of the vault, which is what it does; and not [UI model](#ui-model), the ontology projection it reads.
 Knows the backend only through the [contract](#contract). ADR 0093.

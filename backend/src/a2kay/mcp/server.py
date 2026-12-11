@@ -59,6 +59,7 @@ _SENSITIVE_PARAM = "sensitive"
 #: attachment bounded by the store cap. An agent does not.
 _SPOKE_ONLY_PARAMS: dict[str, frozenset[str]] = {
     "attachment": frozenset({"bound"}),
+    "read": frozenset({"full"}),
 }
 #: The agent's name for a verb whose registry name is not `<router>_<name>`: the graph router's `query` is `find`.
 _AGENT_NAMES = {"graph_query": "find"}

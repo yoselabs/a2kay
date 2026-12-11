@@ -114,6 +114,11 @@ the file holds the reasons, the rejected options and the history.
 - [0047](0047-use-case-tests.md) **Use cases are tested as Gherkin goals through the real surface**: Use cases are Gherkin goals, one feature file per actor goal in a domain folder, driven through the real surface from one fixed step vocabulary; unit tests stay for pure logic and single-call rules.
 - [0067](0067-real-models-run-only-in-evals.md) **Real models run only in evals — never in the gate or CI**: just check and CI never load real weights; a test that needs one becomes an eval in evals/, run by just eval and explicit local runs against recorded baselines.
 
+## ui
+
+- [0099](0099-the-web-ui-is-divided-into-areas-areas-import-shared-never-each-other.md) **The web UI is divided into areas: areas import shared, never each other**: The web UI source is divided into areas (`overview`, `entity`, `kind-list`, `kit`), each owning its page, components, lib code and tests (the CSS is utilities and shadcn: no area css); what two areas need lives in `shared/`; an area never imports another area, `shared/` never imports an area or the app, and the gate's `arch` step (dependency-cruiser) enforces it.
+- [0100](0100-generated-types-and-valibot-schemas-come-from-orval-not-hey-api.md) **Generated types and valibot schemas come from Orval, not hey-api**: The UI's TypeScript types and valibot schemas are generated from contract/openapi.json by Orval 8.52.0 (pinned exactly, run from frontend/ on TypeScript 7, no second package); the query hooks are generated too (see Hooks), every reply validated through the generated schemas by one hand-written mutator; the generated-keys test guards that no schema drops a key.
+
 ## Proposed, not in force
 
 - [0034](0034-attachment-ingestion-mode-matched-widget-first.md) **Attachment ingestion — mode-matched, widget-first for remote**: No single ingress: match the mechanism to the deployment mode (file_path same-host, FastMCP upload widget, drop-dir sweep, guarded fetch-URL), drop inline bytes, store and commit the original.

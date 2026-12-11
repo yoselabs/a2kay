@@ -27,6 +27,57 @@ Feature: Read the vault over the server's owner API
     Then the server status is "200"
     And the result field "items.0.ref" is "project/7"
 
+  Scenario: The owner's browser reads a long body whole; an agent keeps the budgeted read
+    Given a doc "Harbor call transcript" with id "20" and a long body:
+      """
+      <filler 40000> the anchor is rusty
+      """
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "doc/20"}
+      """
+    Then the server status is "200"
+    And the result field "meta.truncated" is "true"
+    And the result field "body" does not contain "the anchor is rusty"
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "doc/20", "full": true}
+      """
+    Then the server status is "200"
+    And the result field "meta.truncated" is not set
+    And the result field "body" contains "the anchor is rusty"
+    When the agent calls "read" with:
+      """
+      {"ref": "doc/20", "full": true}
+      """
+    Then the call is refused with "unknown_argument"
+
+  Scenario: A private entity is a typed refusal that names the ref and nothing else, and a find lists it as a stub
+    Given the vault's config turns sensitivity on
+    When the HTTP server restarts
+    And the agent calls "create" with:
+      """
+      {"type": "person", "title": "Ada Quill", "id": "ada-quill", "fields": {"sensitivity": "private"}, "body": "Keeps a ledger.\n"}
+      """
+    When the owner's browser asks for "entity_read" over the server's API:
+      """
+      {"ref": "person/ada-quill"}
+      """
+    Then the server status is "403"
+    And the page is served as "application/problem+json"
+    And the result field "code" is "private_withheld"
+    And the result field "details.ref" is "person/ada-quill"
+    And the result field "fields" is not set
+    And the result field "body" is not set
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "person", "text": "Ada Quill"}
+      """
+    Then the server status is "200"
+    And the result field "items.0.ref" is "person/ada-quill"
+    And the result field "items.0.withheld" is "true"
+    And the result field "items.0.fields" is not set
+
   Scenario: A verb that writes is not on the API
     When the owner's browser asks for "entity_create" over the server's API:
       """
@@ -153,6 +204,29 @@ Feature: Read the vault over the server's owner API
       | graph_doctor         | summary.broken_ref | 0       |
 
   @bundled_jobs
+  Scenario: The problems digest counts what the lists hold, each count with when it was taken
+    Given the owner puts the file "Projects/8/docs/pier.md" in the vault containing:
+      """
+      ---
+      type: doc
+      title: Pier notes
+      aliases: [Harbor migration]
+      ---
+      The crew said \"the pier is done\" on Friday.
+      """
+    When the owner's browser asks for "admin_problems" over the server's API:
+      """
+      {}
+      """
+    Then the server status is "200"
+    And the result field "findings.warn" is "1"
+    And the result field "broken_refs.count" is "0"
+    And the result field "broken_refs.checked_at" ends with "Z"
+    And the result field "findings.checked_at" ends with "Z"
+    And the result field "pending.count" is "0"
+    And the result field "embedding.checked_at" ends with "Z"
+
+  @bundled_jobs
   Scenario Outline: The problems dashboard reads the pipeline: <verb>
     When the owner's browser asks for "<verb>" over the server's API:
       """
@@ -178,13 +252,7 @@ Feature: Read the vault over the server's owner API
     When the owner's browser opens "/ui/"
     Then the server status is "200"
     And the page is served as "text/html"
-    And the page says "A2K"
-    And the page says "Browse"
-    And the page says "Kinds"
-    And the page says "Triage"
-    And the page says "Recent"
-    And the page says "Problems"
-    And the page says "Search the vault"
+    And the page says "a2kay"
     And the page does not say "Delete"
     When the owner's browser opens "/ui/app.js"
     Then the server status is "200"
@@ -192,6 +260,13 @@ Feature: Read the vault over the server's owner API
     When the owner's browser opens "/"
     Then the server status is "307"
     And the browser is sent to "/ui/"
+    When the owner's browser opens "/e/doc/q3-notes"
+    Then the server status is "307"
+    And the browser is sent to "/ui/e/doc/q3-notes"
+    When the owner's browser opens "/ui/e/doc/q3-notes"
+    Then the server status is "200"
+    And the page is served as "text/html"
+    And the page says "a2kay"
 
   Scenario: The UI answers 404 for a file it does not have
     When the owner's browser opens "/ui/nothing.js"
@@ -312,6 +387,44 @@ Feature: Read the vault over the server's owner API
       """
     Then the server status is "200"
     And the result field "items.*.fields.due" is "2026-10-10, 2026-10-12"
+
+  Scenario: The owner's browser orders a queue soonest due first with the undated last, and counts what is overdue
+    Given the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor weekly", "id": "2026-10-06_10-00-00Z", "fields": {"started_at": "2026-10-06T10:00:00Z"}, "body": "## Summary\nShip on Friday.\n"}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Chase the buoys", "body": "Owed.", "fields": {"status": "proposed", "due": "2026-10-12", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Send the tide report", "body": "Owed.", "fields": {"status": "proposed", "due": "2026-10-10", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Tidy the quay", "body": "Owed.", "fields": {"status": "proposed", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "task", "title": "Book the pilot boat", "body": "Owed.", "fields": {"status": "done", "due": "2026-10-05", "derived_from": ["[[conversation/2026-10-06_10-00-00Z]]"]}}
+      """
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "task", "where": {"status": "@live"}, "order": "when", "fields": ["due"]}
+      """
+    Then the server status is "200"
+    And the result field "items.*.title" is "Send the tide report, Chase the buoys, Tidy the quay"
+    When the owner's browser asks for "graph_query" over the server's API:
+      """
+      {"type": "task", "where": {"status": "@live", "due<": "2026-10-11"}, "counts": ["status"], "limit": 0}
+      """
+    Then the server status is "200"
+    And the result field "total" is "1"
+    And the result matches:
+      """
+      {"counts": [{"field": "status", "values": [{"value": "proposed", "count": 1}]}]}
+      """
 
   Scenario: The owner's browser learns which kinds can hold others
     When the owner's browser asks for "ontology_list_types" over the server's API:

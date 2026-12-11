@@ -109,6 +109,7 @@ def test_the_committed_document_is_what_the_api_serves(vault: Components) -> Non
 
     document = asyncio.run(served())
     as_map(document["info"])["version"] = "0"  # the running build's own, which the committed copy leaves out
+    contract._lean_openapi(document)  # the committed copy is lean: a reply's empty fields are not required (ADR 0098)
     assert json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n" == COMMITTED.read_text(encoding="utf-8")
 
 

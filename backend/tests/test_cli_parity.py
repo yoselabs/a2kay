@@ -85,7 +85,7 @@ def test_admin_verbs_are_cli_only(tmp_path: Path) -> None:
     # git or otherwise, is agent-callable.
     # The exception: five reads of the instance's own state are on the `api` surface for the owner's
     # web UI (ADR 0078), read-only and never on MCP.
-    owner_reads = {"admin_health", "admin_history_status", "admin_instance_info", "admin_list_jobs", "admin_job_status"}
+    owner_reads = {"admin_health", "admin_history_status", "admin_instance_info", "admin_list_jobs", "admin_job_status", "admin_problems"}
     for slug, d in _registry(tmp_path):
         if slug == "admin":
             want = ("api",) if d.name in owner_reads else ()

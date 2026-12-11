@@ -78,7 +78,8 @@ def test_a_plain_string_is_an_object_with_the_ref_and_an_items_own_values_win_wh
 
 def test_the_verb_and_the_item_name_the_same_arguments() -> None:
     """The verb's signature, an item's fields and the defaults the verb sends beside `refs` stay in step."""
-    verb = {n for n in inspect.signature(EntityRouter.read).parameters if n not in {"self", "refs"}}
+    # `full` is the owner API's whole-body read of one ref: a verb argument no item (and no agent) takes.
+    verb = {n for n in inspect.signature(EntityRouter.read).parameters if n not in {"self", "refs", "full"}}
     assert verb == set(_ReadItem.model_fields)
 
 

@@ -210,23 +210,39 @@ class NodeStore(StoreBase):
         return sorted(nodes, key=lambda n: (f"{n.type}/{n.id}".lower() != lowered, (n.title or "").lower(), n.uri))
 
     def recent_nodes(
-        self, *, limit: int, visibility: Visibility, types: Sequence[str] | None = None
+        self,
+        *,
+        limit: int,
+        visibility: Visibility,
+        types: Sequence[str] | None = None,
+        since: str | None = None,
+        until: str | None = None,
     ) -> list[tuple[Node, str | None, str | None]]:
         """File-backed nodes, newest ``updated`` first, each with its ``created`` and ``updated`` stamps.
 
         ``updated`` is the server's write stamp as the indexer recorded it, so the order
         survives a checkout that resets every file's mtime. A node without one sorts
         last; ties fall to the uri, so the answer is total. Derived inline nodes have no
-        file and no stamp of their own, and are left out. ``types`` keeps only those kinds.
+        file and no stamp of their own, and are left out. ``types`` keeps only those kinds. ``since`` and
+        ``until`` (days, ``2026-01-31``, both inclusive) keep what was last written in between, by the
+        day of its ``updated`` stamp; a node without a stamp is then left out.
         """
         kinds = f" AND n.type IN {JSON_LIST}" if types else ""
+        days = ""
+        day_params: list[object] = []
+        if since is not None:
+            days += " AND substr(p.value, 1, 10) >= ?"
+            day_params.append(since)
+        if until is not None:
+            days += " AND substr(p.value, 1, 10) <= ?"
+            day_params.append(until)
         rows = self._all(
             tuple[*NodeRow, str | None, str | None],
             f"SELECT {NODE_COLUMNS_N}, c.value, p.value FROM node n "  # noqa: S608 — a fixed column list, no caller input
             "LEFT JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'updated' "
             "LEFT JOIN node_prop c ON c.node_uri = n.uri AND c.key = 'created' "
-            f"WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ?{kinds} ORDER BY p.value DESC NULLS LAST, n.uri LIMIT ?",
-            [visibility.ceiling, *([as_json(list(types))] if types else []), limit],
+            f"WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ?{kinds}{days} ORDER BY p.value DESC NULLS LAST, n.uri LIMIT ?",
+            [visibility.ceiling, *([as_json(list(types))] if types else []), *day_params, limit],
         )
         return [(row_to_node(r[:-2]), r[-2], r[-1]) for r in rows]
 

@@ -34,6 +34,7 @@ from pydantic import TypeAdapter
 from ruamel.yaml import YAML
 
 from a2kay.app import Components, build_components, init_vault
+from a2kay.core.vault_config import config_path
 from a2kay.mcp.server import owner_api
 from a2kay.services.search.embed import FAKE_MODELS_ENV
 from a2kay.wire.models import (
@@ -48,6 +49,7 @@ from a2kay.wire.models import (
     JobSummary,
     KindLinksResult,
     OverviewResult,
+    ProblemsDigest,
     RecentRow,
     SearchPage,
     UiModel,
@@ -80,7 +82,8 @@ CALLS: dict[str, tuple[type[object], Call]] = {
     "admin_instance_info": (InstanceInfo, {}),
     "admin_job_status": (JobStatusReport, {}),  # `name` is the first of admin_list_jobs
     "admin_list_jobs": (list[JobSummary], {}),
-    "entity_read": (EntityRead, {"ref": "project/acme-rollout", "section": "*"}),
+    "admin_problems": (ProblemsDigest, {}),
+    "entity_read": (EntityRead, {"ref": "project/acme-rollout", "full": True}),
     "graph_activity": (ActivityResult, {}),
     "graph_contains": (list[dict[str, object]], {"type": "project", "id": "acme-rollout", "transitive": False}),
     "graph_doctor": (ValidateVaultReport, {}),
@@ -94,6 +97,14 @@ CALLS: dict[str, tuple[type[object], Call]] = {
     "meta_intro": (IntroResult, {}),
     "ontology_ui": (UiModel, {}),
     "search_search": (SearchPage, {"query": "rollout", "limit": 5}),
+}
+
+
+#: A call the owner API refuses, by the name its sample file takes: the verb, the arguments, and the status the reply must carry.
+#: The reply is the typed problem every refused call answers (`ErrorEnvelope` in `contract/openapi.json`). It is taken over a
+#: vault that enforces sensitivity (ADR 0077), where a private entity is named and never shown: no title, no fields, no body.
+REFUSALS: dict[str, tuple[str, Call, int]] = {
+    "entity_read_withheld": ("entity_read", {"ref": "person/ada-quill"}, 403),
 }
 
 
@@ -144,14 +155,44 @@ def _lean_schema(schema: Document) -> Document:
     """``schema`` as the wire is: a field whose value can be empty is not ``required``, since the reply leaves an empty value out
     (a2kay-wl94.22: an absent key means empty). A model says what a field is; the wire says when it is not sent."""
     defs = schema["$defs"]
-    for node in [*defs.values(), *schema["properties"].values()]:
+    _lean_nodes([*defs.values(), *schema["properties"].values()], defs)
+    return schema
+
+
+def _lean_nodes(nodes: list[Schema], defs: dict[str, Schema]) -> None:
+    for node in nodes:
         properties = cast("dict[str, Schema]", node.get("properties", {}))
         kept = [name for name in cast("list[str]", node.get("required", [])) if not _can_be_empty(properties[name], defs)]
         if kept:
             node["required"] = kept
         else:
             node.pop("required", None)
-    return schema
+
+
+def _reachable(node: object, schemas: dict[str, Schema], seen: set[str]) -> None:
+    """Add to ``seen`` the name of every component schema ``node`` refers to, directly or through another."""
+    if isinstance(node, dict):
+        children = cast("dict[str, object]", node)
+        ref = children.get("$ref")
+        if isinstance(ref, str) and (name := ref.rsplit("/", 1)[-1]) not in seen:
+            seen.add(name)
+            _reachable(schemas[name], schemas, seen)
+        for value in children.values():
+            _reachable(value, schemas, seen)
+    elif isinstance(node, list):
+        for item in cast("list[object]", node):
+            _reachable(item, schemas, seen)
+
+
+def _lean_openapi(document: Schema) -> None:
+    """The same rule for the reply models of an OpenAPI document: every schema a ``200`` response reaches. A request schema
+    (``*_args``) and the error envelope are not replies: what they require, they require."""
+    schemas = cast("dict[str, Schema]", cast("Schema", document["components"])["schemas"])
+    reachable: set[str] = set()
+    for operations in cast("dict[str, Schema]", document["paths"]).values():
+        for operation in cast("dict[str, Schema]", operations).values():
+            _reachable(cast("Schema", operation["responses"])["200"], schemas, reachable)
+    _lean_nodes([schemas[name] for name in sorted(reachable)], schemas)
 
 
 def build_kinds() -> list[str]:
@@ -161,9 +202,12 @@ def build_kinds() -> list[str]:
     return sorted({str(yaml.load(file.read_text(encoding="utf-8"))["name"]) for file in files})
 
 
-def _open(root: Path) -> Components:
+def _open(root: Path, *, sensitivity: bool = False) -> Components:
     os.environ[FAKE_MODELS_ENV] = "1"
     init_vault("kay-demo", vault_root=root / "vault", config_root=root / "config")
+    if sensitivity:
+        with config_path(root / "vault").open("a", encoding="utf-8") as config:
+            config.write("sensitivity: on\n")
     return build_components("kay-demo", vault_root=root / "vault", config_root=root / "config")
 
 
@@ -220,7 +264,7 @@ def _replies(c: Components) -> dict[str, object]:
 
 
 def build_openapi() -> str:
-    """The OpenAPI 3.1 document the owner API serves at ``/openapi.json`` (mcp-http), the UI's types are generated from it."""
+    """The OpenAPI 3.1 document the owner API serves at ``/openapi.json`` (mcp-http); the UI's types and valibot schemas come from it."""
 
     async def fetch(c: Components) -> str:
         async def inner(*_: object) -> None:
@@ -232,16 +276,44 @@ def build_openapi() -> str:
 
     with tempfile.TemporaryDirectory() as tmp:
         document = json.loads(asyncio.run(fetch(_open(Path(tmp)))))
+    _lean_openapi(cast("Schema", document))
     document["info"]["version"] = "0"  # the running build's own, which a committed copy leaves out
     return _text(document)
 
 
+def _refusals(c: Components) -> dict[str, object]:
+    """Each call of :data:`REFUSALS` asked of the owner API; a reply with another status than the one named stops the build."""
+
+    async def ask() -> dict[str, object]:
+        async def inner(*_: object) -> None:
+            return None
+
+        api = await owner_api(c, inner)
+        replies: dict[str, object] = {}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://a2kay.test") as http:
+            for name, (verb, args, status) in REFUSALS.items():
+                reply = await http.get(f"/v1/{verb}", params=args)
+                if reply.status_code != status:
+                    msg = f"{name}: {verb} answered {reply.status_code}, not {status}: {reply.text}"
+                    raise RuntimeError(msg)
+                replies[name] = reply.json()
+        return replies
+
+    return asyncio.run(ask())
+
+
 def build_samples() -> dict[str, object]:
-    """A real reply to each call, over a throwaway vault, by the owner API's own call path."""
+    """A real reply to each call, over a throwaway vault, by the owner API's own call path; then each refusal, over one that
+    enforces sensitivity."""
     with tempfile.TemporaryDirectory() as tmp:
         c = _open(Path(tmp))
         _fill(c)
-        return _steady(_replies(c), Path(tmp))
+        samples = _replies(c)
+    with tempfile.TemporaryDirectory() as strict:
+        c = _open(Path(strict), sensitivity=True)
+        asyncio.run(c.entity_router.create(type_="person", title="Ada Quill", fields={"sensitivity": "private"}))
+        samples |= _refusals(c)
+    return _steady(samples, Path(tmp))
 
 
 #: What a reply holds that differs from one run to the next, and what a sample shows in its place.

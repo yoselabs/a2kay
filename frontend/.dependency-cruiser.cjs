@@ -1,51 +1,47 @@
-// The UI's layering (ADR 0078, a2kay-bde0): plain ES modules, served as they are. `just ui-arch` runs `depcruise` over them.
-// One layer is the DOM: the page (app), pointer and tooltip handling (interact), the live canvas (livegraph) and the markdown
-// renderer (markdown) touch the browser. Every other module is a plain function over plain data, so vitest runs it headless and
-// no DOM module may be pulled into it. A new module is pure until it is named as a DOM module here.
-const DOM = "app|interact|livegraph|markdown";
-const VENDORED = "markdown-it|d3-force";
-
 module.exports = {
+  // ADR 0099: the UI is divided into areas under src/areas/; an area imports shared, never another area.
   forbidden: [
-    {
-      name: "no-circular",
-      severity: "error",
-      comment: "A cycle between modules makes neither one loadable or testable alone.",
-      from: {},
-      to: { circular: true },
-    },
+    { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
     {
       name: "no-orphans",
       severity: "error",
-      comment: "A module nothing imports is dead code. The page's entry (app.js, loaded by index.html) and the tools' config are the exceptions.",
-      from: { orphan: true, pathNot: [`^(app|vitest\\.config)\\.js$`, "\\.d\\.ts$"] },
+      from: { orphan: true, pathNot: ["^src/main\\.tsx$", "^src/gen/", "\\.d\\.ts$"] },
       to: {},
     },
     {
-      name: "pure-not-to-dom",
+      name: "area-no-area",
+      comment: "An area never imports another area (ADR 0099): what two areas need goes to src/shared/.",
       severity: "error",
-      comment: "A pure module (graph, simulate, evolve, humanize, model, kindmap, dashboard, calendar, triage, panels, look, route, problems) never imports a DOM module.",
-      from: { path: "^[^/]+\\.js$", pathNot: [`^(${DOM}|${VENDORED})\\.js$`] },
-      to: { path: `^(${DOM})\\.js$` },
+      from: { path: "^src/areas/([^/]+)/" },
+      to: { path: "^src/areas/", pathNot: "^src/areas/$1/" },
     },
     {
-      name: "nothing-imports-the-entry",
+      name: "shared-no-areas",
+      comment: "src/shared/ never imports an area or the app shell (ADR 0099): it is what they stand on.",
       severity: "error",
-      comment: "app.js is the page's entry; a module that imports it makes the entry a dependency.",
-      from: {},
-      to: { path: "^app\\.js$" },
+      from: { path: "^src/shared/" },
+      to: { path: "^src/(areas|app)/" },
     },
     {
-      name: "vendored-only-through-wrappers",
+      name: "areas-no-app",
+      comment: "An area never imports src/app/ (ADR 0099): the app wires areas together, not the reverse.",
       severity: "error",
-      comment: "The vendored bundles are reached through one wrapper each (simulate.js for d3-force, markdown.js for markdown-it).",
-      from: { pathNot: ["^simulate\\.js$", "^markdown\\.js$"] },
-      to: { path: `^(${VENDORED})\\.js$` },
+      from: { path: "^src/areas/" },
+      to: { path: "^src/app/" },
+    },
+    {
+      name: "radix-only-in-shared-ui",
+      comment:
+        "Raw Radix primitives are imported only by the kit, src/shared/ui/ (the shadcn files): the rest of the UI uses the kit.",
+      severity: "error",
+      from: { pathNot: "^src/shared/ui/" },
+      to: { path: "node_modules/(radix-ui|@radix-ui)/" },
     },
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "^(tests|scripts|node_modules)/" },
+    tsConfig: { fileName: "tsconfig.json" },
     tsPreCompilationDeps: false,
+    parser: "swc",
   },
 };
