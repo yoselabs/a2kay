@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from anyio import ClosedResourceError
+from asgi_gate import ResponseOnceMiddleware
 from fastmcp import Client, FastMCP
 
 from a2kay.serve import (
@@ -32,7 +33,6 @@ from a2kay.serve import (
 )
 from a2kay.services.discovery.sections import connect_pitch
 from a2kay.transport.endpoint import serve_mcp
-from a2kay.transport.response_once import ResponseOnceMiddleware
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:

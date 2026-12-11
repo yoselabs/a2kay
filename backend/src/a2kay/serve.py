@@ -31,6 +31,7 @@ import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast, override
 
+from asgi_gate import ResponseOnceMiddleware
 from async_scope import ResourceScope
 from atomic_io import atomic_write_text
 
@@ -71,7 +72,6 @@ from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
 from a2kay.transport.readiness import Readiness, Stage
-from a2kay.transport.response_once import ResponseOnceMiddleware
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 from a2kay.transport.stage_log import STARTUP_LOGGER, log_stages
 from a2kay.transport.ui_static import UiStatic, ui_root
