@@ -31,6 +31,7 @@ import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast, override
 
+from asgi_gate import ResponseOnceMiddleware
 from async_scope import ResourceScope
 from atomic_io import atomic_write_text
 
@@ -66,12 +67,11 @@ from a2kay.services.search.warm import make_search_warm_service, rerank_models
 from a2kay.services.search.warm import status as search_status
 from a2kay.transport import preimport
 from a2kay.transport.agent_surface import allowed_hosts
-from a2kay.transport.browser_guard import BrowserGuard
+from a2kay.transport.browser_guard import browser_guard
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.healthz import HEALTHZ_PATH, ReadinessGate
 from a2kay.transport.loop_lag import LoopLagWatchdog, lag_threshold
 from a2kay.transport.readiness import Readiness, Stage
-from a2kay.transport.response_once import ResponseOnceMiddleware
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 from a2kay.transport.stage_log import STARTUP_LOGGER, log_stages
 from a2kay.transport.ui_static import UiStatic, ui_root
@@ -538,7 +538,7 @@ class HttpServer:
                 # The owner API and the UI answer ahead of `http`, so its Host/Origin protection never sees them:
                 # one guard in front of the whole port refuses a page from elsewhere (a2kay-qh19).
                 surfaces = UiStatic(ResponseOnceMiddleware(await owner_api(c, http)), ui_root())
-                publish(BrowserGuard(surfaces, self._hosts))
+                publish(browser_guard(surfaces, self._hosts))
                 # Sessions are served from here on: the handshake never waits on the index.
                 with self.readiness.stage("indexing", "building the search index"):
                     try:
