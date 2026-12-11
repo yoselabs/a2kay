@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.transport.browser_guard import BrowserGuard
+from a2kay.transport.browser_guard import browser_guard
 
 if TYPE_CHECKING:
     from starlette.types import Message, Receive, Scope, Send
@@ -31,7 +31,7 @@ def _status(
     async def send(message: Message) -> None:
         sent.append(message)
 
-    scope = {
+    scope: dict[str, object] = {
         "type": "http",
         "scheme": "http",
         "method": method,
@@ -39,7 +39,7 @@ def _status(
         "server": (bound, 7842),
         "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
     }
-    asyncio.run(BrowserGuard(_inner, hosts)(scope, receive, send))
+    asyncio.run(browser_guard(_inner, hosts)(scope, receive, send))
     status: int = sent[0]["status"]
     return status
 
@@ -106,7 +106,7 @@ def test_a_lifespan_passes_through() -> None:
     async def ignore(_message: Message) -> None:
         return None
 
-    asyncio.run(BrowserGuard(inner, ())({"type": "lifespan"}, nothing, ignore))
+    asyncio.run(browser_guard(inner, ())({"type": "lifespan"}, nothing, ignore))
     assert seen == ["lifespan"]
 
 
