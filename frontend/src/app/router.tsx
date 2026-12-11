@@ -3,9 +3,9 @@ import { EntityPage } from "@/areas/entity/page";
 import { KindListPage } from "@/areas/kind-list/page";
 import { KitPage } from "@/areas/kit/page";
 import { OverviewPage } from "@/areas/overview/page";
+import { parseWorkSearch } from "@/areas/work/lib/selection";
+import { WorkPage } from "@/areas/work/page";
 import { RouteError, RouteNotFound } from "@/shared/components/api-error";
-import { PageTitle } from "@/shared/components/headings";
-import { Tile } from "@/shared/components/tile";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 import { Shell } from "./shell";
 
@@ -24,16 +24,12 @@ const indexRoute = createRoute({
   component: OverviewPage,
 });
 const kitRoute = createRoute({ getParentRoute: () => rootRoute, path: "/kit", component: KitPage });
-// The Work page is its own ticket; the bar already names it, so its address answers.
+// The selected entity and the board's kind live in the address (`?sel=<ref>&kind=<name>`), so a reload keeps them.
 const workRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/work",
-  component: () => (
-    <>
-      <PageTitle>Work</PageTitle>
-      <Tile>This page is not built yet.</Tile>
-    </>
-  ),
+  validateSearch: parseWorkSearch,
+  component: WorkPage,
 });
 const kindRoute = createRoute({ getParentRoute: () => rootRoute, path: "/k/$kind", component: KindListPage });
 const entityRoute = createRoute({ getParentRoute: () => rootRoute, path: "/e/$kind/$id", component: EntityPage });

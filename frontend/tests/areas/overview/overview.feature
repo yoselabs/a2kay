@@ -146,3 +146,22 @@ Feature: The Overview shows the shape of the vault, what moved and whether anyth
       | held | shows                | absent           |
       | 0    | Nothing here yet.    | Browse           |
       | 5    | 5 entities in 3 kinds | Nothing here yet. |
+
+  Scenario: The title line counts what waits in every queue and links to Work
+    Given the server holds the work data
+    When the owner opens the page "/ui/"
+    Then the page shows "6 things need your attention"
+    And the attention link goes to "/ui/work"
+    And the page asked for one waiting item of each queue
+
+  Scenario Outline: The title line says nothing about attention when no queue holds an item
+    Given the server holds the work data
+    And the vault is set up as "<setup>"
+    When the owner opens the page "/ui/"
+    Then the page shows "entities"
+    And the page does not show "need your attention"
+
+    Examples:
+      | setup         |
+      | nothing waits |
+      | no queue      |

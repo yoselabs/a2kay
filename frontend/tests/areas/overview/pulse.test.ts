@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isoDay, pulseGrid } from "@/areas/overview/lib/pulse";
+import { pulseGrid } from "@/areas/overview/lib/pulse";
 
 const today = new Date(2026, 0, 15); // a Thursday
 
@@ -40,8 +40,4 @@ it("a single busy day is not high: there is nothing to rise above", () => {
 
 it("days outside the window are not drawn", () => {
   expect(pulseGrid({ "2024-01-15": { "kind-a": 9 } }, today).some((c) => c.total > 0)).toBe(false);
-});
-
-it("a day is written as year-month-day in the owner's own zone", () => {
-  expect(isoDay(new Date(2026, 8, 5))).toBe("2026-09-05");
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dayDiff, formatDuration, parseWhen, relativeDay, relativeTime } from "@/shared/lib/time";
+import { dayDiff, formatDuration, isoDay, parseWhen, relativeDay, relativeTime } from "@/shared/lib/time";
 
 const NOW = new Date(2026, 11, 10, 15, 30); // 10 Dec 2026, local afternoon
 
@@ -75,4 +75,8 @@ it.each([
   ["x", null],
 ])("a write at %s is %s", (when, text) => {
   expect(relativeTime(when, NOW)).toBe(text);
+});
+
+it("a day is written as year-month-day in the owner's own zone", () => {
+  expect(isoDay(new Date(2026, 8, 5))).toBe("2026-09-05");
 });

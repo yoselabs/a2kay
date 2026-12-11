@@ -1,3 +1,5 @@
+import { isoDay } from "@/shared/lib/time";
+
 const WEEKS = 53;
 
 export interface PulseDay {
@@ -11,12 +13,6 @@ export interface PulseDay {
   hi: boolean;
   /** After today, in the last week: drawn blank. */
   future: boolean;
-}
-
-/** A day as `YYYY-MM-DD` in the owner's own zone (the form `graph_activity` keys its days by). */
-export function isoDay(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /**

@@ -29,3 +29,8 @@ export function stampLetters(kind: string): string {
       : kind.slice(0, 2);
   return raw ? raw.slice(0, 1).toUpperCase() + raw.slice(1).toLowerCase() : "?";
 }
+
+/** A row the server held back: it says so (`withheld`) or is a stub (`sensitivity` with no title). Nothing else about it is drawn. */
+export function isWithheld(row: { withheld?: boolean | null; sensitivity?: unknown; title?: string | null }): boolean {
+  return Boolean(row.withheld) || Boolean(row.sensitivity && !row.title);
+}
