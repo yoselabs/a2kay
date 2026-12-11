@@ -21,7 +21,7 @@ export function FieldList({
     <dl
       data-slot="field-list"
       className={cn(
-        "grid auto-rows-auto grid-cols-[6.5rem_1fr] content-start items-start self-start rounded-[14px] bg-muted px-4 py-1.5 shadow-(--press) [&>:nth-last-child(-n+2)]:border-b-0",
+        "grid auto-rows-auto grid-cols-[6.5rem_minmax(0,1fr)] content-start items-start self-start rounded-[14px] bg-muted px-4 py-1.5 shadow-(--press) [&>:nth-last-child(-n+2)]:border-b-0",
         className,
       )}
       {...props}

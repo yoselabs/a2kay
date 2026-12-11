@@ -51,7 +51,10 @@ function Stand({ kind, id, title = id, children }: { kind: string; id: string; t
   return (
     <>
       <Crumbs kind={kind} ancestors={[]} current={id} />
-      <Tile className="grid grid-cols-[minmax(0,1fr)_23.75rem] gap-7 px-6.5 py-6" data-slot="entity-stand">
+      <Tile
+        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_23.75rem] gap-7 px-6.5 py-6"
+        data-slot="entity-stand"
+      >
         <div>
           <div className="mb-3.5 flex items-center gap-3">
             <Stamp kind={kind} size="lg" />
@@ -77,7 +80,7 @@ function Loaded({ entity, kinds, now }: { entity: EntityRead; kinds: UiKind[]; n
       <Crumbs kind={name} ancestors={entity.ancestors ?? []} current={entity.title ?? id} />
       <EntityHeader entity={entity} kind={kind} now={now} />
       <EntityBody entity={entity} kind={kind} now={now} />
-      <div className="grid grid-cols-[minmax(0,1fr)_25rem] items-start gap-5.5">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_25rem] items-start gap-5.5">
         <LinksOut groups={outGroups(kind, entity.fields ?? {}, entity.links ?? [])} cut={entity.links_cut ?? 0} />
         <LinkedFrom entity={entity} kind={kind} kinds={kinds} />
       </div>

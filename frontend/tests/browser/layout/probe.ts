@@ -1,18 +1,6 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // Shared by the layout probes (`just ui-browser`, strategy 2026-12-11 section 2): computed style and geometry read from the real page.
-// A probe that is red today carries `test.fail(...)` with the bead of the fix ticket (`FIX`); that ticket removes the line.
-
-/** The ticket whose fix turns a probe green; the annotation on every `test.fail` names it. */
-const FIX = "a2kay-lsdg.30";
-
-/**
- * Mark the running probe as a known defect: Playwright reports it as an expected failure and turns it into an error once the page is
- * fixed, so the fix ticket cannot forget to delete the call. Call it first in the test body.
- */
-export function redUntilFixed(): void {
-  test.fail(true, `known defect, red until ${FIX}: remove this call when the page is fixed`);
-}
 
 /** The project entity: a long code fence, an unbroken word, a list, h2-level sections and 8 children (backend/tools/contract/ui_vault.py). */
 export const PROJECT = "/ui/e/project/anvil-v2";

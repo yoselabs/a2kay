@@ -102,7 +102,10 @@ export function EntityHeader({ entity, kind, now }: { entity: EntityRead; kind: 
   const summary = summaryLine(kind, values, now);
   const name = kindOf(entity.ref);
   return (
-    <Tile data-slot="entity-header" className="grid grid-cols-[minmax(0,1fr)_23.75rem] gap-7 px-6.5 py-6">
+    <Tile
+      data-slot="entity-header"
+      className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_23.75rem] gap-7 px-6.5 py-6"
+    >
       <div>
         <div className="mb-3.5 flex items-center gap-3">
           <Stamp kind={name} size="lg" />

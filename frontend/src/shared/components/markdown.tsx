@@ -173,7 +173,10 @@ export function MarkdownBlock({ token, wikilink = plain }: { token: Token; wikil
       return <Table token={token as Tokens.Table} wikilink={wikilink} />;
     case "code":
       return (
-        <pre className={LOOK.pre}>
+        // A scrolling code block must take keyboard focus (axe scrollable-region-focusable); a focusable pre needs a role and a name.
+        // biome-ignore lint/a11y/useSemanticElements: the text is a pre; a section would drop its whitespace and monospace semantics
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the block scrolls, so keyboard users must be able to focus it
+        <pre className={LOOK.pre} role="region" aria-label="Code" tabIndex={0}>
           <code className="font-mono">{text(token)}</code>
         </pre>
       );

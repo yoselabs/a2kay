@@ -384,8 +384,7 @@ What a2kay adds to each lives here, under the file's name. Read a part when its 
 - `just ui-browser [filter]`: the layout probes (`frontend/tests/browser/layout/*.spec.ts`, project `browser`): computed style and geometry, one test per
   browser-pass defect, the defect number in the title. Not in `check`: it is the extra step `ui-browser` (`[tool.blueprint.gate] steps`), whose input
   glob in `.config/gate-inputs.toml` matches no file, so `check` skips it and `check-all` (every step) runs it; T9 (a2kay-lsdg.36) widens the glob.
-  A known defect's probe calls `redUntilFixed()` (`test.fail`): it errors when the page is fixed, and the fix ticket deletes the call.
-  Defect 16 (head script) is the vitest `tests/dist-head.test.ts` (`test.fails`, same rule).
+  A probe red for a known defect is marked `test.fail` until its fix ticket lands, then runs plain. The page head carries `theme-init.js` (`frontend/public/`, copied flat into `dist/`; the CSP forbids inline script); `frontend/tests/dist-head.test.ts` guards it.
 
 ### architecture.md
 

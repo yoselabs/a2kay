@@ -109,7 +109,7 @@ export function ProblemsSection() {
   return (
     <section aria-label="Problems">
       <SectionTitle id="problems">Problems</SectionTitle>
-      <div className="grid gap-4.5">
+      <div className="grid grid-cols-1 gap-4.5">
         <Block query={both(health, problems)} label="Vault health" lines={3}>
           {([h, p]) => (
             <Tile>

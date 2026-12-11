@@ -196,7 +196,7 @@ export function LinkedFrom({ entity, kind, kinds }: { entity: EntityRead; kind: 
       <SectionTitle id="h-in" note="who points here, by field">
         Linked from
       </SectionTitle>
-      <div className="grid gap-4.5">
+      <div className="grid grid-cols-1 gap-4.5">
         {groups.map((group, n) => (
           <InGroup
             key={group.key}

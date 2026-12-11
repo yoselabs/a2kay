@@ -139,7 +139,7 @@ export function OverviewPage() {
         <>
           <Browse now={now} />
           <Pulse />
-          <div className="grid grid-cols-[minmax(0,1fr)_25rem] items-start gap-5.5">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_25rem] items-start gap-5.5">
             <Recent now={now} />
             <ProblemsSection />
           </div>

@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { body, open, PROJECT, redUntilFixed } from "./probe";
+import { body, open, PROJECT } from "./probe";
 
 // Defect 1 (browser pass 2026-12-11): a long code-fence line or an unbroken word must scroll or wrap inside the sheet, never widen the page.
 for (const width of [1440, 390]) {
   test(`defect 1: the project page does not scroll sideways at ${width} px`, async ({ page }) => {
-    if (width === 390) redUntilFixed();
     await page.setViewportSize({ width, height: 900 });
     await open(page, PROJECT);
     await expect(body(page).locator("pre")).toBeVisible();

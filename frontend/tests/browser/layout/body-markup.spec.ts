@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { body, open, PROJECT, redUntilFixed, style } from "./probe";
+import { body, open, PROJECT, style } from "./probe";
 
 // Defect 4: the Markdown body keeps its markup (headings, list markers, a code block that scrolls inside the sheet) and the block
 // that scrolls can be reached from the keyboard (a11y report P2, axe `scrollable-region-focusable`).
@@ -38,7 +38,6 @@ test("defect 4: a code block scrolls inside the sheet", async ({ page }) => {
 });
 
 test("a11y P2 scrollable-region-focusable: a code block that scrolls can take keyboard focus", async ({ page }) => {
-  redUntilFixed();
   await open(page, PROJECT);
   const pre = body(page).locator("pre");
   await expect(pre).toBeVisible();

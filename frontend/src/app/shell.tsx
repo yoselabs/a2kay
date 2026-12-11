@@ -49,7 +49,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       <div className="mx-auto max-w-310">
         <header className="sticky top-0 z-5 mb-4.5 bg-background pt-3 pb-1.5">
-          <div className="flex items-center gap-1.5 rounded-[18px] bg-card py-1.75 pr-2 pl-4.5 shadow-(--float)">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-[18px] bg-card py-1.75 pr-2 pl-4.5 shadow-(--float)">
             <span className="mr-3.5 font-bold font-serif text-xl tracking-tight">
               a<i className="text-primary not-italic">2</i>kay
             </span>
@@ -71,7 +71,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </Button>
             </nav>
             <span className="flex-1" />
-            <div className="relative mr-1.5 w-70">
+            <div className="relative order-last mr-1.5 mb-1 w-full sm:order-none sm:mb-0 sm:w-70">
               <Input
                 ref={box}
                 type="search"
