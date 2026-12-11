@@ -1,11 +1,12 @@
 import { describeFeature, loadFeature } from "@amiceli/vitest-cucumber";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, vi } from "vitest";
-import { isoDay } from "@/areas/overview/lib/pulse";
 import type { ActivityResult, PageRecentRow, ProblemsDigest } from "@/gen/types";
 import { kindBucket } from "@/shared/lib/kind";
+import { isoDay } from "@/shared/lib/time";
 import { sample } from "../../contract";
 import { Server } from "../../steps/server";
+import { WorkData } from "../../steps/work-data";
 import { freshBrowser, World } from "../../steps/world";
 
 const feature = await loadFeature("tests/areas/overview/overview.feature"); // relative to frontend/, vitest's cwd
@@ -302,4 +303,49 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     And(`the problem "Broken links" has the "ok" shape`, () => shape("Broken links", "ok"));
     And("there is no problem banner", noBanner);
   });
+  let work = new WorkData();
+  const holdsWork = () => {
+    work = new WorkData();
+    work.install(server);
+  };
+
+  Scenario("The title line counts what waits in every queue and links to Work", ({ Given, When, Then, And }) => {
+    Given("the server holds the work data", holdsWork);
+    When(`the owner opens the page "/ui/"`, () => open("/ui/"));
+    Then(`the page shows "6 things need your attention"`, () => shows("6 things need your attention"));
+    And(`the attention link goes to "/ui/work"`, () =>
+      waitFor(() =>
+        expect(screen.getByRole("link", { name: "6 things need your attention" }).getAttribute("href")).toBe(
+          "/ui/work",
+        ),
+      ),
+    );
+    And("the page asked for one waiting item of each queue", () =>
+      waitFor(() => {
+        const asked = (
+          server.asked("graph_query") as { type: string; where: Record<string, unknown>; limit: number }[]
+        ).filter((c) => c.limit === 1);
+        expect(asked.map((c) => `${c.type}: ${JSON.stringify(c.where)}`).sort()).toEqual([
+          'ask: {"answer":null}',
+          'task: {"status":"@live"}',
+        ]);
+      }),
+    );
+  });
+
+  ScenarioOutline(
+    "The title line says nothing about attention when no queue holds an item",
+    ({ Given, And, When, Then }, vars) => {
+      Given("the server holds the work data", holdsWork);
+      And(`the vault is set up as "<setup>"`, () => work.setUp(vars.setup as string));
+      When(`the owner opens the page "/ui/"`, () => open("/ui/"));
+      Then(`the page shows "entities"`, () => shows("entities"));
+      And(`the page does not show "need your attention"`, async () => {
+        // The counts are asked and answered before the line is judged: a count still in flight would leave the line bare for the wrong reason.
+        await waitFor(() => expect(server.asked("graph_query")).toHaveLength(vars.setup === "no queue" ? 0 : 2));
+        for (let n = 0; n < 3; n++) await new Promise((resolve) => setTimeout(resolve, 0));
+        absent("need your attention");
+      });
+    },
+  );
 });

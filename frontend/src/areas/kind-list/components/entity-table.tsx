@@ -7,7 +7,7 @@ import { Anchor, FOCUS_RING } from "@/shared/components/link";
 import { Stamp } from "@/shared/components/stamp";
 import { Status } from "@/shared/components/status";
 import { Sheet } from "@/shared/components/tile";
-import { rowKind } from "@/shared/lib/kind";
+import { isWithheld, rowKind } from "@/shared/lib/kind";
 import { relativeDay } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -20,9 +20,6 @@ const OVERSCAN = 8;
 const AHEAD = 5;
 /** What the scroller is taken to hold before it reports a size (and while it reports none: a page that is not laid out). */
 const VIEW = { width: 0, height: 640 };
-
-/** A row the server held back: it says so, and nothing else about the entity is drawn. */
-const isStub = (row: EntityRow) => Boolean(row.withheld) || Boolean(row.sensitivity && !row.title);
 
 /**
  * The entities of one kind as a table whose columns are the kind's `summary` fields (ADR 0082) and whose 37 px rows are
@@ -109,7 +106,7 @@ export function EntityTable({
                 const row = rows[item.index] as EntityRow;
                 return (
                   <DataRow key={row.ref} data-slot="entity-row" data-index={item.index}>
-                    {isStub(row) ? (
+                    {isWithheld(row) ? (
                       <>
                         <DataCell tone="name">
                           <Status shape="idle" label="private" />

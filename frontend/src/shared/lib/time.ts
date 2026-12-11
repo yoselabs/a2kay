@@ -60,3 +60,9 @@ export function relativeTime(value: unknown, now: Date): string | null {
   if (minutes < 1) return "just now";
   return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
 }
+
+/** A day as `YYYY-MM-DD` in the owner's own zone (the form `graph_activity` keys its days by and a `find` date filter takes). */
+export function isoDay(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

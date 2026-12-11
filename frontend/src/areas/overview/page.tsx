@@ -2,10 +2,13 @@ import { useAdminInstanceInfo } from "@/gen/api/admin/admin";
 import { useGraphActivity, useGraphRecent } from "@/gen/api/graph/graph";
 import { useOntologyUi } from "@/gen/api/ontology/ontology";
 import { ApiError } from "@/shared/api/mutator";
+import { useFinds } from "@/shared/api/reads";
 import { ApiErrorView } from "@/shared/components/api-error";
 import { Block } from "@/shared/components/block";
 import { PageSub, PageTitle, SectionTitle } from "@/shared/components/headings";
+import { Link } from "@/shared/components/link";
 import { Tile } from "@/shared/components/tile";
+import { attentionCountArgs, queueKinds } from "@/shared/lib/queue";
 import { relativeTime } from "@/shared/lib/time";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/shared/ui/empty";
 import { KindTiles } from "./components/kind-tile";
@@ -18,11 +21,19 @@ const RECENT = 10;
 const COUNT = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many: string) => `${COUNT.format(n)} ${n === 1 ? one : many}`;
 
+/** What waits on the owner across every queue the ontology declares: one `find` of one item per queue kind, read for its exact `total`. */
+function useAttention(): number {
+  const ontology = useOntologyUi();
+  const counts = useFinds(queueKinds(ontology.data?.kinds ?? []).map(attentionCountArgs));
+  return counts.reduce((sum, c) => sum + (c.data?.total ?? 0), 0);
+}
+
 /** `<instance> · N entities in K kinds · last write <when>`: the parts the other reads have not delivered yet are left out. */
 function TitleLine({ now }: { now: Date }) {
   const info = useAdminInstanceInfo();
   const activity = useGraphActivity();
   const recent = useGraphRecent({ limit: RECENT });
+  const attention = useAttention();
   return (
     <PageSub>
       <Block query={info} label="Instance" lines={1}>
@@ -34,6 +45,12 @@ function TitleLine({ now }: { now: Date }) {
               <b className="text-foreground">{i.instance}</b> · {plural(i.node_count, "entity", "entities")}
               {activity.data ? ` in ${plural(kinds, "kind", "kinds")}` : ""}
               {last ? ` · last write ${relativeTime(last, now)}` : ""}
+              {attention > 0 ? (
+                <>
+                  {" · "}
+                  <Link to="/work">{`${plural(attention, "thing needs", "things need")} your attention`}</Link>
+                </>
+              ) : null}
             </p>
           );
         }}
