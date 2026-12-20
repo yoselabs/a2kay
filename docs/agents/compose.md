@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render`: never edit -->
+<!-- rendered by `blueprint gate render` sha256=d63383897d7586bb: never edit -->
 # Compose conventions
 
 Stack: compose (Docker Compose files). Gate: `just check`.

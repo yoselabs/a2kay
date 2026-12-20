@@ -121,6 +121,26 @@ unit_dir = "backend/tests/"
 architecture_dir = "backend/pyproject.toml [tool.importlinter], guarded by backend/tests/test_layer_contract.py"
 layer_config = "backend/pyproject.toml [tool.importlinter]"
 glossary_file = "CONTEXT.md"
-hot_files = "backend/src/a2kay/app.py, backend/src/a2kay/serve.py, backend/pyproject.toml"
-core = "backend/src/a2kay/core/"
 mcp_root = "backend/"
+
+# Owner rows waived to 2027-01-31 under the owner's delegation of 2026-12-20 (blueprint 0.44.5 upgrade). Each is a decision for the owner to confirm or fix before the date.
+[[tool.blueprint.waivers]]
+id = "layout.service-structure"
+reason = "owner delegation 2026-12-20 + follow-up: 12 layout problems (backend/evals beside pyproject, two test files over 800 lines, core/ with 56 files, ...); the move is its own change"
+since = "2026-12-20"
+until = "2027-01-31"
+decided_by = "agent"
+
+[[tool.blueprint.waivers]]
+id = "tools.base-ui"
+reason = "owner delegation 2026-12-20 + follow-up: the frontend is built on radix-ui (shadcn); the Base UI migration is its own change"
+since = "2026-12-20"
+until = "2027-01-31"
+decided_by = "agent"
+
+[[tool.blueprint.waivers]]
+id = "stack.node.spelling"
+reason = "owner delegation 2026-12-20 + follow-up: unproven-standard typos profile for node; the python side spells with codespell"
+since = "2026-12-20"
+until = "2027-01-31"
+decided_by = "agent"

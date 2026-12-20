@@ -12,6 +12,14 @@
             "command": "bd prime --hook-json"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.config/blueprint/workspace-init\""
+          }
+        ]
       }
     ],
     "Stop": [
@@ -35,5 +43,19 @@
   },
   "enabledPlugins": {
     "mattpocock-skills@mattpocock": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)",
+      "Bash(git show:*)",
+      "Bash(ls:*)",
+      "Bash(rg:*)",
+      "Bash(bd list:*)",
+      "Bash(bd show:*)",
+      "Bash(bd ready:*)",
+      "Bash(just --list:*)"
+    ]
   }
 }

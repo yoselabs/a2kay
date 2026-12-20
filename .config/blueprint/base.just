@@ -1,3 +1,4 @@
+# rendered by `blueprint gate render` sha256=e8fa0996a5a57f75: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -12,12 +13,12 @@ set script-interpreter := ['bash', '-euo', 'pipefail']
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
-check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch" "scripts" "frontend::lint" "frontend::types" "frontend::deps" "frontend::arch" "frontend::test" "frontend::dep-audit" "frontend::build-check" "images" "workflows" "size" "generated-contract" "generated-ui-api-types" "ui-browser") check-extra
+check: gate-start beads-lint (steps "blueprint" "secrets" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch" "frontend::lint" "frontend::types" "frontend::deps" "frontend::arch" "frontend::test" "frontend::dep-audit" "frontend::build-check" "images" "workflows" "size" "generated-contract" "generated-ui-api-types" "ui-browser") check-extra
     uv run --project backend python -m gate_runner passed --gate check
 
 # Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
-check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "scripts-all" "frontend::lint" "frontend::types" "frontend::deps" "frontend::arch" "frontend::test-all" "frontend::dep-audit" "frontend::build-check" "images" "workflows" "size-all" "generated-contract" "generated-ui-api-types" "ui-browser") check-extra
+check-all: beads-lint (steps-all "blueprint" "secrets-all" "lint" "typecheck-all" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "frontend::lint" "frontend::types" "frontend::deps" "frontend::arch" "frontend::test-all" "frontend::dep-audit" "frontend::build-check" "images" "workflows" "size-all" "generated-contract" "generated-ui-api-types" "ui-browser") check-extra
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]
@@ -37,24 +38,31 @@ beads-lint:
     command -v bd >/dev/null || { echo "beads-lint: bd is not installed -- run just tools" >&2; exit 2; }
     # A clone with no (or an uninitialized) database lints 0 beads and exits 0; that is no pass.
     if ! BD_DISABLE_METRICS=1 bd list --limit 1 --json >/dev/null 2>&1; then
-        echo "beads-lint: bd's database does not answer in this clone -- run bd bootstrap" >&2
+        echo "beads-lint: bd's database does not answer in this clone -- run sh .config/blueprint/workspace-init (mise trust is the owner's yes; it then runs bd bootstrap and chmod 700 .beads)" >&2
         exit 1
     fi
     rc=0
     for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
     exit "$rc"
 
+# What an agent runs before it reports a branch: the gate's quick steps (blueprint, lint-changed, arch, size, stdlib-shadow) at once, so a rule only the gate shows lands in
+# about a minute instead of after the long test step. The same recipes the gate runs, no copy of any check; a pass is recorded like the gate's
+# own, so `check` does not run that step again on the same inputs. No gate slot: it is cheap, and a queue behind running gates defeats it.
+[group('gate')]
+preflight:
+    uv run --project backend python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label frontend::lint=frontend:frontend::lint --label frontend::types=frontend:frontend::types --label frontend::deps=frontend:frontend::deps --label frontend::arch=frontend:frontend::arch --label frontend::test=frontend:frontend::test --label frontend::dep-audit=frontend:frontend::dep-audit --label frontend::build-check=frontend:frontend::build-check --label images=repo:images --label workflows=repo:workflows --label size=repo:size --label generated-contract=repo:generated-contract --label generated-ui-api-types=repo:generated-ui-api-types --label ui-browser=repo:ui-browser --label secrets-all=repo:secrets-all --label lint=backend:lint --label typecheck-all=backend:typecheck-all --label deps-all=backend:deps-all --label test-all=backend:test-all --label frontend::test-all=frontend:frontend::test-all --label size-all=repo:size-all "blueprint" "lint-changed" "arch" "size" "stdlib-shadow"
+
 # Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that
 # failed. Each name is a recipe, so the gate graph still reads the edges. Budgets, in seconds: GATE_STEP_BUDGET (default 60) per
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run --project backend python -m gate_runner steps --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label scripts=repo:scripts --label frontend::lint=frontend:frontend::lint --label frontend::types=frontend:frontend::types --label frontend::deps=frontend:frontend::deps --label frontend::arch=frontend:frontend::arch --label frontend::test=frontend:frontend::test --label frontend::dep-audit=frontend:frontend::dep-audit --label frontend::build-check=frontend:frontend::build-check --label images=repo:images --label workflows=repo:workflows --label size=repo:size --label generated-contract=repo:generated-contract --label generated-ui-api-types=repo:generated-ui-api-types --label ui-browser=repo:ui-browser --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all --label frontend::test-all=frontend:frontend::test-all --label size-all=repo:size-all {{ names }}
+    uv run --project backend python -m gate_runner steps --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label frontend::lint=frontend:frontend::lint --label frontend::types=frontend:frontend::types --label frontend::deps=frontend:frontend::deps --label frontend::arch=frontend:frontend::arch --label frontend::test=frontend:frontend::test --label frontend::dep-audit=frontend:frontend::dep-audit --label frontend::build-check=frontend:frontend::build-check --label images=repo:images --label workflows=repo:workflows --label size=repo:size --label generated-contract=repo:generated-contract --label generated-ui-api-types=repo:generated-ui-api-types --label ui-browser=repo:ui-browser --label secrets-all=repo:secrets-all --label lint=backend:lint --label typecheck-all=backend:typecheck-all --label deps-all=backend:deps-all --label test-all=backend:test-all --label frontend::test-all=frontend:frontend::test-all --label size-all=repo:size-all {{ names }}
 
 # `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
-    uv run --project backend python -m gate_runner steps --all --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label scripts=repo:scripts --label frontend::lint=frontend:frontend::lint --label frontend::types=frontend:frontend::types --label frontend::deps=frontend:frontend::deps --label frontend::arch=frontend:frontend::arch --label frontend::test=frontend:frontend::test --label frontend::dep-audit=frontend:frontend::dep-audit --label frontend::build-check=frontend:frontend::build-check --label images=repo:images --label workflows=repo:workflows --label size=repo:size --label generated-contract=repo:generated-contract --label generated-ui-api-types=repo:generated-ui-api-types --label ui-browser=repo:ui-browser --label secrets-all=repo:secrets-all --label lint=backend:lint --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all --label frontend::test-all=frontend:frontend::test-all --label size-all=repo:size-all {{ names }}
+    uv run --project backend python -m gate_runner steps --all --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label frontend::lint=frontend:frontend::lint --label frontend::types=frontend:frontend::types --label frontend::deps=frontend:frontend::deps --label frontend::arch=frontend:frontend::arch --label frontend::test=frontend:frontend::test --label frontend::dep-audit=frontend:frontend::dep-audit --label frontend::build-check=frontend:frontend::build-check --label images=repo:images --label workflows=repo:workflows --label size=repo:size --label generated-contract=repo:generated-contract --label generated-ui-api-types=repo:generated-ui-api-types --label ui-browser=repo:ui-browser --label secrets-all=repo:secrets-all --label lint=backend:lint --label typecheck-all=backend:typecheck-all --label deps-all=backend:deps-all --label test-all=backend:test-all --label frontend::test-all=frontend:frontend::test-all --label size-all=repo:size-all {{ names }}
 
 # The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
 # checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.
@@ -109,3 +117,28 @@ tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" MISE_SYSTEM_CONFIG_FILE=/nonexistent/mise/config.toml mise install --locked
     cd frontend && pnpm install --frozen-lockfile
+
+# The beads backlog as a live local web page (blueprint's tasks board): just tasks starts it once and opens the browser, just tasks-stop stops it.
+# The board binds its own port: a number stable per worktree path, or the next free one when taken (never a fixed one), so worktrees do not collide.
+# Needs bd on PATH; a worktree reaches the main checkout's database through BEADS_DIR. Pid in .cache/tasks-board.pid, url in .cache/tasks-board.url, log in .cache/tasks-board.log.
+[group('tasks')]
+[script]
+tasks:
+    mkdir -p .cache
+    if [ -f .cache/tasks-board.pid ] && kill -0 "$(cat .cache/tasks-board.pid)" 2>/dev/null; then
+        echo "tasks board already running"
+    else
+        rm -f .cache/tasks-board.url
+        nohup uv run --project backend python -I -m blueprint.tasks_board > .cache/tasks-board.log 2>&1 &
+        for _ in $(seq 1 100); do [ -s .cache/tasks-board.url ] && break; sleep 0.1; done
+    fi
+    [ -s .cache/tasks-board.url ] || { echo "tasks board did not start, see .cache/tasks-board.log"; exit 1; }
+    url="$(cat .cache/tasks-board.url)"
+    echo "$url"
+    open "$url" 2>/dev/null || xdg-open "$url" 2>/dev/null || true
+
+# Stops the tasks board that tasks started in this worktree.
+[group('tasks')]
+[script]
+tasks-stop:
+    if [ -f .cache/tasks-board.pid ]; then kill "$(cat .cache/tasks-board.pid)" 2>/dev/null || true; rm -f .cache/tasks-board.pid .cache/tasks-board.url; echo stopped; else echo "not running"; fi

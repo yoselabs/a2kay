@@ -1,3 +1,4 @@
+# rendered by `blueprint gate render` sha256=f7be82d70e5d03ea: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it
 # only through a declared override (gate.recipe-shadowing).
 # GitHub workflows: actionlint (pinned in .config/mise.toml), and every `uses:` pinned to a SHA or a digest.
