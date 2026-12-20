@@ -138,7 +138,7 @@ repos:
   hooks:
   - id: gate
     name: just check
-    entry: uv run --project backend python -m gate_runner pre-push --gate check -- just check
+    entry: uv run --project backend --frozen python -m gate_runner pre-push --gate check -- uv run --project backend --frozen just check
     language: system
     always_run: true
     pass_filenames: false

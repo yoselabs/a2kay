@@ -1,3 +1,4 @@
+# rendered by `blueprint gate render` sha256=ea5a0e7f76b8baf5: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it
 # only through a declared override (gate.recipe-shadowing).
 # Image files: Dockerfiles (hadolint, dockerfmt, BuildKit's `docker build --check`) and compose files (dclint, yamlfmt, Compose's schema check).

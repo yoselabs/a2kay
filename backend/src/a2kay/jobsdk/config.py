@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from layered_config.env import SecretsFileModeError, SecretsFileSource
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings, TomlConfigSettingsSource
-from settings_base import SecretsFileModeError, SecretsFileSource
 
 from a2kay.core.typed_errors import JobConfigError
 

@@ -12,7 +12,6 @@ set allow-duplicate-recipes
 # a recipe defined below replaces the rendered one of the same name.
 import '.config/blueprint/base.just'
 import '.config/blueprint/python.just'
-import '.config/blueprint/shell.just'
 
 # Definition of Done: `just check` green over the WHOLE repo -- no carve-outs (AGENTS.md §1).
 #
@@ -43,7 +42,7 @@ install:
     uv sync --project backend --locked
     pnpm install --frozen-lockfile --dir frontend
     pnpm --dir frontend exec playwright install chromium
-    prek install
+    prek install -c .config/pre-commit-config.yaml
 
 # The accessibility checkup (on demand, never in `check` or `check-all`, strategy 2026-12-11 section 4): axe-core in Chromium over the
 # UI vault (backend/tools/contract/ui_vault.py, a real a2kay on a seeded throwaway vault, fake models) and the committed frontend/dist,

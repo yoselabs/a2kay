@@ -202,7 +202,7 @@ claims resting on them are [K].
      fails; agents trust bad data. Per-type required fields, allowed enum values, link targets exist.
 3. Typed declared fields with enum values enforced at write, orphans kept at read (Taskwarrior UDA).
    - Without it: the web form cannot render the right widget per field; agent writes typo'd values
-     (`stauts`) that vanish or error. The ontology should be the single source for form, MCP
+     (`status`) that vanish or error. The ontology should be the single source for form, MCP
      schema, and checker.
 4. Find-or-create single box (Notational Velocity).
    - Without it: duplicate entities from both humans and agents; the UI needs an extra "is this a

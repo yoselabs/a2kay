@@ -49,6 +49,10 @@ provenance = "github-attestations"
 [[tools."aqua:reteps/dockerfmt"]]
 version = "0.5.4"
 backend = "aqua:reteps/dockerfmt"
+unsupported_platforms = [
+    "macos-x64",
+    "windows-x64",
+]
 
 [tools."aqua:reteps/dockerfmt"."platforms.linux-arm64"]
 checksum = "sha256:f8b37047f35a24fe09df7c7341b826acd7f25917f5757fd72c3e8eef17b66e5d"

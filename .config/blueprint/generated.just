@@ -1,5 +1,5 @@
-# Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it
-# only through a declared override (gate.recipe-shadowing).
+# rendered by `blueprint gate render` sha256=3abf262152789b58: never edit
+# A recipe of the same name in the repo's justfile replaces these only through a declared override (gate.recipe-shadowing).
 # Generated files are current: each `[[tool.blueprint.gate.generated]]` entry is one step.
 
 # contract: what `uv run --project backend python backend/tools/contract/contract.py --out {out}` writes into a temp folder equals the committed contract.
