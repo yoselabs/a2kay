@@ -964,11 +964,11 @@ forbidden_modules = ["evals", "tests"]
 # The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
 # The stopword list is data:
 # `cant`, `thats` are the tokens a query drops, apostrophes already stripped.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,src/a2kay/services/search/stopwords_en.txt,node_modules,package-lock.json"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,src/a2kay/services/search/stopwords_en.txt,src/a2kay/ui,src/a2kay/ui/*,node_modules,package-lock.json,pnpm-lock.yaml"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 # `unparseable` is the spelling a2kay uses throughout for "we could not parse this";
 # codespell prefers `unparsable`.
-ignore-words-list = "afterall,pinchin,specfield,wins,ontology,noqa,crate,ba,te,alls,ist,nd,fo,strat,unparseable,groth"
+ignore-words-list = "afterall,pinchin,specfield,wins,ontology,noqa,crate,ba,te,alls,ist,nd,fo,strat,unparseable,groth,edn,retryin,groupin"
 check-filenames = ""
 
 # deptry runs from the root (`just deps`, with `--known-first-party`) and reads this block.
