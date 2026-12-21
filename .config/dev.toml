@@ -1,0 +1,28 @@
+# Development mode (`just dev` = any-dev, rendered by blueprint): the services of this worktree, on ports any-dev holds.
+# The backend serves a scratch vault under .cache/dev/ (never the owner's vault or config home) with fake models, so it needs no download.
+
+[[service]]
+name = "api"  # the shared server over HTTP; `a2kay serve` takes a port, not a socket, so any-dev reserves and hands it {port}
+cwd = "backend"
+command = [
+    "env", "A2KAY_FAKE_MODELS=1",
+    "uv", "run", "--frozen", "a2kay", "serve",
+    "--transport", "http", "--host", "127.0.0.1", "--port", "{port}",
+    "--vault", "../.cache/dev/vault", "--config", "../.cache/dev/config",
+]
+ready = "/healthz"
+start_timeout = 90
+restart_on = ["backend/src/**/*.py"]  # the server imports its code once: a saved file restarts it (the port stays)
+
+[[service]]
+name = "web"  # Vite with HMR (the page at /ui/); pnpm drops inherited descriptors, so it gets a port; vite.config.ts proxies /v1 to DEV_API_URL, its own api's url
+cwd = "frontend"
+command = ["pnpm", "exec", "vite", "--host", "127.0.0.1", "--port", "{port}", "--strictPort"]
+ready = "/ui/"
+start_timeout = 90
+needs = ["api"]
+primary = true
+
+[session]
+before = ["uv", "run", "--frozen", "--project", "backend", "a2kay", "init", "--vault", ".cache/dev/vault", "--config", ".cache/dev/config"]
+max_rss_mb = 4096
