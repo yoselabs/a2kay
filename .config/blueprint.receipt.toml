@@ -3,6 +3,7 @@
 ".claude/settings.json" = { sha256 = "d1e87ec8837c5399a08d0bfe9195ee0ccca4a38288f0c0ff09a3430903fad1fa", row = "agents.read-only-allowlist", version = "0.44.5", write = "merged" }
 ".config/blueprint.toml" = { sha256 = "3200459e6508825f0d7ff8ec91253f0213d1c15d6eebd3205f4d750aa258d3f9", row = "stack.removed-config-keys", version = "0.44.5", write = "merged" }
 ".config/blueprint/base.just" = { sha256 = "d60aa04658abdad889a347263706315e29505b55e8c4a9cdefa1bc72cdfd4b5b", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
+".config/blueprint/dev.just" = { sha256 = "0acffb1e1ad631e48525bd64d370a895b720dfb6714bc5128201e849379d6092", row = "init.write-files", version = "0.45.0", write = "created" }
 ".config/blueprint/generated.just" = { sha256 = "f119507c91e6b82dbb228dc93c0f0b53101c9c2d18dc116f969ee00d8290ac1e", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 ".config/blueprint/guards.just" = { sha256 = "4e6ba8cb39745e3be77c36e047db193221eb20d97b001efd1a0d607672601a49", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 ".config/blueprint/images.just" = { sha256 = "ece688b2e1e3110977fb1eaca7575cf361f9357e9d667f79f7416482423705fc", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
@@ -13,10 +14,10 @@
 ".config/blueprint/workflows.just" = { sha256 = "6c21fde1451c2b4a7d71ed3fd1ea63fd8bb5549904023256293d2ac1202265a3", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 ".config/blueprint/workspace-init" = { sha256 = "623ab5dee431d69d084dac5e86d17b63221d7587ce613284236bdb886922887f", row = "upgrade.shelf-pins", version = "0.44.5", write = "created" }
 ".config/pre-commit-config.yaml" = { sha256 = "2ca8cccda9e64d4128310994cf82a73d30759b01415f9db558dfc0d30cafa640", row = "hooks.entry-is-the-recipe", version = "0.44.5", write = "merged" }
-"AGENTS.md" = { sha256 = "cfa5a0b32cdc60737e44ffdb88b38e7a5adacaf7cae1a159d5a3d14a379f45d3", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
-"backend/pyproject.toml" = { sha256 = "e73a92c6435b8047faf9a17876e769fc070bb8d6412b5c977f7ed557f41db7f9", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
+"AGENTS.md" = { sha256 = "ec29ef2b9651174bce233bb67c4ee4b3fd59a064b6be91dc017241a8d9683db9", row = "init.write-files", version = "0.45.0", write = "merged" }
+"backend/pyproject.toml" = { sha256 = "5a5411c35ce5c3bbce92f968e9a4e161ed38118c9aaecf57110ea7387a3955d4", row = "upgrade.shelf-pins", version = "0.45.0", write = "merged" }
 "backend/src/a2kay/jobsdk/config.py" = { sha256 = "91aa73b7a267a9c16e5f2daa6a60579f090c0eb07a679f5874b4d63dcb9f4bd9", row = "stack.shelf-renamed-imports", version = "0.44.5", write = "merged" }
-"backend/uv.lock" = { sha256 = "d1d5b485a284a07c088d510efd59470589827eb2752ed7448903f42e16bf7bde", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
+"backend/uv.lock" = { sha256 = "5ffb4addbaefd03e5375b448affe5464166b8f527c2d2e349e69694b10275ba4", row = "upgrade.shelf-pins", version = "0.45.0", write = "merged" }
 "docs/agents/agent-briefs.md" = { sha256 = "899fdce0934f57c150f61ff487d0164ffa854d9231ef6f150bb63f895bc2b5da", row = "upgrade.shelf-pins", version = "0.44.5", write = "created" }
 "docs/agents/architecture.md" = { sha256 = "ef33d6573d50466eaf092b6832eb517b6eef9e9c9dd512907d12c7d94f2ca72f", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "docs/agents/compose.md" = { sha256 = "8adec871b7066f7926eecd3d749fde7c9749e94611a8c23f7aeed195ec4adc15", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
@@ -31,5 +32,5 @@
 "docs/agents/working-with-agents.md" = { sha256 = "a67c4493f7fd86411eecc3e5bdc180227a55f7c3e627d4751227ead720e165bb", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "docs/agents/writing-for-agents.md" = { sha256 = "d242905f9d73691490d82d353518de6fff58be3d20fa4564ef45ba744cb0a859", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "frontend/biome.json" = { sha256 = "db3eaebeb7d1304593ee389d7f7ca35ad213e1177b2cab7b63f30ff1d0c8e3cd", row = "stack.hidden-files", version = "0.44.5", write = "merged" }
-"justfile" = { sha256 = "51171a1c9e75c37c1db25ea90057ca3c460e0429acbf9455ddd0a0c67b97dfc1", row = "reconcile.legacy-parts", version = "0.44.5", write = "merged" }
+"justfile" = { sha256 = "cc251d87fa5bafd9d0fca53388ab2c57d1dd3aae21f6da19a73250d4b1e1cbf6", row = "init.write-files", version = "0.45.0", write = "merged" }
 "tools/check_dockerfile_pins.py" = { sha256 = "3e0ef89bba5ba5949709490ff025f826cefbb2472634bd6fa696c0b4c9d26b2e", row = "init.write-files", version = "0.44.5", write = "created" }
