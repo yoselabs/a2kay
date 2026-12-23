@@ -92,6 +92,15 @@ frameworks = ["mcp"]
 [profile.frameworks]
 mcp = "backend"
 
+# The rendered `frontend::install` skips the install once node_modules/ exists, finished or not, so steps started at once on a
+# fresh clone ran on half the packages. a2kay's `gate-start` installs first. Drop it when blueprint's install waits for the lock.
+[[override]]
+id = "gate.recipe-shadowing"
+scope = "gate-start"
+reason = "installs the node packages before the steps start; the rendered install races them on a fresh clone (blueprint defect)"
+decided_by = "agent"
+expires = 2027-01-31
+
 # The values docs/agents/*.md is rendered with (`blueprint gate render`; never edit those files).
 # a2kay's own additions to them live in AGENTS.md, "Repo additions to docs/agents".
 [agents]

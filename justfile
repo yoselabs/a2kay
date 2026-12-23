@@ -46,6 +46,13 @@ install:
     pnpm --dir frontend exec playwright install chromium
     prek install -c .config/pre-commit-config.yaml
 
+# Replaces the rendered `gate-start`: the node packages are installed once, before the steps start. Left to the steps,
+# `frontend::install` returns as soon as node_modules/ exists, so a step starting mid-install runs on half the packages.
+[private]
+gate-start:
+    pnpm install --frozen-lockfile --dir frontend
+    uv run --project backend python -m gate_runner start
+
 # The accessibility checkup (on demand, never in `check` or `check-all`, strategy 2026-12-11 section 4): axe-core in Chromium over the
 # UI vault (backend/tools/contract/ui_vault.py, a real a2kay on a seeded throwaway vault, fake models) and the committed frontend/dist,
 # four routes in light and dark. Writes frontend/test-results/a11y/report.md (P1 critical, P2 serious, P3 the rest, check = axe cannot
@@ -63,6 +70,7 @@ a11y route='.':
 [script]
 [working-directory('frontend')]
 ui-browser filter='.': frontend::install
+    pnpm exec playwright install chromium
     exec pnpm exec playwright test --project=browser --grep "{{ filter }}"
 
 # The one app: frontend/dist (the committed Vite build; `just frontend::build` makes it) into the backend package (tools/build_static.py;
