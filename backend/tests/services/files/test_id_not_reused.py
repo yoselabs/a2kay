@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from a2effect import AppError
 
-from a2kay.core.typed_errors import AppError
 from tests._helpers import run
 from tests._vault import init_and_build
 

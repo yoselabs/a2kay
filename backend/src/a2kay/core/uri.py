@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.error_root import InvalidArgumentError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
