@@ -95,11 +95,52 @@ if [ -f "$uv_folder/uv.lock" ]; then
     stage "uv sync" sh -c 'cd "$1" && uv sync --locked' sh "$uv_folder"
 fi
 
-# 3b. The node packages, from the frozen lockfile, the one command the gate's own install recipe runs: a fresh clone has none, and
-# every node step (lint, types, test) needs them. The recipe finds node_modules there and skips its own install.
+# 3b. The node packages, by the same function the gate's install recipe runs: a fresh clone has none, every node step (lint, types,
+# test) needs them, and an install already running is waited for, not joined.
+node_install() (
+    name=$1
+    root="$PWD"
+    lock="$root/.node-install.lock"
+    stamp=node_modules/.blueprint-install
+    key() { { cat pnpm-lock.yaml package.json 2>/dev/null || true; } | cksum; }
+    complete() { [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$(key)" ]; }
+    if complete; then exit 0; fi
+    limit="${BLUEPRINT_INSTALL_WAIT:-600}"
+    waited=0
+    until mkdir "$lock" 2>/dev/null; do
+        holder="$(cat "$lock/pid" 2>/dev/null || true)"
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null && mkdir "$lock.reclaim" 2>/dev/null; then
+            # One reclaimer at a time, and the holder read again: a second waiter must not delete the lock the first just took.
+            if [ "$(cat "$lock/pid" 2>/dev/null || true)" = "$holder" ]; then
+                echo "$name: reclaiming $lock, its holder pid $holder is dead" >&2
+                rm -rf "$lock"
+            fi
+            rmdir "$lock.reclaim"
+            continue
+        fi
+        if [ "$waited" -ge "$limit" ]; then
+            echo "$name: waited ${limit}s for $lock, held by pid ${holder:-unknown}; delete it if no install runs" >&2
+            exit 1
+        fi
+        if [ "$waited" -eq "${BLUEPRINT_INSTALL_NOTICE:-10}" ]; then
+            echo "$name: waiting for $lock, held by pid ${holder:-unknown}; fails after ${limit}s" >&2
+        fi
+        waited=$((waited + 1))
+        sleep 1
+    done
+    trap 'rm -rf "$lock"' EXIT
+    echo "$$" > "$lock/pid"
+    if complete; then exit 0; fi
+    rm -f "$stamp"
+    want="$(key)"
+    pnpm install --frozen-lockfile || exit $?
+    mkdir -p node_modules && echo "$want" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"
+)
+install_in() ( cd "$1" && node_install "workspace-init: pnpm install $1" )
 for folder in $node_folders; do
     if [ -f "$folder/pnpm-lock.yaml" ]; then
-        stage "pnpm install $folder" sh -c 'cd "$1" && $2' sh "$folder" "pnpm install --frozen-lockfile"
+        [ "$force" = 0 ] || rm -f "$folder/node_modules/.blueprint-install"
+        stage "pnpm install $folder" install_in "$folder"
     fi
 done
 
@@ -115,7 +156,15 @@ if [ -f .beads/config.yaml ]; then
         fi
     done
     if [ ! -d .beads/embeddeddolt ]; then
-        stage "bd bootstrap" env BD_DISABLE_METRICS=1 bd bootstrap --yes
+        # bootstrap appends `sync.remote` (a copy of git origin) to the committed config; bd keeps the remote in its database, so the
+        # file goes back to its own bytes, whether bootstrap succeeds or not.
+        bootstrap() (
+            before=$(mktemp)
+            cp .beads/config.yaml "$before"
+            trap 'cp "$before" .beads/config.yaml; rm -f "$before"' EXIT
+            BD_DISABLE_METRICS=1 bd bootstrap --yes
+        )
+        stage "bd bootstrap" bootstrap
     fi
     if ! BD_DISABLE_METRICS=1 bd list --all --limit 1 --json 2>/dev/null | grep -q '"id"'; then
         echo "workspace-init: warning: bd's database holds no bead after bootstrap, so beads-lint would pass on nothing." >&2
