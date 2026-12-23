@@ -22,10 +22,11 @@ from typing import TYPE_CHECKING
 import httpx
 from fastmcp import Client
 
-from a2kay.cli import verb_table, verbs
 from a2kay.cli.render import KIND_EXIT
 from a2kay.core.typed_errors import NotFoundError, ValidationFailedError, VersionConflictError
 from a2kay.mcp.server import agent_name, build_app, fastmcp_server_from_components, owner_api, owner_shape
+from a2kay.verb_surface import grammar
+from a2kay.verb_surface import table as verb_table
 from tests._cli import run_cli
 from tests._vault import init_and_build
 from tests._verbs import Verb, verbs_of
@@ -134,8 +135,8 @@ def test_typed_errors_carry_a2effect_kind() -> None:
 def test_the_cached_verb_table_equals_a_fresh_walk_of_the_routers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The fast path rebuilds a verb's flags from the table, so the table must say what the routers say."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    asyncio.run(verbs.write_verb_table())
-    dispatch, _ = asyncio.run(verbs.table())
+    asyncio.run(grammar.write_verb_table())
+    dispatch, _ = asyncio.run(grammar.table())
     assert dispatch
     for (slug, leaf), fresh in dispatch.items():
         cached = verb_table.specs_for(slug, leaf)
@@ -168,7 +169,7 @@ def test_the_three_surfaces_list_the_same_verbs_with_the_same_hints(tmp_path: Pa
             mcp = {t.name: _hints(t.annotations) for t in await client.list_tools()}
         api_server = await app.api_server(read_only=True, shape=owner_shape)
         api = {t.name: _hints(t.annotations) for t in await api_server.list_tools()}
-        dispatch, _ = await verbs.table()
+        dispatch, _ = await grammar.table()
         return mcp, api, set(dispatch)
 
     mcp, api, cli = asyncio.run(listings())

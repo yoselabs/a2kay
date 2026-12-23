@@ -86,6 +86,8 @@ def test_the_stack_is_declared() -> None:
     contract = _contract("the stack")
     assert contract["type"] == "layers"
     assert contract["layers"][1:] == [
+        "a2kay.verb_surface",
+        "a2kay.mcp",
         "a2kay.app",
         "a2kay.routers",
         "a2kay.services",
@@ -93,7 +95,7 @@ def test_the_stack_is_declared() -> None:
         "a2kay.core",
     ]
     entrypoints = set(contract["layers"][0].split(" : "))
-    assert {"a2kay.serve", "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner"} <= entrypoints
+    assert {"a2kay.serve", "a2kay.cli", "a2kay.jobsdk", "a2kay.owner"} <= entrypoints
 
 
 def test_the_stack_names_no_exceptions() -> None:

@@ -29,6 +29,7 @@ from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.services.search import embed
 from a2kay.transport import cli_endpoint
 from a2kay.transport.endpoint import serve_mcp
+from a2kay.verb_surface import grammar
 from tests._cli import run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -189,7 +190,7 @@ def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
 def table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """This build's verb table in a cache folder of its own, written by one full CLI parse."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    asyncio.run(verbs.write_verb_table())
+    asyncio.run(grammar.write_verb_table())
 
 
 @pytest.mark.usefixtures("table")

@@ -15,7 +15,7 @@ import pytest
 
 from a2kay.__main__ import _subcommand
 from a2kay.app import ROUTER_TYPES
-from a2kay.cli.verbs import _cli_app, _shortcuts
+from a2kay.verb_surface.grammar import cli_app, shortcuts_of
 from tests._cli import run_cli
 from tests._verbs import cli_verbs
 
@@ -107,7 +107,7 @@ def test_each_verb_prints_the_description_an_agent_reads_over_mcp(slug: str, lea
     assert doc in run.stdout
 
 
-_ALIASES = sorted(_shortcuts(_cli_app()).items())
+_ALIASES = sorted(shortcuts_of(cli_app()).items())
 
 
 def test_every_verb_an_agent_calls_over_mcp_is_a_cli_command() -> None:
