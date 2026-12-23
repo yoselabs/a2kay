@@ -116,15 +116,15 @@ def _spoke_for_run(components: Components) -> AbstractAsyncContextManager[str]:
 
 async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, object]) -> object:
     """Run ``name`` on the server that owns the vault; its value comes back, its notices go to stderr, its refusal is raised."""
-    from a2kay.cli import through_server  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
+    from a2kay.transport import cli_endpoint  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
 
     layout = VaultLayout.resolve(opts.instance, opts.vault, opts.config)
     try:
-        result = await through_server.call_server(layout, name, arguments, wait=through_server.WAIT_FOR_ENDPOINT)
-    except (through_server.ServerStartingError, ServerVersionSkewError) as exc:
+        result = await cli_endpoint.call_server(layout, name, arguments, wait=cli_endpoint.WAIT_FOR_ENDPOINT)
+    except (cli_endpoint.ServerStartingError, ServerVersionSkewError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
     blocks = [getattr(block, "text", "") for block in result.content]
