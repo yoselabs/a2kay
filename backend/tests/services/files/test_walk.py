@@ -1,10 +1,10 @@
-"""``indexable_rels`` (``services/files/walk.py``): the order of a whole-vault walk."""
+"""``indexable_rels`` (``vaultfiles/walk.py``): the order of a whole-vault walk."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.services.files.walk import indexable_rels
+from a2kay.vaultfiles.walk import indexable_rels
 
 if TYPE_CHECKING:
     from pathlib import Path

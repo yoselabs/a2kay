@@ -15,12 +15,12 @@ from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import canonical_id
 from a2kay.core.uri import parse as parse_uri
 from a2kay.services.content_checks import EntityNames, content_findings, short_ref
-from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.gaps import gap_findings
 from a2kay.services.graph.indexer import ids_written_twice, type_mismatches
 from a2kay.services.jobs.budgets import budget_findings
 from a2kay.services.jobs.manifest import discover_all as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
+from a2kay.vaultfiles.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.wire.models import BrokenRefRow, SchemaFindingRow, ValidateVaultReport
 
 if TYPE_CHECKING:

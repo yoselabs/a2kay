@@ -20,7 +20,7 @@ from lean_wire import is_empty
 
 from a2kay.core.link import Link
 from a2kay.services.findings import Finding
-from a2kay.services.projection import readable
+from a2kay.vaultfiles.projection import readable
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

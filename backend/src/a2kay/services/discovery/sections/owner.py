@@ -11,7 +11,7 @@ from a2kay.core.coerce import str_seq
 from a2kay.core.layout import PROMPT_STUB
 from a2kay.core.sensitivity import rank
 from a2kay.services.files.placement import profile_kernel_path
-from a2kay.services.files.walk import read_document
+from a2kay.vaultfiles.walk import read_document
 from a2kay.wire.models import (
     ConstitutionSection,
     CopilotSection,

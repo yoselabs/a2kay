@@ -1,1 +1,1 @@
-"""Link names and link resolution."""
+"""Link resolution: what a ``[[ref]]`` in an entity points at."""

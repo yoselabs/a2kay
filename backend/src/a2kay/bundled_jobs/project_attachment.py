@@ -45,7 +45,7 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     import tempfile  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay.services.projection import project, render  # noqa: PLC0415
+    from a2kay.vaultfiles.projection import project, render  # noqa: PLC0415
 
     def _one(ref: str, found: AttachmentInfo) -> dict[str, object]:
         name, sha = found.name, found.sha256

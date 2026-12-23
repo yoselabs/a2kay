@@ -464,7 +464,7 @@ container"; build caching: "Build speed" there.
 | | |
 |---|---|
 | Server object, tool registration, error mapping, annotations | `backend/src/a2kay/mcp/server.py` (+ `resources.py`): an adapter, no domain rules |
-| Domain logic | `backend/src/a2kay/core`, `routers`, `services`: importable and testable without `fastmcp` (import-linter, `just arch`) |
+| Domain logic | `backend/src/a2kay/core`, `vaultfiles`, `routers`, `services`: importable and testable without `fastmcp` (import-linter, `just arch`) |
 | Contract tests, snapshot | `backend/tests/contracts/` (`test_mcp_tool_list.py`, `mcp_tool_list.snapshot.json`, 13,978 B budget); in-memory `Client(fastmcp_server_from_components(...))` in `_surface.py` |
 | Stdio smoke test | `backend/tests/test_serve_stdio_e2e.py` |
 

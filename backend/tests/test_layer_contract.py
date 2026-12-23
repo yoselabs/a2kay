@@ -6,14 +6,15 @@ known crossing and is really a leftover, which is the same failure `unused-ignor
 exists to catch for pyrefly.
 
 That matters most for the markdown-format contract (layer-contract, mcp-wire-v2 D12.3):
-outside `core`, only `a2kay.services.files` may import `frontmatter_io`, `document` or
-`file_pattern`, and its ignore list names that package and nothing else. A second entry
-would quietly widen the contract.
+outside `core`, only the file storage (`a2kay.services.files`) and five named modules of the format
+(`a2kay.vaultfiles`) may import `frontmatter_io`, `document` or `file_pattern`. Another entry would
+quietly widen the contract.
 """
 
 from __future__ import annotations
 
 import ast
+import importlib
 import importlib.util
 import tomllib
 from pathlib import Path
@@ -24,6 +25,8 @@ SRC = REPO / "src"  # REPO is backend/ here: pyproject.toml and src/ live there
 #: The markdown format's modules; outside `core`, only the file storage imports them.
 TARGETS = ("a2kay.core.frontmatter_io", "a2kay.core.document", "a2kay.core.file_pattern")
 OWNER = "a2kay.services.files"
+#: The format's modules that read a file, each named: the rest of `vaultfiles` may not.
+FORMAT_READERS = {f"a2kay.vaultfiles.{m}" for m in ("attachments", "body_file", "documents", "parse", "walk")}
 
 
 class _Contract(TypedDict, total=False):
@@ -78,7 +81,7 @@ def _direct_readers() -> set[str]:
 
 
 def _allowlist() -> set[str]:
-    contract = _contract("the markdown format has one owner")
+    contract = _contract("the markdown format has two owners")
     return {entry.split(" -> ")[0] for entry in contract["ignore_imports"]}
 
 
@@ -91,6 +94,7 @@ def test_the_stack_is_declared() -> None:
         "a2kay.app",
         "a2kay.routers",
         "a2kay.services",
+        "a2kay.vaultfiles",
         "a2kay.wire | a2kay.transport",
         "a2kay.core",
     ]
@@ -104,18 +108,20 @@ def test_the_stack_names_no_exceptions() -> None:
 
 
 def test_the_allowlist_is_the_file_storage_alone() -> None:
-    """The ignore list names `a2kay.services.files` modules and nothing else (D12.3)."""
-    assert _allowlist() == {f"{OWNER}.*", f"{OWNER}.reid.place"}
-    contract = _contract("the markdown format has one owner")
+    """The ignore list names `a2kay.services.files` and the format's reading modules, nothing else (D12.3)."""
+    assert _allowlist() == {f"{OWNER}.*", f"{OWNER}.reid.place", *FORMAT_READERS}
+    contract = _contract("the markdown format has two owners")
     assert set(contract["forbidden_modules"]) == set(TARGETS)
 
 
 def test_only_the_file_storage_reads_the_format() -> None:
     """The contract enforces this too, but it fails as an import graph; here it fails as a
     list of module names."""
-    outside = sorted(name for name in _direct_readers() if not name.startswith(f"{OWNER}."))
+    readers = _direct_readers()
+    outside = sorted(name for name in readers - FORMAT_READERS if not name.startswith(f"{OWNER}."))
     assert outside == [], f"modules outside {OWNER} importing the markdown format: {outside}"
-    assert _direct_readers(), "the file storage itself imports it — the scan must see that"
+    assert readers >= FORMAT_READERS, f"an allowed module no longer reads the format: {sorted(FORMAT_READERS - readers)}"
+    assert any(name.startswith(f"{OWNER}.") for name in readers), "the file storage itself imports it — the scan must see that"
 
 
 def test_wire_layer_imports_no_a2kay_module() -> None:
@@ -157,3 +163,26 @@ def test_the_entity_contract_names_only_modules_that_exist() -> None:
     for name in [*contract["source_modules"], *contract["forbidden_modules"]]:
         path = SRC / name.replace(".", "/")
         assert path.is_dir() or path.with_suffix(".py").is_file(), f"{name} does not exist"
+
+
+#: This repo's own vault jobs. The job runtime runs them by path, so no contract, linter or type check follows their imports.
+VAULT_JOBS = sorted((REPO.parent / ".a2kay" / "jobs").glob("*.py"))
+
+
+def _runtime_imports(node: ast.AST) -> list[ast.ImportFrom]:
+    """Every `from a2kay... import` that executes: module level and inside functions, never under `TYPE_CHECKING`."""
+    if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+        return []
+    if isinstance(node, ast.ImportFrom):
+        return [node] if (node.module or "").startswith("a2kay") else []
+    return [found for child in ast.iter_child_nodes(node) for found in _runtime_imports(child)]
+
+
+def test_every_import_of_the_repos_vault_jobs_resolves() -> None:
+    assert VAULT_JOBS, "no vault job found; the scan would pass vacuously"
+    broken: list[str] = []
+    for job in VAULT_JOBS:
+        for node in _runtime_imports(ast.parse(job.read_text(encoding="utf-8"))):
+            module = importlib.import_module(node.module or "")
+            broken += [f"{job.name}: {node.module}.{a.name}" for a in node.names if not hasattr(module, a.name)]
+    assert broken == []

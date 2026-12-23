@@ -13,7 +13,7 @@ from convert_md import ConversionResult
 
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection
 from a2kay.routers.entity import EntityRouter
-from a2kay.services.projection import initial, readable, render
+from a2kay.vaultfiles.projection import initial, readable, render
 from tests._verbs import verbs_of
 
 if TYPE_CHECKING:

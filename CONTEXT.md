@@ -448,7 +448,7 @@ and `is_indexable` for the walk all three compose into.
 **The Markdown mirror of one attachment**, written by the server beside it as `{name}.md` in the
 same attachments folder (ADR 0054): a PDF with its tables, a deck, a docx, an xlsx, an html page.
 Canonical: **projection**. Per attachment and blind to the entity's kind: whatever holds the file
-(a doc, a source, a conversation, an inbox item), a format a converter reads (`services/projection.converts`)
+(a doc, a source, a conversation, an inbox item), a format a converter reads (`vaultfiles/projection.converts`)
 is projected; a text attachment reads as itself and has none; a binary nothing reads records
 `status: none`. The manifest entry carries `projection: {status, file, engine, fidelity}`; status
 `pending` until the `project-attachment` job writes it (`write_projection`, spoke-only, event-free).

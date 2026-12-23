@@ -18,7 +18,7 @@ from a2kay.core import frontmatter_io
 from a2kay.core.attachments import looks_binary
 from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.services.files.attachments import allowed_ingest_path
+from a2kay.vaultfiles.attachments import allowed_ingest_path
 
 if TYPE_CHECKING:
     from pathlib import Path

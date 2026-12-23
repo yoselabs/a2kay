@@ -37,16 +37,16 @@ from a2kay.routers.admin_problems import AdminProblems
 from a2kay.services import addressing, duplicates
 from a2kay.services.audit.feedback_store import FeedbackStore
 from a2kay.services.audit.middleware import audited
+from a2kay.services.files import link_names
 from a2kay.services.files import verify as attachment_verify
-from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history.commits import GitHistory, History
 from a2kay.services.history.sync import history_report, history_sync_for, pending_paths
 from a2kay.services.indexes import IndexSet
-from a2kay.services.links import names as link_names
 from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.search.warm import embed_batch
 from a2kay.services.validation import ValidationService
+from a2kay.vaultfiles.export import copy_vault
 from a2kay.wire.models import (
     AttachmentVerifyReport,
     BaselineResult,

@@ -22,7 +22,7 @@ from lean_wire import is_empty, prune_dict
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from a2kay.core.slug import slugify
-from a2kay.services.files.documents import read_fields, write_document
+from a2kay.vaultfiles.documents import read_fields, write_document
 
 if TYPE_CHECKING:
     import builtins

@@ -294,7 +294,7 @@ _LFS_POINTER = "version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsi
     )
 )
 def _file_state(agent: Agent, place: str, path: str, state: str) -> None:
-    from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES  # noqa: PLC0415 — the cap the sweep applies
+    from a2kay.vaultfiles.attachments import _MAX_ATTACHMENT_BYTES  # noqa: PLC0415 — the cap the sweep applies
 
     target = place_path(agent, place, path)
     if state == "deleted":

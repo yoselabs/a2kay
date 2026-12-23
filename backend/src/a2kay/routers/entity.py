@@ -53,10 +53,10 @@ from a2kay.services.action_source import section_line_keys
 from a2kay.services.audit.middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.entity.view import entity_view
-from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.links.resolution import LinkResolver
 from a2kay.services.validation import ValidationService
+from a2kay.vaultfiles.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.wire.models import (
     AttachmentResult,
     EntityRead,

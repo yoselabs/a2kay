@@ -12,7 +12,7 @@ from a2kay.core import frontmatter_io
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.uri import EntityURI
-from a2kay.services.files.parse import parse
+from a2kay.vaultfiles.parse import parse
 
 if TYPE_CHECKING:
     from pathlib import Path

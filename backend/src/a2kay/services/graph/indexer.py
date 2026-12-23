@@ -56,8 +56,6 @@ from a2kay.core.link import Link
 from a2kay.core.schema import effective_fields
 from a2kay.core.sensitivity import FULL, rank
 from a2kay.services.content_checks import body_digest
-from a2kay.services.files.identity import type_of
-from a2kay.services.files.walk import iter_stored, read_entity
 from a2kay.services.graph.edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph.inline_index import (
     InlineItem,
@@ -69,6 +67,8 @@ from a2kay.services.graph.inline_index import (
 )
 from a2kay.services.graph.store import MENTION, REFERENCES, GraphStore, GraphWrites, Node, Prop
 from a2kay.services.graph.store_schema import ATTACHMENT_SHA, NODE_FIELD_COLUMNS
+from a2kay.vaultfiles.identity import type_of
+from a2kay.vaultfiles.walk import iter_stored, read_entity
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -76,7 +76,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import Meta
     from a2kay.core.schema import EntityType, FieldSpec
-    from a2kay.services.files.walk import StoredEntity, VaultReader
+    from a2kay.vaultfiles.walk import StoredEntity, VaultReader
 
 log = logging.getLogger(__name__)
 

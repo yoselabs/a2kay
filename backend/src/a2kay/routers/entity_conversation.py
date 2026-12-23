@@ -27,8 +27,8 @@ from a2kay.services.audit.middleware import audited
 from a2kay.services.conversation_twins import refuse_narrowing, refuse_overlap, span_of
 from a2kay.services.entity.store import refuse_blocked
 from a2kay.services.entity.view import entity_level
-from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.validation import Finding, ValidationResult
+from a2kay.vaultfiles.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.wire.models import (
     ActionReviewResult,
     RefTitle,

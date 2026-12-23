@@ -17,11 +17,11 @@ from a2kay.core.sliced import run_sliced
 from a2kay.services.content_checks import entity_findings
 from a2kay.services.excerpts import NameIndex
 from a2kay.services.excerpts import refusals as excerpt_refusals
-from a2kay.services.files import documents
-from a2kay.services.files.identity import type_of
-from a2kay.services.files.parse import unwritten
-from a2kay.services.files.walk import iter_indexable
 from a2kay.services.findings import Finding
+from a2kay.vaultfiles import documents
+from a2kay.vaultfiles.identity import type_of
+from a2kay.vaultfiles.parse import unwritten
+from a2kay.vaultfiles.walk import iter_indexable
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

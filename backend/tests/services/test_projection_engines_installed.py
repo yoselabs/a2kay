@@ -4,7 +4,7 @@ WHY THIS EXISTS
 ---------------
 `convert-md` is documented as *never raising* — an unconvertible attachment comes
 back as a ``fidelity="failed"`` :class:`ConversionResult`, so
-``services/projection.py`` can always write a stub. That contract is good for the
+``vaultfiles/projection.py`` can always write a stub. That contract is good for the
 attachment pipeline and terrible for dependency drift: when convert-md v0.3.0 moved
 every document engine (mammoth / markitdown / python-pptx / openpyxl /
 pymupdf4llm) behind a ``[documents]`` extra, a2kay's bare ``convert-md`` dependency
@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING
 import pytest
 from convert_md import missing_engines
 
-from a2kay.services.projection import project
+from a2kay.vaultfiles.projection import project
 
 if TYPE_CHECKING:
     from pathlib import Path

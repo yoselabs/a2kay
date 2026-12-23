@@ -21,8 +21,8 @@ from a2kay.jobsdk.ctx import JobContext
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditStore
-from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.validation import ValidationService
+from a2kay.vaultfiles.attachments import _MAX_ATTACHMENT_BYTES
 from tests._helpers import as_str, maps
 from tests.conftest import build_vault
 
