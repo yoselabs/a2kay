@@ -10,7 +10,7 @@ import pytest
 
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.links import names as link_names
+from a2kay.services.files import link_names
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault

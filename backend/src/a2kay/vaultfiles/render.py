@@ -1,6 +1,6 @@
 """The server-owned keys, written into a file's frontmatter (entity-is-fields-and-meta D2).
 
-The reverse of :mod:`a2kay.services.files.parse` for the keys the entity keeps outside its
+The reverse of :mod:`a2kay.vaultfiles.parse` for the keys the entity keeps outside its
 fields. Writes in place, so a key the file (or its template) already holds keeps its
 position and its comments, and a new one is appended — the layout files have always had.
 

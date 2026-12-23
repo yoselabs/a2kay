@@ -76,7 +76,7 @@ def test_the_parse_and_the_graph_name_the_same_parent(tmp_path: Path) -> None:
     after the walk — so they are pinned to agree, including when the container
     appears after its child (entity-is-fields-and-meta D4)."""
     from a2kay.core import frontmatter_io  # noqa: PLC0415
-    from a2kay.services.files.parse import parse  # noqa: PLC0415
+    from a2kay.vaultfiles.parse import parse  # noqa: PLC0415
 
     child = "Projects/alpha/decisions/pick.md"
     _write(tmp_path, child, "---\nid: pick\ntype: decision\n---\nDecided.\n")

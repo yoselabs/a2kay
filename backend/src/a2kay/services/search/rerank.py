@@ -39,6 +39,7 @@ from any_proc.cpus import available_cpus
 
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.search.embed import models_faked
+from a2kay.services.search.hub_cache import hub_cache_dir
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -146,9 +147,6 @@ class LocalReranker:
         from huggingface_hub import hf_hub_download  # noqa: PLC0415
         from tokenizers import Tokenizer  # noqa: PLC0415
 
-        # Lazy: model_cache pins this module's model. Its cache dir is read now, not at import.
-        from a2kay.services.search.model_cache import hub_cache_dir  # noqa: PLC0415
-
         m = self.model
         path = hf_hub_download(m.repo, m.tokenizer, cache_dir=hub_cache_dir(), local_files_only=self._offline)
         tok = Tokenizer.from_file(path)
@@ -178,8 +176,6 @@ class LocalReranker:
     def _open(self) -> tuple[Tokenizer, InferenceSession, frozenset[str], int]:
         import onnxruntime as ort  # noqa: PLC0415 — heavy, lazy
         from huggingface_hub import hf_hub_download  # noqa: PLC0415
-
-        from a2kay.services.search.model_cache import hub_cache_dir  # noqa: PLC0415
 
         m = self.model
         graph = Path(hf_hub_download(m.repo, m.graph_file(), cache_dir=hub_cache_dir(), local_files_only=self._offline))

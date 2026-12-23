@@ -13,7 +13,7 @@ import pytest
 
 from a2kay.core.attachments import resolve_within, safe_attachment_name
 from a2kay.core.typed_errors import A2KayError
-from a2kay.services.files.attachments import _media_type_allowed, _resolve_media_type
+from a2kay.vaultfiles.attachments import _media_type_allowed, _resolve_media_type
 
 if TYPE_CHECKING:
     from pathlib import Path

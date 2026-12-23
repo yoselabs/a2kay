@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.leases import LeaseRegistry
-    from a2kay.services.jobs.runner import JobRunResult
+    from a2kay.services.jobs.history import JobRunResult
 
 # Least-privilege scope for a job's lease (jobs reach entity/graph verbs, never
 # operator/admin ones — those are CLI-only and not on the spoke).

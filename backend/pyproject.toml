@@ -28,7 +28,7 @@ dependencies = [
     "page-tsv",
     # `[documents]`, not bare: convert-md v0.3.0 moved every document engine
     # (mammoth/markitdown/python-pptx/openpyxl/pymupdf4llm) behind this extra and kept
-    # only the light HTML path in its base deps. `services/projection.py` calls
+    # only the light HTML path in its base deps. `vaultfiles/projection.py` calls
     # `convert()` on EVERY attachment and convert-md never raises — so a bare
     # dependency does not fail loudly, it degrades: every PDF/docx/pptx/xlsx
     # attachment lands as `fidelity="failed"` with an "<engine> unavailable" warning.
@@ -466,7 +466,7 @@ runtime-evaluated-decorators = [
 # Sample + bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]
-"src/a2kay/bootstrap/jobs/*.py" = ["ANN", "INP001"]
+"src/a2kay/bundled_jobs/*.py" = ["ANN", "INP001"]
 # This repo's own vault jobs, same shape: `.a2kay/` IS a vault's jobs dir, and these
 # are run by the sandboxed job runtime, never imported. `just check` lints `src tests`
 # and so never saw them; the pre-commit hook lints whatever is staged and did.
@@ -672,8 +672,8 @@ name = "a bundled pack imports no a2kay code outside itself"
 type = "forbidden"
 source_modules = ["a2kay.packs"]
 forbidden_modules = [
-    "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
-    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay_migrations",
+    "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.vaultfiles", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.verb_surface", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay.bundled_jobs", "a2kay_migrations",
 ]
 
 [[tool.importlinter.contracts]]
@@ -682,8 +682,8 @@ forbidden_modules = [
 name = "nothing in a2kay imports a bundled pack"
 type = "forbidden"
 source_modules = [
-    "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
-    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay_migrations",
+    "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.vaultfiles", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.verb_surface", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay.bundled_jobs", "a2kay_migrations",
 ]
 forbidden_modules = ["a2kay.packs"]
 
@@ -696,7 +696,7 @@ forbidden_modules = ["a2kay.packs"]
 # server over the loopback through `transport.endpoint`. Those three are the named exceptions.
 name = "the MCP framework stays at the edge: no fastmcp or mcp below the surface"
 type = "forbidden"
-source_modules = ["a2kay.core", "a2kay.wire", "a2kay.services", "a2kay.routers", "a2kay.app"]
+source_modules = ["a2kay.core", "a2kay.wire", "a2kay.vaultfiles", "a2kay.services", "a2kay.routers", "a2kay.app"]
 forbidden_modules = ["fastmcp", "mcp"]
 ignore_imports = [
     "a2kay.services.audit.middleware -> fastmcp",
@@ -711,7 +711,7 @@ ignore_imports = [
 # service modules reached UP into the router package to get). That file is now
 # `a2kay.wire`, a layer of its own below `services`, which is what lets a service name
 # a verb's return type without depending on verbs.
-name = "the stack: entrypoints > app > routers > services > wire | transport > core"
+name = "the stack: entrypoints > verb_surface > mcp > app > routers > services > vaultfiles > wire | transport > core"
 type = "layers"
 # Entrypoints (architecture review candidate 3): every module that starts a2kay or drives
 # its verbs from outside — the server, the CLI, the job subprocess and the job context it
@@ -719,14 +719,19 @@ type = "layers"
 # files. They may import each other (`:`); nothing below may import any of them. This is
 # what used to need three named exceptions: the job context sat under the routers it
 # wraps, `jobsdk` reached up into `app`, and the runner imported `jobsdk` for one string.
+# Under them, `verb_surface` (the verb set as a terminal sees it, what the CLI and `serve` share) and
+# `mcp` (the servers built over the routers), each its own layer.
 #
 # `wire` and `transport` are independent siblings (`|`): the verbs' return types, and how
 # processes talk (ASGI types, the MCP endpoint, spoke and server auth, version identity).
 layers = [
-    "a2kay.serve : a2kay.__main__ : a2kay.cli : a2kay.jobsdk : a2kay.mcp : a2kay.owner : a2kay.menubar : a2kay.bootstrap.jobs",
+    "a2kay.serve : a2kay.__main__ : a2kay.cli : a2kay.jobsdk : a2kay.owner : a2kay.menubar : a2kay.bundled_jobs",
+    "a2kay.verb_surface",
+    "a2kay.mcp",
     "a2kay.app",
     "a2kay.routers",
     "a2kay.services",
+    "a2kay.vaultfiles",
     "a2kay.wire | a2kay.transport",
     "a2kay.core",
 ]
@@ -779,10 +784,10 @@ source_modules = [
     "a2kay.services.links",
     "a2kay.services.llm",
     "a2kay.services.ontology_store",
-    "a2kay.services.projection",
     "a2kay.services.query_filter",
     "a2kay.services.suggest",
     "a2kay.services.validation",
+    "a2kay.vaultfiles",
 ]
 forbidden_modules = [
     "a2kay.services.history",
@@ -814,15 +819,15 @@ forbidden_modules = [
 name = "the kernel's modules import downward only"
 type = "layers"
 layers = [
-    "a2kay.services.entity.memory : a2kay.services.entity.view : a2kay.services.files.store : a2kay.services.files.attachment_ops : a2kay.services.files.id_minting : a2kay.services.files.stored_names : a2kay.services.files.write_steps : a2kay.services.files.verify : a2kay.services.links.names",
-    "a2kay.services.entity.store : a2kay.services.files.reid : a2kay.services.files.reid_place : a2kay.services.links.resolution",
+    "a2kay.services.entity.memory : a2kay.services.entity.view : a2kay.services.files.store : a2kay.services.files.attachment_ops : a2kay.services.files.id_minting : a2kay.services.files.stored_names : a2kay.services.files.write_steps : a2kay.services.files.verify : a2kay.services.files.link_names",
+    "a2kay.services.entity.store : a2kay.services.files.reid : a2kay.services.links.resolution",
     "a2kay.services.files.placement : a2kay.services.validation",
     "a2kay.services.indexes : a2kay.services.ontology_store",
     "a2kay.services.graph.indexer : a2kay.services.query_filter",
     "a2kay.services.addressing : a2kay.services.graph.inline_index",
-    "a2kay.services.action_source : a2kay.services.asks : a2kay.services.content_checks : a2kay.services.effective_trust : a2kay.services.files.body_file : a2kay.services.files.walk : a2kay.services.graph.edge_rules : a2kay.services.graph.leg : a2kay.services.suggest",
-    "a2kay.services.excerpts : a2kay.services.files.attachments : a2kay.services.files.parse : a2kay.services.graph.store : a2kay.services.llm.budget",
-    "a2kay.services.derived_store : a2kay.services.files.documents : a2kay.services.files.export : a2kay.services.files.identity : a2kay.services.files.render : a2kay.services.findings : a2kay.services.graph.store_schema : a2kay.services.llm.select : a2kay.services.projection",
+    "a2kay.services.action_source : a2kay.services.asks : a2kay.services.content_checks : a2kay.services.effective_trust : a2kay.vaultfiles.body_file : a2kay.vaultfiles.walk : a2kay.services.graph.edge_rules : a2kay.services.graph.leg : a2kay.services.suggest",
+    "a2kay.services.excerpts : a2kay.vaultfiles.attachments : a2kay.vaultfiles.parse : a2kay.services.graph.store : a2kay.services.llm.budget",
+    "a2kay.services.derived_store : a2kay.vaultfiles.documents : a2kay.vaultfiles.export : a2kay.vaultfiles.identity : a2kay.vaultfiles.render : a2kay.services.findings : a2kay.services.graph.store_schema : a2kay.services.llm.select : a2kay.vaultfiles.projection",
 ]
 
 [[tool.importlinter.contracts]]
@@ -837,16 +842,19 @@ layers = [
 #
 # `allow_indirect_imports` keeps this about DIRECT readers: a router calling a service
 # that reads a file is not a router reading a file.
-name = "the markdown format has one owner: only services.files imports frontmatter_io, document, file_pattern"
+name = "the markdown format has two owners: only services.files and five vaultfiles modules import frontmatter_io, document, file_pattern"
 type = "forbidden"
 source_modules = [
     "a2kay.app",
     "a2kay.routers",
     "a2kay.services",
+    "a2kay.vaultfiles",
     "a2kay.wire",
     "a2kay.transport",
     "a2kay.bootstrap",
+    "a2kay.bundled_jobs",
     "a2kay.cli",
+    "a2kay.verb_surface",
     "a2kay.mcp",
     "a2kay.owner",
     "a2kay.menubar",
@@ -859,6 +867,18 @@ ignore_imports = [
     "a2kay.services.files.* -> a2kay.core.frontmatter_io",
     "a2kay.services.files.* -> a2kay.core.document",
     "a2kay.services.files.* -> a2kay.core.file_pattern",
+    # A module one level deeper is named, never globbed.
+    "a2kay.services.files.reid.place -> a2kay.core.frontmatter_io",
+    "a2kay.services.files.reid.place -> a2kay.core.file_pattern",
+    # The format's own folder, each module named: `render`, `identity`, `export` and `projection` read no file format.
+    "a2kay.vaultfiles.attachments -> a2kay.core.document",
+    "a2kay.vaultfiles.body_file -> a2kay.core.frontmatter_io",
+    "a2kay.vaultfiles.documents -> a2kay.core.frontmatter_io",
+    "a2kay.vaultfiles.documents -> a2kay.core.document",
+    "a2kay.vaultfiles.parse -> a2kay.core.frontmatter_io",
+    "a2kay.vaultfiles.parse -> a2kay.core.document",
+    "a2kay.vaultfiles.walk -> a2kay.core.frontmatter_io",
+    "a2kay.vaultfiles.walk -> a2kay.core.document",
 ]
 
 [[tool.importlinter.contracts]]
@@ -883,6 +903,7 @@ source_modules = [
     "a2kay.core.slug",
     "a2kay.core.coerce",
     "a2kay.core.typed_errors",
+    "a2kay.core.error_root",
     "a2kay.core.cursor",
 ]
 forbidden_modules = [
@@ -911,7 +932,7 @@ source_modules = [
     "a2kay.services.graph.store_schema",
     "a2kay.services.audit.store",
 ]
-forbidden_modules = ["a2kay.services"]
+forbidden_modules = ["a2kay.services", "a2kay.vaultfiles"]
 ignore_imports = [
     "a2kay.services.graph.store -> a2kay.services.graph.store_schema",
 ]
@@ -931,7 +952,7 @@ source_modules = [
     "a2kay.services.entity.memory",
     "a2kay.routers",
     "a2kay.jobsdk",
-    "a2kay.bootstrap.jobs",
+    "a2kay.bundled_jobs",
 ]
 forbidden_modules = ["a2kay.core.document", "a2kay.core.frontmatter_io", "a2kay.core.file_pattern"]
 allow_indirect_imports = true
@@ -961,6 +982,13 @@ name = "the product never imports the evals or the tests"
 type = "forbidden"
 source_modules = ["a2kay", "a2kay_migrations"]
 forbidden_modules = ["evals", "tests"]
+
+[[tool.importlinter.contracts]]
+# No sibling packages or modules import each other, directly or in a longer ring, at any depth
+# (blueprint `stack.python-uv.acyclic-siblings`). The layers above order the folders; this holds inside them too.
+name = "no import cycles between siblings"
+type = "acyclic_siblings"
+ancestors = ["a2kay", "a2kay_migrations"]
 
 [tool.codespell]
 # The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
@@ -1056,7 +1084,7 @@ paths = ["tests/transport", "tests/mcp", "tests/cli", "tests/jobsdk"]
 reads = ["../frontend/dist/*", "../.github/workflows/image.yml"]
 
 [tool.blueprint.test.units.owner]
-paths = ["tests/owner", "tests/bootstrap", "tests/a2kay_migrations", "tests/sensitivity"]
+paths = ["tests/owner", "tests/bootstrap", "tests/bundled_jobs", "tests/a2kay_migrations", "tests/sensitivity"]
 
 # The repo's own tools, the wheel check, evals and the contract folder the tests rebuild (tests/tools/contract/test_contract.py).
 [tool.blueprint.test.units.repo]

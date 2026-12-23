@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from a2effect import AppError
 
-from a2kay.core.typed_errors import AppError
 from a2kay.wire.models import BodyEdit
 from tests._helpers import as_str, maps, run
 from tests._vault import init_and_build

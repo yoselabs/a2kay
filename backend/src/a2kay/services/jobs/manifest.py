@@ -127,7 +127,7 @@ def discover(jobs_dir: Path) -> list[JobRecord]:
 
 def bundled_jobs_dir() -> Path:
     """Where a2kay's own jobs live in the installed package."""
-    return Path(str(files("a2kay.bootstrap"))) / "jobs"
+    return Path(str(files("a2kay.bundled_jobs")))
 
 
 def pack_jobs_dirs() -> list[Path]:

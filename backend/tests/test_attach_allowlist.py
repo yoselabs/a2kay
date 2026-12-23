@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.services.files import attachments
+from a2kay.vaultfiles import attachments
 from a2kay.wire.models import Attach
 from tests._helpers import run
 from tests._vault import init_and_build

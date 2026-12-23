@@ -8,7 +8,7 @@ from typing import override
 
 import pytest
 
-from a2kay.bootstrap.jobs.write_call_minutes import (
+from a2kay.bundled_jobs.write_call_minutes import (
     _INSTRUCTIONS,
     _MODEL,
     _SPLIT_TAG,

@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.services.files.export import copy_vault
+from a2kay.vaultfiles.export import copy_vault
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -17,7 +17,7 @@ from a2kay.services.entity.store import (
     AttachmentBytes,
     AttachmentRef,
 )
-from a2kay.services.files import attachments as rules
+from a2kay.vaultfiles import attachments as rules
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -25,9 +25,9 @@ if TYPE_CHECKING:
 
     from a2kay.core.document import Document
     from a2kay.core.uri import EntityURI
-    from a2kay.services.files.attachments import AttachmentStore
     from a2kay.services.files.placement import EntityPlacement
     from a2kay.services.indexes import IndexSet
+    from a2kay.vaultfiles.attachments import AttachmentStore
 
 
 class AttachmentOps:

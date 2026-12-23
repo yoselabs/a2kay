@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.uri import ref
 from a2kay.core.write_scope import WriteScope
-from a2kay.services.files.export import copy_vault
+from a2kay.services.files.link_names import resync_link_names
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.links.names import resync_link_names
 from a2kay.services.validation import ValidationService, load_baseline
+from a2kay.vaultfiles.export import copy_vault
 from tests._helpers import run
 from tests.conftest import build_vault
 

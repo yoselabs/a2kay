@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.leases import LeaseRegistry
-    from a2kay.services.jobs.runner import JobRunResult
+    from a2kay.services.jobs.history import JobRunResult
     from a2kay.services.ontology_store import OntologyStore
 
 _CLI: tuple[verb.Surface, ...] = ("cli",)

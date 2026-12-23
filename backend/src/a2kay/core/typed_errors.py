@@ -22,7 +22,10 @@ from __future__ import annotations
 import functools
 from typing import TYPE_CHECKING, ClassVar, cast
 
-from a2effect import AppError, ErrorKind, codes
+from a2effect import ErrorKind, codes
+
+from a2kay.core import error_root
+from a2kay.core.error_root import A2KayError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -30,16 +33,8 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
 
 
-class A2KayError(AppError, abstract=True):
-    """Root of every a2kay-raised typed error; abstract, so it is never raised itself.
-
-    ``kind`` is narrowed from the base's ``ClassVar[str]`` to a2effect's ``ErrorKind``
-    literal. The base is deliberately open — ``a2effect.register_error_kind`` lets a
-    consumer add one — but a2kay registers none, so for a2kay the open annotation only
-    meant a ``kind`` with a typo in it type-checked here and failed at dispatch instead.
-    """
-
-    kind: ClassVar[ErrorKind]
+#: Defined beside the root for ``uri``; the catalogue names every code, this one included.
+InvalidArgumentError = error_root.InvalidArgumentError
 
 
 # --- consumer codes: an agent can receive these from an entity verb -----------------
@@ -353,17 +348,6 @@ class TrustRaiseError(A2KayError):
     kind: ClassVar[ErrorKind] = "policy"
     code = "trust_raise"
     hint = "only the owner takes a low-trust mark off, from the a2kay CLI"
-
-
-class InvalidArgumentError(A2KayError, ValueError):
-    """A parameter's value is outside its valid set or malformed. ``details``:
-    ``argument``, ``allowed`` (when there is a set), ``value`` (when it helps).
-
-    Also a ``ValueError``: a type or id that cannot form a ``kay://`` address raises this
-    from :mod:`a2kay.core.uri`, and a reader that skips unaddressable text catches it."""
-
-    kind: ClassVar[ErrorKind] = "input"
-    code = "invalid_argument"
 
 
 class DependencyFailedError(A2KayError):

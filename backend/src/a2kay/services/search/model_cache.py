@@ -34,6 +34,7 @@ from process_lock import LockHeldError, ProcessLock
 
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.search import embed, rerank
+from a2kay.services.search.hub_cache import hub_cache_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -99,15 +100,6 @@ PINNED: tuple[ModelFile, ...] = (
     FIRST_GRAPHS[rerank.arch()],
     ModelFile(_FIRST.repo, FIRST_REVISION, _FIRST.tokenizer, 17082660, "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626"),
 )
-
-
-def hub_cache_dir() -> Path:
-    """The Hugging Face hub cache this process's loaders read: ``HF_HUB_CACHE``, else ``HF_HOME/hub``."""
-    explicit = os.environ.get("HF_HUB_CACHE")
-    if explicit:
-        return Path(explicit)
-    home = os.environ.get("HF_HOME")
-    return (Path(home) if home else Path.home() / ".cache" / "huggingface") / "hub"
 
 
 def repo_dir(cache: Path, repo: str) -> Path:
@@ -294,6 +286,5 @@ __all__ = [
     "ModelCache",
     "ModelFile",
     "fetch_from_hub",
-    "hub_cache_dir",
     "snapshot_path",
 ]

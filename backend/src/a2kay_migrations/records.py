@@ -43,7 +43,7 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from a2kay.bootstrap.install import record_shipped
 from a2kay.core.attachments import attachments_dir, projection_name
 from a2kay.core.vault_paths import is_attachment
-from a2kay.services.projection import initial
+from a2kay.vaultfiles.projection import initial
 
 if TYPE_CHECKING:
     from collections.abc import Callable

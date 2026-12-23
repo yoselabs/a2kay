@@ -24,8 +24,8 @@ from typing import TYPE_CHECKING
 
 from a2kay.core import version
 from a2kay.core.sensitivity import FULL
-from a2kay.services.files.identity import type_of
-from a2kay.services.files.walk import iter_indexable, read_document, stamp_of
+from a2kay.vaultfiles.identity import type_of
+from a2kay.vaultfiles.walk import iter_indexable, read_document, stamp_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -33,9 +33,9 @@ if TYPE_CHECKING:
 
     from a2kay.core.events import ChangeOp
     from a2kay.core.schema import EntityType
-    from a2kay.services.files.walk import FileStamp
     from a2kay.services.graph.store import GraphStore, Node
     from a2kay.services.indexes import IndexSet
+    from a2kay.vaultfiles.walk import FileStamp
 
 
 @dataclass

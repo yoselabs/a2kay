@@ -9,8 +9,8 @@ from a2kay.core.schema import children_of
 from a2kay.core.sensitivity import FULL, level_of
 from a2kay.services.asks import open_asks
 from a2kay.services.discovery.skills import active_skills
-from a2kay.services.files.walk import iter_indexable
 from a2kay.services.graph.inline_index import inline_fields
+from a2kay.vaultfiles.walk import iter_indexable
 from a2kay.wire.models import (
     AskLine,
     AsksSection,

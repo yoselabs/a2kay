@@ -2,7 +2,7 @@
 the fast path beside a running server (cli-fast-path D3).
 
 The routers stay the one source: :func:`write` takes the table the full CLI is built from
-(`cli.verbs.table`), and the fast path rebuilds one verb's parser from it without
+(`grammar.table`), and the fast path rebuilds one verb's parser from it without
 importing a router. The file is keyed by the build identity, so code that changed never reads
 a table another build wrote. A flag's type is kept as the converter argparse applies (`int`,
 `float`, `path`, `bool`, `str`) or `json`: a JSON flag reaches the server as JSON and the

@@ -22,12 +22,14 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from mcp.types import Implementation
 
-from a2kay.cli import fast, through_server, verbs
+from a2kay.cli import fast, verbs
 from a2kay.core.layout import VaultLayout
 from a2kay.core.owner_lock import OwnerLock
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.services.search import embed
+from a2kay.transport import cli_endpoint
 from a2kay.transport.endpoint import serve_mcp
+from a2kay.verb_surface import grammar
 from tests._cli import run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -151,7 +153,7 @@ def test_sync_goes_through_the_server(served: list[str], capsys: pytest.CaptureF
 def test_a_cli_newer_than_the_server_refuses(
     served: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(through_server, "build_identity", lambda: "0.1.0+999999.gabcdef0")
+    monkeypatch.setattr(cli_endpoint, "build_identity", lambda: "0.1.0+999999.gabcdef0")
     assert verbs.main([*served, "admin", "locate", "--ref", "project/7"]) == 1
     assert "Restart the a2kay server" in capsys.readouterr().err
 
@@ -162,8 +164,8 @@ def test_a_server_that_has_not_opened_its_endpoint_says_retry(tmp_path: Path) ->
     c.close()
     lock = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
     try:
-        with pytest.raises(through_server.ServerStartingError, match="retry"):
-            asyncio.run(through_server.call_server(layout, "admin_locate", {"ref": "project/7"}, wait=0.3))
+        with pytest.raises(cli_endpoint.ServerStartingError, match="retry"):
+            asyncio.run(cli_endpoint.call_server(layout, "admin_locate", {"ref": "project/7"}, wait=0.3))
     finally:
         lock.release()
 
@@ -188,7 +190,7 @@ def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
 def table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """This build's verb table in a cache folder of its own, written by one full CLI parse."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    asyncio.run(verbs.write_verb_table())
+    asyncio.run(grammar.write_verb_table())
 
 
 @pytest.mark.usefixtures("table")

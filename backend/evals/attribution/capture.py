@@ -1,7 +1,7 @@
 """Replay the call-attribution engine on the key's calls, through a running a2kay server, read only (a2kay-cc0s.1).
 
 ``predict`` is the engine on one call, fed exactly as the attribute-calls job feeds it
-(``bootstrap/jobs/attribute_calls.py``): the calendar ``event_title`` (never the call's own title, which the bad tags
+(``bundled_jobs/attribute_calls.py``): the calendar ``event_title`` (never the call's own title, which the bad tags
 rebuilt), the last transcript attachment's turns joined as the opening, every project, company and person with its
 aliases, the hybrid search cut to 500 characters and 5 hits per kind, and every person as a first-name rival. Unlike
 the job it skips nothing the call already links: the key's tags are already linked, and skipping them would score

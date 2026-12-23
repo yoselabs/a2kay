@@ -15,10 +15,10 @@ from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.sensitivity import rank
 from a2kay.services.asks import ASK_KIND
-from a2kay.services.files.walk import entity_of
 from a2kay.services.graph.inline_index import InlineItem, inline_items
-from a2kay.services.projection import readable
 from a2kay.services.search.chunk import chunk_markdown
+from a2kay.vaultfiles.projection import readable
+from a2kay.vaultfiles.walk import entity_of
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -26,8 +26,8 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
-    from a2kay.services.files.walk import VaultReader
     from a2kay.services.search.index.conn import LevelSource
+    from a2kay.vaultfiles.walk import VaultReader
 
 
 @dataclass(frozen=True)

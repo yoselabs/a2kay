@@ -49,7 +49,7 @@ from a2kay.core.typed_errors import (
     NoAttachmentError,
     NotFoundError,
 )
-from a2kay.services import projection
+from a2kay.vaultfiles import projection
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

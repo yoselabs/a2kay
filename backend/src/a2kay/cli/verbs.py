@@ -15,21 +15,20 @@ import asyncio
 import functools
 import json
 import sys
-from dataclasses import dataclass
-from pathlib import Path  # noqa: TC003 — the shared options' annotation is read at run time
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING
 
 import verbs
 from a2effect import AppError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from verb_cli import choice_flags_of
 
-from a2kay.app import ROUTER_TYPES, build_components
-from a2kay.cli import verb_table
+from a2kay.app import build_components
 from a2kay.cli.flags import LENIENT, refuse_non_object
 from a2kay.cli.render import BUG_EXIT, KIND_EXIT, error_text, exit_for, print_notices, render
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError, VaultFormatError
 from a2kay.services.asks import open_count_line
+from a2kay.verb_surface import table as verb_table
+from a2kay.verb_surface.grammar import GlobalOptions, cli_app, shortcuts_of, split_name
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -41,51 +40,6 @@ if TYPE_CHECKING:
     from verbs._cli import Cli
 
     from a2kay.app import Components
-
-
-@dataclass(frozen=True)
-class GlobalOptions:
-    """The options every verb takes; they go before or after ``<router> <verb>``."""
-
-    vault: Annotated[Path | None, Field(description="the vault to use (default: $A2KAY_VAULT, else the current folder)")] = None
-    config: Annotated[Path | None, Field(description="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")] = None
-    instance: Annotated[str, Field(description="the instance whose derived data and lock to use")] = "default"
-    json: Annotated[bool, Field(description="print row lists as JSON objects (the default is TSV, as an agent's MCP reply)")] = False
-
-    @property
-    def as_json(self) -> bool:
-        return self.json
-
-
-def _cli_app() -> verbs.App:
-    """The routers' verbs declared by class: signatures for the parser, no vault, nothing to run."""
-    app = verbs.App("a2kay", version="0")
-    for router in ROUTER_TYPES:
-        app.include(router, group=router.slug)
-    return app
-
-
-def _split(name: str) -> tuple[str, str]:
-    """``entity_read`` as ``("entity", "read")``: a registry name is ``<router slug>_<verb>``."""
-    slug, _, leaf = name.partition("_")
-    return slug, leaf
-
-
-def _shortcuts(app: verbs.App) -> dict[str, tuple[str, str]]:
-    """``mcp name -> (router slug, leaf)`` for every verb an agent reaches over MCP.
-
-    The CLI takes an agent's MCP spelling as a top-level command (``a2kay find`` is ``a2kay graph query``), because ``intro``
-    writes its routes in that spelling (a2kay-6x01.19). A name that is also a router slug stays the router.
-    """
-    from a2kay.mcp.server import agent_name  # noqa: PLC0415 — the server stack loads only to name the verbs
-
-    slugs = {r.slug for r in ROUTER_TYPES}
-    out: dict[str, tuple[str, str]] = {}
-    for tool in app.build_tools(surface="mcp"):
-        spelling = agent_name(tool)
-        if spelling not in slugs:
-            out.setdefault(spelling, _split(tool.name))
-    return out
 
 
 def _payload(result: object) -> object:
@@ -109,22 +63,22 @@ def _open_asks_notice(components: Components) -> list[str]:
 
 def _spoke_for_run(components: Components) -> AbstractAsyncContextManager[str]:
     """The internal spoke over ``components``, served for one job run by hand."""
-    from a2kay.serve import serve_internal_spoke  # noqa: PLC0415 — the server stack loads only for a job run
+    from a2kay.mcp.loopback import serve_internal_spoke  # noqa: PLC0415 — the server stack loads only for a job run
 
     return serve_internal_spoke(components)
 
 
 async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, object]) -> object:
     """Run ``name`` on the server that owns the vault; its value comes back, its notices go to stderr, its refusal is raised."""
-    from a2kay.cli import through_server  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
+    from a2kay.transport import cli_endpoint  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
 
     layout = VaultLayout.resolve(opts.instance, opts.vault, opts.config)
     try:
-        result = await through_server.call_server(layout, name, arguments, wait=through_server.WAIT_FOR_ENDPOINT)
-    except (through_server.ServerStartingError, ServerVersionSkewError) as exc:
+        result = await cli_endpoint.call_server(layout, name, arguments, wait=cli_endpoint.WAIT_FOR_ENDPOINT)
+    except (cli_endpoint.ServerStartingError, ServerVersionSkewError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
     blocks = [getattr(block, "text", "") for block in result.content]
@@ -153,7 +107,7 @@ class _Runner:
     cli: Cli
 
     def specs(self, name: str) -> list[FlagSpec]:
-        slug, leaf = _split(name)
+        slug, leaf = split_name(name)
         specs: list[FlagSpec] = self.cli.groups[slug].specs(leaf)
         return specs
 
@@ -176,7 +130,7 @@ class _Runner:
         # A job run by hand reaches the stores this process holds through a spoke opened for
         # the run; it cannot open them beside the owner lock (a2kay-1tga).
         components.admin_router.job_spoke = functools.partial(_spoke_for_run, components)
-        slug, leaf = _split(name)
+        slug, leaf = split_name(name)
         try:
             router = next(r for r in components.routers if r.slug == slug)
             try:
@@ -195,7 +149,7 @@ class _Runner:
         return render(_payload(value), tsv=not opts.as_json)
 
     def exit_for(self, name: str, value: object) -> int:
-        return exit_for(_split(name), _payload(value))
+        return exit_for(split_name(name), _payload(value))
 
     def render_error(self, exc: Exception) -> str | None:
         return error_text(exc) if isinstance(exc, AppError) else None
@@ -207,8 +161,8 @@ def _listing(title: str, rows: Mapping[str, str]) -> str:
 
 
 async def _build(own_commands: Mapping[str, str] | None = None) -> tuple[Cli, _Runner]:
-    app = _cli_app()
-    shortcuts = _shortcuts(app)
+    app = cli_app()
+    shortcuts = shortcuts_of(app)
     named = ", ".join(f"{name} ({slug} {leaf})" for name, (slug, leaf) in sorted(shortcuts.items()))
     options = {spec.flag: spec.help or "" for spec in choice_flags_of(GlobalOptions)}
     sections = [_listing("global options (before or after the command)", options)]
@@ -234,20 +188,6 @@ async def _build(own_commands: Mapping[str, str] | None = None) -> tuple[Cli, _R
     return runner.cli, runner
 
 
-async def table() -> tuple[dict[tuple[str, str], list[FlagSpec]], dict[str, tuple[str, str]]]:
-    """Every verb's flags, and the MCP spellings the CLI takes, as the fast path beside a server reads them."""
-    app = _cli_app()
-    shortcuts = _shortcuts(app)
-    cli = await app.cli(shared=GlobalOptions, shortcuts=shortcuts)
-    return {(slug, leaf): group.specs(leaf) for slug, group in cli.groups.items() for leaf in group.verbs}, shortcuts
-
-
-async def write_verb_table() -> None:
-    """Make sure this build's verb table is written (the server does, before it opens its CLI
-    endpoint, so the first CLI call beside it is already the fast one)."""
-    verb_table.write(*await table())
-
-
 def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, object]]:
     """The verb a command line runs and the arguments it passes, without opening any vault: what a route's
     terminal spelling is checked against (ADR 0068). A usage error exits 2, as it would at the terminal."""
@@ -255,7 +195,7 @@ def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, object]]:
     name, kwargs = cli.resolve(rest, prog="a2kay")
     kwargs.pop("shared", None)
     runner.checked(name, kwargs)
-    return _split(name), kwargs
+    return split_name(name), kwargs
 
 
 def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | None = None) -> int:

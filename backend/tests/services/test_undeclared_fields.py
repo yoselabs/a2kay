@@ -72,7 +72,7 @@ def test_a_server_owned_key_never_reaches_the_check(tmp_path: Path) -> None:
     """The file carries `type`, `id`, `created`, `updated`; the parse lifts them out of the
     fields, so the check has nothing to exempt (entity-is-fields-and-meta D2)."""
     from a2kay.core import frontmatter_io  # noqa: PLC0415
-    from a2kay.services.files.parse import parse  # noqa: PLC0415
+    from a2kay.vaultfiles.parse import parse  # noqa: PLC0415
 
     v = build_vault(tmp_path, plugin="kernel")
     svc = ValidationService(schemas=v.ontology)

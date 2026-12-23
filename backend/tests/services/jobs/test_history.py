@@ -12,8 +12,7 @@ from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from a2kay.services.jobs.history import PRUNE_EVERY, RunHistoryStore
-from a2kay.services.jobs.runner import JobRunResult
+from a2kay.services.jobs.history import PRUNE_EVERY, JobRunResult, RunHistoryStore
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -26,7 +26,7 @@ from a2kay.routers.entity_support import (
 )
 from a2kay.routers.entity_update import EntityUpdates
 from a2kay.services.audit.middleware import audited
-from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
+from a2kay.vaultfiles.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.wire.models import (
     SplitPart,
     SplitResult,

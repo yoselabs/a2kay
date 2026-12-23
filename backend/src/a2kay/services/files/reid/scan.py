@@ -12,7 +12,7 @@ from ruamel.yaml.error import YAMLError
 
 from a2kay.core import vault_paths
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.services.files.identity import identify
+from a2kay.vaultfiles.identity import identify
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

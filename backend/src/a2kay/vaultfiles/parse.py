@@ -24,7 +24,7 @@ from a2kay.core.coerce import str_seq
 from a2kay.core.entity import SERVER_OWNED, Entity, Meta, attachment_entries, parse_timestamp
 from a2kay.core.link import parse_link_fields
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.services.files.identity import FileIdentity, identify
+from a2kay.vaultfiles.identity import FileIdentity, identify
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

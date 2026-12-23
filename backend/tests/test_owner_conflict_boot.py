@@ -2,7 +2,7 @@
 
 When another process holds the vault's owner lock, opening the stores raises
 `OwnerConflictError` and the CLI calls that server (cli-through-the-server,
-`test_cli_through_server.py`). An owner with no CLI endpoint open is a clear stderr message
+`test_cli_cli_endpoint.py`). An owner with no CLI endpoint open is a clear stderr message
 and a non-zero exit — not an unhandled traceback. Unrelated startup failures keep their real
 error.
 
@@ -14,9 +14,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.cli import through_server, verbs
+from a2kay.cli import verbs
 from a2kay.cli.render import BUG_EXIT
 from a2kay.core.typed_errors import OwnerConflictError
+from a2kay.transport import cli_endpoint
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -36,7 +37,7 @@ def test_an_owner_with_no_cli_endpoint_is_a_clean_refusal(
         raise OwnerConflictError(msg, details={"reason": "owner_conflict", "vault": "/v"})
 
     monkeypatch.setattr(verbs, "build_components", _owned_elsewhere)
-    monkeypatch.setattr(through_server, "WAIT_FOR_ENDPOINT", 0.2)
+    monkeypatch.setattr(cli_endpoint, "WAIT_FOR_ENDPOINT", 0.2)
 
     rc = verbs.main(["--vault", str(vault), "--config", str(config), "--instance", "kay-demo", "entity", "delete", "--ref", "project/1"])
 

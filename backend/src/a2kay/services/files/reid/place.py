@@ -8,8 +8,8 @@ from a2kay.core import frontmatter_io
 from a2kay.core.attachments import attachments_dir
 from a2kay.core.file_pattern import PatternError
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.services.files.identity import identify
 from a2kay.services.files.placement import EntityPlacement
+from a2kay.vaultfiles.identity import identify
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

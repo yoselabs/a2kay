@@ -1,7 +1,7 @@
 """The CLI beside a running server: decide first, call, print (cli-fast-path).
 
 A server that owns the vault writes ``cli.url`` once its CLI endpoint is bound. When that file
-is there and this build's verb table (:mod:`a2kay.cli.verb_table`) knows the verb, the call goes
+is there and this build's verb table (:mod:`a2kay.verb_surface.table`) knows the verb, the call goes
 straight to the endpoint with the shelf's light client, and the app, the routers and the MCP
 stack are never imported. Anything this path cannot settle returns ``None`` and the full CLI
 runs as it always did: no ``cli.url``, no table, ``--help``, a verb it does not know, an
@@ -17,14 +17,13 @@ from mcp_call import EndpointRefused, McpCallError, McpEndpoint
 from verb_cli import FlagJsonError, FlagSpec, to_argparse
 from verb_cli.lenient import lenient_kwargs_of, rewrite
 
-from a2kay.cli import verb_table
 from a2kay.cli.flags import LENIENT
 from a2kay.cli.render import print_server_result
 from a2kay.core.layout import VaultLayout
+from a2kay.core.ports import CALL_TIMEOUT_SECONDS
 from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version
+from a2kay.verb_surface import table as verb_table
 
-#: How long one verb may run on the server, in seconds: a cold reindex of a large vault takes minutes.
-CALL_TIMEOUT_SECONDS = 30 * 60.0
 _HELP = frozenset({"-h", "--help"})
 
 
@@ -92,4 +91,4 @@ def _endpoint_url(layout: VaultLayout) -> str | None:
         return None
 
 
-__all__ = ["CALL_TIMEOUT_SECONDS", "run"]
+__all__ = ["run"]

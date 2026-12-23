@@ -18,8 +18,7 @@ import pytest
 from a2kay.core.events import ChangeEvent
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import ModelBudgetExceededError
-from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.runner import JobRunResult
+from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.llm.budget import ModelAttempts
 

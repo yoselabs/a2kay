@@ -45,13 +45,13 @@ from a2kay.services.content_checks import (
 )
 from a2kay.services.conversation_twins import refuse_overlap, require_time, twin_warnings
 from a2kay.services.entity.view import made_links
-from a2kay.services.files import attachments as attach_rules
-from a2kay.services.files.body_file import read_body_file
 from a2kay.services.links.resolution import UnresolvedMention, unresolved_mentions
 from a2kay.services.new_entity_hints import new_entity_warnings
 from a2kay.services.retired_fields import refuse_retired_fields
 from a2kay.services.search.novelty import NearMatches
 from a2kay.services.search.novelty import candidates as near_matches
+from a2kay.vaultfiles import attachments as attach_rules
+from a2kay.vaultfiles.body_file import read_body_file
 from a2kay.wire.models import (
     Attach,
     BodyFile,

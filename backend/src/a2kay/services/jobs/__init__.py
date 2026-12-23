@@ -7,9 +7,9 @@ reach the validated surface + LLM through an in-process ``ctx`` harness.
 
 from __future__ import annotations
 
-from a2kay.services.jobs.history import RunHistoryStore, RunRow
+from a2kay.services.jobs.history import JobRunResult, RunHistoryStore, RunRow
 from a2kay.services.jobs.manifest import JobMeta, JobRecord, discover
-from a2kay.services.jobs.runner import JobRunResult, run_job
+from a2kay.services.jobs.runner import run_job
 from a2kay.services.jobs.trust import TrustStore
 
 __all__ = [

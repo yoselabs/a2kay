@@ -42,7 +42,6 @@ from typing import TYPE_CHECKING
 import sqlite_sidecar
 from anyembed import EmbeddingCache
 
-from a2kay.services.files.walk import VaultReader, iter_indexable
 from a2kay.services.search import embed
 from a2kay.services.search.index.chunk_rows import INSERT as _INSERT
 from a2kay.services.search.index.chunk_rows import Row as _Row
@@ -63,6 +62,7 @@ from a2kay.services.search.index.vectors import (
     Coverage as Coverage,
 )
 from a2kay.services.search.match import FTS_CONFIG, FTS_TOKENIZE, fold_sql
+from a2kay.vaultfiles.walk import VaultReader, iter_indexable
 
 if TYPE_CHECKING:
     import sqlite3

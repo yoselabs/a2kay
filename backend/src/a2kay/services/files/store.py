@@ -49,17 +49,17 @@ from a2kay.services.entity.store import (
 )
 from a2kay.services.excerpts import record_text_of
 from a2kay.services.files.attachment_ops import AttachmentOps
-from a2kay.services.files.attachments import AttachmentStore
 from a2kay.services.files.id_minting import minted_id
-from a2kay.services.files.parse import parse, parse_as, unwritten
 from a2kay.services.files.placement import EntityPlacement
-from a2kay.services.files.render import render_aspects, render_identity, render_stamps
 from a2kay.services.files.stored_names import StoredNames
-from a2kay.services.files.walk import VaultReader, indexable_rels
 from a2kay.services.files.write_steps import emit_companions, refuse_unplaceable_month, rewrite_declared_type
 from a2kay.services.findings import Finding
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.validation import ValidationResult, ValidationService
+from a2kay.vaultfiles.attachments import AttachmentStore
+from a2kay.vaultfiles.parse import parse, parse_as, unwritten
+from a2kay.vaultfiles.render import render_aspects, render_identity, render_stamps
+from a2kay.vaultfiles.walk import VaultReader, indexable_rels
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Mapping, Sequence

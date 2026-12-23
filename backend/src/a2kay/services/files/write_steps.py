@@ -9,10 +9,10 @@ from a2kay.core.document import Document
 from a2kay.services.entity.store import (
     refuse_blocked,
 )
-from a2kay.services.files.identity import type_of
-from a2kay.services.files.render import render_identity, render_stamps
 from a2kay.services.findings import Finding
 from a2kay.services.validation import ValidationResult
+from a2kay.vaultfiles.identity import type_of
+from a2kay.vaultfiles.render import render_identity, render_stamps
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

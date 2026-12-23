@@ -13,9 +13,9 @@ from pytest_bdd import given, parsers, when
 from ruamel.yaml import YAML
 
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
-from a2kay.services.files.attachments import ATTACH_DIRS_ENV, ATTACH_SCRATCH_GLOBS_ENV
 from a2kay.services.search import chunk, embed
 from a2kay.services.search import index as search_index
+from a2kay.vaultfiles.attachments import ATTACH_DIRS_ENV, ATTACH_SCRATCH_GLOBS_ENV
 from tests._helpers import as_list
 from tests._vault import install_fixture_plugin
 

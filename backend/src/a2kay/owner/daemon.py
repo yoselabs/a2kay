@@ -238,7 +238,7 @@ class OwnerDaemon:
         status file, like every sync's."""
         import asyncio  # noqa: PLC0415 — lazy, like the layout
 
-        from a2kay.cli.through_server import call_server  # noqa: PLC0415
+        from a2kay.transport.cli_endpoint import call_server  # noqa: PLC0415
 
         asyncio.run(call_server(self._layout(), "admin_sync", {}))
 

@@ -47,7 +47,7 @@ from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 from a2kay.core.call_context import as_job
 from a2kay.core.slug import slugify
-from a2kay.services.files.walk import read_document
+from a2kay.vaultfiles.walk import read_document
 
 if TYPE_CHECKING:
     from collections.abc import Callable

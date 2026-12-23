@@ -9,8 +9,8 @@ import pytest
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import infer_shape
-from a2kay.services.files.identity import identify
-from a2kay.services.files.walk import read_entity
+from a2kay.vaultfiles.identity import identify
+from a2kay.vaultfiles.walk import read_entity
 
 if TYPE_CHECKING:
     from pathlib import Path

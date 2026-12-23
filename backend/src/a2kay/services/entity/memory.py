@@ -54,8 +54,8 @@ from a2kay.services.entity.store import (
     refuse_blocked,
     refuse_server_owned,
 )
-from a2kay.services.files import attachments as rules
-from a2kay.services.files.attachments import wire_too_large
+from a2kay.vaultfiles import attachments as rules
+from a2kay.vaultfiles.attachments import wire_too_large
 
 if TYPE_CHECKING:
     import asyncio

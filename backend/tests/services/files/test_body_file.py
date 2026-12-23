@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError, SecretFileNameError
-from a2kay.services.files import body_file
-from a2kay.services.files.attachments import ATTACH_DIRS_ENV
-from a2kay.services.files.body_file import read_body_file
+from a2kay.vaultfiles import body_file
+from a2kay.vaultfiles.attachments import ATTACH_DIRS_ENV
+from a2kay.vaultfiles.body_file import read_body_file
 from tests._helpers import as_list
 
 if TYPE_CHECKING:

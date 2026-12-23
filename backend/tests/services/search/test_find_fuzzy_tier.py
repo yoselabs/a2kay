@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.services.search import fuzzy, rerank
+from a2kay.services.search import settings as search_settings
 from a2kay.services.search.retrieval.rows import NEIGHBOUR_ROWS, PASSAGE_CHARS
 from tests._helpers import as_str, decider, run, walk_pages
 from tests._vault import init_and_build
@@ -391,7 +392,7 @@ def test_a_find_keeps_the_fused_order_while_either_reranker_loads(monkeypatch: p
 
 def test_a_row_shows_one_passage_by_default() -> None:
     """One chunk per entity is read and shown: the cascade's first stage reads every candidate, and a second passage doubled its cost."""
-    assert fuzzy.Settings().passages == 1
+    assert search_settings.Settings().passages == 1
 
 
 @pytest.mark.parametrize("limit", [1, 2, 3, 20])

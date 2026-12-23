@@ -23,7 +23,7 @@ from a2kay.core.link import Link, map_links, render_link
 from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse_anchor
-from a2kay.services.files.walk import entity_of, iter_indexable, read_document
+from a2kay.vaultfiles.walk import entity_of, iter_indexable, read_document
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

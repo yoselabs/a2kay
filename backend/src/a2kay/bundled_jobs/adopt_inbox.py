@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.typed_errors import A2KayError, ValidationFailedError
 from a2kay.services.asks import ASK_KIND
-from a2kay.services.files.attachments import (
+from a2kay.vaultfiles.attachments import (
     _MAX_ATTACHMENT_BYTES,
     _media_type_allowed,
     _resolve_media_type,

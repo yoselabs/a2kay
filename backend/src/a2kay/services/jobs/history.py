@@ -38,8 +38,6 @@ if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
-    from a2kay.services.jobs.runner import JobRunResult
-
 SCHEMA_VERSION = 1
 #: Runs kept per job when the scheduler opens the history: a year of an hourly job is 8760, so this
 #: is weeks of detail at a few KiB a row, not an archive.
@@ -66,6 +64,17 @@ _SCHEMA_SQL = (
 
 #: A ``job_runs`` row as selected: name, status, duration, result (JSON text or NULL), error, started, finished.
 _RunTuple = tuple[str, str, int, object, str | None, str, str]
+
+
+@dataclass(frozen=True)
+class JobRunResult:
+    """How one run of a job ended."""
+
+    name: str
+    status: str  # "success" | "failed" | "timed-out"
+    duration_ms: int
+    result: object = None
+    error: str | None = None
 
 
 @dataclass(frozen=True)
