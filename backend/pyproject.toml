@@ -466,7 +466,7 @@ runtime-evaluated-decorators = [
 # Sample + bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]
-"src/a2kay/bootstrap/jobs/*.py" = ["ANN", "INP001"]
+"src/a2kay/bundled_jobs/*.py" = ["ANN", "INP001"]
 # This repo's own vault jobs, same shape: `.a2kay/` IS a vault's jobs dir, and these
 # are run by the sandboxed job runtime, never imported. `just check` lints `src tests`
 # and so never saw them; the pre-commit hook lints whatever is staged and did.
@@ -673,7 +673,7 @@ type = "forbidden"
 source_modules = ["a2kay.packs"]
 forbidden_modules = [
     "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
-    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay_migrations",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay.bundled_jobs", "a2kay_migrations",
 ]
 
 [[tool.importlinter.contracts]]
@@ -683,7 +683,7 @@ name = "nothing in a2kay imports a bundled pack"
 type = "forbidden"
 source_modules = [
     "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
-    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay_migrations",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay.bundled_jobs", "a2kay_migrations",
 ]
 forbidden_modules = ["a2kay.packs"]
 
@@ -723,7 +723,7 @@ type = "layers"
 # `wire` and `transport` are independent siblings (`|`): the verbs' return types, and how
 # processes talk (ASGI types, the MCP endpoint, spoke and server auth, version identity).
 layers = [
-    "a2kay.serve : a2kay.__main__ : a2kay.cli : a2kay.jobsdk : a2kay.mcp : a2kay.owner : a2kay.menubar : a2kay.bootstrap.jobs",
+    "a2kay.serve : a2kay.__main__ : a2kay.cli : a2kay.jobsdk : a2kay.mcp : a2kay.owner : a2kay.menubar : a2kay.bundled_jobs",
     "a2kay.app",
     "a2kay.routers",
     "a2kay.services",
@@ -846,6 +846,7 @@ source_modules = [
     "a2kay.wire",
     "a2kay.transport",
     "a2kay.bootstrap",
+    "a2kay.bundled_jobs",
     "a2kay.cli",
     "a2kay.mcp",
     "a2kay.owner",
@@ -935,7 +936,7 @@ source_modules = [
     "a2kay.services.entity.memory",
     "a2kay.routers",
     "a2kay.jobsdk",
-    "a2kay.bootstrap.jobs",
+    "a2kay.bundled_jobs",
 ]
 forbidden_modules = ["a2kay.core.document", "a2kay.core.frontmatter_io", "a2kay.core.file_pattern"]
 allow_indirect_imports = true
@@ -1067,7 +1068,7 @@ paths = ["tests/transport", "tests/mcp", "tests/cli", "tests/jobsdk"]
 reads = ["../frontend/dist/*", "../.github/workflows/image.yml"]
 
 [tool.blueprint.test.units.owner]
-paths = ["tests/owner", "tests/bootstrap", "tests/a2kay_migrations", "tests/sensitivity"]
+paths = ["tests/owner", "tests/bootstrap", "tests/bundled_jobs", "tests/a2kay_migrations", "tests/sensitivity"]
 
 # The repo's own tools, the wheel check, evals and the contract folder the tests rebuild (tests/tools/contract/test_contract.py).
 [tool.blueprint.test.units.repo]

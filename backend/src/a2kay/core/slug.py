@@ -5,7 +5,7 @@ something that *is* — a timestamp, a content hash, a source path's digest — 
 collision costs nothing and only readability is at stake.
 
 This existed four times before it existed once (`a2kay_migrations/bibliography.py`,
-`services/audit/feedback_store.py`, `bootstrap/jobs/adopt_inbox.py`,
+`services/audit/feedback_store.py`, `bundled_jobs/adopt_inbox.py`,
 `services/migration/manifest.py`). All four shared a regex and differed only in
 the two things that are parameters: how long the slug may be, and what to call a
 text that survives as nothing. The rule of three fired twice over and nothing

@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING, override
 
-from a2kay.bootstrap.jobs import project_attachment
+from a2kay.bundled_jobs import project_attachment
 from a2kay.wire.models import AttachmentInfo, AttachmentResult, EntityMeta, EntityRead, ProjectionInfo, WriteResult
 from tests._helpers import FakeCtxBase, as_str, maps
 

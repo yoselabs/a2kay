@@ -830,7 +830,7 @@ _Avoid_: pack, module, add-on, extension.
 
 
 ### bundled job
-A job a2kay ships in its own package (`src/a2kay/bootstrap/jobs/`): `adopt-inbox`, `import-calls`,
+A job a2kay ships in its own package (`src/a2kay/bundled_jobs/`): `adopt-inbox`, `import-calls`,
 `match-evidence`, `project-attachment`, `write-call-minutes`. It runs from the installed package with no
 copy in the vault and no trust grant (ADR 0080); a copy an earlier install left in the vault's `.a2kay/jobs/`
 is ignored, and `init` and `migrate` copy none. Distinct from a **vault job**: a file the owner puts in

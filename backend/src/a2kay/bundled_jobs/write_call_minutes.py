@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, cast
 
 from any_markdown import Markdown
 
-from a2kay.bootstrap.jobs.import_calls import UnreadableRecording, event_during, parse_recording
+from a2kay.bundled_jobs.import_calls import UnreadableRecording, event_during, parse_recording
 from a2kay.core.call_shortlist import SHORTLIST_MAX, Entry, ask_block, context_line, is_ambiguous, parse_answer, split_answer
 from a2kay.core.conversation_split import cut, parse_offset, speakers_in
 from a2kay.core.entity import parse_timestamp

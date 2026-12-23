@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.services.jobs.manifest import discover
+from a2kay.services.jobs.manifest import bundled_jobs_dir, discover
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -82,3 +82,11 @@ def test_an_unreadable_file_is_listed_as_invalid(tmp_path: Path) -> None:
     assert records["good"].valid
     assert not records["bad"].valid
     assert records["bad"].reason is not None and records["bad"].reason.startswith("unparseable:")
+
+
+#: a2kay's own jobs. A moved or mis-resolved folder lists nothing and raises nothing, so the names are stated.
+SHIPPED = ("adopt_inbox", "attribute_calls", "import_calls", "match_evidence", "project_attachment", "read_the_call", "write_call_minutes")
+
+
+def test_the_bundled_jobs_are_found() -> None:
+    assert {r.path.stem for r in discover(bundled_jobs_dir()) if not r.path.name.startswith("_")} == set(SHIPPED)

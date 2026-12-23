@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.bootstrap.jobs import match_evidence
+from a2kay.bundled_jobs import match_evidence
 from a2kay.jobsdk.ctx import JobContext
 from tests._helpers import as_str, dig, latest, run
 from tests._vault import init_and_build

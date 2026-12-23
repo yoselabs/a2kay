@@ -12,7 +12,7 @@ from a2kay.app import init_vault
 from a2kay.bootstrap.install import kind_digest, read_ledger, seed_digest
 from a2kay.core.layout import PROMPT_STUB
 from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
-from a2kay_migrations.migrate import _differences, migrate_vault, plan_migration, removed_concepts
+from a2kay_migrations.migrate import _differences, job_copies, migrate_vault, plan_migration, removed_concepts
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -172,15 +172,16 @@ def test_a_deleted_seed_is_not_brought_back(tmp_path: Path) -> None:
 def test_nothing_init_ships_teaches_a_removed_concept() -> None:
     """Every kind, aspect, seed, job and stub `init` can write states today's design (CONTEXT.md, ADR 0042 and 0043)."""
     shipped = Path(str(files("a2kay.bootstrap")))
+    jobs = Path(str(files("a2kay.bundled_jobs")))
     texts = {
-        str(p.relative_to(shipped)): p.read_text(encoding="utf-8")
-        for folder in ("core", "plugins", "jobs")
-        for p in (shipped / folder).rglob("*")
+        str(p.relative_to(root.parent)): p.read_text(encoding="utf-8")
+        for root in (shipped / "core", shipped / "plugins", jobs)
+        for p in root.rglob("*")
         if p.suffix in {".yml", ".md", ".py"}
     }
     # import-calls reads the call recorder's own published format, whose key really is `recorded_at`:
     # it names the recorder's file, not a kind this design removed.
-    texts.pop("jobs/import_calls.py", None)
+    texts.pop("bundled_jobs/import_calls.py")
     assert texts, "found no shipped files"
     texts["prompt.md (stub)"] = PROMPT_STUB
     stale = {name: found for name, text in texts.items() if (found := removed_concepts(text))}
@@ -245,3 +246,13 @@ def test_a_note_a_live_server_writes_while_a_dry_run_works_is_not_called_removed
     said: list[str] = []
     plan_migration(layout, said.append)
     assert not any("arrived-meanwhile" in s for s in said)
+
+
+def test_a_copy_of_every_shipped_job_is_named_and_the_owners_job_is_not(tmp_path: Path) -> None:
+    layout = init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    shipped = ["adopt_inbox", "attribute_calls", "import_calls", "match_evidence", "project_attachment", "read_the_call"]
+    shipped.append("write_call_minutes")
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    for name in [*shipped, "my_own_job"]:
+        (layout.jobs_dir / f"{name}.py").write_text("", encoding="utf-8")
+    assert job_copies(layout) == sorted(f"{name}.py" for name in shipped)

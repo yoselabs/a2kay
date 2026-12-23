@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 
-from a2kay.bootstrap.jobs import import_calls as job
+from a2kay.bundled_jobs import import_calls as job
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
 from a2kay.wire.models import Attach, AttachmentInfo, CreateResult, EdgeRow, EntityMeta, EntityRead, EntityRow, FindPage
 from tests._helpers import FakeCtxBase, as_map, maps

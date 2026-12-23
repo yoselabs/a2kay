@@ -123,7 +123,7 @@ def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[Fi
     import asyncio  # noqa: PLC0415
 
     from a2kay.app import build_components, init_vault  # noqa: PLC0415 - heavy, and only this filer needs the app
-    from a2kay.bootstrap.jobs import read_the_call  # noqa: PLC0415
+    from a2kay.bundled_jobs import read_the_call  # noqa: PLC0415
     from a2kay.jobsdk.ctx import JobContext  # noqa: PLC0415
     from a2kay.services.llm import LLMAdapter  # noqa: PLC0415, TC001
 

@@ -378,7 +378,7 @@ def _snapshot(vault_root: Path) -> dict[str, bytes]:
 def job_copies(layout: VaultLayout) -> list[str]:
     """The files in the vault's ``.a2kay/jobs/`` that are copies of jobs a2kay runs from its own package: a bundled job's
     name or a retired one's. The owner's own jobs are not among them."""
-    shipped = Path(str(files("a2kay.bootstrap"))) / "jobs"
+    shipped = Path(str(files("a2kay.bundled_jobs")))
     names = {p.stem for p in shipped.glob("*.py") if not p.name.startswith("_")} | set(RETIRED_JOBS)
     return sorted(f"{name}.py" for name in names if (layout.jobs_dir / f"{name}.py").is_file())
 
