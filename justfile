@@ -57,12 +57,12 @@ a11y route='.':
     exec pnpm exec playwright test --project=a11y --grep "{{ route }}"
 
 # The layout probes (T2 of the UI testing strategy): computed style and geometry in Chromium over the same UI vault, one test per
-# browser-pass defect (frontend/tests/browser/layout/). Not in `check`; `check-all` runs it as the step of the same name (its inputs are
-# never changed, so `check` skips it until T9 promotes it). `just ui-browser entity` runs the tests whose title or file contains it.
+# browser-pass defect (frontend/tests/browser/layout/). Both `check` and `check-all` list it as the step of the same name. Its inputs match no
+# file, so `check` skips it only where a gate receipt exists; a fresh clone has none and runs it. `just ui-browser entity` runs the tests whose title or file contains it.
 [group('test')]
 [script]
 [working-directory('frontend')]
-ui-browser filter='.':
+ui-browser filter='.': frontend::install
     exec pnpm exec playwright test --project=browser --grep "{{ filter }}"
 
 # The one app: frontend/dist (the committed Vite build; `just frontend::build` makes it) into the backend package (tools/build_static.py;
