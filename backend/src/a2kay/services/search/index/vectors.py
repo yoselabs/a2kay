@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from a2kay.services.search import embed
-from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.index.conn import as_int, as_str, as_text, json_list, vec_bytes
 from a2kay.services.search.index.reads import SearchReads
+from a2kay.services.search.settings import SETTINGS
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
     from a2kay.services.files.reid.model import ReidPlan
-from a2kay.services.files.reid_place import substitute
+from a2kay.services.files.reid.place import substitute
 
 
 def apply_reid(vault: Path, plan: ReidPlan, schemas: Mapping[str, EntityType]) -> None:

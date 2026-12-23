@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, override
 import pytest
 
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.services.search import model_cache
+from a2kay.services.search import hub_cache, model_cache
 from a2kay.services.search.model_cache import ModelCache, ModelFile, repo_dir, snapshot_path
 
 if TYPE_CHECKING:
@@ -114,7 +114,7 @@ def test_the_cache_is_the_one_the_loaders_read(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.delenv("HF_HUB_CACHE", raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    assert str(model_cache.hub_cache_dir()) == expected
+    assert str(hub_cache.hub_cache_dir()) == expected
 
 
 class _Hub:

@@ -14,9 +14,9 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
 from a2kay.services.files.reid.model import ReidPlan, Vault
+from a2kay.services.files.reid.place import place
 from a2kay.services.files.reid.rewrite import rewrite
 from a2kay.services.files.reid.scan import scan
-from a2kay.services.files.reid_place import place
 
 # --- plan -------------------------------------------------------------------
 

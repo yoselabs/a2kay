@@ -102,8 +102,8 @@ def test_the_stack_names_no_exceptions() -> None:
 
 
 def test_the_allowlist_is_the_file_storage_alone() -> None:
-    """The ignore list names `a2kay.services.files` and nothing else (D12.3)."""
-    assert _allowlist() == {f"{OWNER}.*"}
+    """The ignore list names `a2kay.services.files` modules and nothing else (D12.3)."""
+    assert _allowlist() == {f"{OWNER}.*", f"{OWNER}.reid.place"}
     contract = _contract("the markdown format has one owner")
     assert set(contract["forbidden_modules"]) == set(TARGETS)
 

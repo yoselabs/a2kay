@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--phrasings", nargs="*", default=None, metavar="CATEGORY", help="send alt_phrasings beside the query (only these categories)"
     )
-    parser.add_argument("--set", nargs="*", default=[], metavar="KNOB=VALUE", help="related-tier knobs (fuzzy.Settings) for this run")
+    parser.add_argument("--set", nargs="*", default=[], metavar="KNOB=VALUE", help="related-tier knobs (search Settings) for this run")
     parser.add_argument("--embedder", default=None, help="an embedding candidate (embed.CANDIDATES) for this run")
     parser.add_argument(
         "--corpus", choices=LENGTHS, default="short", help="short: the recorded baseline's bodies; long: real-note-length bodies"

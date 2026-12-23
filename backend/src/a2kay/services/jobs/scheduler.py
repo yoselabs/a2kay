@@ -45,8 +45,8 @@ if TYPE_CHECKING:
     from a2kay.core.events import ChangeEvent, ChangeEventBus
     from a2kay.core.layout import VaultLayout
     from a2kay.core.leases import LeaseRegistry
+    from a2kay.services.jobs.history import JobRunResult
     from a2kay.services.jobs.manifest import JobMeta
-    from a2kay.services.jobs.runner import JobRunResult
 
 log = logging.getLogger(__name__)
 

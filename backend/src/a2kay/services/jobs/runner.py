@@ -15,14 +15,13 @@ from __future__ import annotations
 
 import os
 import sys
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from any_proc.run import ArgsError, Limits, call
 
 from a2kay.core.typed_errors import JobInvalidError, TrustRequiredError
-from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
 from a2kay.services.jobs.manifest import JobRecord, discover_all, missing_kinds
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
 from a2kay.services.jobs.trust import TrustStore
@@ -42,15 +41,6 @@ if TYPE_CHECKING:
 _DEFAULT_MEM_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
 _DEFAULT_FSIZE_BYTES = 512 * 1024 * 1024  # 512 MiB
 _DEFAULT_NPROC = 256
-
-
-@dataclass(frozen=True)
-class JobRunResult:
-    name: str
-    status: str  # "success" | "failed" | "timed-out"
-    duration_ms: int
-    result: object = None
-    error: str | None = None
 
 
 def _find(layout: VaultLayout, name: str) -> JobRecord:
@@ -201,7 +191,6 @@ def _child_env(layout: VaultLayout, env_overrides: dict[str, str] | None) -> dic
 
 
 __all__ = [
-    "JobRunResult",
     "execute_job_subprocess",
     "resolve_trusted_record",
     "run_job",
