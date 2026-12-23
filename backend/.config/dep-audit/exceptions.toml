@@ -4,3 +4,10 @@ version = "5.6.3"
 ids = ["PYSEC-2026-2447"]
 reason = "unsafe pickle deserialization; 5.6.3 is the newest release and no fixed one exists, so there is nothing to upgrade to; re-check when a release lands"
 until = 2027-01-15
+
+[[exception]]
+package = "pillow"
+version = "13.0.0"
+ids = ["CVE-2026-137940"]
+reason = "GHSA-rr9w-vmjp-9cg9, no fixed release yet (13.1.0 is named, not published): ImageMath integer divide/modulo of INT32_MIN by -1 crashes the process. Pillow is only a transitive dependency of python-pptx (a2kay[documents] -> convert-md[documents]); neither a2kay nor any installed package outside PIL uses ImageMath (rg over the repo and backend/.venv), so the vulnerable operator is unreachable."
+until = 2027-01-31
