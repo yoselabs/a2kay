@@ -46,13 +46,6 @@ install:
     pnpm --dir frontend exec playwright install chromium
     prek install -c .config/pre-commit-config.yaml
 
-# Replaces the rendered `gate-start`: the node packages are installed once, before the steps start. Left to the steps,
-# `frontend::install` returns as soon as node_modules/ exists, so a step starting mid-install runs on half the packages.
-[private]
-gate-start:
-    pnpm install --frozen-lockfile --dir frontend
-    uv run --project backend python -m gate_runner start
-
 # The accessibility checkup (on demand, never in `check` or `check-all`, strategy 2026-12-11 section 4): axe-core in Chromium over the
 # UI vault (backend/tools/contract/ui_vault.py, a real a2kay on a seeded throwaway vault, fake models) and the committed frontend/dist,
 # four routes in light and dark. Writes frontend/test-results/a11y/report.md (P1 critical, P2 serious, P3 the rest, check = axe cannot
@@ -66,6 +59,7 @@ a11y route='.':
 # The layout probes (T2 of the UI testing strategy): computed style and geometry in Chromium over the same UI vault, one test per
 # browser-pass defect (frontend/tests/browser/layout/). Both `check` and `check-all` list it as the step of the same name. Its inputs match no
 # file, so `check` skips it only where a gate receipt exists; a fresh clone has none and runs it. `just ui-browser entity` runs the tests whose title or file contains it.
+# It fetches Chromium first (a no-op when cached): a clone that never ran `just install` has none.
 [group('test')]
 [script]
 [working-directory('frontend')]
