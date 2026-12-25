@@ -434,3 +434,101 @@ Feature: Read a call and file each commitment as a proposed task
       """
       {"filed": 0, "unchanged": 1}
       """
+
+  @bug:a2kay-ptj9.23
+  Scenario: A created call is read by the creation trigger, with no hand-run
+    Given a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": [
+        {"title": "Send the rollout plan", "quote": "I'll send Bo the Acme Portal rollout plan by Friday.",
+         "assignee": "P20", "owed_to": [], "project": null, "firmness": "firm", "due_words": "by Friday"}
+      ]}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"node_uris": ["kay://entity/conversation/2026-02-02_10-00-00Z"]}
+      """
+    Then the result matches:
+      """
+      {"read": 1, "filed": 1, "failed": 0}
+      """
+
+  @bug:a2kay-ptj9.23
+  Scenario: A chat is not a call and the trigger reads nothing for it
+    Given a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": []}
+      """
+    And a conversation "Side chat" with:
+      """
+      {"id": "2026-02-03_10-00-00Z", "fields": {"started_at": "2026-02-03T10:00:00Z", "ended_at": "2026-02-03T10:30:00Z", "thread": "unknown", "medium": "chat"}, "body": "## Summary\nA chat.\n"}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"node_uris": ["kay://entity/conversation/2026-02-03_10-00-00Z"]}
+      """
+    Then the result matches:
+      """
+      {"read": 0, "filed": 0, "failed": 0}
+      """
+
+  @bug:a2kay-ptj9.23
+  Scenario: The backstop sweep skips a call that already holds a task
+    Given a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": [
+        {"title": "Send the rollout plan", "quote": "I'll send Bo the Acme Portal rollout plan by Friday.",
+         "assignee": "P20", "owed_to": [], "project": null, "firmness": "firm", "due_words": "by Friday"}
+      ]}
+      """
+    And the job "read-the-call" runs with:
+      """
+      {"conversations": ["conversation/2026-02-02_10-00-00Z"]}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"since": "2026-02-01"}
+      """
+    Then the result matches:
+      """
+      {"read": 0, "filed": 0, "unchanged": 0}
+      """
+
+  @bug:a2kay-ptj9.23
+  Scenario: A call whose transcript is not there yet is skipped, with no failure ask
+    Given a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": []}
+      """
+    And a conversation "Late recording" with:
+      """
+      {"id": "2026-02-04_10-00-00Z", "fields": {"started_at": "2026-02-04T10:00:00Z", "medium": "call"}, "body": "## Summary\nA call.\n"}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"node_uris": ["kay://entity/conversation/2026-02-04_10-00-00Z"]}
+      """
+    Then the result matches:
+      """
+      {"read": 0, "skipped": 1, "failed": 0}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "job-failure:read-the-call"}}
+      """
+    Then the result field "items" has 0 items
+
+  @bug:a2kay-ptj9.23
+  Scenario: A run out of time starts no new call and reports the rest as remaining
+    Given a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": []}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"conversations": ["conversation/2026-02-02_10-00-00Z"], "stop_after_seconds": 0}
+      """
+    Then the result matches:
+      """
+      {"read": 0, "remaining": 1}
+      """
