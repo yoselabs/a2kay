@@ -10,14 +10,12 @@ The fix is the model a2kay commits to in [`design/philosophy.md`](design/philoso
 all your Claude Code sessions attach to it over loopback HTTP. One writer, no collision,
 parallel sessions "just work."
 
-## The fastest path: run it as the menu-bar app
+## The fastest path: the login item (macOS)
 
-The manual steps below are the mechanism; the **menu-bar app** is the ergonomic front for
-them. Build the dev bundle and launch it — starting the app *is* starting the owning server:
+The manual steps below are the mechanism; on a Mac the **menu-bar app** runs them for you. Install a2kay (§4), then:
 
 ```bash
-packaging/macos/build_app.sh --dmg      # builds dist/a2kay.app (+ dist/a2kay.dmg)
-open dist/a2kay.app
+a2kay owner-login-item install --vault /path/to/vault   # starts the menu-bar app now and at every login
 ```
 
 An `a2kay` icon appears in the menu bar. It owns the daemon for its lifetime; its menu gives
@@ -26,12 +24,10 @@ you **Copy .mcp.json snippet** (the canonical recipe — see §2), **Restart**
 **Open logs**, and **Quit** (a graceful, ordered shutdown). The icon reflects health at a
 glance (`●` up · `⚠` down · `⇡` skew · `⛔` owner-conflict). The app **self-heals**: if the
 serve child crashes it is auto-restarted (backoff-capped) so sessions do not see a `-32000`
-for a transient death. This is a dev artifact: ad-hoc signed (right-click → Open the first
-time), and it shells out to *this* checkout via `uv` — so a recipient needs the checkout +
-uv. See [`packaging/macos/build_app.sh`](../packaging/macos/build_app.sh).
+for a transient death.
 
-The rest of this doc is the equivalent by hand — useful for a headless box, CI, or when you
-want the server without the GUI.
+The rest of this doc is the equivalent by hand — the only way off macOS, and useful for a
+headless box or when you want the server without the GUI.
 
 ## 1. Start the server (once)
 
@@ -155,13 +151,23 @@ Two layers keep the owner up so many sessions never hit `-32000` for a dead daem
 | owner-conflict (another owner holds the lock) | `conflict` | no — quit the other owner |
 | version-skew (checkout newer than server) | `skewed` | no — restart deliberately |
 
-## Updating the Mac
+## Updating a checkout
 
-Run `tools/owner_install/update.sh` in the Mac's checkout. It fast-forwards to `origin/main`, reinstalls a2kay at the locked versions (`owner_install.py install`), restarts the
-daemon, waits for the server, and then verifies the restarted server: it must report the checkout's own build (a
-launchd-restarted old install shows another commit) and `a2kay status` must show the vault's format and the one this
-a2kay reads. A vault migrated elsewhere (`a2kay migrate`, ADR 0051) is refused by an older a2kay and never synced by
-it, so update first, then restart; a vault the new code finds in an older format is migrated at start when the plan is lossless, else it needs `a2kay migrate` once.
+```bash
+uv run --project backend --frozen a2kay owner-update      # from the checkout
+```
+
+It refuses unless the checkout is a clean `main` with no commits of its own, fast-forwards to `origin/main` and reinstalls
+a2kay at the locked versions (`owner_install.py install`). On macOS it then restarts the login item and waits (`--wait`,
+600 s) until the server's `/healthz` shows the checkout's own build, ready (so the vault opened, in a format this a2kay
+reads) and an environment matching `uv.lock`; with no login item loaded it changes nothing. Elsewhere it stops after the
+install: restart your server yourself. An image is updated by deploying a newer tag instead.
+
+`a2kay owner-login-item vault` prints the vault the login item serves (`$A2KAY_VAULT`, else the plist's).
+
+A vault migrated elsewhere (`a2kay migrate`, ADR 0051) is refused by an older a2kay and never synced by it, so update
+first, then restart; a vault the new code finds in an older format is migrated at start when the plan is lossless, else it
+needs `a2kay migrate` once.
 
 ## Run it in a container
 

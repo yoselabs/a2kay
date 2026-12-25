@@ -22,6 +22,7 @@ OWN_COMMANDS: dict[str, str] = {
     "knowledge": "Create or refresh the knowledge folder: Vault/, Import/, AGENTS.md, CLAUDE.md and .mcp.json (safe to repeat).",
     "vault-guard": "The hook that refuses a file tool aimed at the vault and names the MCP verb (reads a tool call on stdin).",
     "owner-login-item": "Install, remove, report, stop or start the macOS login item that keeps the server running.",
+    "owner-update": "Fast-forward this checkout to origin/main, reinstall it, restart the login item (macOS) and check it.",
     "sync": "Same as `admin sync`: one history sync now, through a running server if any.",
     "doctor": "Same as `graph doctor`: lint every file with the write rules.",
     "admin reid": ADMIN_REID_HELP,

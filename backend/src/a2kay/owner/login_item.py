@@ -17,18 +17,19 @@ it shells out to, and the ``A2KAY_*`` environment.
 from __future__ import annotations
 
 import os
+import plistlib
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import launchd_agent
 from launchd_agent import Launchctl, LoginItemStatus
+from pydantic import BaseModel
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
-# The LaunchAgent label for the default instance matches the .app bundle id in
-# packaging/macos/build_app.sh; other instances get a unique suffix so several can
+# The LaunchAgent label of the default instance; other instances get a suffix so several can
 # each own a login item.
 _BUNDLE_LABEL = "dev.a2kay.menubar"
 
@@ -39,6 +40,12 @@ _TOOLS = ("git", "git-lfs", "claude")
 
 class LoginItemError(RuntimeError):
     """launchd refused an operation the login item depends on."""
+
+
+class _Plist(BaseModel):
+    """The part of the login item's plist a2kay reads back."""
+
+    EnvironmentVariables: dict[str, str] = {}
 
 
 def plist_label(instance: str = "default") -> str:
@@ -139,6 +146,38 @@ def start(*, instance: str = "default", agents_dir: Path, run_launchctl: Launchc
         raise LoginItemError(msg)
 
 
+def restart(*, instance: str = "default", agents_dir: Path, run_launchctl: Launchctl) -> None:
+    """Kill the loaded login item's program and start it again, so it runs the code now installed.
+
+    Raises :class:`LoginItemError` when nothing is installed or launchd refuses.
+    """
+    label = plist_label(instance)
+    _require_plist(label, agents_dir)
+    result = run_launchctl(["launchctl", "kickstart", "-k", f"{launchd_agent.domain()}/{label}"])
+    if result.returncode != 0:
+        msg = f"launchctl kickstart refused {label} (exit {result.returncode}); is it loaded?"
+        raise LoginItemError(msg)
+
+
+def owner_vault(*, instance: str = "default", agents_dir: Path, env: Mapping[str, str] = os.environ) -> Path:
+    """``$A2KAY_VAULT``, else the login item's own ``A2KAY_VAULT`` from its plist; never a guessed folder."""
+    if named := env.get("A2KAY_VAULT"):
+        return Path(named)
+    path = launchd_agent.plist_path(plist_label(instance), agents_dir)
+    if not path.is_file():
+        msg = f"no owner vault: $A2KAY_VAULT is unset and {path} does not exist"
+        raise LoginItemError(msg)
+    try:
+        found = _Plist.model_validate(plistlib.loads(path.read_bytes())).EnvironmentVariables.get("A2KAY_VAULT")
+    except (plistlib.InvalidFileException, ValueError, OSError) as exc:
+        msg = f"no owner vault: $A2KAY_VAULT is unset and {path} is unreadable: {exc}"
+        raise LoginItemError(msg) from exc
+    if not found:
+        msg = f"no owner vault: $A2KAY_VAULT is unset and {path} sets no A2KAY_VAULT"
+        raise LoginItemError(msg)
+    return Path(found)
+
+
 def _require_plist(label: str, agents_dir: Path) -> Path:
     path = launchd_agent.plist_path(label, agents_dir)
     if not path.exists():
@@ -157,8 +196,10 @@ __all__ = [
     "LoginItemStatus",
     "install",
     "launch_path",
+    "owner_vault",
     "plist_label",
     "program_arguments",
+    "restart",
     "start",
     "status",
     "stop",

@@ -77,3 +77,10 @@ Feature: Keep the server running across login and reboot
     When the owner runs "a2kay owner-login-item start"
     Then the exit code is "1"
     And the output contains "no login item dev.a2kay.menubar installed"
+
+  Scenario: The owner asks which vault the login item serves
+    Given a fake "launchctl" on the path that exits 0
+    When the owner runs "a2kay owner-login-item install --vault /srv/harbor-vault"
+    And the owner runs "a2kay owner-login-item vault"
+    Then the exit code is "0"
+    And the output contains "/srv/harbor-vault"

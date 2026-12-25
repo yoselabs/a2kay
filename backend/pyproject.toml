@@ -308,8 +308,7 @@ pyrefly-includes-omitted = []
 # `secrets` is the gitleaks scan of the history (a gate step): a2kay is written to be published, so no
 # secret may sit in any commit; the shelf's preset justfile has no such recipe.
 # `install-owner` installs the owner's uv tool at the versions uv.lock pins (a2kay-spf5); the shelf has no tool to install.
-# `archive-verify` reinstalls the archived build from uv.lock into a disposable venv (a2kay-p0h0.100); the shelf has no archive lane.
-recipes-extra = ["archive-verify", "secrets", "contract", "eval", "eval-filing", "install-owner"]
+recipes-extra = ["secrets", "contract", "eval", "eval-filing", "install-owner"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 # `cov`: a2kay's gate `test` already prints the full coverage report; a second run only to

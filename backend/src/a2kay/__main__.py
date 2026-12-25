@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 
 from a2kay.cli.commands import OWN_COMMANDS, own_args
 from a2kay.cli.run_server import run_bridge, run_fastmcp_serve, run_health, run_models, run_snippet
+from a2kay.cli.run_update import run_owner_update
 from a2kay.cli.run_vault import run_admin_reid, run_init, run_knowledge, run_vault_guard
 from a2kay.core.ports import DEFAULT_PORT
 
@@ -154,8 +155,8 @@ def _run_owner_login_item(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="a2kay owner-login-item", description=OWN_COMMANDS["owner-login-item"])
     parser.add_argument(
         "action",
-        choices=["install", "uninstall", "status", "stop", "start"],
-        help="install and load it, remove it, report it, or pause (stop) / resume (start) the supervised server",
+        choices=["install", "uninstall", "status", "stop", "start", "vault"],
+        help="install and load it, remove it, report it, pause (stop) / resume (start) the server, or print the vault it serves",
     )
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
     parser.add_argument("--vault", default=None, help="vault to serve (default: $A2KAY_VAULT, else the current folder)")
@@ -185,6 +186,8 @@ def _owner_login_item_action(args: argparse.Namespace, agents_dir: Path, run: La
         inbox_dir = Path(args.inbox).expanduser() if args.inbox else None
         path = li.install(instance=args.instance, vault_root=vault_root, agents_dir=agents_dir, run_launchctl=run, inbox_dir=inbox_dir)
         print(f"a2kay: login item installed and loaded → {path}")
+    elif args.action == "vault":
+        print(li.owner_vault(instance=args.instance, agents_dir=agents_dir))
     elif args.action == "stop":
         li.stop(instance=args.instance, agents_dir=agents_dir, run_launchctl=run)
         print("a2kay: login item stopped; `a2kay owner-login-item start` resumes the server")
@@ -238,6 +241,7 @@ def main(argv: list[str] | None = None) -> None:
         "models": run_models,
         "snippet": run_snippet,
         "owner-login-item": _run_owner_login_item,
+        "owner-update": run_owner_update,
         "knowledge": run_knowledge,
         "vault-guard": run_vault_guard,
     }

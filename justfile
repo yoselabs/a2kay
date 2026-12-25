@@ -80,16 +80,6 @@ build:
 install-owner:
     python3 tools/owner_install/owner_install.py install
 
-# The archive gate's frozen reinstall (a2kay-p0h0.100): `git archive` HEAD into a temp dir (so no .git, and
-# only committed files), reinstall it from uv.lock into a disposable venv and compare the installed
-# distributions with the lock (core/lock_drift). Never touches the owner's uv tool, vault or config.
-# Needs a uv cache or network for the locked wheels, so it is a release lane, not a `check` step.
-[script]
-archive-verify:
-    dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
-    git archive HEAD | tar -x -C "$dir"
-    python3 "$dir/tools/owner_install/owner_install.py" verify --root "$dir"
-
 # The evals (`evals/`, ADR 0067): every check that needs real model weights, each one folder with a
 # `__main__`, run warm and compared with the baseline recorded beside it. `just eval` runs them all,
 # `just eval retrieval` one. Never part of `check`: they load real models (minutes, gigabytes).
