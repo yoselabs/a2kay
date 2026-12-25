@@ -132,7 +132,7 @@ dependencies = [
 # serve` and the verb CLI install and run without any GUI toolkit. Enforced by the
 # import-linter contract "desktop shell stays optional" below + a headless test.
 [project.optional-dependencies]
-desktop = ["rumps>=0.4,<1"]
+desktop = ["rumps>=0.4,<1; sys_platform == 'darwin'"]
 
 [project.scripts]
 a2kay = "a2kay.__main__:main"

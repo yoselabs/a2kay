@@ -5,6 +5,7 @@ from __future__ import annotations
 import runpy
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -68,3 +69,10 @@ def test_the_install_runs_on_the_python_the_gate_pins(monkeypatch: pytest.Monkey
 
     _export, install = capsys.readouterr().out.splitlines()
     assert f"--python {pinned}" in install
+
+
+def test_the_desktop_extra_is_the_macs_alone() -> None:
+    """``install`` always asks for ``[desktop]``: rumps builds on macOS only, so another machine's install must skip it."""
+    extra = tomllib.loads((BACKEND / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]["desktop"]
+
+    assert [requirement for requirement in extra if not requirement.endswith("; sys_platform == 'darwin'")] == []

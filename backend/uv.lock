@@ -93,7 +93,7 @@ dependencies = [
 
 [package.optional-dependencies]
 desktop = [
-    { name = "rumps" },
+    { name = "rumps", marker = "sys_platform == 'darwin'" },
 ]
 
 [package.dev-dependencies]
@@ -170,7 +170,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.5,<3" },
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
     { name = "ruamel-yaml", specifier = ">=0.18,<1" },
-    { name = "rumps", marker = "extra == 'desktop'", specifier = ">=0.4,<1" },
+    { name = "rumps", marker = "sys_platform == 'darwin' and extra == 'desktop'", specifier = ">=0.4,<1" },
     { name = "sqlite-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=blueprint-v0.46.0" },
     { name = "sqlite-vec", specifier = "==0.1.9" },
     { name = "tokenizers", specifier = ">=0.23,<1" },
