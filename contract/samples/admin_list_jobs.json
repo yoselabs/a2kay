@@ -46,7 +46,11 @@
     "needs": [
       "llm"
     ],
+    "schedule": "6h",
     "timeout_seconds": 900,
+    "triggers": [
+      "conversation.created"
+    ],
     "valid": true
   },
   {
