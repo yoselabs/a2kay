@@ -44,8 +44,8 @@ path in core, so the answer cannot be a lenient reader: it has to be a refusal.
    written or pushed. A vault whose own record is newer is not synced or pushed either.
 5. **It is shown.** `a2kay status` prints the vault's format and the one this a2kay reads (and exits 1 on a mismatch, even
    with no server up); `admin health` carries `vault_format` and `code_format`.
-6. **Updating the Mac** is `tools/owner_install/update.sh`, which after the restart checks that the server answers and that
-   it runs the checkout's commit and a vault format it reads.
+6. **Updating the Mac** is `a2kay owner-update`, which after the restart checks that the server is ready (so the vault
+   opened, in a format it reads) and runs the checkout's commit.
 
 ## Consequences
 
@@ -65,6 +65,7 @@ path in core, so the answer cannot be a lenient reader: it has to be a refusal.
 
 ## History
 
+- 2026-12-25: item 6 names `a2kay owner-update`, which replaces `tools/owner_install/update.sh`.
 - 2026-11-29: item 3 amended (owner, epic a2kay-0fw0): an older vault was always refused; now a lossless plan migrates
   automatically at serve start and a lossy one is refused. Cause: the first auto-deploy (ADR 0094, 2026-11-28)
   restart-looped on a vault one bump behind.

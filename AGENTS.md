@@ -6,7 +6,7 @@ The one instructions file: there is no CLAUDE.md. Design docs live under `docs/`
 `backend/` is the Python stack (`pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`, `evals/`, `tools/contract`,
 `tools/shipped_kind_history`); `frontend/` is the web UI (a React app built by Vite, `package.json`, its build committed in `frontend/dist/`, ADR 0098; `src/` is `areas/`, `shared/`, `app/`, ADR 0099; the CSS is utilities and shadcn on the theme tokens in `src/shared/styles/theme.css`: no area css, no css file beyond `index.css`, `theme.css`, `base.css`; the page `/ui/kit` shows them all). The root keeps
 `justfile`, `.config/` (tool config, ADR 0035), `blueprint.toml`, `docs/`, `contract/` (the file the two share, ADR 0093),
-`deploy/` (`Dockerfile`, `compose.yml`) and `tools/owner_install` + `packaging/`. In this file and in `docs/`, a bare `src/`,
+`deploy/` (`Dockerfile`, `compose.yml`) and `tools/owner_install`. In this file and in `docs/`, a bare `src/`,
 `tests/`, `evals/`, `pyproject.toml` or `uv.lock` means the one in `backend/`; `ui/` was renamed `frontend/`. Python commands run from
 `backend/` (or `uv run --project backend`); `just` recipes run from anywhere. `just install` sets a fresh clone up, `just build`
 makes the one app (the frontend copied into the backend package, then the wheel).

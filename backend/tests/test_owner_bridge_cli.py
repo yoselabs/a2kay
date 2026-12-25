@@ -1,4 +1,6 @@
-"""The owner-bridge CLI helpers: ``a2kay status``.
+"""The owner-bridge CLI helpers: ``a2kay status`` and ``a2kay owner-update``.
+
+``owner-update`` parses its flags and reports why it stopped.
 
 ``status`` is the human-facing diagnostic that turns a down server (which Claude Code shows as an
 opaque ``-32000``) into a legible "start a2kay first" with the exact command.
@@ -7,15 +9,14 @@ opaque ``-32000``) into a legible "start a2kay first" with the exact command.
 from __future__ import annotations
 
 import socket
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
 from a2kay import __main__ as cli
 from a2kay.__main__ import _run_owner_login_item, _run_status
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from a2kay.cli.run_update import run_owner_update
+from a2kay.owner import update
 
 
 def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -98,3 +99,30 @@ def test_owner_login_item_install_passes_the_inbox_folder(monkeypatch: pytest.Mo
     monkeypatch.setattr(li, "install", fake_install)  # the real one would load a launchd job
     _run_owner_login_item(["owner-login-item", "install", "--vault", str(tmp_path / "v"), "--inbox", str(tmp_path / "in")])
     assert seen["inbox_dir"] == tmp_path / "in"
+
+
+def test_owner_update_runs_the_update_of_this_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[Path, str, int, float]] = []
+
+    def fake_update(checkout: Path, machine: update.Machine, *, instance: str, port: int, wait: float) -> None:
+        seen.append((checkout, instance, port, wait))
+
+    monkeypatch.setattr(update, "update", fake_update)  # the real one would pull, install and restart
+
+    run_owner_update(["owner-update", "--port", "7900", "--wait", "5"])
+
+    assert seen == [(Path(__file__).resolve().parents[2], "default", 7900, 5.0)]
+
+
+def test_owner_update_says_why_it_stopped(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def refuse(checkout: Path, machine: update.Machine, *, instance: str, port: int, wait: float) -> None:
+        msg = "on branch 'topic', not main"
+        raise update.UpdateError(msg)
+
+    monkeypatch.setattr(update, "update", refuse)
+
+    with pytest.raises(SystemExit) as stopped:
+        run_owner_update(["owner-update"])
+
+    assert stopped.value.code == 1
+    assert "a2kay: update stopped: on branch 'topic', not main" in capsys.readouterr().err

@@ -7,24 +7,6 @@
 # owner to raise the budget or speed the gate up.
 clean-clone-seconds = 228
 
-# The two shell scripts are macOS-only tools the owner runs by hand: build_app.sh builds the
-# launcher a2kay.app (codesign, hdiutil, plutil), mac-update.sh restarts the LaunchAgent
-# (launchctl). Nothing in the gate can run either, so the shell stack (shfmt, bats, hooks,
-# docs/agents/shell.md) would check nothing. Owner's decision, 2026-10-12.
-[[override]]
-id = "detection"
-scope = "packaging/macos/build_app.sh"
-reason = "macOS-only tool the owner runs by hand; nothing in the gate can execute it"
-decided_by = "owner"
-expires = 2027-04-12
-
-[[override]]
-id = "detection"
-scope = "tools/owner_install/update.sh"
-reason = "macOS-only tool the owner runs by hand; nothing in the gate can execute it"
-decided_by = "owner"
-expires = 2027-04-12
-
 # What a2kay is, judged from the engine's low-confidence evidence (2026-10-12).
 [[profile.classified]]
 claim = "mcp-server"

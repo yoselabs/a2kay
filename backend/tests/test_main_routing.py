@@ -41,7 +41,7 @@ def test_non_native_commands_fall_through() -> None:
 # --- --help is how an agent discovers the CLI: every command answers it (a2kay-f971) ---
 
 _GLOBAL_OPTIONS = ("--vault", "--config", "--instance", "--json")
-_OWN_COMMANDS = ("init", "migrate", "serve", "bridge", "snippet", "status", "health", "models", "owner-login-item")
+_OWN_COMMANDS = ("init", "migrate", "serve", "bridge", "snippet", "status", "health", "models", "owner-login-item", "owner-update")
 _SHORTCUTS = ("sync", "doctor")
 _OWN_SUBCOMMANDS = ("admin reid",)  # run before the verb parser, under a router name
 _VERBS = [(router.slug, leaf) for router in ROUTER_TYPES for leaf, _ in cli_verbs(router)]

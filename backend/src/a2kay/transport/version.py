@@ -75,7 +75,7 @@ def _identity(root: Path) -> str:
         # running server current. One process: the count is the number of lines, the
         # newest sha the first.
         # The dependency files count too (a lock or pyproject change is new code to the daemon), and so does the
-        # frontend the server serves (a UI-only commit is new code to the browser; tools/owner_install/update.sh holds the same list).
+        # frontend the server serves (a UI-only commit is new code to the browser; `a2kay owner-update` waits for this identity).
         lines = git.run_git(
             root,
             "rev-list",

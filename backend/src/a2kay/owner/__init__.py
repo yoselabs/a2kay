@@ -7,6 +7,7 @@ here exists to make that one process reliable and addressable:
   decides ``up``/``down``/``skewed``.
 - :mod:`~a2kay.owner.login_item` — the macOS LaunchAgent that keeps the supervisor alive
   across login and reboot. The two layers compose: launchd → supervisor → serve child.
+- :mod:`~a2kay.owner.update` — ``a2kay owner-update``: a checkout to origin/main, reinstalled, restarted and checked.
 - :mod:`~a2kay.owner.attach_recipe` — the ``.mcp.json`` entry a client needs, minted in
   one place rather than hand-edited.
 

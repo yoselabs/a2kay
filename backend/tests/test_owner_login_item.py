@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 def test_label_is_instance_unique() -> None:
-    assert li.plist_label("default") == "dev.a2kay.menubar"  # matches the bundle id
+    assert li.plist_label("default") == "dev.a2kay.menubar"
     assert li.plist_label("work") == "dev.a2kay.menubar.work"
 
 
@@ -133,3 +133,57 @@ def test_stop_and_start_report_a_launchctl_refusal(tmp_path: Path, action: Calla
     li.install(vault_root=tmp_path / "vault", agents_dir=agents, run_launchctl=FakeLaunchctl(), config_home=tmp_path / "config")
     with pytest.raises(li.LoginItemError, match=r"refused dev\.a2kay\.menubar"):
         action(agents_dir=agents, run_launchctl=lambda _cmd: subprocess.CompletedProcess(_cmd, 5))
+
+
+def _installed(tmp_path: Path, vault: str | None) -> Path:
+    """A LaunchAgents folder holding the plist as ``install`` writes it, with or without a vault."""
+    agents = tmp_path / "LaunchAgents"
+    agents.mkdir()
+    environment = {"PATH": "/usr/bin"} | ({"A2KAY_VAULT": vault} if vault is not None else {})
+    _ = (agents / "dev.a2kay.menubar.plist").write_bytes(plistlib.dumps({"EnvironmentVariables": environment}))
+    return agents
+
+
+def test_the_owner_vault_is_the_environments_when_set(tmp_path: Path) -> None:
+    agents = _installed(tmp_path, "/from/plist")
+    assert li.owner_vault(agents_dir=agents, env={"A2KAY_VAULT": "/from/env"}) == Path("/from/env")
+
+
+def test_the_owner_vault_is_the_login_items_own_when_the_environment_names_none(tmp_path: Path) -> None:
+    agents = _installed(tmp_path, "/from/plist")
+    assert li.owner_vault(agents_dir=agents, env={}) == Path("/from/plist")
+
+
+@pytest.mark.parametrize("vault", [None, ""])
+def test_a_login_item_without_a_vault_is_named(tmp_path: Path, vault: str | None) -> None:
+    with pytest.raises(li.LoginItemError, match="sets no A2KAY_VAULT"):
+        _ = li.owner_vault(agents_dir=_installed(tmp_path, vault), env={})
+
+
+def test_no_environment_and_no_login_item_is_named(tmp_path: Path) -> None:
+    with pytest.raises(li.LoginItemError, match=r"dev\.a2kay\.menubar\.plist does not exist"):
+        _ = li.owner_vault(agents_dir=tmp_path, env={})
+
+
+def test_an_unreadable_plist_is_named(tmp_path: Path) -> None:
+    _ = (tmp_path / "dev.a2kay.menubar.plist").write_bytes(b"not a plist")
+    with pytest.raises(li.LoginItemError, match="unreadable"):
+        _ = li.owner_vault(agents_dir=tmp_path, env={})
+
+
+def test_restart_kills_and_starts_the_loaded_item(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+
+    def launchctl(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    li.restart(agents_dir=_installed(tmp_path, "/v"), run_launchctl=launchctl)
+
+    assert calls[-1][:3] == ["launchctl", "kickstart", "-k"]
+    assert calls[-1][3].endswith("/dev.a2kay.menubar")
+
+
+def test_restart_that_launchd_refuses_is_reported(tmp_path: Path) -> None:
+    with pytest.raises(li.LoginItemError, match="kickstart refused"):
+        li.restart(agents_dir=_installed(tmp_path, "/v"), run_launchctl=lambda cmd: subprocess.CompletedProcess(cmd, 3, "", ""))
