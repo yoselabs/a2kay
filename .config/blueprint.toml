@@ -119,3 +119,10 @@ reason = "owner delegation 2026-12-20 + follow-up: the frontend is built on radi
 since = "2026-12-20"
 until = "2027-01-31"
 decided_by = "agent"
+
+[[tool.blueprint.waivers]]
+id = "stack.node.spelling"
+reason = "owner delegation 2026-12-20 + follow-up: unproven-standard typos profile for node; the python side spells with codespell"
+since = "2026-12-20"
+until = "2027-01-31"
+decided_by = "agent"

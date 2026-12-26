@@ -196,6 +196,7 @@ def test_two_verbs_with_one_mcp_name_refuse_to_compose(tmp_path: Path) -> None:
 
     class _Twin(verb.Router):
         slug = "twin"
+        group_description = "Two verbs that claim one MCP name."
 
         @verb.write(destructive=False, idempotent=True)
         async def update(self) -> None:
