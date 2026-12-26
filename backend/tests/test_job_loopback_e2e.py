@@ -31,7 +31,7 @@ from tests._vault import init_and_build
 
 pytestmark = pytest.mark.net
 
-_SAMPLE_JOB = Path(a2kay.__file__).parent / "services" / "jobs" / "samples" / "loopback_proof.py"
+_SAMPLE_JOB = Path(a2kay.__file__).parent / "job_samples" / "loopback_proof.py"
 
 
 def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

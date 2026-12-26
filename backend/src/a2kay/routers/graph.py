@@ -98,6 +98,7 @@ class GraphRouter(GraphChecks, verb.Router):
     """The links between entities: query and walk them, and check the vault for broken or pending ones."""
 
     slug = "graph"
+    group_description = "The links between entities: query and walk them, and check the vault for broken or pending ones."
 
     def __init__(
         self,

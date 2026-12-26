@@ -85,6 +85,7 @@ class EntityRouter(EntitySplits):
     """Entities: create, read, change and delete them, and the files they hold."""
 
     slug = "entity"
+    group_description = "Entities: create, read, change and delete them, and the files they hold."
 
     def __init__(
         self,

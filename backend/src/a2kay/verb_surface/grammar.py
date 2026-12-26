@@ -37,7 +37,7 @@ def cli_app() -> verbs.App:
     """The routers' verbs declared by class: signatures for the parser, no vault, nothing to run."""
     app = verbs.App("a2kay", version="0")
     for router in ROUTER_TYPES:
-        app.include(router, group=router.slug)
+        app.include(router, group=router.slug, description=router.group_description)
     return app
 
 

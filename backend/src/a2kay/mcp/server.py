@@ -379,7 +379,7 @@ def build_app(c: Components, *, instructions: str | None = None, same_host: bool
         wire=verbs.ErrorWire(UnexpectedDefect, trace_id=trace_of, logger=_LOG),
     )
     for router in c.routers:
-        app.include(router, group=router.slug)
+        app.include(router, group=router.slug, description=router.group_description)
     return app
 
 

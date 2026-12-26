@@ -118,6 +118,7 @@ class AdminRouter(AdminProblems, AdminJobs):
     """The owner's maintenance: history and sync, jobs and trust, indexes, the audit log, export."""
 
     slug = "admin"
+    group_description = "The owner's maintenance: history and sync, jobs and trust, indexes, the audit log, export."
 
     def __init__(
         self,

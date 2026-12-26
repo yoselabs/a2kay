@@ -34,6 +34,7 @@ class MetaRouter(verb.Router):
     """`intro` discovers capabilities and explicit views; `feedback` reports friction."""
 
     slug = "meta"
+    group_description = "`intro` discovers capabilities and explicit views; `feedback` reports friction."
 
     def __init__(
         self,
