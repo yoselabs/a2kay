@@ -60,8 +60,6 @@ if TYPE_CHECKING:
     from a2kay.services.jobs.budgets import BudgetStatus
     from a2kay.services.validation import ValidationService
 
-_SUGGEST_LIMIT = 3
-_SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 #: A text page holds passages, so it is shorter than a list of rows (find-one-ranking).
 _TEXT_LIMIT = 10
 _LIST_LIMIT = 20
