@@ -1,11 +1,4 @@
 [[exception]]
-package = "diskcache"
-version = "5.6.3"
-ids = ["PYSEC-2026-2447"]
-reason = "unsafe pickle deserialization; 5.6.3 is the newest release and no fixed one exists, so there is nothing to upgrade to; re-check when a release lands"
-until = 2027-01-15
-
-[[exception]]
 package = "pillow"
 version = "13.0.0"
 ids = ["CVE-2026-137940"]

@@ -168,8 +168,6 @@ _CLI_API: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class OntologyRouter(verb.Router):
-    """The vault's kinds: list, describe, register and change them, and the ingestion constitution."""
-
     slug = "ontology"
     group_description = "The vault's kinds: list, describe, register and change them, and the ingestion constitution."
 

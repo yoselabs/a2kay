@@ -31,8 +31,6 @@ _CLI: tuple[verb.Surface, ...] = ("cli",)
 
 
 class MetaRouter(verb.Router):
-    """`intro` discovers capabilities and explicit views; `feedback` reports friction."""
-
     slug = "meta"
     group_description = "`intro` discovers capabilities and explicit views; `feedback` reports friction."
 
