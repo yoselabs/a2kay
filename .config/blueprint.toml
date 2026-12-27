@@ -31,6 +31,7 @@ reason = "jobs call models through any-llm/anyembed and embeddings back hybrid s
 # onnxruntime (search) ships wheels for Python 3.11 to 3.14 only, so an uncapped range made
 # `uv tool install` on the Mac pick CPython 3.15 and fail to resolve. The cap goes when onnxruntime
 # publishes 3.15 wheels. Owner's yes, 2026-10-29.
+# Expires 2027-01-29. To remove: onnxruntime ships 3.15 wheels; raise or drop `<3.15` in backend/pyproject.toml, relock, delete this.
 [[override]]
 id = "stack.python-uv.python-range"
 code = "not-supported"
@@ -49,6 +50,8 @@ reason = "the wire contract the UI reads and the backend produces (contract/, AD
 
 # gate.no-ci: the one hosted workflow builds, publishes and deploys the image on every push to main
 # (ADR 0094). It runs no check: the gate stays local (ADR 0079). Owner's decision, 2026-11-28.
+# Expires 2027-05-28. To remove: publish and deploy the image by a local command (or another trigger), delete the workflow and this.
+# Keeping CI means renewing the date instead.
 [[override]]
 id = "gate.no-ci"
 scope = ".github/workflows/image.yml"
@@ -106,16 +109,12 @@ glossary_file = "CONTEXT.md"
 mcp_root = "backend/"
 
 # Owner rows waived to 2027-01-31 under the owner's delegation of 2026-12-20 (blueprint 0.44.5 upgrade). Each is a decision for the owner to confirm or fix before the date.
+# The two waivers below expire 2027-01-31. To remove layout.service-structure: fix the layout problems blueprint lists (move evals,
+# split the test files over 800 lines, divide core/), delete the waiver. To remove stack.node.spelling: pin typos in mise, commit its
+# config, `blueprint gate render`, fix what `frontend::spell` finds, delete the waiver.
 [[tool.blueprint.waivers]]
 id = "layout.service-structure"
 reason = "owner delegation 2026-12-20 + follow-up: 12 layout problems (backend/evals beside pyproject, two test files over 800 lines, core/ with 56 files, ...); the move is its own change"
-since = "2026-12-20"
-until = "2027-01-31"
-decided_by = "agent"
-
-[[tool.blueprint.waivers]]
-id = "tools.base-ui"
-reason = "owner delegation 2026-12-20 + follow-up: the frontend is built on radix-ui (shadcn); the Base UI migration is its own change"
 since = "2026-12-20"
 until = "2027-01-31"
 decided_by = "agent"

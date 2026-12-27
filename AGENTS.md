@@ -389,7 +389,7 @@ What a2kay adds to each lives here, under the file's name. Read a part when its 
 ### architecture.md
 
 - Edit the map and its enforcer config together; plant a forbidden edge, see the gate fail, remove it; record an ADR.
-- Frontend areas (ADR 0099): `frontend/src/areas/<area>/` imports `frontend/src/shared/` and itself, never another area or `app/`; `shared/` never imports an area or `app/`. Enforcer: `frontend/.dependency-cruiser.cjs` (`area-no-area`, `shared-no-areas`, `areas-no-app`), guarded by `frontend/tests/architecture.test.ts`. A thing two areas need moves to `shared/`. Styling (ADR 0099 item 6): utilities and the shadcn files in `shared/ui` (CLI output, never hand-edited), colours from theme tokens; `frontend/tests/shared/styles/layer-guards.test.ts` fails on a stray `.css`, a selector in the three, a legacy class name, a raw colour or an old token name; raw Radix imports only in `shared/ui` (`radix-only-in-shared-ui`).
+- Frontend areas (ADR 0099): `frontend/src/areas/<area>/` imports `frontend/src/shared/` and itself, never another area or `app/`; `shared/` never imports an area or `app/`. Enforcer: `frontend/.dependency-cruiser.cjs` (`area-no-area`, `shared-no-areas`, `areas-no-app`), guarded by `frontend/tests/architecture.test.ts`. A thing two areas need moves to `shared/`. Styling (ADR 0099 item 6): utilities and the shadcn files in `shared/ui` (CLI output, never hand-edited), colours from theme tokens; `frontend/tests/shared/styles/layer-guards.test.ts` fails on a stray `.css`, a selector in the three, a legacy class name, a raw colour or an old token name; raw Base UI imports only in `shared/ui` (`base-ui-only-in-shared-ui`).
 
 ### issue-tracker.md
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The web UI is utilities and shadcn (ADR 0099 item 6; docs/design/web-ui/ui-kit-reassessment-2026-12.md, section 4). These guards
-// FAIL on any violation; none is a ratchet. G6 (raw Radix only in src/shared/ui) is the dependency-cruiser rule
-// `radix-only-in-shared-ui`, pinned in tests/architecture.test.ts.
+// FAIL on any violation; none is a ratchet. G6 (raw Base UI only in src/shared/ui) is the dependency-cruiser rule
+// `base-ui-only-in-shared-ui`, pinned in tests/architecture.test.ts.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
@@ -97,8 +97,8 @@ const where = (files: string[], pattern: RegExp) =>
 const kit = () => walk().filter((f) => f.startsWith("shared/ui/"));
 /** The one CLI file that carries no `data-slot`. */
 const NO_SLOT = ["shared/ui/spinner.tsx"];
-/** What the CLI's files import: React, its own helpers, Radix, lucide. Never a page, a shared module or a stylesheet. */
-const CLI_IMPORTS = /from "(react|cn|class-variance-authority|radix-ui|lucide-react)"/;
+/** What the CLI's files import: React, its own helpers, Base UI, lucide. Never a page, a shared module or a stylesheet. */
+const CLI_IMPORTS = /from "(react|cn|class-variance-authority|@base-ui\/react\/[a-z-]+|lucide-react)"/;
 
 test("the scanners see what they guard", () => {
   expect(strayStylesheets(["shared/styles/index.css", "shared/styles/base.css", "app/shell.css"])).toEqual([
@@ -162,6 +162,6 @@ test("G8: shared/ui holds only shadcn CLI files: its imports, its helper package
       expect(line, `${f} imports something the CLI does not write`).toMatch(CLI_IMPORTS);
     }
     if (/\bcn\(/.test(code)) expect(code, `${f} takes cn from the package`).toContain('import { cn } from "cn"');
-    if (!NO_SLOT.includes(f)) expect(code, `${f} has no data-slot`).toContain('data-slot="');
+    if (!NO_SLOT.includes(f)) expect(code, `${f} has no data-slot`).toMatch(/data-slot(="|": ")/);
   }
 });

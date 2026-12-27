@@ -54,20 +54,26 @@ export function Shell({ children }: { children: ReactNode }) {
               a<i className="text-primary not-italic">2</i>kay
             </span>
             <nav aria-label="Pages" className="flex gap-0.5">
-              <Button asChild variant="ghost" className={NAV_LINK}>
-                <Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>
-                  Overview
-                </Link>
+              <Button
+                variant="ghost"
+                className={NAV_LINK}
+                render={<Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }} />}
+              >
+                Overview
               </Button>
-              <Button asChild variant="ghost" className={NAV_LINK}>
-                <Link to="/work" activeProps={{ "aria-current": "page" }}>
-                  Work
-                </Link>
+              <Button
+                variant="ghost"
+                className={NAV_LINK}
+                render={<Link to="/work" activeProps={{ "aria-current": "page" }} />}
+              >
+                Work
               </Button>
-              <Button asChild variant="ghost" className={NAV_LINK}>
-                <Link to="/kit" activeProps={{ "aria-current": "page" }}>
-                  Kit
-                </Link>
+              <Button
+                variant="ghost"
+                className={NAV_LINK}
+                render={<Link to="/kit" activeProps={{ "aria-current": "page" }} />}
+              >
+                Kit
               </Button>
             </nav>
             <span className="flex-1" />
