@@ -1,7 +1,7 @@
 # Web UI structure and process review, 2026-11-12
 
 Scope: ADR numbering, layering, Tailwind build, JS tests, app.js, call counts, kind guard, doc drift, beads.
-Read-only review; nothing under src/ or tests/ touched. Ran `pytest tests/ui tests/routers/test_ui_needs.py tests/transport -n0`.
+Read-only review; nothing under src/ or tests/ touched. Ran `pytest tests/ui tests/routers/discovery/test_ui_needs.py tests/transport -n0`.
 
 ## Verdicts
 
@@ -26,7 +26,7 @@ Evidence:
 - Next free number: 0086 (max is 0085; 0001-0025 are absent from the directory, which is a separate question: archived or never written).
 
 Who each "ADR 0078" reference means:
-- Web UI, about 30 references: `src/a2kay/serve.py:499`, `routers/{graph:233,admin:92,ontology:166}.py`, `transport/{owner_api,ui_static}.py`, `core/ports.py:3`, `owner/daemon.py:117`, `mcp/server.py:498`, all of `src/a2kay/ui/*`, `tests/ui/*`, `tests/transport/*`, `tests/test_cli_parity.py:80`, `tests/test_mcp_surface_invariant.py:65`, `tests/routers/test_admin_*`, the two `.feature` files, ADR 0082 (`:15`), beads pc94, bfxg, d824, zkhd, CONTEXT.md.
+- Web UI, about 30 references: `src/a2kay/serve.py:499`, `routers/{graph:233,admin:92,ontology:166}.py`, `transport/{owner_api,ui_static}.py`, `core/ports.py:3`, `owner/daemon.py:117`, `mcp/server.py:498`, all of `src/a2kay/ui/*`, `tests/ui/*`, `tests/transport/*`, `tests/cli/test_cli_parity.py:80`, `tests/mcp/test_mcp_surface_invariant.py:65`, `tests/routers/test_admin_*`, the two `.feature` files, ADR 0082 (`:15`), beads pc94, bfxg, d824, zkhd, CONTEXT.md.
 - Model jobs, 2 references only: `docs/adr/0075-...md:73` ("Model attempts obey ADR 0078") and `docs/adr/0080-...md:22` ("attempt limits (ADR 0078)").
 
 Safe renumber (smallest diff, about 5 files): keep the web UI at 0078, move model jobs to 0086.
@@ -62,7 +62,7 @@ Safe renumber (smallest diff, about 5 files): keep the web UI at 0078, move mode
 - Placement per AGENTS.md §2:
   - Pure functions under `tests/ui/test_<module>.py` mirror `ui/<module>.js`: correct (unit lane).
   - `app.js` (980 lines of DOM code, all rendering and routing) has no behavioural test; `test_app.py` greps it for HTML sinks and kind names (4 tests). Anything in it can break silently: routing, panels filling, the stale `navigation` guard.
-  - Use-case lane: only the API is covered, `owner/read_the_vault_over_the_owner_api.feature` and `index/list_what_changed_lately.feature` (tag `@spec:owner-web-ui`). There is no feature for "the owner opens the page and sees X". Reasonable for static JS, but then the verbs the UI depends on (`ontology_ui`, `graph_activity`, `graph_kind_links`, `graph_overview`, `graph_walk`) are pinned only by router tests (`tests/routers/test_ui_needs.py`), not as an owner-API scenario. Fix: one scenario per view-critical verb in the existing owner feature, and a headless smoke (jsdom or `node` with a stub `fetch`) that boots `app.js` against canned replies and asserts a page paints. Cheap and it would also give the call count in 6 a test.
+  - Use-case lane: only the API is covered, `owner/read_the_vault_over_the_owner_api.feature` and `index/list_what_changed_lately.feature` (tag `@spec:owner-web-ui`). There is no feature for "the owner opens the page and sees X". Reasonable for static JS, but then the verbs the UI depends on (`ontology_ui`, `graph_activity`, `graph_kind_links`, `graph_overview`, `graph_walk`) are pinned only by router tests (`tests/routers/discovery/test_ui_needs.py`), not as an owner-API scenario. Fix: one scenario per view-critical verb in the existing owner feature, and a headless smoke (jsdom or `node` with a stub `fetch`) that boots `app.js` against canned replies and asserts a page paints. Cheap and it would also give the call count in 6 a test.
 
 ## 5. app.js structure
 

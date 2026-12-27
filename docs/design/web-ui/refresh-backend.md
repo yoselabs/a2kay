@@ -2,8 +2,8 @@
 
 Audit of `backend-needs.md` (2026-10-05) against main after mcp-wire-v2 (8 tools). Read-only audit: no code
 changed, live vault and live MCP never touched. Evidence: code, ADRs 0057/0060/0068/0070/0071/0074/0077,
-`tests/routers/test_ui_needs.py` (10 tests, all pass today), `tests/usecases/**`, beads (`bd` works, not locked).
-Key: Y = met, P = partly, N = missing. Test file below = `tests/routers/test_ui_needs.py` (UN).
+`tests/routers/discovery/test_ui_needs.py` (10 tests, all pass today), `tests/usecases/**`, beads (`bd` works, not locked).
+Key: Y = met, P = partly, N = missing. Test file below = `tests/routers/discovery/test_ui_needs.py` (UN).
 
 ## A. The 2026-10-05 needs
 

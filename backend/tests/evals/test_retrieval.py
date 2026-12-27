@@ -1,6 +1,6 @@
 """The retrieval eval stays runnable: its corpus, its judgments, its baseline, and its runner on 5 queries.
 
-The eval itself (`evals/retrieval/`, `just eval retrieval`) loads the embedding model and is
+The eval itself (`src/evals/retrieval/`, `just eval retrieval`) loads the embedding model and is
 never part of `just check` (ADR 0067). This runs cold — keyword ranking, no model — so it costs
 seconds.
 """

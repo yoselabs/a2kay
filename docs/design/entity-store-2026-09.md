@@ -135,7 +135,7 @@ on a match it writes nothing, reindexes nothing and publishes no change event.
 `SaveOutcome` carries `changed: bool`, and `WriteResult` gains the same field. This is the
 recorded rule — *"a returned handle is part of the contract … a did-anything-change flag;
 dropping one is a bug"* — and it is genuinely missing today (`WriteResult` is
-`uri, path, version, warnings`). Additive wire change; `tests/test_mcp_surface_invariant.py`
+`uri, path, version, warnings`). Additive wire change; `tests/mcp/test_mcp_surface_invariant.py`
 updates deliberately.
 
 **The write scope owns the lock.** `async with store.write():` replaces

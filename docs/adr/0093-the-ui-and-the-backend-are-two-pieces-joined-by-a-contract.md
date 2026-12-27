@@ -57,4 +57,4 @@ had no behavioural test, and the Python coverage floor said nothing about it.
 - 2026-12-09: ADR 0098 amends items 2, 4 and 8. Item 2: the UI's stack is React with Vite, not "no build step". Item 4: the
   guarantee covers the whole committed build, not only `style.css`. Item 8: a framework and bundler are adopted.
   The contract (item 3) gains generated TypeScript types and valibot schemas.
-- 2026-11-28: the folders were renamed (shelf-a0sn): `ui/` is now `frontend/`, and the Python stack (`src/`, `tests/`, `evals/`, `pyproject.toml`, `uv.lock`) lives in `backend/`. The decision is unchanged; read every path above with those names.
+- 2026-11-28: the folders were renamed (shelf-a0sn): `ui/` is now `frontend/`, and the Python stack (`src/`, `tests/`, `src/evals/`, `pyproject.toml`, `uv.lock`) lives in `backend/`. The decision is unchanged; read every path above with those names.

@@ -333,7 +333,7 @@ names one validation rule inside `details.findings`.
 The one list of error codes: per code, when it fires, the fields of its `details`, whether it is
 retryable, and its [effect category](#effect-category). The consumer subset is what an agent can
 receive from an entity verb; operator codes come from CLI, ontology and job verbs. Held by
-`tests/test_error_catalogue.py`, which fails on a code not in it.
+`tests/architecture/test_error_catalogue.py`, which fails on a code not in it.
 
 ### effect category
 The a2kit **substrate** classifier on every typed error — `input | auth | policy | infra | bug` —
@@ -463,7 +463,7 @@ Where a type's entities live is stated **once**, by that type's `file_pattern`, 
 ontology — never spelled in code. Code: `services/ontology_store.declared_path`, `profile_kernel_path`,
 `inbox_dir_path`. A vault whose plugin registers no `profile` kind still has an identity kernel, so a
 single fallback exists (`PROFILE_KERNEL_FALLBACK`, `core.inbox.INBOX_DIR`) and lives in one module.
-`tests/services/test_declared_locations.py` fails any module that spells one instead of asking.
+`tests/services/files/test_declared_locations.py` fails any module that spells one instead of asking.
 
 ### VaultPlacement
 **Where one type's entities live**, as a thing rather than a pattern string. Code: `VaultPlacement`

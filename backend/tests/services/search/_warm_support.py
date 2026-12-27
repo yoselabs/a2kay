@@ -1,4 +1,4 @@
-"""Fakes and helpers the warm-service tests share (``test_cold_start``, ``test_keep_warm``): a model that must not load, a
+"""Fakes and helpers the warm-service tests share (``cold_start/``, ``test_keep_warm``): a model that must not load, a
 deterministic stand-in for one, a small vault, and a poll that waits for a condition."""
 
 from __future__ import annotations

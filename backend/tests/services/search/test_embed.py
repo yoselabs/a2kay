@@ -1,7 +1,7 @@
 """a2kay's embedding model on the shelf's GGUF backend (services/search/embed.py), without its weights.
 
 What the model embeds (the prompts, the 768-d unit vectors, the long embedder, a clean exit)
-needs the real weights: those checks are the `models` eval (`evals/models/`, `just eval models`).
+needs the real weights: those checks are the `models` eval (`src/evals/models/`, `just eval models`).
 """
 
 from __future__ import annotations

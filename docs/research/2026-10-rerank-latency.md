@@ -9,7 +9,7 @@ quality the reranker buys?
 
 ## Method
 
-- **Quality.** The 108-query retrieval eval (`evals/retrieval`, fictional, bilingual), real
+- **Quality.** The 108-query retrieval eval (`src/evals/retrieval`, fictional, bilingual), real
   models, nDCG@10 overall with paraphrase (para), recency (rec) and cross-lingual (xling)
   slices, and R@20. Always against the base commit.
 - **Latency, eval.** p50 and p95 per `find` on the eval run. Its passages are short (median 42
@@ -150,7 +150,7 @@ Round 3 found that the eval's passages (median 42 tokens) cannot see what `max_t
 passage count cost, and round 4 left bge at 256 against 384 unmeasured on long chunks. This round
 gives the eval a corpus that can.
 
-**The corpus.** `uv run python -m evals.retrieval --corpus long` (`evals/retrieval/longform.py`,
+**The corpus.** `uv run python -m evals.retrieval --corpus long` (`src/evals/retrieval/longform.py`,
 `longform_text.yml`; the old corpus stays the default, `--corpus short`, with its own baseline). The
 same 378 entities, keys, refs and 108 judged queries: each entity's text is kept whole as one block
 and padded to a real note's length with seeded paragraphs, bullet lists and tables of neutral,

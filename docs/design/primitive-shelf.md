@@ -65,7 +65,7 @@ wrong fit under Apache-2.0.
 | `json-match` | `from json_match import dig, compare, matches` | dotted paths, text comparison and subset match for a step's `Then` | `backend/tests/usecases/steps/assertions.py` |
 | `bdd-tags` | pytest plugin (installed = on) | `@spec:`/`@bug:` traceability, `@known_bug:` strict xfail, `@pending` skip | every `backend/tests/usecases` feature |
 | `temp-git-repo` (part) | `from git_porcelain.testing import apply_hermetic_env, git` | git that reads only what the test gives it, and a runner that fails with git's stderr | `backend/tests/conftest.py:_hermetic_env` · `backend/tests/usecases/conftest.py` · `backend/tests/usecases/steps/{history,owner}.py` (the unit tests' own `_git` copies are not moved yet) |
-| `fake-launchctl` | `from launchd_agent.testing import FakeLaunchctl, RefusingLaunchctl, refusing_launchctl_bin` | a `launchctl` that records, refuses, or refuses from `PATH` | `backend/tests/conftest.py:_refusing_bin` · `backend/tests/test_owner_login_item.py` |
+| `fake-launchctl` | `from launchd_agent.testing import FakeLaunchctl, RefusingLaunchctl, refusing_launchctl_bin` | a `launchctl` that records, refuses, or refuses from `PATH` | `backend/tests/conftest.py:_refusing_bin` · `backend/tests/owner/test_owner_login_item.py` |
 | `hermetic-llm-env` | `from any_llm.testing import hermetic_llm_env` | the machine's LLM providers leaking into a test | `backend/tests/conftest.py:_hermetic_env` |
 | `fake-embedder` | `from anyembed.testing import hash_vector` | a unit vector that depends only on its text, no model loaded | `backend/tests/conftest.py:_fake_vector` |
 
@@ -179,7 +179,7 @@ on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
 | `settle` | mtime quiescence — "the file is still being written" | `bootstrap/jobs/adopt_inbox.py:111` (a second, independent debounce from `watcher.py`'s) |
 | `restart-budget` | capped backoff + a rolling failure window (systemd's `StartLimitBurst`) | **promoted** with the whole supervisor as `any_proc.supervise` (any-proc v0.1.0); `owner/daemon.py` keeps the serve policy |
 | `temp-git-repo` | a throwaway git repo, optionally with a bare remote wired up (test-side) | `backend/tests/services/test_sync.py:22,33` + 4 more, byte-identical |
-| `scripted-callable` | a fake clock / scripted probe that yields queued values then repeats the last (test-side) | `backend/tests/test_owner_daemon.py:49,64` |
+| `scripted-callable` | a fake clock / scripted probe that yields queued values then repeats the last (test-side) | `backend/tests/owner/test_owner_daemon.py:49,64` |
 
 ## EVICTED (coincidence, or the library already did it — do not re-shelve)
 

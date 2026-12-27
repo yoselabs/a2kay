@@ -55,7 +55,7 @@ if TYPE_CHECKING:
     from a2kay.services.indexes import SearchWriter
 
 #: The instance name 56 of 61 call sites already used. It is load-bearing in
-#: exactly two assertions (`routers/test_admin_router.py`,
+#: exactly two assertions (`routers/admin/test_admin_router.py`,
 #: `services/test_feedback_store.py`); everywhere else it only picks the derived-data
 #: directory segment, which `tmp_path` already makes unique per test.
 DEFAULT_INSTANCE = "kay-test"
@@ -273,7 +273,7 @@ def components(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Compo
 
 
 #: The model cache, read before any test moves HOME. No test loads weights from it (ADR 0067):
-#: what a real model embeds is an eval (`evals/models/`, `just eval models`).
+#: what a real model embeds is an eval (`src/evals/models/`, `just eval models`).
 _HF_HOME = os.environ.get("HF_HOME") or str(Path.home() / ".cache" / "huggingface")
 
 #: The identity every test git process commits as, a2kay's own included; the rest of the git

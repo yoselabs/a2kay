@@ -38,7 +38,7 @@ The most valuable findings are not "move code to the shelf" at all.
 ### 1. `core/surface.py` is dead code
 
 38 LOC. `grep` finds **zero production importers** — the only file that imports
-`detect_surface` is `tests/services/test_reconciler.py:8`, which tests it directly. Its own
+`detect_surface` is `tests/services/files/test_reconciler.py:8`, which tests it directly. Its own
 docstring concedes the premise:
 
 > *"The transport/client id is not yet threaded onto the per-call context, so v0.1 records
@@ -265,11 +265,11 @@ the moment rather than growing a sibling and promising to merge later.
 | `services/jobs/spoke_client.py:51,135` `_ALIAS` (2) | **`model_dump(by_alias=True)`.** The routers **already declare** those aliases 20+ times via `Field(alias="type")`. This dict is a second source of truth for the same mapping. |
 | `serve_version.py::_LOCAL_RE` + `_commit_count` (~25) | **`packaging.version.Version`** — a universal transitive dependency that orders PEP 440 local segments numerically, correctly, without a regex. The `{version}+{distance}.g{sha}` format itself is exactly what `setuptools-scm` produces at build time, which would additionally fix the installed-wheel case this currently degrades on. |
 | `services/jobs/spoke_client.py:62-78` major-version split | **`packaging.version.Version(a).major`** — one line, and correct for `1.0.0rc1` where `.split(".")` is not. |
-| `core/field_schema.py::_is_date_time` (8) | **Refuted, 2026-09-13 — keep the hand-written checker.** Two independent blockers. **Licence:** `jsonschema[format]` pulls **`rfc3987`, which is GPLv3**, into an Apache-2.0 project; the correct extra is `jsonschema[format-nongpl]`, and this repo has already rejected a dependency on exactly this basis (`pyproject.toml:23-25`, `anyascii` over `python-slugify`). **Behaviour:** `tests/core/test_field_schema.py:62-70` asserts naive `"2026-04-27T10:00:00"` validates clean. RFC 3339 requires an offset, so it fails the `date-time` branch, and being a timestamp it fails the `date` branch too. Seven kernel ontology types declare `datetime` fields, so this reaches live vault data. The leniency is load-bearing, which the module docstring already said. |
-| `services/search/query.py::_snippet` (2) | **`textwrap.shorten`** — test-clean, but it changes agent-visible search output for no functional gain. **`services/discovery.py::_truncate` must NOT be swapped** (corrected 2026-09-13): `shorten` collapses *all* whitespace including newlines, and `_truncate` runs over markdown prose — the copilot prompt, `me.md` profiles, context overlays — so every heading and list would be flattened. It also breaks `tests/services/test_discovery_service.py:54-60`, which asserts the `"truncated — call with detail=True"` marker that `shorten`'s `' [...]'` placeholder replaces. |
+| `core/field_schema.py::_is_date_time` (8) | **Refuted, 2026-09-13 — keep the hand-written checker.** Two independent blockers. **Licence:** `jsonschema[format]` pulls **`rfc3987`, which is GPLv3**, into an Apache-2.0 project; the correct extra is `jsonschema[format-nongpl]`, and this repo has already rejected a dependency on exactly this basis (`pyproject.toml:23-25`, `anyascii` over `python-slugify`). **Behaviour:** `tests/core/schema/test_field_schema.py:62-70` asserts naive `"2026-04-27T10:00:00"` validates clean. RFC 3339 requires an offset, so it fails the `date-time` branch, and being a timestamp it fails the `date` branch too. Seven kernel ontology types declare `datetime` fields, so this reaches live vault data. The leniency is load-bearing, which the module docstring already said. |
+| `services/search/query.py::_snippet` (2) | **`textwrap.shorten`** — test-clean, but it changes agent-visible search output for no functional gain. **`services/discovery.py::_truncate` must NOT be swapped** (corrected 2026-09-13): `shorten` collapses *all* whitespace including newlines, and `_truncate` runs over markdown prose — the copilot prompt, `me.md` profiles, context overlays — so every heading and list would be flattened. It also breaks `tests/services/discovery/test_discovery_service.py:54-60`, which asserts the `"truncated — call with detail=True"` marker that `shorten`'s `' [...]'` placeholder replaces. |
 | `services/jobs/triggers.py::trigger_matches` (13) | **`fnmatch.fnmatchcase`** — passes all 15 existing tests, but **widens the grammar**: `?` and `[seq]` become live metacharacters, so a job author's typo silently becomes a wildcard on a surface that spawns subprocesses. Caveat, not a cleanup. |
 | `services/jobs/scheduler.py:131-133,155-157` `_tasks` + `add_done_callback(discard)` | **`asyncio.TaskGroup`** (3.11+). The strong-reference-plus-discard dance is the documented workaround `TaskGroup` exists to delete. |
-| `owner_daemon.py:316-321` | **`functools.cached_property`** — blocked, as it turns out: `_layout_cache` is *seeded from the constructor* for dependency injection (`tests/test_owner_daemon.py:169-177` passes a layout in), and `cached_property` has no injection seam. Skip. `spoke_client.py:102-104` is a 3-attempt retry loop with an explicit `close()` invalidation, not a cache. **And `search/embed.py:24` was a factual error in this document** — `anyembed`'s `LocalEmbedder.__init__` is pure attribute assignment; the model loads lazily in `_ensure_model()`. Nothing is paid at import. |
+| `owner_daemon.py:316-321` | **`functools.cached_property`** — blocked, as it turns out: `_layout_cache` is *seeded from the constructor* for dependency injection (`tests/owner/test_owner_daemon.py:169-177` passes a layout in), and `cached_property` has no injection seam. Skip. `spoke_client.py:102-104` is a 3-attempt retry loop with an explicit `close()` invalidation, not a cache. **And `search/embed.py:24` was a factual error in this document** — `anyembed`'s `LocalEmbedder.__init__` is pure attribute assignment; the model loads lazily in `_ensure_model()`. Nothing is paid at import. |
 | `services/ontology_store.py::default_config_root` | **`platformdirs.user_config_dir`** — already transitive. Note the hardcoded `~/.config` is *wrong on macOS* by platformdirs' convention (`~/Library/Application Support`); defensible for a dev tool, but it is a choice and should say so. |
 
 ### STAYS — domain, despite looking generic
@@ -481,7 +481,7 @@ a typed `run()`, `write_entity()`, `write_job()`, a schema builder — delete **
 ### What the tests reveal about `src/`
 
 - **`core/schema.py:319` `valid_parents` has zero production callers.** 7 LOC, documented as
-  "design D-2", sole caller `tests/core/test_schema_composition.py:60`. A second dead function
+  "design D-2", sole caller `tests/core/schema/test_schema_composition.py:60`. A second dead function
   after `core/surface.py`. Its test asserts it works; nothing asserts it is *used*.
   **Resolved 2026-09-22 (a2kay-ryi).** `core/surface.py` deleted — it never reached the audit
   row it was written for, so nothing recorded a surface either way. `valid_parents` WIRED
@@ -686,7 +686,7 @@ floor. It belongs in `mcp-result-wire` before it is lost.
 
 **A stale forward-looking comment.** `core/owner_lock.py:3-5` and `app.py:109-110` both say
 "until the local-owner bridge lands" — it landed and was archived, and
-`tests/test_serve_shared_e2e.py` proves two clients now share one serve process. The guard is
+`tests/runtime/test_serve_shared_e2e.py` proves two clients now share one serve process. The guard is
 still correct and still needed; only the clause is wrong. A stale "coming soon" is how a correct
 guard gets deleted by someone who thinks it was superseded.
 

@@ -7,5 +7,5 @@ description = "Git trailer names a2kay writes on its commits (`key == \"A2kay-Pr
 regexes = ['''A2kay-[A-Z][A-Za-z]+''']
 
 [[allowlists]]
-description = "The fake deploy key in the clone tests (tests/services/test_vault_clone.py): its body is base64 of 'fake-key-for-tests', a key no ssh can use"
+description = "The fake deploy key in the clone tests (tests/services/history/test_vault_clone.py): its body is base64 of 'fake-key-for-tests', a key no ssh can use"
 regexes = ['''ZmFrZS1rZXktZm9yLXRlc3Rz''']

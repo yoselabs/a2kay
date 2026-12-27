@@ -4,7 +4,7 @@ The refuse-list (`_screen`), the LFS hold-back decision, the trailers, the path
 relativising and the lock all run as in production; `_commit_paths` records the commit
 instead of forking git. It works on a vault with no `.git`: the vault counts as tracked and
 LFS as ready, so every write goes down the path a production vault with git-lfs takes. The
-hold-back for a missing git-lfs is covered on real git (`tests/services/test_history_lfs.py`).
+hold-back for a missing git-lfs is covered on real git (`tests/services/history/test_history_lfs.py`).
 
 There is no repository to ask, so `log` and `read_at` know nothing and the dirty tree is
 `status` (empty unless a test hands one in).

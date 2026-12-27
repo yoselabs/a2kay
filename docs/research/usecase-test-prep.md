@@ -149,7 +149,7 @@ Microsoft Defender running at ~240% CPU, so absolute numbers run high; the ratio
   - It uses `YAML(typ="rt")` and re-parses the pack files for every vault
     (`ontology_store.py:39,204`). Bead `a2kay-0lyz`.
 - **H2, models reloaded: small.** 20 `Llama()` loads cost about 100–150 cpu-s.
-  - `routers/test_search_router.py:61` loads the real model with no `model` mark.
+  - `routers/discovery/test_search_router.py:61` loads the real model with no `model` mark.
 - **H3, LLM calls: refuted.** None were made.
 - **H4, child processes re-import: the CLI, not the jobs.** `python -m a2kay --help` costs
   6.5 cpu-s.
@@ -514,7 +514,7 @@ package.
 | helper | a2kay location | verdict | home / reason |
 |---|---|---|---|
 | hermetic git env plus a `git(cwd, *args)` runner | `tests/conftest.py:206-247`, 12 copies of `_git` | ✅ | `git_porcelain.testing`; the git-porcelain tests have 3 versions and 4 `_git` copies of their own |
-| fake `launchctl` | `tests/test_owner_login_item.py:34,90` | ✅ | `launchd_agent.testing`; a near-identical copy is in the launchd-agent tests |
+| fake `launchctl` | `tests/owner/test_owner_login_item.py:34,90` | ✅ | `launchd_agent.testing`; a near-identical copy is in the launchd-agent tests |
 | hermetic LLM env (provider keys removed) | none in a2kay; a2web `tests/conftest.py:297-338` | ✅ | `anyllm.testing`; the anyllm tests remove the same keys one test at a time |
 | pytest-bdd step library (calls, subjects, actors) | `tests/usecases/steps/*` | ❌ | one consumer; nothing else uses pytest-bdd |
 | dotted path / subset match | `tests/usecases/steps/values.py` | later | no a2kay imports, but one consumer |

@@ -148,7 +148,7 @@ Verdicts: **real** (reproduced or confirmed in code), **deliberate** (works as d
 - Uncommitted, gate green (`uv run just check`, 109 s):
   - `src/a2kay/mcp/server.py`: off-host create/update descriptions drop `attach`/`body_file`, add one note.
   - `src/a2kay/services/excerpts.py`: `excerpt_missing` says what was received and that excerpts go in `fields`.
-  - `tests/test_fastmcp_server.py` (off-host description test) and `tests/usecases/entities/log_an_observation.feature`
+  - `tests/mcp/test_fastmcp_server.py` (off-host description test) and `tests/usecases/entities/log_an_observation.feature`
     (`@bug:a2kay-ba8o.1`), both red before, green after.
 - Sent to the `a2kay local session` (7c1909): theme map, raw texts (3 parts), Zephyr/mismatch findings, the call-pipeline
   question, and a request for the stale-vs-real split using `a2kay_version`. **No reply yet.**

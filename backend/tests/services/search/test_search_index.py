@@ -1,6 +1,6 @@
 """Embedding + index + hybrid query, on the suite's fake embedder (`A2KAY_FAKE_MODELS`).
 
-What the real model embeds is the `models` eval (`evals/models/`, `just eval models`).
+What the real model embeds is the `models` eval (`src/evals/models/`, `just eval models`).
 """
 
 from __future__ import annotations

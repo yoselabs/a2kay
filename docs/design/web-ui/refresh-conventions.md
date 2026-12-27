@@ -37,7 +37,7 @@ only existing specs). All scenarios `@owner`; they drive HTTP via a new STEPS.md
 | 10 | Page follows vault changes (poll `changes(after_seq)`) | `usecases/jobs/` |
 | 11 | MCP App transport (`ui_render`, `ui://`) | later epic, gated on the Claude Desktop check (README §5) |
 
-Ticket 11 moves out: `tests/test_mcp_surface_invariant.py` and `tests/contracts/mcp_tool_list.snapshot.json`
+Ticket 11 moves out: `tests/mcp/test_mcp_surface_invariant.py` and `tests/contracts/mcp_tool_list.snapshot.json`
 pin the tool list; an app-only tool is a snapshot change plus ADR. Unit tests (htpy views, field table, markdown,
 URL codec) mirror `src/a2kay/ui/` under `tests/ui/` and extend, not duplicate, the scenarios.
 

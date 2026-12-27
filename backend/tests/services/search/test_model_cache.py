@@ -1,7 +1,7 @@
 """The pinned model cache (services/search/model_cache.py): what counts as present, what a pull
 verifies, and which commit ``main`` names afterwards. The pull as an operator sees it, at serve
 start and as ``a2kay models pull``, is in ``tests/usecases/owner/check_vault_health.feature``;
-the real download from the Hub is the ``models`` eval (``evals/models/``, ``just eval models``).
+the real download from the Hub is the ``models`` eval (``src/evals/models/``, ``just eval models``).
 """
 
 from __future__ import annotations

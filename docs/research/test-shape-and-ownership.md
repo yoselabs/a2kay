@@ -32,7 +32,7 @@ owner, each measured or read:
   | file-local helpers in `test_*.py` | 616 | 3,964 | **the subject of §1** |
   | shared infrastructure (`conftest.py`, `tests/_*.py`, package `__init__`) | 53 | 747 | the fixtures helpers should collapse into |
   | the scenario layer (`tests/usecases/`: 68 step functions, world, hooks) | 103 | 1,038 | the scenario fragments' destination |
-  | eval and corpus tooling (`retrieval_eval/`, now `evals/retrieval/`; `coldvault/`) | 69 | 1,166 | out of scope: product-adjacent tools, not helpers |
+  | eval and corpus tooling (`retrieval_eval/`, now `src/evals/retrieval/`; `coldvault/`) | 69 | 1,166 | out of scope: product-adjacent tools, not helpers |
 
   Each local helper was classified by its body (what it constructs, what it calls, whether it seeds state),
   then sub-classified and spot-read: all of (b), the top 30 of (a) and (c), and a random 45 of (d). The
@@ -82,10 +82,10 @@ before it existed once", and 21 came back.
 | `EntityRouter(vault_root, ontology, validation, graph, instance)` (`src/a2kay/routers/entity.py:135`) | 39 | 331 | `validation` is required, and **75 of 124** `ValidationService(` calls in `tests/` are exactly `ValidationService(schemas=ontology, ref_resolver=graph)`. `EntityRouter(` is built by hand 56 times | default it: `validation or ValidationService(schemas=ontology, ref_resolver=graph)`. `AdminRouter` already does (`routers/admin.py:162`). Same for `VaultEntityStore(` (4 helpers, 28 L) and the `ValidationService`-only builders (12, 79 L). Then one `Vault.entity_router()` in `conftest.py` replaces the 36 `_setup` copies |
 | `update(..., version=)` needs the current version | 15 | 38 | optimistic concurrency, on purpose | ❌ no product change: the friction is the contract. The helpers go by importing `latest` |
 
-Top rows: `routers/test_entity_events.py:20 _router` (16 L), `routers/test_entity_write_distilled.py:60
-_router` (18 L), `routers/test_reads_never_gated.py:27 _entity` (13 L, rebuilds `build_vault` by hand),
-`services/test_field_type_validation.py:15/78/111 _svc*` (51 L, three validation builders in one file),
-`routers/test_composition_emit.py:24 _setup`, `routers/test_entity_router.py:23 _setup`.
+Top rows: `routers/entity/test_entity_events.py:20 _router` (16 L), `routers/entity/test_entity_write_distilled.py:60
+_router` (18 L), `routers/entity/test_reads_never_gated.py:27 _entity` (13 L, rebuilds `build_vault` by hand),
+`services/entity/test_field_type_validation.py:15/78/111 _svc*` (51 L, three validation builders in one file),
+`routers/test_composition_emit.py:24 _setup`, `routers/entity/test_entity_router.py:23 _setup`.
 
 **(a′), a test-infrastructure cause rather than a product one:** 70 more helpers (308 L) call
 `init_and_build`, `build_components` or a store's `open` with one parameter changed, or build
@@ -98,8 +98,8 @@ predate them or did not find them.
 | helper | count | lines | the shelf home | status |
 |---|---|---|---|---|
 | `_git(cwd, *args)` | 10 | 20 | `git_porcelain.testing.git` | **exists**. Pure import |
-| in-memory MCP calls: tool list, tool input schemas, resource read, call-and-unwrap (`routers/test_write_values_fit.py:31 World` 65 L, `test_mcp_resources.py:43 _read`, `routers/test_wire_type_param.py:25 _schemas`, `test_file_path_same_host_gate.py:35 _schemas`, `mcp/test_error_text_carries_details.py:22 _call`, `test_owner_bridge_e2e.py:43 _create`, `test_serve_shared_e2e.py:37 _create`, …) | 18 | 178 | `mcp-steps` (`McpSessions`, `result_of`, `refusal_of` exist) | **partly exists**. Add `tool_schemas()` and `read_resource()` to `McpSessions`; the scenario world already has both (`tests/usecases/conftest.py` `Agent.tool_list`, `Agent.read_resource`) |
-| fake clocks (`services/test_history_sync.py:58`, `test_asks.py:141`, `test_client_bridge.py:101`, `test_owner_daemon.py:147 MutClock`; the scenario `Clock` is a fifth) | 4 (+1) | 29 (+10) | `due-schedule.testing` (the package that computes due times; no clock package exists, and ADR 0047's amendment says the nearest package takes it) | missing. Count is 5 with the world's: past the rule of three |
+| in-memory MCP calls: tool list, tool input schemas, resource read, call-and-unwrap (`routers/writes/test_write_values_fit.py:31 World` 65 L, `test_mcp_resources.py:43 _read`, `routers/entity/test_wire_type_param.py:25 _schemas`, `test_file_path_same_host_gate.py:35 _schemas`, `mcp/test_error_text_carries_details.py:22 _call`, `test_owner_bridge_e2e.py:43 _create`, `test_serve_shared_e2e.py:37 _create`, …) | 18 | 178 | `mcp-steps` (`McpSessions`, `result_of`, `refusal_of` exist) | **partly exists**. Add `tool_schemas()` and `read_resource()` to `McpSessions`; the scenario world already has both (`tests/usecases/conftest.py` `Agent.tool_list`, `Agent.read_resource`) |
+| fake clocks (`services/history/test_history_sync.py:58`, `test_asks.py:141`, `test_client_bridge.py:101`, `test_owner_daemon.py:147 MutClock`; the scenario `Clock` is a fifth) | 4 (+1) | 29 (+10) | `due-schedule.testing` (the package that computes due times; no clock package exists, and ADR 0047's amendment says the nearest package takes it) | missing. Count is 5 with the world's: past the rule of three |
 | `_StubLLM` (`services/jobs/test_profile_regen.py:32`) | 1 | 13 | `anyllm.testing` | missing; count 1, shelve when a second appears |
 | `_Counting` embedder (`services/search/test_embed_order_and_cache.py:27`) | 1 | 7 | `anyembed.testing`, beside `HashEmbedder` | missing; count 1 |
 | `FakeProc` (`test_owner_daemon.py:23`) | 1 | 25 | `any-proc.testing` | missing; count 1 |
@@ -112,10 +112,10 @@ in a2kay and count as (d).
 
 | fragment | helpers | lines | the Given that already says it |
 |---|---|---|---|
-| entities seeded through the verbs (`core/test_cursor.py:51 _setup`, `mcp/test_every_error_is_catalogued.py:34 c`, `routers/test_links_as_values.py:25 World` 68 L, `services/test_result_invariants.py:113 shared` 33 L, `services/jobs/test_match_evidence.py:29 _World` 32 L) | 54 | 501 | `a {type} "{title}" with id "{id}" and body:`, `an {type} "{title}" with:` (`tests/usecases/steps/world.py:44,56`) |
-| files written into the vault by hand (`routers/test_doctor.py:28 _vault`, `routers/test_entity_raw_attachments.py:378 _hand_edit`, `routers/test_doctor_content.py:24`) | 46 | 283 | `the owner puts the file "{path}" in the vault containing:` (16 uses in features) |
-| files staged for `attach` (`_drop` ×6, `routers/test_admin_verify_attachments.py:34 _vault`) | 17 | 173 | `a local file "{name}" containing:` (`world.py:62`) |
-| graph rows by hand (`services/test_graph_store.py:145,287`, `services/jobs/test_job_reads.py:40`) | 6 | 91 | none: these are store-level unit Givens. Keep as file fixtures, (d) in spirit |
+| entities seeded through the verbs (`core/test_cursor.py:51 _setup`, `mcp/test_every_error_is_catalogued.py:34 c`, `routers/writes/test_links_as_values.py:25 World` 68 L, `services/validation/test_result_invariants.py:113 shared` 33 L, `services/jobs/test_match_evidence.py:29 _World` 32 L) | 54 | 501 | `a {type} "{title}" with id "{id}" and body:`, `an {type} "{title}" with:` (`tests/usecases/steps/world.py:44,56`) |
+| files written into the vault by hand (`routers/admin/test_doctor.py:28 _vault`, `routers/entity/test_entity_raw_attachments.py:378 _hand_edit`, `routers/admin/test_doctor_content.py:24`) | 46 | 283 | `the owner puts the file "{path}" in the vault containing:` (16 uses in features) |
+| files staged for `attach` (`_drop` ×6, `routers/admin/test_admin_verify_attachments.py:34 _vault`) | 17 | 173 | `a local file "{name}" containing:` (`world.py:62`) |
+| graph rows by hand (`services/graph/test_graph_store.py:145,287`, `services/jobs/test_job_reads.py:40`) | 6 | 91 | none: these are store-level unit Givens. Keep as file fixtures, (d) in spirit |
 | other (`_reconcile`, `_attach`, `_full`) | 6 | 29 | — |
 
 **How composition works in pytest-bdd, and what it cannot do:**
@@ -234,7 +234,7 @@ matched the name. Those 32 tests belong to `update` (§3.5).
 | 2 | `EntityRouter.read` `routers/entity.py:177` | 60 | ~3 | **37** | 9 statements over `services/entity_view.py` (285 lines, **no direct test**); 37 tests read back after an update (18), create (11), delete (4); 19 test `entity_view` through the verb (`test_read_size.py` ×13) | ❌ none in `read`; `tests/services/test_entity_view.py` over `MemoryEntityStore`, which needs a `GraphReads` fake first | ~9 tests or tables; 12 deleted as scenario twins; 37 re-targeted | 0.5–1 d, low |
 | 3 | `GraphRouter.query` (`find`) `routers/graph.py:220` | 51 | 1 | 4 | a pass-through over `Retrieval.page` and `query_filter`, which have **no direct test** (`compile_where`, `Retrieval(` never appear in `tests/`) | split `resolve_scope(schemas, args, visibility)` out of `Retrieval.page` :152–171; `RowDecorator` for `_rows`/`_shown`/`_neighbours`/`_owners` (retrieval.py:399–530) | 22 (+4 re-targeted); 4 deleted as scenario twins | tables 0.5 d, decorator 1–2 d; medium (cursor fingerprint) |
 | 4 | `ValidationService.validate_entity` `services/validation.py:901` | 35 | most | 7 | the right facade over 8 private checks; tests are rows of single checks | ❌ none; a per-check registry would add test seams, not remove tests | 18 | 2 h, low |
-| 5 | `EntityRouter.update` `routers/entity.py:301` | 32 + 29 (+18 from `read`) | 27 | 3 of the `_version` 32 | at the 50-statement cap; 34 test collaborators through it (attach rules and LFS 14, link resolve and anchor 10, moves 5); ~15 are pure argument checks that each pay for a full vault | extract a pure `plan_update(...) -> UpdatePlan` into `core/update_plan.py` (from `_body_change`, `_patch_in`, `_refuse_sets_in_fields`, `_without_nulls`, `_refuse_line_break`) and `_move` (:379–382) | 61 → ~32 at the verb + 4 tables; attach rules move to `tests/services/test_attachment_rules.py`; 4 twins and 1 signature test deleted | 1.5–2 d, medium (error precedence) |
+| 5 | `EntityRouter.update` `routers/entity.py:301` | 32 + 29 (+18 from `read`) | 27 | 3 of the `_version` 32 | at the 50-statement cap; 34 test collaborators through it (attach rules and LFS 14, link resolve and anchor 10, moves 5); ~15 are pure argument checks that each pay for a full vault | extract a pure `plan_update(...) -> UpdatePlan` into `core/update_plan.py` (from `_body_change`, `_patch_in`, `_refuse_sets_in_fields`, `_without_nulls`, `_refuse_line_break`) and `_move` (:379–382) | 61 → ~32 at the verb + 4 tables; attach rules move to `tests/services/validation/test_attachment_rules.py`; 4 twins and 1 signature test deleted | 1.5–2 d, medium (error precedence) |
 | 6 | `OntologyStore.get` `services/ontology_store.py:153` | 31 | **1** | **30** | a one-line getter used as the assertion read after pack install (11), upsert→load round trip (8), comment preservation (2), load expansion (4) | ❌ none | 15 (pack content 11 → 2 tables with a module-scoped install; round trip 8 → 2) | 2 h, low |
 | 7 | `MetaRouter.intro` `routers/meta.py:70` | 28 | 4 | 2 | each section is already a `discovery` function; 7 tests repeat `tests/services/test_discovery_*` exactly, 2 repeat `get_oriented_in_an_unseen_vault` | replace the if-chain in `_manifest` (meta.py:92–113) with `SECTION_BUILDERS` | 4 at the verb; 9 → 7 move down to `discovery`; 7 deleted | 0.5 d, low |
 | 8 | `EntityRouter.attachment` `routers/entity.py:482` | 24 | 3 | 2 | copied across three files (bytes by name ×3, path escape ×2, `format=link` ×2); selection logic is the store's; `text_window` (`core/attachments.py:127`) is pure with no direct test | extract `_attachment_args(format_, lines)`; selection table in `test_attachment_rules.py` against both stores; `text_window` table | ~7 at the verb + 3 tables; 6 cross-file copies, 2 twins deleted | 0.5 d, low |
@@ -267,8 +267,8 @@ matched the name. Those 32 tests belong to `update` (§3.5).
 - **The `version` requirement is not the problem.** ~66 of ~79 update tests read the entity in Arrange only
   for its version; 14 copies of the lookup exist while `tests/_helpers.py latest` is imported by only 4 files.
   That is a fixture problem (§1.1), not a product one.
-- **Weak tests:** `routers/test_reads_never_gated.py:55` is named for a refusal and asserts a success;
-  `routers/test_entity_wire_mapping.py:90` and `routers/test_entity_router.py:201` test Python's own
+- **Weak tests:** `routers/entity/test_reads_never_gated.py:55` is named for a refusal and asserts a success;
+  `routers/entity/test_entity_wire_mapping.py:90` and `routers/entity/test_entity_router.py:201` test Python's own
   keyword `TypeError`, which the type checker already enforces.
 
 **Top 11 in sum:** 464 act-attributed tests (counting the 32 on `_version`); **176 of them (38%) are mis-attributed**; reading puts the

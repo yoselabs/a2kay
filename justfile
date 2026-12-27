@@ -80,20 +80,20 @@ build:
 install-owner:
     python3 tools/owner_install/owner_install.py install
 
-# The evals (`evals/`, ADR 0067): every check that needs real model weights, each one folder with a
+# The evals (`src/evals/`, ADR 0067): every check that needs real model weights, each one folder with a
 # `__main__`, run warm and compared with the baseline recorded beside it. `just eval` runs them all,
 # `just eval retrieval` one. Never part of `check`: they load real models (minutes, gigabytes).
 # Reports: `backend/.eval/<name>/`. The retrieval eval loads the embedding model (~1 min); the models eval
-# (`evals/models/`) pulls what the cache misses, then checks both models on their real weights.
+# (`src/evals/models/`) pulls what the cache misses, then checks both models on their real weights.
 [script]
 [working-directory('backend')]
 eval *names:
-    all=(); for d in evals/*/__main__.py; do d=${d%/__main__.py}; all+=("${d#evals/}"); done
+    all=(); for d in src/evals/*/__main__.py; do d=${d%/__main__.py}; all+=("${d#src/evals/}"); done
     # Words starting with "-" are flags for each eval (`just eval retrieval --floor`); the rest are eval names.
     picked=(); flags=(); for w in {{ names }}; do case "$w" in -*) flags+=("$w");; *) picked+=("$w");; esac; done
     [ "${#picked[@]}" -gt 0 ] || picked=("${all[@]}")
     for n in "${picked[@]}"; do
-        [ -f "evals/$n/__main__.py" ] || { echo "eval: no eval named $n (evals: ${all[*]})" >&2; exit 2; }
+        [ -f "src/evals/$n/__main__.py" ] || { echo "eval: no eval named $n (evals: ${all[*]})" >&2; exit 2; }
     done
     for n in "${picked[@]}"; do
         echo "--- eval $n" >&2
@@ -103,7 +103,7 @@ eval *names:
 # Filing eval (a2kay-wl94.20): cold agents file fictional call, 1:1 and dictation material into a
 # generated vault, one isolated folder per run. Subcommands: `vault` (template), `prepare` / `batch`
 # (run folders and the prompts), `measure` (the numbers table). A person or an orchestrating agent runs
-# the prompts; no model is called here and none of it is in `check`. See evals/filing/README.md.
+# the prompts; no model is called here and none of it is in `check`. See src/evals/filing/README.md.
 [working-directory('backend')]
 eval-filing *args:
     uv run python -m evals.filing {{ args }}

@@ -17,7 +17,7 @@ and nothing says how far the pass is.
   agents ran test suites and evals on it all through the measurement: **the 1-minute load average is
   recorded with every number and is rarely under 4.** A rate is only trusted when `cpu_util` (process CPU
   time / wall / threads) is 0.9 or more; runs under 0.6 are shown as the contended case, not discarded.
-- Chunks: the `--corpus long` generator (`evals/retrieval/longform.py`): 2,484 chunks of 600-1,100
+- Chunks: the `--corpus long` generator (`src/evals/retrieval/longform.py`): 2,484 chunks of 600-1,100
   characters, ~30% Cyrillic, with tables and lists; with the context header a chunk is 176-210 tokens on
   average (none over 512). The repo has no 20k-entity generator; for scale the long vault was copied 52
   times (19,658 files, 119,988 chunks; the copies sit outside any kind folder, so they are unplaced

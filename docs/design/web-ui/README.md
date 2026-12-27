@@ -39,7 +39,7 @@ A, B, C, the guardrails, the spikes and the council agree; D differs only where 
 - **Verbs only.** The UI never touches stores, services or files; an import-linter contract enforces it.
 - **Principal `ui`.** Every render enters one call context with principal `ui`, read-only for reads. Today an
   un-entered read is audited as `cli` (`resolve_call`), which is wrong (A §1, B I2, guardrails §2).
-- **The frozen twelve stay frozen** — `tests/test_mcp_surface_invariant.py` pins the 12 model-visible tools.
+- **The frozen twelve stay frozen** — `tests/mcp/test_mcp_surface_invariant.py` pins the 12 model-visible tools.
 - **Markdown:** server resolves wikilinks with any-markdown `replace_wikilinks` (same code-span rules as the
   indexer); markdown-it-py with `html: False`; `Markup` only in `markdown.py`.
 - **Python views use htpy, not Jinja2** — pyrefly sees view parameters (A §3, guardrails).

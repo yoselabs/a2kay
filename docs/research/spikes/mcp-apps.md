@@ -87,7 +87,7 @@ A fits read-only document views; B fits stateful views. They can be mixed per vi
 ## Implications for a2kay
 - `a2kay bridge` needs no change to carry `_meta.ui`, ui:// reads or app-only calls.
 - ctx.client_supports_extension is useless on the bridge route: either the bridge copies host extensions upstream, or tools never branch on it.
-- App-only tools are listed to hosts that ignore visibility (Claude Code CLI): harmless descriptions, and kept out of the frozen set in tests/test_mcp_surface_invariant.py.
+- App-only tools are listed to hosts that ignore visibility (Claude Code CLI): harmless descriptions, and kept out of the frozen set in tests/mcp/test_mcp_surface_invariant.py.
 
 ## Claude Desktop checklist
 Route 1, stdio direct:

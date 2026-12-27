@@ -81,27 +81,27 @@ Top remaining clusters (act target · members · merged form):
 | 1 | `services/addressing.py:34 resolve` (jobs firing through the spoke) | `test_profile_regen_e2e.py:54` (58L), `test_scheduler_e2e.py:53` (43L), `test_reactive_reconcile_e2e.py:48` (56L), `test_change_events_e2e.py:46` (40L) | one e2e parametrized over (trigger, expected overlay), or 3 of the 4 deleted as twins of `tests/usecases/jobs/` scenarios. jscpd also flags `change_events_e2e:17 ↔ scheduler_e2e:20` (20 lines) | −3 fn, ~−120 L |
 | 2 | `services/jobs/runner.py:141 run_job` | `test_runner.py:70,82`, `test_runner_args.py:72,85` | one table `(job_src, args, expect_status)`; the two files share a 3-statement setup prefix | −3 fn, ~−25 L |
 | 3 | `routers/entity.py:200 EntityRouter.create` (composition refusal) | `routers/test_composition_validation.py:217,231,253` | `parametrize(child_kind, expected_message)` | −2 fn |
-| 4 | `services/reconciler.py:142 reconcile` | `services/test_reconciler.py:79,157,171` | `parametrize(edit, expected_event)` | −2 fn |
-| 5 | `routers/admin.py:411 resync_link_names` | `routers/test_resync_link_names.py:30,54,64` | `parametrize(body_before, body_after)` | −2 fn |
-| 6 | `services/validation.py:901 validate_entity` | `services/test_field_type_validation.py:38,45,98`, `services/test_strength_enum.py:33` | one table `(field_spec, value, code)` across both files | −3 fn |
-| 7 | `routers/entity.py:482 attachment` | `routers/test_entity_raw_attachments.py:211,229,241,266`, `routers/test_entity_retrieval.py:127,136` | two tables: found-by-name, refused-reference | −4 fn |
-| 8 | `routers/graph.py:290 validate_vault` | `routers/test_type_mismatch.py:77,87,95,111`, `routers/test_composition_validation.py:173,186` | `parametrize(vault_shape, expected_finding)` | −3 fn |
+| 4 | `services/reconciler.py:142 reconcile` | `services/files/test_reconciler.py:79,157,171` | `parametrize(edit, expected_event)` | −2 fn |
+| 5 | `routers/admin.py:411 resync_link_names` | `routers/writes/test_resync_link_names.py:30,54,64` | `parametrize(body_before, body_after)` | −2 fn |
+| 6 | `services/validation.py:901 validate_entity` | `services/entity/test_field_type_validation.py:38,45,98`, `services/ontology/test_strength_enum.py:33` | one table `(field_spec, value, code)` across both files | −3 fn |
+| 7 | `routers/entity.py:482 attachment` | `routers/entity/test_entity_raw_attachments.py:211,229,241,266`, `routers/entity/test_entity_retrieval.py:127,136` | two tables: found-by-name, refused-reference | −4 fn |
+| 8 | `routers/graph.py:290 validate_vault` | `routers/entity/test_type_mismatch.py:77,87,95,111`, `routers/test_composition_validation.py:173,186` | `parametrize(vault_shape, expected_finding)` | −3 fn |
 
-Smaller pairs: `routers/test_admin_router.py:91/115` and `100/124` (AST-identical), `routers/test_entity_router.py:53/68`,
-`services/search/test_embed_order_and_cache.py:149/164`, `routers/test_entity_attachments.py:154/173`,
-`services/test_mention_clusters.py:108/124`, `core/test_schema_shape.py:21/28/39`. The full list is 31 groups.
+Smaller pairs: `routers/admin/test_admin_router.py:91/115` and `100/124` (AST-identical), `routers/entity/test_entity_router.py:53/68`,
+`services/search/test_embed_order_and_cache.py:149/164`, `routers/entity/test_entity_attachments.py:154/173`,
+`services/graph/test_mention_clusters.py:108/124`, `core/schema/test_schema_shape.py:21/28/39`. The full list is 31 groups.
 
 ### 1.2 Setup that should be fixtures
 
 | finding | count | where | fix |
 |---|---|---|---|
-| private `run()` = `asyncio.run` copies | **21** two-line copies of `tests/_helpers.py:27 run` (~42 lines plus 21 `import asyncio`) | `routers/test_admin_history.py:53`, `routers/test_admin_verify_attachments.py:26`, `routers/test_ui_needs.py:26`, `routers/test_wire_v2_scenarios.py:35`, `services/files/test_id_not_reused.py:24`, … | import the helper. Its docstring says "28 byte-identical private copies before it existed once", and 21 came back |
-| `def _setup(tmp_path)` | **36** files, 289 lines, 5 byte-identical | `routers/test_double_escaped_body.py:28`, `routers/test_entity_attachments.py:33`, `routers/test_entity_raw_attachments.py:38`, `routers/test_entity_retrieval.py:32`, `routers/test_type_persistence.py:29` | conftest fixture `entity_router` returning `(router, layout)`. `EntityRouter(` is built by hand **56** times, `build_vault(tmp_path)` is called **88** times |
-| `_drop(tmp_path, name, data)` | 5 identical | `routers/test_entity_attachments.py:41`, `test_entity_raw_attachments.py:46`, `test_entity_retrieval.py:40`, `test_projection_e2e.py:40`, `test_self_correcting_errors.py:39` | `tests/_helpers.py` |
+| private `run()` = `asyncio.run` copies | **21** two-line copies of `tests/_helpers.py:27 run` (~42 lines plus 21 `import asyncio`) | `routers/admin/test_admin_history.py:53`, `routers/admin/test_admin_verify_attachments.py:26`, `routers/discovery/test_ui_needs.py:26`, `routers/test_wire_v2_scenarios.py:35`, `services/files/test_id_not_reused.py:24`, … | import the helper. Its docstring says "28 byte-identical private copies before it existed once", and 21 came back |
+| `def _setup(tmp_path)` | **36** files, 289 lines, 5 byte-identical | `routers/writes/test_double_escaped_body.py:28`, `routers/entity/test_entity_attachments.py:33`, `routers/entity/test_entity_raw_attachments.py:38`, `routers/entity/test_entity_retrieval.py:32`, `routers/entity/test_type_persistence.py:29` | conftest fixture `entity_router` returning `(router, layout)`. `EntityRouter(` is built by hand **56** times, `build_vault(tmp_path)` is called **88** times |
+| `_drop(tmp_path, name, data)` | 5 identical | `routers/entity/test_entity_attachments.py:41`, `test_entity_raw_attachments.py:46`, `test_entity_retrieval.py:40`, `test_projection_e2e.py:40`, `test_self_correcting_errors.py:39` | `tests/_helpers.py` |
 | one-line fixtures `c`, `_git`, `components`, `_layout`, `_version`, `_trust`, `_refs` | 11 + 9 + 7 + 5 + 5 + 4 + 3 identical | `services/search/test_find_*.py`, `services/test_history*.py`, `services/jobs/test_runner*.py`/`test_spawner*.py` | `conftest.py` per folder |
 | same-named helpers in ≥ 3 files | 37 names | `_schemas` (12 files, 107 L), `_vault` (13, 106 L), `_components` (10, 62 L), `_router` (9, 68 L) | one fixture per name, where the bodies agree |
 | cross-file, identical helper bodies | 38 clusters, 96 copies, **~320 lines** (530 if each `run` copy is sized as the 12-line original with its docstring; the copies are 2 lines) | — | the lines that can go for sure |
-| 3+ shared leading statements in one file | 13 groups, ~125 statement lines | `routers/test_entity_raw_attachments.py` (6 tests × 3 statements), `services/search/test_search_index.py` (5 × 4) | file fixture |
+| 3+ shared leading statements in one file | 13 groups, ~125 statement lines | `routers/entity/test_entity_raw_attachments.py` (6 tests × 3 statements), `services/search/test_search_index.py` (5 × 4) | file fixture |
 
 `pytest_generate_tests` and indirect parametrization: no case found. Nothing in the suite generates
 parameters from data the test does not already hold. ❌, no use.
@@ -166,9 +166,9 @@ scenarios (every non-baseline function they reach is also reached by a scenario)
 functions have exactly one test.
 
 - **Redundancy candidates:** 593 unit tests call a router, app or entrypoint function that a scenario
-  also reaches. Top files: `routers/test_links_as_values.py` (29), `routers/test_meta_router.py` (20),
-  `routers/test_entity_raw_attachments.py` (18), `routers/test_wire_v2_scenarios.py` (17),
-  `routers/test_entity_router.py` (17). Coverage only nominates them. Mutation decides (§5, item 1).
+  also reaches. Top files: `routers/writes/test_links_as_values.py` (29), `routers/discovery/test_meta_router.py` (20),
+  `routers/entity/test_entity_raw_attachments.py` (18), `routers/test_wire_v2_scenarios.py` (17),
+  `routers/entity/test_entity_router.py` (17). Coverage only nominates them. Mutation decides (§5, item 1).
 - **Gaps, the opposite finding:** no scenario in the context run reaches `OntologyStore.get` (31 tests),
   `SearchRouter.search` (12) or `OntologyRouter.register`/`describe`. Those unit tests are not redundant.
   The ontology verbs may have no use case. That is an inference from a run without `model`/`macos`/`slow`,

@@ -1,6 +1,6 @@
 """a2kay's reranker on onnxruntime (services/search/rerank.py), without its weights.
 
-What the model ranks needs the real weights: that check is the `models` eval (`evals/models/`,
+What the model ranks needs the real weights: that check is the `models` eval (`src/evals/models/`,
 `just eval models`). The suite's `rerank.score` and `rerank.load` are fakes (`tests/conftest.py`);
 these drive `LocalReranker` itself.
 """

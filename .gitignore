@@ -31,7 +31,7 @@ scratchpad/
 .fixtures/
 .pyrefly_cache/
 
-# `just eval` output (`.eval/<name>/`); the baseline worth keeping is `evals/<name>/baseline.*`.
+# `just eval` output (`.eval/<name>/`); the baseline worth keeping is `src/evals/<name>/baseline.*`.
 .eval/
 
 # Agent worktrees: one per agent, never committed (blueprint agents.worktrees)
