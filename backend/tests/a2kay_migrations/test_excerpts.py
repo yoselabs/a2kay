@@ -17,7 +17,7 @@ from a2kay_migrations.excerpts import migrate_excerpts
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _NOTE = "Observations/2026/10/robin-gauge-3.md"
 

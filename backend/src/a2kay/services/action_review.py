@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from a2kay.core.action_items import ActionItem, ReviewDecision, parse_section
+from a2kay.core.calls.action_items import ActionItem, ReviewDecision, parse_section
 from a2kay.core.link import Link, parse_link
-from a2kay.core.sections import section
 from a2kay.core.sensitivity import require_visible
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.vault.sections import section
 from a2kay.services.action_source import action_origin
 from a2kay.services.entity.view import entity_level
 

@@ -19,7 +19,7 @@ path in core, so the answer cannot be a lenient reader: it has to be a refusal.
 
 ## Decision
 
-1. **One integer, owned by core.** `VAULT_FORMAT` in `a2kay.core.vault_format` is the on-disk shape this a2kay reads and
+1. **One integer, owned by core.** `VAULT_FORMAT` in `a2kay.core.vault.vault_format` is the on-disk shape this a2kay reads and
    writes. Format 1 is ADR 0050's. Bump it in the same change as any migration step that changes the shape (a kind's id, a
    folder, a file name, a field's type); a change that leaves old vaults readable does not bump it.
 2. **The vault records it** in `.a2kay/vault-format.yml` (`format: N`), a file of its own: the shipped-kind ledger maps

@@ -3,7 +3,7 @@
 :class:`~a2kay.core.schema.EntityType` mixes two questions that read alike and change
 for different reasons: what a type IS (fields, relations, body policy, composition) and
 where its entities GO. The second one had no name, so it travelled as a bare
-``file_pattern`` string plus whoever happened to import ``core.file_pattern`` — fifteen
+``file_pattern`` string plus whoever happened to import ``core.files.file_pattern`` — fifteen
 call sites in eight modules, each pairing the string with the module by hand::
 
     fp.resolve(schema.file_pattern, args)
@@ -34,7 +34,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-from a2kay.core import file_pattern as fp
+from a2kay.core.files import file_pattern as fp
 
 # A type's file shape (D7 / shape-and-convert): a ``leaf`` is a flat file whose
 # basename carries the node id/slug; a ``container`` is a per-node folder holding

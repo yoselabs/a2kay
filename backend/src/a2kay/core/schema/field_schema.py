@@ -29,8 +29,8 @@ from typing import TYPE_CHECKING
 from jsonschema import FormatChecker
 from partial_time import interval
 
-from a2kay.core.field_types import parse as parse_field_type
-from a2kay.core.field_types import type_token_error
+from a2kay.core.schema.field_types import parse as parse_field_type
+from a2kay.core.schema.field_types import type_token_error
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -50,7 +50,7 @@ _TYPE_MAP: dict[str, dict[str, object]] = {
 
 # The plain tokens the table above covers, plus the two nested ones. Links, inline kinds
 # and ordered enums are a grammar rather than a set (ADR 0038): see
-# :mod:`a2kay.core.field_types`, which the meta-schema asks through `type_token_error`.
+# :mod:`a2kay.core.schema.field_types`, which the meta-schema asks through `type_token_error`.
 ALLOWED_TYPE_TOKENS: frozenset[str] = frozenset(_TYPE_MAP) | frozenset({"object", "list[object]"})
 
 # A single shared checker carrying our own ``kay-time`` format: what the read side reads as

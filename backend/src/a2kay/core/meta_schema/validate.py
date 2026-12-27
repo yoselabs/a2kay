@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING, cast
 
 from jsonschema import Draft202012Validator
 
-from a2kay.core import file_pattern as fp
 from a2kay.core.entity import SERVER_OWNED
-from a2kay.core.field_types import parse as parse_field_type
-from a2kay.core.field_types import type_token_error
+from a2kay.core.files import file_pattern as fp
 from a2kay.core.schema import WARN_MISSING
+from a2kay.core.schema.field_types import parse as parse_field_type
+from a2kay.core.schema.field_types import type_token_error
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

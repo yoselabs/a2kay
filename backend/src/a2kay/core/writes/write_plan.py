@@ -11,12 +11,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core.coerce import str_seq
 from a2kay.core.entity import format_timestamp
-from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.schema import effective_fields
+from a2kay.core.schema.coerce import str_seq
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import resolution_key
+from a2kay.core.writes.field_patch import member_label, same_member
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

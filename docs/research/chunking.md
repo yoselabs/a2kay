@@ -63,7 +63,7 @@ re-split adds about 10% of qmd's chunks.
 
 Code (HEAD `208a5ca`):
 
-- `chunk.py#L20-L22`: split on `^#{1,6}\s`. This regex does not skip fenced code; `core/sections.py`
+- `chunk.py#L20-L22`: split on `^#{1,6}\s`. This regex does not skip fenced code; `core/vault/sections.py`
   does. Each section is then windowed separately at `CHUNK_CHARS = 1100`, overlap 150.
 - `chunk.py#L54-L56`: a window ends at a fixed offset (`segment[start:end]`), with no break search.
 - `index.py#L446-L482`: per file, the body chunks, then one row per inline item, then one **identity

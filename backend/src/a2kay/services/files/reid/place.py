@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core import frontmatter_io
-from a2kay.core.attachments import attachments_dir
-from a2kay.core.file_pattern import PatternError
+from a2kay.core.files import frontmatter_io
+from a2kay.core.files.file_pattern import PatternError
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.vault.attachments import attachments_dir
 from a2kay.services.files.placement import EntityPlacement
 from a2kay.vaultfiles.identity import identify
 

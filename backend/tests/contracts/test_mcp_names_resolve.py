@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.routes import mcp_call
 from a2kay.core.typed_errors import A2KayError
+from a2kay.core.vault.routes import mcp_call
 from a2kay.services.discovery.sections import connect_pitch
 from tests._helpers import as_map, as_str
 from tests.contracts._surface import components, tool_list

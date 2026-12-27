@@ -10,9 +10,9 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from a2kay.core import frontmatter_io
-from a2kay.core.document import Document
-from a2kay.core.layout import VaultLayout
+from a2kay.core.files import frontmatter_io
+from a2kay.core.files.document import Document
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore

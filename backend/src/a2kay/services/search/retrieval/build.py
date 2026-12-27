@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from async_scope import to_thread_joined
 
 if TYPE_CHECKING:
-    from a2kay.core.write_guard import WriteGuard
+    from a2kay.core.writes.write_guard import WriteGuard
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
 

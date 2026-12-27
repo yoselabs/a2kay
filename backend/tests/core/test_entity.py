@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from a2kay.core.document import Document
 from a2kay.core.entity import SERVER_OWNED, AttachmentEntry, AttachmentProjection, Entity, Meta, attachment_entries, parse_timestamp
+from a2kay.core.files.document import Document
 from a2kay.core.uri import EntityURI
 from a2kay.core.version import compute_version, version_of
 

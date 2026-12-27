@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.core.fingerprint import create_fingerprint
+from a2kay.core.vault.fingerprint import create_fingerprint
 
 
 def _fp(

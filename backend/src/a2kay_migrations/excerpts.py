@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _FRONT = re.compile(r"\A(---[ \t]*\r?\n)(.*?)(\r?\n---)", re.DOTALL)
 _RETIRED = re.compile(r"^(no_excerpt:[ \t]*)(['\"]?)translated\2[ \t]*$", re.MULTILINE)

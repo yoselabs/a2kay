@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from a2kay.core.leases import LeaseRegistry
+from a2kay.core.writes.leases import LeaseRegistry
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER, LeaseTokenMiddleware
 
 if TYPE_CHECKING:

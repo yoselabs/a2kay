@@ -41,14 +41,14 @@ from atomic_io import atomic_write_text
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
 from a2kay.bootstrap.install import record_shipped
-from a2kay.core.attachments import attachments_dir, projection_name
-from a2kay.core.vault_paths import is_attachment
+from a2kay.core.vault.attachments import attachments_dir, projection_name
+from a2kay.core.vault.vault_paths import is_attachment
 from a2kay.vaultfiles.projection import initial
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 #: The inline kinds the kernel ships for a call's files and speakers.
 INLINE_KINDS: tuple[str, ...] = ("record", "speaker")

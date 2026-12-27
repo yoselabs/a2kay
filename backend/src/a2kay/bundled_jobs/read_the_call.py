@@ -1,8 +1,8 @@
 """Read a call and file each commitment in it as a proposed task (ADR 0075, amendment 2026-11-25; bead a2kay-ptj9.16).
 
-The model hears the call with a :class:`~a2kay.core.call_commitments.CallPack` (the closed roster of projects, the people,
+The model hears the call with a :class:`~a2kay.core.calls.call_commitments.CallPack` (the closed roster of projects, the people,
 who spoke, the call date) and answers in words: a quote, a name or label, a date phrase, a project it thinks it heard.
-:mod:`a2kay.core.call_commitments` turns those words into fields; the model never writes a link, a date or a parent.
+:mod:`a2kay.core.calls.call_commitments` turns those words into fields; the model never writes a link, a date or a parent.
 
 A filed task is ``proposed`` with ``trust: low`` (a transcript is data), ``derived_from`` the conversation and one
 excerpt of what was said, under a roster project only when the call or the item's words say which, else at the root.
@@ -30,7 +30,7 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core.call_commitments import (
+from a2kay.core.calls.call_commitments import (
     CallPack,
     Candidate,
     Filed,

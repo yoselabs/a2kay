@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core import frontmatter_io
 from a2kay.core import version as version_
 from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.events import ChangeEventBus
+from a2kay.core.files import frontmatter_io
 from a2kay.core.typed_errors import VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService

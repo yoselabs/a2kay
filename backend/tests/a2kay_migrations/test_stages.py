@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _README = "Projects/harbor/README.md"
 _STAGE_1 = "Projects/harbor/stages/0001-survey.md"

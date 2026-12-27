@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from a2kay.app import init_vault
-from a2kay.core import constitution
-from a2kay.core.layout import CONSTITUTION_STUB
+from a2kay.core.vault import constitution
+from a2kay.core.vault.layout import CONSTITUTION_STUB
 from a2kay_migrations.constitution import shipped_versions, strip_kernel_rules
 from a2kay_migrations.migrate import migrate_vault, plan_migration
 

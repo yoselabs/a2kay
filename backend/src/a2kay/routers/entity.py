@@ -29,8 +29,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, cast, overload
 from lean_wire import is_empty
 from pydantic import Field
 
-from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_media, projection_name, text_window
-from a2kay.core.call_context import base_visibility, current_call
+from a2kay.core.calls.call_context import base_visibility, current_call
 from a2kay.core.entity import AttachmentProjection
 from a2kay.core.lean_reply import wire_json
 from a2kay.core.sensitivity import require_visible
@@ -39,6 +38,7 @@ from a2kay.core.typed_errors import (
     InvalidArgumentError,
     ReplyTooLargeError,
 )
+from a2kay.core.vault.attachments import WIRE_BYTES_LIMIT, is_text_media, projection_name, text_window
 from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch, read_batch
 from a2kay.routers._entity_helpers import reject_double_escaped
@@ -73,7 +73,7 @@ if TYPE_CHECKING:
     from a2kay.core.events import ChangeEventBus
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.uri import EntityURI
-    from a2kay.core.write_scope import WriteScope
+    from a2kay.core.writes.write_scope import WriteScope
     from a2kay.services.entity.store import AttachmentRef, EntityStore
     from a2kay.services.graph.store import GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
@@ -277,7 +277,7 @@ class EntityRouter(EntitySplits):
         trigger bus, or a regen job could re-fire on its own output). Still ``@audited``
         and inside the store's write scope (single-writer).
         """
-        from a2kay.core import vault_paths  # noqa: PLC0415 — the overlay suffix only this spoke verb names
+        from a2kay.core.vault import vault_paths  # noqa: PLC0415 — the overlay suffix only this spoke verb names
 
         reject_double_escaped(body)
         address = self._address(ref, base_visibility(current_call()))

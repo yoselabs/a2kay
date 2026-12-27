@@ -23,8 +23,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph.store import GraphStore
 

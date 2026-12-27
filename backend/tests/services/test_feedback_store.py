@@ -10,8 +10,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from a2kay.core import frontmatter_io
-from a2kay.core.layout import VaultLayout
+from a2kay.core.files import frontmatter_io
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.services.audit.feedback_store import FeedbackStore
 from a2kay.services.audit.store import AuditEntry, AuditStore
 

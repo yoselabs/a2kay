@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from a2kay.core import constitution as constitution_svc
 from a2kay.core.plugin_groups import PluginMetadata
-from a2kay.core.routes import cli_call, mcp_call
 from a2kay.core.schema import children_of, require_type
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
+from a2kay.core.vault import constitution as constitution_svc
+from a2kay.core.vault.routes import cli_call, mcp_call
 from a2kay.services.discovery.catalog import DiscoveryCatalog
 from a2kay.services.discovery.sections.kind_rules import (
     ATTACH_RULE,
@@ -34,8 +34,8 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from a2kay.core.constitution import Constitution
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.constitution import Constitution
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.ontology_store import OntologyStore
 
 

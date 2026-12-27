@@ -30,9 +30,9 @@ from pathlib import Path
 from atomic_io import atomic_write_text
 from managed_region import replace_region
 
-from a2kay.core.attachments import TEXT_EXTENSIONS
-from a2kay.core.config_home import default_config_root, default_vault_root
-from a2kay.core.vault_config import config_path
+from a2kay.core.vault.attachments import TEXT_EXTENSIONS
+from a2kay.core.vault.config_home import default_config_root, default_vault_root
+from a2kay.core.vault.vault_config import config_path
 
 # What a2kay keeps out of history: derived and machine-local artifacts, a crashed atomic
 # write's temp file and conflict copies (server-owned-history D5, D25).
@@ -148,7 +148,7 @@ class VaultLayout:
 
     @property
     def config_path(self) -> Path:
-        """The vault's own settings (:mod:`a2kay.core.vault_config`)."""
+        """The vault's own settings (:mod:`a2kay.core.vault.vault_config`)."""
         return config_path(self.vault_root)
 
     @property

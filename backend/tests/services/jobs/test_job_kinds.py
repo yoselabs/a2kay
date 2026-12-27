@@ -20,7 +20,7 @@ from tests.services.jobs.test_scheduler import _T0, _change, _layout, _StubSpawn
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 def _job(layout: VaultLayout, name: str, **meta: object) -> None:

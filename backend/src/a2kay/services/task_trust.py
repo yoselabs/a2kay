@@ -10,13 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.call_context import CLI_PRINCIPAL, is_job
+from a2kay.core.calls.call_context import CLI_PRINCIPAL, is_job
 from a2kay.core.typed_errors import TrustRaiseError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from a2kay.core.call_context import Call
+    from a2kay.core.calls.call_context import Call
 
 KIND = "task"
 PROPOSED = "proposed"

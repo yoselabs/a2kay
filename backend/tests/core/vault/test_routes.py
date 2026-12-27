@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.core.routes import cli_call, mcp_call
 from a2kay.core.schema import RouteSpec
+from a2kay.core.vault.routes import cli_call, mcp_call
 
 _LATEST = RouteSpec(ask="The latest decisions", verb="find", args={"type": "decision", "order": "-when", "limit": 5, "rows": "compact"})
 _LIVE = RouteSpec(ask="Decisions in force", verb="find", args={"type": "decision", "where": {"status": "@live"}, "order": "-when"})

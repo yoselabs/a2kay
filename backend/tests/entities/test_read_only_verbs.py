@@ -8,7 +8,7 @@ import pytest
 from git_porcelain.testing import git as _git
 
 from a2kay.core.typed_errors import InternalError
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit.middleware import AuditEmitter, audited
 from a2kay.services.audit.store import AuditStore

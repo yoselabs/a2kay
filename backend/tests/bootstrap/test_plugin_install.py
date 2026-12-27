@@ -12,9 +12,9 @@ from a2kay.bootstrap.install import (
     plugin_kinds,
     resolve_plugin_chain,
 )
-from a2kay.core.field_types import type_family
-from a2kay.core.layout import VaultLayout
 from a2kay.core.schema import field_type_clashes
+from a2kay.core.schema.field_types import type_family
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.services.ontology_store import OntologyStore
 from tests._vault import install_plugin
 

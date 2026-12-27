@@ -19,8 +19,8 @@ from verb_cli.lenient import lenient_kwargs_of, rewrite
 
 from a2kay.cli.flags import LENIENT
 from a2kay.cli.render import print_server_result
-from a2kay.core.layout import VaultLayout
 from a2kay.core.ports import CALL_TIMEOUT_SECONDS
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version
 from a2kay.verb_surface import table as verb_table
 

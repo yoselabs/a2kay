@@ -29,7 +29,7 @@ vault layout stay), and a supervised one-time vault migration is permitted.
 
 | constraint | evidence | what it rules out |
 |---|---|---|
-| Reads must be total | `core/coerce.py:9-11` — one job file with `timeout_seconds: "5m"` made every job in its directory undiscoverable | a raising parser at the read edge |
+| Reads must be total | `core/schema/coerce.py:9-11` — one job file with `timeout_seconds: "5m"` made every job in its directory undiscoverable | a raising parser at the read edge |
 | The DuckDB index-churn FATAL is uncatchable and poisons the connection | three recorded sightings: `graph_indexer.py:281-288`, `graph_store_schema.py:163-170`, `:198-206` | delete-then-reinsert per write; secondary indexes on churned columns |
 | Cold start must fit the MCP 30 s handshake | `app.py:149-157` — full re-derivation broke it past ~250 entities | "just rebuild the sidecar" as an invalidation strategy |
 | Entity types are user data, known at runtime | `ontology.register` writes a `.yml` and the live server must serve it | exhaustive `match` / closed unions over entity types |
@@ -212,7 +212,7 @@ Reading the tracker and the ADRs changed the plan more than any design did.
   edge, because `target_name_text` is NULL and SQL treats NULLs as distinct in a UNIQUE
   constraint. It is latent only because `index_vault` deletes edges before re-emitting. Any
   change that stops deleting makes it live.
-- **`a2kay-vli` queues `core/coerce.py` for promotion into `lean-wire`**, so any design that
+- **`a2kay-vli` queues `core/schema/coerce.py` for promotion into `lean-wire`**, so any design that
   deletes it contradicts the ledger.
 - **`yaml_merge.merge_into` needs a complete payload.** Verified: passing a patch returns a
   document containing only the patch. Used correctly it preserves leading comments, per-key

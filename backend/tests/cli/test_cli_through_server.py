@@ -23,8 +23,8 @@ from fastmcp.client.transports import StreamableHttpTransport
 from mcp.types import Implementation
 
 from a2kay.cli import fast, verbs
-from a2kay.core.layout import VaultLayout
-from a2kay.core.owner_lock import OwnerLock
+from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.vault.owner_lock import OwnerLock
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.services.search import embed
 from a2kay.transport import cli_endpoint

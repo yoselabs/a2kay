@@ -36,12 +36,12 @@ from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
-from a2kay.core.vault_paths import is_attachment
+from a2kay.core.vault.vault_paths import is_attachment
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 KIND = "observation"
 #: The old ``nature`` values (a force) and the method each one was got by.

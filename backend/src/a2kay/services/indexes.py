@@ -36,7 +36,7 @@ from sqlite_sidecar import is_corruption
 
 from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import DerivedStoreDamagedError
-from a2kay.core.vault_paths import is_indexable
+from a2kay.core.vault.vault_paths import is_indexable
 from a2kay.services.derived_store import mark_for_rebuild
 from a2kay.services.graph.indexer import IndexStats, finish_full_walk, index_vault
 from a2kay.vaultfiles.walk import VaultReader, iter_indexable
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator, Mapping, Sequence
 
     from a2kay.core.schema import EntityType
-    from a2kay.core.write_guard import WriteGuard
+    from a2kay.core.writes.write_guard import WriteGuard
     from a2kay.services.graph.store import GraphStore
 
 

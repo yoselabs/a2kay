@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from a2kay.app import Components
     from a2kay.core.events import ChangeEvent
-    from a2kay.core.write_scope import WriteScope
+    from a2kay.core.writes.write_scope import WriteScope
     from a2kay.wire.models import ReconcileResult
 
 

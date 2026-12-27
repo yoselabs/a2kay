@@ -42,7 +42,7 @@ def test_status_reads_the_vault_named_by_vault_not_the_current_folder(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """a2kay-6x01.31: `status --vault X` from another folder reports X's format, with the flag either side of the verb."""
-    from a2kay.core.vault_format import VAULT_FORMAT  # noqa: PLC0415
+    from a2kay.core.vault.vault_format import VAULT_FORMAT  # noqa: PLC0415
     from tests._cli import run_cli  # noqa: PLC0415
 
     _isolate(monkeypatch, tmp_path)

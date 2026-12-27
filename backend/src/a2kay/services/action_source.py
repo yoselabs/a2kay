@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.action_items import parse_section
+from a2kay.core.calls.action_items import parse_section
 from a2kay.core.link import Link
-from a2kay.core.sections import section
+from a2kay.core.vault.sections import section
 
 if TYPE_CHECKING:
     from collections.abc import Callable

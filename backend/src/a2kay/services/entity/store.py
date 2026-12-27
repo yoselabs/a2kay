@@ -248,7 +248,7 @@ class EntityStore(Protocol):
         anchored: Mapping[str, object] = {},
         dry_run: bool = False,
     ) -> SaveOutcome:
-        """Patch an entity's fields and body (``dry_run``: check, store nothing), as :func:`a2kay.core.field_patch.apply_patch` says.
+        """Patch an entity's fields and body (``dry_run``: check, store nothing), as :func:`a2kay.core.writes.field_patch.apply_patch` says.
 
         ``anchored`` holds link fields the caller did not send, re-written in anchored form
         (links-as-values D7a). They are written only when ``fields``/``add``/``remove``/``body``

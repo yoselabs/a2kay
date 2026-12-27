@@ -34,11 +34,11 @@ from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
 
 from a2kay.bootstrap.install import kind_digest, read_ledger, shipped_ontology
-from a2kay.core.vault_config import config_path
-from a2kay.core.vault_paths import is_attachment
+from a2kay.core.vault.vault_config import config_path
+from a2kay.core.vault.vault_paths import is_attachment
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _YAML = round_trip_yaml()
 _FRONT = re.compile(r"\A(---[ \t]*\r?\n)(.*?)(\r?\n---)", re.DOTALL)

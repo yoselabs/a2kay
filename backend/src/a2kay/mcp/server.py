@@ -22,10 +22,10 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from lean_wire import is_empty
 from mcp.types import TextContent
 
-from a2kay.core.call_context import trace_of, via_cli_endpoint
+from a2kay.core.calls.call_context import trace_of, via_cli_endpoint
 from a2kay.core.lean_reply import lean, wire_json
-from a2kay.core.read_only import read_only
 from a2kay.core.typed_errors import A2KayError, UnknownArgumentError
+from a2kay.core.writes.read_only import read_only
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit.middleware import bridged_session
 from a2kay.services.history.migration_notice import take as take_migration_notice

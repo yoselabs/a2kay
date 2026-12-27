@@ -10,12 +10,12 @@ from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from a2kay.core.vault_config import config_path
+from a2kay.core.vault.vault_config import config_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay_migrations.tally import Tally
 
 from a2kay_migrations.entity_files import FRONT, entity_files

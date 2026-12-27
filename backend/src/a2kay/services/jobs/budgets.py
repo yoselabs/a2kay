@@ -16,7 +16,7 @@ from a2kay.services.llm.budget import ModelAttempts, daily_limit
 from a2kay.wire.models import ModelBudgetSummary, SchemaFindingRow
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 @dataclass(frozen=True)

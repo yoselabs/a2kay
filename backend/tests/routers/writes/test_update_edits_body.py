@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 import pytest
 from fastmcp import Client
 
-from a2kay.core.body_edits import apply_edits
 from a2kay.core.typed_errors import InvalidArgumentError, VersionConflictError
+from a2kay.core.writes.body_edits import apply_edits
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
 from a2kay.wire.models import BodyEdit

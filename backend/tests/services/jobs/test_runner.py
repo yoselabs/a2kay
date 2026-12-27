@@ -18,7 +18,7 @@ from tests._vault import init_plugin_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 def _layout(tmp_path: Path, plugin: str | None = None) -> VaultLayout:

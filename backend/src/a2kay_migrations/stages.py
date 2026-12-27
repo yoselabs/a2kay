@@ -22,7 +22,7 @@ from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from a2kay.core.slug import word_slugify
+from a2kay.core.vault.slug import word_slugify
 from a2kay_migrations.kind_rename import listed, notes, read
 from a2kay_migrations.questions import Question
 
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay_migrations.questions import Inquiry
 
 _FRONT = re.compile(r"\A(---[ \t]*\r?\n)(.*?)(\r?\n---)", re.DOTALL)

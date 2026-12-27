@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.layout import VaultLayout
 from a2kay.core.schema import EntityType, IdSpec
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.services.graph.indexer import index_vault
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore

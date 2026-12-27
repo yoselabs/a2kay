@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core.call_attribution import Known
-from a2kay.core.call_attribution import name_keys as call_name_keys
-from a2kay.core.call_evidence import Turn, parse_turns, score
+from a2kay.core.calls.call_attribution import Known
+from a2kay.core.calls.call_attribution import name_keys as call_name_keys
+from a2kay.core.calls.call_evidence import Turn, parse_turns, score
 from a2kay.services.content_checks.names import aliases_of, link_anchors, short_ref
 from a2kay.services.findings import Finding
 

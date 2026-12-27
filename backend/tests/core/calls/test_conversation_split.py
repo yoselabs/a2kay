@@ -1,10 +1,10 @@
-"""``core/conversation_split.py``: cut a recorder transcript at times, re-time the later parts."""
+"""``core/calls/conversation_split.py``: cut a recorder transcript at times, re-time the later parts."""
 
 from __future__ import annotations
 
 import pytest
 
-from a2kay.core import conversation_split as split
+from a2kay.core.calls import conversation_split as split
 from a2kay.core.typed_errors import InvalidArgumentError
 
 _TEXT = "---\nkind: call\n---\n[00:04] me: Hello.\n  and more\n[58:32] others: A second call.\n[1:02:00] me: Bye.\n"

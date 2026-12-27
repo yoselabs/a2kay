@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.schema import FieldSpec
+from a2kay.core.schema.field_types import parse as parse_field_type
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

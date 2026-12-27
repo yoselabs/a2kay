@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import init_vault
-from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
+from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay_migrations.migrate import migrate_vault
 from a2kay_migrations.task_sources import migrate_task_sources
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _CALL = "Conversations/2026/10/2026-10-13_17-31-22Z.md"
 _TASK = "Tasks/1-send-the-gauge-report.md"

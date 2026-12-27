@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from a2kay.core.constitution import KERNEL_PLUGIN
+from a2kay.core.vault.constitution import KERNEL_PLUGIN
 
 if TYPE_CHECKING:
     from collections.abc import Collection

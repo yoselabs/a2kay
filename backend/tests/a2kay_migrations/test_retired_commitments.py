@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.app import init_vault
-from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
+from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay_migrations.migrate import migrate_vault
 from a2kay_migrations.retired_commitments import migrate_retired_commitments
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "usecases" / "fixtures" / "kinds_at_format_14"
 _CALL = "Conversations/2026/10/2026-10-13_17-31-22Z.md"

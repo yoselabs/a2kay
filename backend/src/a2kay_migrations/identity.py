@@ -28,14 +28,14 @@ from atomic_io import atomic_write_text
 from path_pattern import parse, placeholders, resolve, reverse_match
 from ruamel.yaml.comments import CommentedMap
 
-from a2kay.core.attachments import attachments_dir
-from a2kay.core.vault_paths import is_attachment
+from a2kay.core.vault.attachments import attachments_dir
+from a2kay.core.vault.vault_paths import is_attachment
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _YAML = round_trip_yaml()
 

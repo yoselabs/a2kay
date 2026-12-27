@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.sensitivity import FULL
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -19,7 +19,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph.store import GraphStore
 

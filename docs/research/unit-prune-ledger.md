@@ -52,8 +52,8 @@ also counts collection and imports.
 | c3 unknown type | `ontology_store.py`, `mcp/resources.py`, `files/placement.py`, `query_filter.py`, `routers/meta.py`, `discovery.py` | 161 | 89 | 87, then 89 with 1 kept (c3f) |
 | c3b unknown type at the create call sites | `routers/_entity_helpers.py`, `files/store.py` | 42 | 12 | 12 |
 | c4 ambiguous name | `addressing.py`, `graph_store.py`, `validation.py`, `routers/_entity_helpers.py` | 848 | 500 | 496, then 500 with 1 kept (c4f) |
-| c5 slug-named kind | `files/store.py`, `files/placement.py`, `core/slug.py`, `routers/entity.py` | 473 | 304 | 300, then 304 with 1 kept (c5f) |
-| c6 enum | `validation.py`, `core/field_types.py` | 409 | 201 | 201 |
+| c5 slug-named kind | `files/store.py`, `files/placement.py`, `core/vault/slug.py`, `routers/entity.py` | 473 | 304 | 300, then 304 with 1 kept (c5f) |
+| c6 enum | `validation.py`, `core/schema/field_types.py` | 409 | 201 | 201 |
 | c7 graph parent/backlinks/contains | `routers/graph.py`, `graph_store.py` | 713 | 463 | 463 |
 | c8 folder id wins | `files/identity.py`, `graph_indexer.py` | 372 | 168 | 168 |
 | w2 tests twinned by a scenario | `routers/entity.py`, `files/store.py`, `validation.py`, `files/placement.py` | 1067 | 623 | 617, then 623 with 1 kept (w2f) |
@@ -255,7 +255,7 @@ mutmut's clean run under load once and passed alone).
 | cluster | mutated modules | mutants | K | K killed by kept, after deleting |
 |---|---|---|---|---|
 | i0 find matrix | `routers/graph.py`, `retrieval.py`, `query_filter.py`, `core/cursor.py`, `graph_store.py`, `search/index.py`, `search/query.py`, `core/sensitivity.py` | 3228 | 1888 | 1869 by the 20 rows alone; all 1888 with the kept selection |
-| ix index | the above (no `sensitivity`) plus `routers/search.py`, `routers/entity.py`, `entity_view.py`, `core/sections.py`, `addressing.py`, `link_resolution.py`, `graph_indexer.py` | 5272 | 3119 | 3043, then 3119 with 8 tests put back (below) |
+| ix index | the above (no `sensitivity`) plus `routers/search.py`, `routers/entity.py`, `entity_view.py`, `core/vault/sections.py`, `addressing.py`, `link_resolution.py`, `graph_indexer.py` | 5272 | 3119 | 3043, then 3119 with 8 tests put back (below) |
 
 ## i0: the find matrix, merged into a pairwise cover
 
@@ -321,7 +321,7 @@ killed are all killed by the kept selection plus the tests in "Kept".
 
 | test | mutants only it kills | what it catches |
 |---|---|---|
-| `routers/entity/test_read_size.py::test_unknown_section_is_refused_with_the_outline_as_hint` | `core/sections.hint` #1, `entity_view._section_view` #38, #41 | the hint text of an unknown section. The scenario checks the code and the allowed ids, not the hint. |
+| `routers/entity/test_read_size.py::test_unknown_section_is_refused_with_the_outline_as_hint` | `core/vault/sections.hint` #1, `entity_view._section_view` #38, #41 | the hint text of an unknown section. The scenario checks the code and the allowed ids, not the hint. |
 | `routers/entity/test_read_size.py::test_link_counts_absent_when_both_lists_are_complete` | `entity_view.link_rows` #6 | `link_counts` left out when nothing was cut |
 | `routers/test_wire_v2_scenarios.py::test_facet_counts_the_whole_match_set` | `GraphStore.facet` #25, #26, `retrieval._facet` (19 mutants) | facet counts over the whole match set, not the page |
 | `routers/test_wire_v2_scenarios.py::test_edge_narrows_a_link_walk` | `retrieval._edge` #9, #12–#14 and 6 more | `edge` narrowing a `backlinks_of` walk |
@@ -439,8 +439,8 @@ after deleting / all of them.
 
 | kept test | mutants only it kills |
 |---|---|
-| `core/vault/test_attachments.py::test_a_refused_name_is_invalid_argument` | core.attachments.x_safe_attachment_name #10, core.attachments.x_safe_attachment_name #11, core.attachments.x_safe_attachment_name #12, core.attachments.x_safe_attachment_name #2 … (11) |
-| `core/vault/test_attachments.py::test_an_escaping_reference_is_invalid_argument` | core.attachments.x_resolve_within #10, core.attachments.x_resolve_within #11, core.attachments.x_resolve_within #12, core.attachments.x_resolve_within #13 … (9) |
+| `core/vault/test_attachments.py::test_a_refused_name_is_invalid_argument` | core.vault.attachments.x_safe_attachment_name #10, core.vault.attachments.x_safe_attachment_name #11, core.vault.attachments.x_safe_attachment_name #12, core.vault.attachments.x_safe_attachment_name #2 … (11) |
+| `core/vault/test_attachments.py::test_an_escaping_reference_is_invalid_argument` | core.vault.attachments.x_resolve_within #10, core.vault.attachments.x_resolve_within #11, core.vault.attachments.x_resolve_within #12, core.vault.attachments.x_resolve_within #13 … (9) |
 | `services/jobs/test_project_attachment.py::test_failed_conversion_marks_failed_and_keeps_entity` | bootstrap.jobs.project_attachment.x_run #51, bootstrap.jobs.project_attachment.x_run #53, bootstrap.jobs.project_attachment.x_run #54, bootstrap.jobs.project_attachment.x_run #56 … (5) |
 | `services/jobs/test_project_attachment.py::test_reactive_projects_html_and_marks_done` | bootstrap.jobs.project_attachment.x_run #47, bootstrap.jobs.project_attachment.x_run #82, bootstrap.jobs.project_attachment.x_run #83, bootstrap.jobs.project_attachment.x_run #84 … (8) |
 | `services/files/test_projection.py::test_high_fidelity_body_unchanged` | services.projection.x_render_stub_body #2, services.projection.x_render_stub_body #3 (2) |
@@ -515,7 +515,7 @@ after deleting / all of them.
 - Pack YAML: `test_lean_l0_ontology.py::test_where_to_look_is_gone_from_every_tier`, `test_kernel_only_profile.py::test_intro_works_on_kernel_only_vault…`.
 - Privacy boundary: `contracts/test_privacy.py::test_sensitive_never_unprompted`.
 - Process boundary: `core/vault/test_owner_lock.py::test_a_second_process_refuses_with_owner_conflict`.
-- The first run also listed 14 `core/vault/test_uri.py` tests, `core/schema/test_entity.py` and `core/test_link.py`; after stage A credited runs that could not finish (42 `EntityURI.__post_init__` mutants rename parametrized tests), they are keepers, and they are pure logic anyway.
+- The first run also listed 14 `core/test_uri.py` tests, `core/test_entity.py` and `core/test_link.py`; after stage A credited runs that could not finish (42 `EntityURI.__post_init__` mutants rename parametrized tests), they are keepers, and they are pure logic anyway.
 
 ## history: deleted, per test
 
@@ -622,7 +622,7 @@ after deleting / all of them.
 
 | kept test | mutants only it kills |
 |---|---|
-| `core/writes/test_leases.py::test_mint_resolves_to_scoped_principal` | core.leases.xǁLeaseRegistryǁmint #2, core.leases.xǁLeaseRegistryǁmint #3, core.leases.xǁLeaseRegistryǁmint #5, core.leases.xǁLeaseRegistryǁmint #9 (4) |
+| `core/writes/test_leases.py::test_mint_resolves_to_scoped_principal` | core.writes.leases.xǁLeaseRegistryǁmint #2, core.writes.leases.xǁLeaseRegistryǁmint #3, core.writes.leases.xǁLeaseRegistryǁmint #5, core.writes.leases.xǁLeaseRegistryǁmint #9 (4) |
 | `services/jobs/test_history.py::test_last_returns_the_most_recent_row` | services.jobs.history.xǁRunHistoryStoreǁlast_run_at #1, services.jobs.history.xǁRunHistoryStoreǁlast_run_at #16, services.jobs.history.xǁRunHistoryStoreǁlast_run_at #18, services.jobs.history.xǁRunHistoryStoreǁlast_run_at #19 … (9) |
 | `services/jobs/test_history.py::test_record_then_last_roundtrips` | services.jobs.history.x__row_to_run #1, services.jobs.history.x__row_to_run #10, services.jobs.history.x__row_to_run #11, services.jobs.history.x__row_to_run #19 … (18) |
 | `services/jobs/test_job_reads.py::test_direct_ctx_searches_through_the_search_router` | jobsdk.ctx.xǁJobContextǁ__init__ #5, jobsdk.ctx.xǁJobContextǁsearch #10, jobsdk.ctx.xǁJobContextǁsearch #11, jobsdk.ctx.xǁJobContextǁsearch #12 … (16) |
@@ -643,7 +643,7 @@ after deleting / all of them.
 | `services/jobs/test_scheduler.py::test_jobs_run_on_the_schedulers_own_pool_not_the_default_one` | services.jobs.scheduler.xǁJobSchedulerǁ__init__ #12, services.jobs.scheduler.xǁJobSchedulerǁ__init__ #14, services.jobs.scheduler.xǁJobSchedulerǁ__init__ #16, services.jobs.scheduler.xǁJobSchedulerǁ__init__ #22 … (6) |
 | `services/jobs/test_scheduler.py::test_six_due_jobs_never_exceed_the_concurrency_cap` | services.jobs.scheduler.xǁJobSchedulerǁ__init__ #13, services.jobs.scheduler.xǁJobSchedulerǁ__init__ #15 (2) |
 | `services/jobs/test_spawner.py::test_each_run_gets_its_own_run_id_on_its_lease` | services.jobs.spawner.xǁJobSpawnerǁrun #15, services.jobs.spawner.xǁJobSpawnerǁrun #18, services.jobs.spawner.xǁJobSpawnerǁrun #19, services.jobs.spawner.xǁJobSpawnerǁrun #20 (4) |
-| `services/jobs/test_spawner.py::test_lease_is_minted_for_the_run_and_revoked_after` | core.leases.xǁLeaseRegistryǁ__init__ #1, core.leases.xǁLeaseRegistryǁmint #10, core.leases.xǁLeaseRegistryǁmint #11, core.leases.xǁLeaseRegistryǁmint #6 … (53) |
+| `services/jobs/test_spawner.py::test_lease_is_minted_for_the_run_and_revoked_after` | core.writes.leases.xǁLeaseRegistryǁ__init__ #1, core.writes.leases.xǁLeaseRegistryǁmint #10, core.writes.leases.xǁLeaseRegistryǁmint #11, core.writes.leases.xǁLeaseRegistryǁmint #6 … (53) |
 | `services/jobs/test_spawner_args.py::test_spawner_delivers_args_to_the_job_over_stdin` | services.jobs.spawner.xǁJobSpawnerǁrun #30, services.jobs.spawner.xǁJobSpawnerǁrun #34 (2) |
 | `services/jobs/test_spoke_client.py::test_a_stale_version_over_the_spoke_carries_current` | services.jobs.spoke_client.x_rehydrate #31, services.jobs.spoke_client.x_rehydrate #32, services.jobs.spoke_client.x_rehydrate #33, services.jobs.spoke_client.x_rehydrate #34 (4) |
 | `services/jobs/test_spoke_client.py::test_a_typed_error_is_raised_in_the_job_as_its_own_class` | services.jobs.spoke_client.x_rehydrate #1, services.jobs.spoke_client.x_rehydrate #11, services.jobs.spoke_client.x_rehydrate #12, services.jobs.spoke_client.x_rehydrate #13 … (28) |
@@ -654,7 +654,7 @@ after deleting / all of them.
 | `services/jobs/test_triggers.py::test_trigger_matches` | services.jobs.triggers.x_trigger_matches #20 (1) |
 | `services/jobs/test_trust.py::test_only_job_files_count` | services.jobs.trust.xǁTrustStoreǁis_trusted #7 (1) |
 | `test_jobsdk_dispatch.py::test_loopback_mode_builds_loopbackctx_without_opening_stores` | jobsdk.main.x__build_loopback_ctx #18, jobsdk.main.x__build_loopback_ctx #19, jobsdk.main.x__build_loopback_ctx #5, jobsdk.main.x__build_loopback_ctx #6 … (5) |
-| `test_spoke_auth.py::test_live_lease_passes_through` | core.leases.xǁLeaseRegistryǁmint #1, core.leases.xǁLeaseRegistryǁmint #12, core.leases.xǁLeaseRegistryǁresolve #1, transport.spoke_auth.xǁLeaseTokenMiddlewareǁ__init__ #1 … (9) |
+| `test_spoke_auth.py::test_live_lease_passes_through` | core.writes.leases.xǁLeaseRegistryǁmint #1, core.writes.leases.xǁLeaseRegistryǁmint #12, core.writes.leases.xǁLeaseRegistryǁresolve #1, transport.spoke_auth.xǁLeaseTokenMiddlewareǁ__init__ #1 … (9) |
 
 
 ## jobs: deletable by mutation, kept on judgement
@@ -673,7 +673,7 @@ after deleting / all of them.
 | test | covered by | mutants |
 |---|---|---|
 | `bootstrap/test_pack_install.py::test_a_kind_name_that_is_not_a_plain_word_still_writes_valid_yaml` | `bootstrap/test_pack_install.py::test_clean_slate_installs_only_the_core_kinds`, `bootstrap/test_pack_install.py::test_marker_records_installed_chain` | 16/16 |
-| `core/test_config_home.py::test_a_former_config_tree_is_left_alone` | `bootstrap/test_pack_install.py::test_clean_slate_installs_only_the_core_kinds`, `test_client_bridge.py::test_token_header_json_prints_the_instances_header` | 13/13 |
+| `core/vault/test_config_home.py::test_a_former_config_tree_is_left_alone` | `bootstrap/test_pack_install.py::test_clean_slate_installs_only_the_core_kinds`, `test_client_bridge.py::test_token_header_json_prints_the_instances_header` | 13/13 |
 | `core/vault/test_layout.py::test_an_owners_gitattributes_keeps_its_lines_and_gains_a2kays_region` | `contracts/test_fixture_shape.py::test_every_entity_is_a_graph_node`, `bootstrap/test_pack_install.py::test_clean_slate_installs_only_the_core_kinds` | 40/40 |
 | `core/vault/test_layout.py::test_an_owners_gitignore_keeps_its_lines_and_gains_a2kays_region` | `contracts/test_fixture_shape.py::test_every_entity_is_a_graph_node`, `bootstrap/test_pack_install.py::test_clean_slate_installs_only_the_core_kinds` | 40/40 |
 | `core/vault/test_layout.py::test_config_paths_live_in_vault_dot_a2kay` | `bootstrap/test_pack_install.py::test_clean_slate_installs_only_the_core_kinds` | 5/5 |
@@ -690,10 +690,10 @@ after deleting / all of them.
 |---|---|
 | `bootstrap/test_pack_install.py::test_marker_records_installed_chain` | bootstrap.install.x__bootstrap_root #1, bootstrap.install.x__bootstrap_root #2, bootstrap.install.x__bootstrap_root #4, bootstrap.install.x__bootstrap_root #5 … (27) |
 | `bootstrap/test_pack_install.py::test_preexisting_user_file_not_clobbered` | bootstrap.install.x_install_bootstrap #58 (1) |
-| `core/vault/test_layout.py::test_git_files_written_and_ignore_duckdb` | core.layout.x__write_region #19, core.layout.xǁVaultLayoutǁensure_git_files #13, core.layout.xǁVaultLayoutǁensure_git_files #14, core.layout.xǁVaultLayoutǁensure_git_files #15 … (7) |
-| `core/vault/test_layout.py::test_rewriting_the_gitignore_region_is_idempotent` | core.layout.x__write_region #14 (1) |
-| `core/vault/test_layout.py::test_scaffold_creates_subtree_and_prompt` | core.layout.xǁVaultLayoutǁscaffold_config #23, core.layout.xǁVaultLayoutǁscaffold_config #24, core.layout.xǁVaultLayoutǁscaffold_config #25, core.layout.xǁVaultLayoutǁscaffold_config #4 (4) |
-| `core/vault/test_vault_paths.py::test_config_keys_on_a_directory_not_a_filename` | core.vault_paths.x_is_config #5 (1) |
+| `core/vault/test_layout.py::test_git_files_written_and_ignore_duckdb` | core.vault.layout.x__write_region #19, core.vault.layout.xǁVaultLayoutǁensure_git_files #13, core.vault.layout.xǁVaultLayoutǁensure_git_files #14, core.vault.layout.xǁVaultLayoutǁensure_git_files #15 … (7) |
+| `core/vault/test_layout.py::test_rewriting_the_gitignore_region_is_idempotent` | core.vault.layout.x__write_region #14 (1) |
+| `core/vault/test_layout.py::test_scaffold_creates_subtree_and_prompt` | core.vault.layout.xǁVaultLayoutǁscaffold_config #23, core.vault.layout.xǁVaultLayoutǁscaffold_config #24, core.vault.layout.xǁVaultLayoutǁscaffold_config #25, core.vault.layout.xǁVaultLayoutǁscaffold_config #4 (4) |
+| `core/vault/test_vault_paths.py::test_config_keys_on_a_directory_not_a_filename` | core.vault.vault_paths.x_is_config #5 (1) |
 | `test_attach_recipe.py::test_default_instance_entry_is_the_canonical_a2kay_http_block` | owner.attach_recipe.x_build_attach_entry #5, owner.attach_recipe.x_build_attach_entry #6, owner.attach_recipe.x_build_attach_entry #7, owner.attach_recipe.x_build_attach_entry #8 (4) |
 | `test_attach_recipe.py::test_named_instance_gets_a_distinct_server_key_for_coexistence` | owner.attach_recipe.x__server_name #2 (1) |
 | `test_attach_recipe.py::test_snippet_inlines_a_given_token_as_pasteable_json` | owner.attach_recipe.x_mcp_json_snippet #20, owner.attach_recipe.x_mcp_json_snippet #22 (2) |
@@ -728,7 +728,7 @@ table checks the same things for every row): `test_type_persistence.py`, `files/
 | `core/schema/test_meta_schema.py` | 30 → 18 |
 | `core/schema/test_field_types.py` | 12 → 9 |
 | `core/schema/test_field_schema.py` | 15 → 13 |
-| `core/vault/test_vault_placement.py` | 17 → 16 |
+| `core/test_vault_placement.py` | 17 → 16 |
 | `routers/test_composition_validation.py` | 17 → 14 |
 | `routers/admin/test_doctor_content.py` | 10 → 9 |
 | `routers/writes/test_double_escaped_body.py` | 7 → 4 |
@@ -761,7 +761,7 @@ table checks the same things for every row): `test_type_persistence.py`, `files/
 | `services/validation/test_validation_gate.py` | 10 → 9 |
 | `bootstrap/test_pack_install.py` | 13 → 12 (after deleting) |
 | `core/test_link.py` | 17 → 15 |
-| `core/vault/test_uri.py` | 14 → 13 |
+| `core/test_uri.py` | 14 → 13 |
 | `routers/test_verb_surfaces.py` | 3 → 2 |
 | `routers/entity/test_wire_type_param.py` | 4 → 3 |
 | `services/jobs/test_loopback_ctx.py` | 10 → 9 (after deleting) |
@@ -788,7 +788,7 @@ pass: no full product matrix was found outside the `index` find matrix.
 - **Pure logic** (§3b.4) was kept even where mutation showed it redundant: 29 functions over the five
   domains (`core/vault/test_attachments.py`, `core/vault/test_vault_paths.py`, the `refused()` tables, …). The owner rule
   deletes what mutation proves redundant; §3b.4 says pure tests stay. This pass followed §3b.4. The first
-  `surface` run also listed 16 tests in `core/vault/test_uri.py`, `core/schema/test_entity.py` and `core/test_link.py`;
+  `surface` run also listed 16 tests in `core/test_uri.py`, `core/test_entity.py` and `core/test_link.py`;
   the re-run made them keepers.
 - **Contracts mutation cannot see**: snapshots, schema names, surfaces, docstrings, YAML, secrets, process and
   git boundaries (lists above).
@@ -817,7 +817,7 @@ the domain's own modules; a test's unique kill in another domain's module would 
 
 Owner decision (2026-10-10): §3b.4 ("pure-logic unit tests stay") is dropped. A pure test the third pass
 proved redundant by mutation is deleted, except the five `refused()` path-shape tables in
-`services/history/test_history.py` (design.md §3a-revised item 3) and the `core/vault/test_uri.py`, `test_entity.py`,
+`services/history/test_history.py` (design.md §3a-revised item 3) and the `core/test_uri.py`, `test_entity.py`,
 `test_link.py` keepers. Each test below is listed as deletable in its domain's `.prune/<domain>/report.md`.
 
 Deleted (25 tests):
@@ -972,7 +972,7 @@ count is of the tests that are left.
   (`_bootstrap_root`, `_load_manifest`, `_pack_dir`, `resolve_pack_chain`) break the import of
   `tests/bootstrap/test_bootstrap.py`, pytest exits 4 in both stages, stage B counts that as lost, and verify then keeps
   every candidate that ran (27 functions today, 34 in the third pass). The remaining 15 keepers kill
-  mutants in `owner/daemon.py`'s exit classification, `core/layout.py`, `attach_recipe`, `transport/version`
+  mutants in `owner/daemon.py`'s exit classification, `core/vault/layout.py`, `attach_recipe`, `transport/version`
   and `server_token` that scenarios reach but do not assert on.
 - **Open decision:** counting a stage-B collection error as detected (the clean run passed, so the mutant is
   what broke collection) would free most of owner's 27 error-driven keepers. Not changed here.
@@ -1021,8 +1021,8 @@ nothing checks**: surviving mutants grouped by function. A stage-B collection er
   **233 surviving mutants in 43 functions**. The largest: `owner/daemon.py` (`__init__` 21,
   `_classify_exit` 21, `default_child_command` 16, `_default_spawn` 14), `owner/login_item.install` 13,
   `owner/bridge.py` (`answers` 9, `_launchctl` 8, `build_proxy` 6, `run` 6, `_agents_dir` 6),
-  `serve.py` (`build_serve_server` 9, `serve` 8, `default_services` 6), `core/owner_lock.OwnerLock.acquire` 8,
-  `owner/attach_recipe.mcp_json_snippet` 8, `core/layout.scaffold_config` 7. Stage B took 89 min with other
+  `serve.py` (`build_serve_server` 9, `serve` 8, `default_services` 6), `core/vault/owner_lock.OwnerLock.acquire` 8,
+  `owner/attach_recipe.mcp_json_snippet` 8, `core/vault/layout.scaffold_config` 7. Stage B took 89 min with other
   containers on the machine (318 kept tests per mutant: survivors run every one).
 - **jobs, full:** stopped in the census (2,174 mutants, about half run). No result.
 - **attachments, full** (smoke test of the mode, not asked for): 1,158 mutants, catch nothing 0, 261

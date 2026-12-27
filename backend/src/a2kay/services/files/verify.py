@@ -12,11 +12,11 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from a2kay.core import attachments as att
 from a2kay.core.entity import AttachmentEntry
 from a2kay.core.sliced import run_sliced
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.uri import parse as parse_uri
+from a2kay.core.vault import attachments as att
 from a2kay.vaultfiles.walk import iter_indexable, iter_stored
 from a2kay.wire.models import AttachmentProblem
 

@@ -18,7 +18,7 @@ next verb runs):
   (``decisin/188``, with the entity the closest kind's address names), an id that is no id of its
   kind (``decision/abc``), or a link inside a plain object, which is no edge and so cannot wait.
 
-Names and relative refs resolve lexically (ADR 0050, :mod:`a2kay.core.scope`): from the scope
+Names and relative refs resolve lexically (ADR 0050, :mod:`a2kay.core.vault.scope`): from the scope
 of the entity writing outward, the first level with exactly one match binds, and a level with
 several is ``ambiguous_ref`` listing the qualified candidates. What is stored is always the
 qualified ref (``[[project/harbor/decision/7|ADR 7]]``).

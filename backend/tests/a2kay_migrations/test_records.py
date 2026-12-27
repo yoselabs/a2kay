@@ -19,7 +19,7 @@ from tests._helpers import as_str, maps
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _CALL = "Conversations/2026/10/2026-10-06_10-00-00Z.md"
 _FOLDER = "Conversations/2026/10/2026-10-06_10-00-00Z.attachments"

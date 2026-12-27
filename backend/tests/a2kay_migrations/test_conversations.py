@@ -19,7 +19,7 @@ from a2kay_migrations.migrate import migrate_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _CALL = "Calls/2026/10/2026-10-06_10-00-00Z.md"
 _CONVERSATION = "Conversations/2026/10/2026-10-06_10-00-00Z.md"

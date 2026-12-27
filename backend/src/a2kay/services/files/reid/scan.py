@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, cast
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from a2kay.core import vault_paths
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.vault import vault_paths
 from a2kay.vaultfiles.identity import identify
 
 if TYPE_CHECKING:

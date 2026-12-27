@@ -4,7 +4,7 @@ The chunker itself is any-markdown's and tested there."""
 
 from __future__ import annotations
 
-from a2kay.core import sections
+from a2kay.core.vault import sections
 from a2kay.services.search.chunk import chunk_markdown
 
 

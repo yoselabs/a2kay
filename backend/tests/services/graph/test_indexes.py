@@ -18,9 +18,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core import frontmatter_io
+from a2kay.core.files import frontmatter_io
 from a2kay.core.sensitivity import FULL
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.writes.write_guard import WriteGuard
 from a2kay.services import indexes
 from a2kay.services.graph.indexer import index_vault
 from a2kay.services.graph.store import GraphStore
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-    from a2kay.core.frontmatter_io import Document
+    from a2kay.core.files.frontmatter_io import Document
 
 type _Hold = Callable[[], AbstractAsyncContextManager[object]]
 

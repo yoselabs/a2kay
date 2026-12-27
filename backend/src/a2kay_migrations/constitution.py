@@ -28,13 +28,13 @@ from typing import TYPE_CHECKING
 
 from atomic_io import atomic_write_text
 
-from a2kay.core.layout import CONSTITUTION_STUB
+from a2kay.core.vault.layout import CONSTITUTION_STUB
 from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _HEADING = re.compile(r"^##[ \t]+(?P<name>.+?)[ \t]*$")
 _ITEM = re.compile(r"^(?:[-*+]|\d+[.)])[ \t]")

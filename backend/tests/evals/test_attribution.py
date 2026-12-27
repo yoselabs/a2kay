@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.call_attribution import Known
+from a2kay.core.calls.call_attribution import Known
 from evals.attribution.__main__ import main
 from evals.attribution.capture import predict
 from evals.attribution.score import Bar, Report, load_gold, load_predictions, render, score

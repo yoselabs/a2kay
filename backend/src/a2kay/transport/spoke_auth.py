@@ -1,7 +1,7 @@
 """Lease-token gate for the internal spoke — a2kay policy over the shelf's ``asgi-gate``.
 
 The internal spoke authenticates first-party callers against a2kay's
-:class:`~a2kay.core.leases.LeaseRegistry`, as a plain ASGI middleware wrapping the
+:class:`~a2kay.core.writes.leases.LeaseRegistry`, as a plain ASGI middleware wrapping the
 internal FastMCP app (:func:`a2kay.mcp.server.build_internal_server`).
 
 The token is a **lease**, not a static secret: resolution is per-request against the live
@@ -19,7 +19,7 @@ from asgi_gate import LeaseTokenGate
 if TYPE_CHECKING:
     from asgi_gate import ASGIApp
 
-    from a2kay.core.leases import LeaseRegistry
+    from a2kay.core.writes.leases import LeaseRegistry
 
 # The per-instance spoke token header.
 SPOKE_TOKEN_HEADER = "X-A2kay-Token"  # noqa: S105 — the header's NAME, not a secret

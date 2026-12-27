@@ -21,9 +21,9 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
-from a2kay.core.call_context import base_visibility, current_call
+from a2kay.core.calls.call_context import base_visibility, current_call
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.writes.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch, find_batch
 from a2kay.routers.entity_support import forward

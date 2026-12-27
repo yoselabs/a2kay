@@ -15,7 +15,7 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-from a2kay.core.call_context import current_call
+from a2kay.core.calls.call_context import current_call
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.uri import ref as entity_ref
 from a2kay.serve import build_serve_server

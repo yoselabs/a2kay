@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from jsonschema import Draft202012Validator
 
-from a2kay.core.field_schema import field_schema, format_checker, type_token_error
-from a2kay.core.field_types import parse
 from a2kay.core.schema import FieldSpec
+from a2kay.core.schema.field_schema import field_schema, format_checker, type_token_error
+from a2kay.core.schema.field_types import parse
 
 
 @pytest.mark.parametrize(

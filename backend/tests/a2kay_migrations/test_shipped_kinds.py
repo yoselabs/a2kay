@@ -13,7 +13,7 @@ from a2kay_migrations.migrate import migrate_vault
 from a2kay_migrations.shipped_kinds import TABLE, was_shipped
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "usecases" / "fixtures" / "kinds_at_format_12"
 

@@ -10,15 +10,15 @@ from typing import TYPE_CHECKING, Literal
 
 from a2kay.core import cursor as cursors
 from a2kay.core.plugin_groups import PluginMetadata, plugin_manifests
-from a2kay.core.routes import mcp_call
 from a2kay.core.schema import EntityType, RouteSpec
 from a2kay.core.typed_errors import CursorMismatchError, InvalidArgumentError
+from a2kay.core.vault.routes import mcp_call
 from a2kay.services.ontology_store import CORE_KINDS
 from a2kay.wire.models import CatalogCard, CatalogPage, DiscoveryCall
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
     from a2kay.core.sensitivity import Visibility
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.ontology_store import OntologyStore
 
 Purpose = Literal["read", "write", "both"]

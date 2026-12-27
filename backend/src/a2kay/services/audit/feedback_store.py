@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from lean_wire import is_empty, prune_dict
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from a2kay.core.slug import slugify
+from a2kay.core.vault.slug import slugify
 from a2kay.vaultfiles.documents import read_fields, write_document
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.audit.store import AuditEntry, AuditStore
 
 # Auto-correlation window (feedback-loop D3): the last ~2 min or ~20 rows, whichever is

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from a2kay.core.read_only import read_only
+from a2kay.core.writes.read_only import read_only
 
 #: The connection describes capabilities only; owner context is explicit (ADR 0068).
 _PITCH_HEAD = (

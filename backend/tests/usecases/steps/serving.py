@@ -25,8 +25,8 @@ from mcp.shared.exceptions import McpError
 from mcp.types import Implementation
 from pytest_bdd import given, parsers, then, when
 
-from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import SearchAssetMissingError
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.serve import HttpServer
 from a2kay.services.search import embed, model_cache, rerank
 from a2kay.services.search import warm as search_warm

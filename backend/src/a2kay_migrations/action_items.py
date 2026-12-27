@@ -1,7 +1,7 @@
 """A conversation's Action items brought into the grammar (ADR 0075, vault format 8): a step of ``a2kay migrate``.
 
 From format 8 a write whose Action items section holds a line outside ``- [ ] (owner) text`` is refused
-(:mod:`a2kay.core.action_items`). The minutes written before the rule follow no rule at all, so this step
+(:mod:`a2kay.core.calls.action_items`). The minutes written before the rule follow no rule at all, so this step
 rewrites each of their sections, and **no item is dropped**: a plain bullet, a star, a numbered line, a box with
 no owner and a line of prose all become an item. Where the step had to guess it says so, line by line, for the
 owner to look at:
@@ -28,14 +28,14 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 
 from ruamel.yaml import YAML
 
-from a2kay.core.action_items import parse_section
+from a2kay.core.calls.action_items import parse_section
 from a2kay_migrations.owner_names import Owner, Person, load_owner
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 _CONVERSATION = re.compile(r"^type:[ \t]*['\"]?conversation['\"]?[ \t]*$", re.MULTILINE)

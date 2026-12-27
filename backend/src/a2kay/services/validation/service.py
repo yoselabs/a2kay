@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING
 from any_markdown import Markdown
 from jsonschema import Draft202012Validator
 
-from a2kay.core.aspects import plugin_of, removed_keys
-from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.link import parse_link_fields
-from a2kay.core.lists import LIST_KIND
 from a2kay.core.schema import children_of
+from a2kay.core.schema.aspects import plugin_of, removed_keys
+from a2kay.core.schema.field_schema import field_schema, format_checker
+from a2kay.core.schema.lists import LIST_KIND
 from a2kay.core.sliced import run_sliced
 from a2kay.services.content_checks import entity_findings
 from a2kay.services.excerpts import NameIndex
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import Entity
     from a2kay.core.schema import Aspect, CheckName, EntityType, FieldSpec, Severity
-    from a2kay.core.write_scope import WriteScope
+    from a2kay.core.writes.write_scope import WriteScope
 
 from a2kay.services.validation.baseline import Baseline, GateViolation, load_baseline, write_baseline
 from a2kay.services.validation.field_checks import (

@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 
-from a2kay.core.call_attribution import GENERIC, Known, mentions, name_keys, occurrences, words
+from a2kay.core.calls.call_attribution import GENERIC, Known, mentions, name_keys, occurrences, words
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core import frontmatter_io
+from a2kay.core.files import frontmatter_io
 from a2kay.core.sensitivity import FULL
 from tests.coldvault import build_cold_vault, tree_hash
 

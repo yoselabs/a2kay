@@ -86,7 +86,7 @@ def test_a_secret_never_shows_in_the_error(tmp_path: Path) -> None:
 def test_a_job_that_shares_another_jobs_settings_reads_that_jobs_files(tmp_path: Path) -> None:
     import types  # noqa: PLC0415
 
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
     from a2kay.jobsdk.main import _config_factory  # noqa: PLC0415
 
     _write(job_config_path(tmp_path, "archive"), 'bucket = "acme-archive"\n')

@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.core import lock_drift
-from a2kay.core.aspects import plugin_of, removed_keys
-from a2kay.core.attachments import attachments_dir
+from a2kay.core.schema.aspects import plugin_of, removed_keys
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import canonical_id
 from a2kay.core.uri import parse as parse_uri
+from a2kay.core.vault.attachments import attachments_dir
 from a2kay.services.content_checks import EntityNames, content_findings, short_ref
 from a2kay.services.gaps import gap_findings
 from a2kay.services.graph.indexer import ids_written_twice, type_mismatches

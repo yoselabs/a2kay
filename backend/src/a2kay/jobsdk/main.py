@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
     from pydantic import BaseModel
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.jobs.spoke_client import SpokeClient
     from a2kay.services.llm import LLMAdapter
     from a2kay.wire.models import EntityRead
@@ -137,7 +137,7 @@ def _build_direct_ctx(
 ) -> JobContext:
     """In-process ctx — opens the stores read-write (standalone ``admin run_job``)."""
     from a2kay.app import build_components  # noqa: PLC0415 — lazy: only the in-process path builds the app
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
 
     layout = VaultLayout.resolve(instance, vault_root, config_root)
     llm = _resolve_llm(layout, meta, meta.get("name") or job)
@@ -160,7 +160,7 @@ def _build_loopback_ctx(
 
     Returns ``(ctx, spoke)`` so the caller can close the connection after the run.
     """
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
     from a2kay.services.jobs.spoke_client import SpokeClient  # noqa: PLC0415
 
     # ``ctx.llm`` stays local to the subprocess; resolving its provider needs only
@@ -258,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(exc, A2KayError):
             payload["diagnostic"] = exc.to_envelope_dict()
         try:
-            from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+            from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
 
             payload["ask"] = _failure_ask(job_path, VaultLayout.resolve(instance, vault_root, config_root), exc)
         except Exception as notice_exc:  # noqa: BLE001 — retain the original failure even if notice publication fails

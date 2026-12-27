@@ -24,7 +24,7 @@ from a2kay.wire.models import ProblemsDigest
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.graph.store import GraphStore
     from a2kay.wire.models import ValidateVaultReport
 

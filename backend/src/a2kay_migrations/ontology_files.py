@@ -18,7 +18,7 @@ from a2kay.bootstrap.install import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay_migrations.tally import Tally
 
 from a2kay_migrations.renames import FIELD_RENAMES, KIND_RENAMES, OLD_FOLDERS

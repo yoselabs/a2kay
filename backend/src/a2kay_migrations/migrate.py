@@ -111,9 +111,9 @@ from a2kay.bootstrap.install import (
     shipped_ontology,
     shipped_seeds,
 )
-from a2kay.core.attachments import is_text_name
-from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
-from a2kay.core.vault_paths import is_attachment
+from a2kay.core.vault.attachments import is_text_name
+from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format, write_format
+from a2kay.core.vault.vault_paths import is_attachment
 from a2kay_migrations.action_items import migrate_action_items
 from a2kay_migrations.assessments import migrate_assessments
 from a2kay_migrations.constitution import split_constitution
@@ -145,7 +145,7 @@ from a2kay_migrations.task_sources import migrate_task_sources
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _YAML_SAFE = YAML(typ="safe")
 

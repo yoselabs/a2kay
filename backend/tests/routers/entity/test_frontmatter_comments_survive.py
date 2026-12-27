@@ -1,6 +1,6 @@
 """A comment a human wrote in their own frontmatter survives every write.
 
-``core/frontmatter_io.py:92-97`` returns ruamel's ``CommentedMap`` un-copied for
+``core/files/frontmatter_io.py:92-97`` returns ruamel's ``CommentedMap`` un-copied for
 exactly this reason: it is the only thing carrying the user's comments through to
 ``dump``. Five write paths then spread it into a plain dict, which drops the
 leading document comment and every per-key trailing comment before the write.

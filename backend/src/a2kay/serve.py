@@ -37,10 +37,10 @@ from atomic_io import atomic_write_text
 
 from a2kay.app import build_components
 from a2kay.core import lock_drift
-from a2kay.core.config_home import default_vault_root
-from a2kay.core.layout import VaultLayout
 from a2kay.core.ports import DEFAULT_PORT
 from a2kay.core.typed_errors import VaultFormatError
+from a2kay.core.vault.config_home import default_vault_root
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.core.web_base import WEB_URL_ENV, startup_web_url
 from a2kay.mcp.loopback import serve_internal_spoke
 from a2kay.mcp.resources import register_entity_resources

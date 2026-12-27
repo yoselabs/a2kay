@@ -11,7 +11,7 @@ import pytest
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
-from a2kay.core.vault_format import VAULT_FORMAT
+from a2kay.core.vault.vault_format import VAULT_FORMAT
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditEntry, AuditStore
@@ -21,7 +21,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
 
 

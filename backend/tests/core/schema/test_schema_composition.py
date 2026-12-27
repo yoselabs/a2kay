@@ -54,7 +54,7 @@ def test_parents_pass_the_meta_schema() -> None:
 
 
 def test_the_shipped_plugins_place_their_kinds_by_parents(tmp_path: Path) -> None:
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
 
     layout = VaultLayout.resolve("t", tmp_path / "vault", tmp_path / "cfg")
     layout.scaffold_config()

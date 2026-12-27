@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast, overload
 
 from any_markdown import Markdown, WikiLink, parse_one
 
-from a2kay.core.call_context import base_visibility, current_call
+from a2kay.core.calls.call_context import base_visibility, current_call
 from a2kay.core.events import publish_change
 from a2kay.core.link import Link
 from a2kay.core.typed_errors import (

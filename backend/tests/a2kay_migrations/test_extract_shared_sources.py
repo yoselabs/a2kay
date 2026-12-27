@@ -22,7 +22,7 @@ from tests._vault import install_plugin
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 class _World:

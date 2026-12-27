@@ -24,11 +24,11 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from a2kay.core.call_context import current_call
-from a2kay.core.own_writes import OwnWrites
-from a2kay.core.read_only import SYNC_PRINCIPAL, read_only
+from a2kay.core.calls.call_context import current_call
 from a2kay.core.typed_errors import InternalError, ReadOnlyError
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.writes.own_writes import OwnWrites
+from a2kay.core.writes.read_only import SYNC_PRINCIPAL, read_only
+from a2kay.core.writes.write_guard import WriteGuard
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core import frontmatter_io
+from a2kay.core.files import frontmatter_io
 from a2kay.core.typed_errors import InvalidArgumentError, ValidationFailedError
 from tests._helpers import decider
 from tests._vault import add_timeline_companion

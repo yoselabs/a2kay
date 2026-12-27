@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.constitution import GLOBAL_SCOPE, parse, read
+from a2kay.core.vault.constitution import GLOBAL_SCOPE, parse, read
 
 if TYPE_CHECKING:
     from pathlib import Path

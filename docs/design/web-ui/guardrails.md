@@ -37,10 +37,10 @@ type = "forbidden"
 source_modules = ["a2kay.ui"]
 forbidden_modules = [
     "a2kay.app", "a2kay.services", "a2kay.transport", "a2kay.bootstrap", "a2kay.mcp",
-    "a2kay.core.frontmatter_io", "a2kay.core.document", "a2kay.core.file_pattern",
-    "a2kay.core.layout", "a2kay.core.vault_paths", "a2kay.core.config_home",
-    "a2kay.core.attachments", "a2kay.core.events", "a2kay.core.write_guard",
-    "a2kay.core.leases", "a2kay.core.owner_lock",
+    "a2kay.core.files.frontmatter_io", "a2kay.core.files.document", "a2kay.core.files.file_pattern",
+    "a2kay.core.vault.layout", "a2kay.core.vault.vault_paths", "a2kay.core.vault.config_home",
+    "a2kay.core.vault.attachments", "a2kay.core.events", "a2kay.core.writes.write_guard",
+    "a2kay.core.writes.leases", "a2kay.core.vault.owner_lock",
 ]
 ignore_imports = [
     "a2kay.ui.mount -> a2kay.app",          # THE OWNER: builds UiVerbs from Components
@@ -92,7 +92,7 @@ The generator registers, through `ontology_router.register`, one field per shape
 defines: each `SCALAR_TOKENS` entry, `link[any]`, a list of links, `enum[a<b<c]`, an inline node
 kind. It then creates four entities whose values are absent, empty, valid, and **malformed** (a
 string in a date field, a link that resolves to nothing). Reads are total in this codebase
-(`core/coerce.py`), so a malformed value must render as a finding, not a 500. Every page and every
+(`core/schema/coerce.py`), so a malformed value must render as a finding, not a 500. Every page and every
 fragment route is fetched for every entity. Each response must pass `assert_page_invariants`.
 
 `fields.py` matches over `FieldType` shapes and ends in `assert_never`. A new shape is a pyrefly

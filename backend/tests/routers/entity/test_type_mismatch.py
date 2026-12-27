@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core import frontmatter_io
-from a2kay.core.document import Document
+from a2kay.core.files import frontmatter_io
+from a2kay.core.files.document import Document
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph.indexer import index_vault
 from a2kay.services.validation import DEFAULT_SEVERITY, ValidationService
@@ -26,7 +26,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph.store import GraphStore
 

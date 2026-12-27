@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]  # backend/
 sys.path.insert(0, str(ROOT / "src"))
 
 from a2kay.app import Components, build_components, init_vault
-from a2kay.core.vault_config import config_path
+from a2kay.core.vault.vault_config import config_path
 from a2kay.serve import serve
 from a2kay.services.search.embed import FAKE_MODELS_ENV
 

@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 
-from a2kay.core.layout import VaultLayout
 from a2kay.core.ports import DEFAULT_PORT
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.owner.daemon import LOG_MAX_BYTES, DaemonState, Health, OwnerDaemon, stage_health
 from tests._helpers import as_list
 

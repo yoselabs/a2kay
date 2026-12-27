@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core import file_pattern as fp
-from a2kay.core import frontmatter_io
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection
+from a2kay.core.files import file_pattern as fp
+from a2kay.core.files import frontmatter_io
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.uri import EntityURI
 from a2kay.vaultfiles.parse import parse

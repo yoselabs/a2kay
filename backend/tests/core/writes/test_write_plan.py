@@ -1,4 +1,4 @@
-"""What an entity write sends, from what it was given and what is held (`core/write_plan.py`).
+"""What an entity write sends, from what it was given and what is held (`core/writes/write_plan.py`).
 
 Pure tables over a kind built by hand. The verbs that hand the plan to the store are checked
 by the scenarios in `tests/usecases/entities/` and by `tests/routers/entity/test_entity_router.py`.
@@ -13,7 +13,7 @@ import pytest
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import resolution_key
-from a2kay.core.write_plan import create_fields, members, own_keys, plan_update, without_nulls
+from a2kay.core.writes.write_plan import create_fields, members, own_keys, plan_update, without_nulls
 
 _NOW = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 

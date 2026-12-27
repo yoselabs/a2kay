@@ -29,8 +29,8 @@ from typing import TYPE_CHECKING, cast
 from any_markdown import Markdown
 
 from a2kay.bundled_jobs.import_calls import UnreadableRecording, event_during, parse_recording
-from a2kay.core.call_shortlist import SHORTLIST_MAX, Entry, ask_block, context_line, is_ambiguous, parse_answer, split_answer
-from a2kay.core.conversation_split import cut, parse_offset, speakers_in
+from a2kay.core.calls.call_shortlist import SHORTLIST_MAX, Entry, ask_block, context_line, is_ambiguous, parse_answer, split_answer
+from a2kay.core.calls.conversation_split import cut, parse_offset, speakers_in
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, NotFoundError, VersionConflictError
 from a2kay.services.content_checks import path_links
@@ -40,7 +40,7 @@ from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, r
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from a2kay.core.call_attribution import Known
+    from a2kay.core.calls.call_attribution import Known
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import AttachmentInfo, EntityRead
 

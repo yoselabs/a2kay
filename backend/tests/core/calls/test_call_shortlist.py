@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.core.call_evidence import Evidence
-from a2kay.core.call_shortlist import SHORTLIST_MAX, Entry, ask_block, is_ambiguous, parse_answer, split_answer
+from a2kay.core.calls.call_evidence import Evidence
+from a2kay.core.calls.call_shortlist import SHORTLIST_MAX, Entry, ask_block, is_ambiguous, parse_answer, split_answer
 
 _ENTRIES = [Entry("project/acme", "Acme harbor", "Berth the cranes."), Entry("project/acme-berth", "Acme berth", "")]
 _ALLOWED = {e.ref for e in _ENTRIES}

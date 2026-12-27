@@ -45,15 +45,15 @@ from urllib.parse import urlsplit, urlunsplit
 from lean_wire import prune_dict
 from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
-from a2kay.core.call_context import as_job
-from a2kay.core.slug import slugify
+from a2kay.core.calls.call_context import as_job
+from a2kay.core.vault.slug import slugify
 from a2kay.vaultfiles.walk import read_document
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 # The filenames that hold bibliographies. Matched case-insensitively on the whole
 # name: a `sources/` *directory* or a `data-sources.md` note is not a bibliography.

@@ -20,9 +20,9 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph.store import GraphStore
 

@@ -31,7 +31,7 @@ from a2kay_migrations.kind_rename import KindRenames, rename_kinds
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 #: The kernel kinds that were renamed, and what they are called now.
 KERNEL_KIND_RENAMES: dict[str, str] = {

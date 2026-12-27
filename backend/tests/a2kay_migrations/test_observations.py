@@ -17,7 +17,7 @@ from a2kay_migrations.observations import migrate_observations
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 def _vault(tmp_path: Path) -> VaultLayout:

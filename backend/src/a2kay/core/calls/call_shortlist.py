@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple, cast
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
-    from a2kay.core.call_evidence import Evidence
+    from a2kay.core.calls.call_evidence import Evidence
 
 #: The most candidates one shortlist holds; the best (title hits first) are kept.
 SHORTLIST_MAX: Final = 15

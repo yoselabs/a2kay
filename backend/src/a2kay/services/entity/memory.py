@@ -31,17 +31,17 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from a2kay.core import version
-from a2kay.core.aspects import attached
-from a2kay.core.attachments import WIRE_BYTES_LIMIT, attachment_uri
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, Meta, moved_stamp, server_owned_frontmatter
-from a2kay.core.field_patch import apply_patch
 from a2kay.core.ids import dated_id
 from a2kay.core.link import parse_link_fields, render_link_fields
 from a2kay.core.schema import require_type
-from a2kay.core.slug import slugify
+from a2kay.core.schema.aspects import attached
 from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgumentError, NotFoundError, VersionConflictError
 from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
+from a2kay.core.vault.attachments import WIRE_BYTES_LIMIT, attachment_uri
+from a2kay.core.vault.slug import slugify
+from a2kay.core.writes.field_patch import apply_patch
 from a2kay.services.content_checks import EntityNames, plain_quotes
 from a2kay.services.entity.store import (
     AttachmentBytes,

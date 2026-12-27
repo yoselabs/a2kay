@@ -17,7 +17,7 @@ from a2kay_migrations.assessments import migrate_assessments
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _NOTE = "Assessments/31-tide-tables-are-wrong.md"
 

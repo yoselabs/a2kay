@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from pydantic import BaseModel
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.jobsdk.ctx import GraphFacadeLike
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.llm import LLMAdapter

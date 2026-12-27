@@ -5,13 +5,13 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core.aspects import plugin_of, removed_keys
-from a2kay.core.field_patch import member_label, same_member
-from a2kay.core.field_schema import CONTENT_KEYWORDS
-from a2kay.core.field_types import type_family, type_token_error
 from a2kay.core.ids import id_problem
 from a2kay.core.link import Link
-from a2kay.core.lists import ITEM_KIND, LIST_KIND, item_field_declarations, item_field_specs
+from a2kay.core.schema.aspects import plugin_of, removed_keys
+from a2kay.core.schema.field_schema import CONTENT_KEYWORDS
+from a2kay.core.schema.field_types import type_family, type_token_error
+from a2kay.core.schema.lists import ITEM_KIND, LIST_KIND, item_field_declarations, item_field_specs
+from a2kay.core.writes.field_patch import member_label, same_member
 from a2kay.services.findings import Finding
 from a2kay.services.ontology_store import base_fields
 
@@ -63,7 +63,7 @@ def check_undeclared_fields(
     """A key that is no field of the kind and no key the server owns (strict-kind-fields).
 
     A key named after a child kind is ``relation_as_field``'s finding, not this one. A prefixed
-    key of a plugin that is not installed is kept data (:func:`~a2kay.core.aspects.removed_keys`),
+    key of a plugin that is not installed is kept data (:func:`~a2kay.core.schema.aspects.removed_keys`),
     not an undeclared field; ``installed`` of ``None`` is a caller that does not know the plugins.
     A key some other kind declares says which (``kinds``), so ``no_excerpt`` on a note is not a dead end.
     """

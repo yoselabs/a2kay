@@ -317,11 +317,11 @@ Verdict: ❌ **refuted.**
 Verdict: ❌ **refuted as stated.**
 - What found the one real candidate was low fan-out (few imports of other a2kay modules), not
   the test count. Of the top-15 most-tested modules, one is a candidate:
-  - `core.sections`: 401 LOC, cc 145, no a2kay imports. It does markdown → heading sections,
+  - `core.vault.sections`: 401 LOC, cc 145, no a2kay imports. It does markdown → heading sections,
     slugs and byte-budgeted views. It is not on the shelf.
   - The shelf's `any-markdown` has no sections, so evolving `any-markdown` is the natural home.
   - Blocker: the budget constants (`READ_BYTES`, the outline row frame) must become parameters.
-- Other neutral candidates (`core.attachments` path guard, `core.frontmatter_io`) all import
+- Other neutral candidates (`core.vault.attachments` path guard, `core.files.frontmatter_io`) all import
   `core.typed_errors`, so errors must be injected before any of them can move.
 - `core.cursor` is already shelved as `keyset-cursor`.
 

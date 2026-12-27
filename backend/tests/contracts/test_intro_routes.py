@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.cli.verbs import parse_verb
-from a2kay.core.routes import cli_call, mcp_call
+from a2kay.core.vault.routes import cli_call, mcp_call
 from tests._helpers import dig
 from tests.contracts._ask import Call
 

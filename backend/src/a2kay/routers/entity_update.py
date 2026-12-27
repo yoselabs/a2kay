@@ -7,15 +7,15 @@ from typing import TYPE_CHECKING, overload
 
 from pydantic import ValidationError
 
-from a2kay.core import transcript as transcripts
-from a2kay.core.body_edits import apply_edits
-from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
+from a2kay.core.calls import transcript as transcripts
+from a2kay.core.calls.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.events import publish_change
 from a2kay.core.typed_errors import (
     InvalidArgumentError,
 )
 from a2kay.core.version import partial, unseal
-from a2kay.core.write_plan import UpdatePlan, members, plan_update
+from a2kay.core.writes.body_edits import apply_edits
+from a2kay.core.writes.write_plan import UpdatePlan, members, plan_update
 from a2kay.routers import _base as verb
 from a2kay.routers.entity_args import Patch, attach_of, body_change, patch_args, replace_sets
 from a2kay.routers.entity_conversation import EntityConversations

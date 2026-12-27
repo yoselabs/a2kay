@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _LINK = "'[[conversation/2026-10-13_17-31-22Z]]'"
 _TASK = "Tasks/1-send-the-gauge-report.md"

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.layout import VaultLayout
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.audit.feedback_store import FeedbackStore
 from a2kay.services.audit.middleware import AuditEmitter

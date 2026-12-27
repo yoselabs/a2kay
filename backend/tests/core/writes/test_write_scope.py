@@ -6,8 +6,8 @@ import asyncio
 
 import pytest
 
-from a2kay.core.call_context import Call, entered
-from a2kay.core.write_scope import Change, WriteScope
+from a2kay.core.calls.call_context import Call, entered
+from a2kay.core.writes.write_scope import Change, WriteScope
 
 ROBIN = "kay://entity/note/robin"
 

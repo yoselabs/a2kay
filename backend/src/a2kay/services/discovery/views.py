@@ -12,8 +12,8 @@ from a2kay.wire.models import AsksSection, DiscoveryCall, IntroResult
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.core.layout import VaultLayout
     from a2kay.core.sensitivity import Visibility
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.graph.store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.wire.models import ModelBudgetSummary

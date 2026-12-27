@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 
 import git_porcelain as git
 
-from a2kay.core.layout import VaultLayout
-from a2kay.core.vault_format import VAULT_FORMAT, format_problem, read_format
+from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.vault.vault_format import VAULT_FORMAT, format_problem, read_format
 from a2kay.services.history.commits import COMMITTER, SERVER_COMMIT_CONFIG, refused
 from a2kay.services.history.write_lock import git_write_lock
 from a2kay_migrations.bibliography import extract_shared_sources

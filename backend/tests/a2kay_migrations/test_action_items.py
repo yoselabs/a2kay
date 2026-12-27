@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import init_vault
-from a2kay.core.action_items import parse_section
+from a2kay.core.calls.action_items import parse_section
 from a2kay_migrations.action_items import migrate_action_items, normalise_line
 from a2kay_migrations.owner_names import Owner, load_owner
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _NOTE = "Conversations/2026/10/2026-10-06_10-00-00Z.md"
 

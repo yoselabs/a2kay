@@ -6,7 +6,7 @@ import datetime as dt
 
 import pytest
 
-from a2kay.core import frontmatter_io
+from a2kay.core.files import frontmatter_io
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import statements_field

@@ -1,10 +1,10 @@
-"""``word_slugify``: a slug cut at a word boundary (``core/slug.py``)."""
+"""``word_slugify``: a slug cut at a word boundary (``core/vault/slug.py``)."""
 
 from __future__ import annotations
 
 import pytest
 
-from a2kay.core.slug import word_slugify
+from a2kay.core.vault.slug import word_slugify
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,7 @@ rules (no TTL, unique tokens, constant-time resolve, no disk) are tested in the 
 
 from __future__ import annotations
 
-from a2kay.core.leases import LeaseRegistry
+from a2kay.core.writes.leases import LeaseRegistry
 
 
 def test_mint_resolves_to_scoped_principal() -> None:

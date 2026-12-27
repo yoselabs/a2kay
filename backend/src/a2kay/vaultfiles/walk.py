@@ -14,15 +14,16 @@ from typing import TYPE_CHECKING
 
 from lean_wire import is_empty
 
-from a2kay.core import frontmatter_io, vault_paths
 from a2kay.core.entity import Entity  # noqa: TC001 — a dataclass field type
+from a2kay.core.files import frontmatter_io
+from a2kay.core.vault import vault_paths
 from a2kay.vaultfiles.parse import parse
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator, Mapping
     from pathlib import Path
 
-    from a2kay.core.document import Document
+    from a2kay.core.files.document import Document
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
 

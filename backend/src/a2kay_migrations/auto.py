@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING
 import git_porcelain as git
 import git_porcelain.lfs as git_lfs
 
-from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import VaultFormatError
-from a2kay.core.vault_format import VAULT_FORMAT, read_format
+from a2kay.core.vault.owner_lock import OwnerLock
+from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format
 from a2kay.services.history.commits import SERVER_COMMIT_CONFIG
 from a2kay.services.history.migration_notice import raise_notice, sentence
 from a2kay.services.history.sync import MergeLock
@@ -29,7 +29,7 @@ from a2kay_migrations.migrate import classify_migration, legacy_marker
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 log = logging.getLogger(__name__)
 

@@ -22,7 +22,7 @@ from tests._helpers import as_map, write_job
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 def _layout(tmp_path: Path) -> VaultLayout:

@@ -5,7 +5,7 @@ and tested there; these hold a2kay's measure and constants to it."""
 
 from __future__ import annotations
 
-from a2kay.core import sections
+from a2kay.core.vault import sections
 
 
 def test_wire_len_is_the_bytes_inside_a_json_string() -> None:

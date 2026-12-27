@@ -5,11 +5,11 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
-from a2kay.core.coerce import str_seq
-from a2kay.core.layout import PROMPT_STUB
+from a2kay.core.schema.coerce import str_seq
 from a2kay.core.sensitivity import rank
+from a2kay.core.vault import constitution as constitution_svc
+from a2kay.core.vault.layout import PROMPT_STUB
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.vaultfiles.walk import read_document
 from a2kay.wire.models import (
@@ -28,9 +28,9 @@ if TYPE_CHECKING:
     from collections.abc import Collection
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.graph.store import GraphReads
 
 _L0_PROSE_CHARS = 600

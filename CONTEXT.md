@@ -67,7 +67,7 @@ claims. Never in the reply. Code: `search/stages.py`; see `docs/shared-server.md
 **Keep-warm.** While idle (120 s with no find; `A2KAY_KEEP_WARM` changes or stops it), the search-warm service touches what a find
 reads (query embedding, one short pair per reranker, the vector scan, a keyword read) so the OS keeps it resident. Code: `search.warm.touch`.
 
-**Vault format.** One integer, `VAULT_FORMAT` (`a2kay.core.vault_format`), names the on-disk shape this a2kay reads; the
+**Vault format.** One integer, `VAULT_FORMAT` (`a2kay.core.vault.vault_format`), names the on-disk shape this a2kay reads; the
 vault records the one it is in at `.a2kay/vault-format.yml` (`format: N`). `a2kay init` writes it for a new vault, `a2kay migrate`
 as its last step. A vault in a newer format is neither served nor synced (a sync that would pull one stops before it writes, with an
 alert: update a2kay and restart); an older or unrecorded one is not served (run `a2kay migrate`). A migration step that changes the
@@ -98,7 +98,7 @@ facts), and a kind that lives under a project, created without a parent, goes un
 `embed_skip: [kind, ...]` lists kinds whose notes are never embedded (read at start; restart to change): a skipped
 kind stays searchable by keyword, does not hold `semantic` at `partial`, and keeps its cached vectors, so
 un-skipping it is free. A name that is no declared kind is logged at start, not ignored.
-Code: `VaultConfig`, `read_vault_config` (`core/vault_config.py`).
+Code: `VaultConfig`, `read_vault_config` (`core/vault/vault_config.py`).
 
 ### Entity
 The domain object as the agent and user see it: one addressable note, identified by its **path**
@@ -362,7 +362,7 @@ This entry used to define a Store as derived-only. That was never true of `Ontol
 writes the type definitions it serves.
 
 ### write scope
-The **one critical section every vault write runs in** (`core/write_scope.py`). It serializes
+The **one critical section every vault write runs in** (`core/writes/write_scope.py`). It serializes
 writers on the process-wide write guard and collects every path a write touches; when the
 outermost scope exits, exactly those paths become one commit. A verb that calls another verb, or a
 batch of writes, commits once. ADR 0040.
@@ -419,7 +419,7 @@ text-named ones. The server configures it in the vault's own repository and move
 itself. ADR 0041.
 
 ### text-named
-An attachment **whose extension is a text one** (`core/attachments.TEXT_EXTENSIONS`: `md`,
+An attachment **whose extension is a text one** (`core/vault/attachments.TEXT_EXTENSIONS`: `md`,
 `txt`, `csv`, `json`, `yaml`, …). Committed as ordinary git content; its bytes must hold no NUL
 in the first 8 KiB (`attachment_binary_as_text`). Every other attachment goes through git LFS.
 
@@ -436,7 +436,7 @@ which can point to the owner person, rather than substituting a generated summar
 Canonical: **derived**. Three properties travel together and all three are load-bearing: it is
 indexer-skipped, **event-free**, and never synced. Event-free is the one that keeps getting lost —
 publish a change for a regenerating job's own output and its trigger fires it again, on itself.
-Code: `core/vault_paths.is_derived`, `derived_sibling`.
+Code: `core/vault/vault_paths.is_derived`, `derived_sibling`.
 
 Distinct from a [projection file](#projection-file), which a2kay writes too but which is synced and
 indexed. Distinct from **archived** (`Archive/` at the vault root): retained in the working tree and in git,
@@ -456,7 +456,7 @@ Unlike a [derived file](#derived-file) it is **committed and synced** (another m
 without a converter) and **indexed** under its entity's uri; like one it is server-written and
 event-free, and no attachment may take its name. Read with `attachment(ref, name, format="text")`, in
 line windows. Never the body: the body is what we say about the file. Code: `AttachmentProjection`,
-`core/attachments.projection_name`.
+`core/vault/attachments.projection_name`.
 
 ### declared location
 Where a type's entities live is stated **once**, by that type's `file_pattern`, and resolved from the
@@ -472,7 +472,7 @@ vault-relative path), `match` (a path → the placeholders it filled, or `None`)
 `mints_numeric_id`, `is_container`, `directory_hint`.
 
 It exists because those questions used to be asked in terms of a pattern's *spelling*: fifteen call
-sites in eight modules paired `schema.file_pattern` with `core.file_pattern` by hand, and two of them
+sites in eight modules paired `schema.file_pattern` with `core.files.file_pattern` by hand, and two of them
 wrote `"{parent_path}" in schema.file_pattern` — a substring test standing in for "does this type nest
 under a parent". A caller holding a placement imports no resolver.
 
@@ -606,7 +606,7 @@ pattern slot (it is gone).
 **How a name becomes an entity.** A `type/id` is exact. Any other text (a title, an alias, a handle) is read
 lexically from the writer's scope outward: the entity writing, then its parent, up to the vault root. The first
 level with exactly one match binds; a level with several is `ambiguous_ref` listing the candidates; a name no
-level holds binds when only one entity in the vault answers to it. Code: `a2kay.core.scope`. Identity is never
+level holds binds when only one entity in the vault answers to it. Code: `a2kay.core.vault.scope`. Identity is never
 resolved this way. A write refuses what would make a name unsafe: a second title of a kind under one parent
 (`duplicate_entity`), an alias or handle another entity under the parent answers to (`duplicate_alias`). The doctor
 lists the same for files written by hand, at the severity a write enforces (a clash already in the vault is `block`

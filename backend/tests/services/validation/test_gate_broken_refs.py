@@ -32,7 +32,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, ValidationService]:

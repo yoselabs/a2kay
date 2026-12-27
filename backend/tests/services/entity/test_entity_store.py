@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core import frontmatter_io
 from a2kay.core.entity import SERVER_OWNED, AttachmentProjection, Entity
+from a2kay.core.files import frontmatter_io
 from a2kay.core.link import Link
 from a2kay.core.typed_errors import ServerOwnedKeyError, VersionConflictError
 from a2kay.core.uri import EntityURI

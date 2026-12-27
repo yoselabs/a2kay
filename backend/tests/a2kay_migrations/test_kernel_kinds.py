@@ -15,7 +15,7 @@ from a2kay_migrations.migrate import migrate_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 #: An entity of each old kind, where its old pattern put it, and where the new pattern puts it.
 _OLD_NOTES = [

@@ -10,10 +10,10 @@ import time
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from a2kay.core.attachments import attachments_dir
-from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.entity import parse_timestamp
+from a2kay.core.schema.coerce import opt_str, str_seq
 from a2kay.core.sensitivity import rank
+from a2kay.core.vault.attachments import attachments_dir
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.graph.inline_index import InlineItem, inline_items
 from a2kay.services.search.chunk import chunk_markdown

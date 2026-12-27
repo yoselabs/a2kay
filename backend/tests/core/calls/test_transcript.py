@@ -1,10 +1,10 @@
-"""``core/transcript.py``: a transcript's name, the text it accepts, the bytes it is kept as."""
+"""``core/calls/transcript.py``: a transcript's name, the text it accepts, the bytes it is kept as."""
 
 from __future__ import annotations
 
 import pytest
 
-from a2kay.core import transcript
+from a2kay.core.calls import transcript
 from a2kay.core.typed_errors import InvalidArgumentError
 
 

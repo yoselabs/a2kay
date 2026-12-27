@@ -17,7 +17,7 @@ from fastmcp import Client
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.core.uri import ref as entity_ref
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.asks import ASK_KIND, AskNotices, open_asks

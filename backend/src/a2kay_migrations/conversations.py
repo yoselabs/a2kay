@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
     from ruamel.yaml.comments import CommentedSeq
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 RENAMES = KindRenames(
     kinds={"call": "conversation"},

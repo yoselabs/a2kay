@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.layout import VaultLayout
-from a2kay.core.leases import LeaseRegistry
+from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.writes.leases import LeaseRegistry
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from tests._helpers import write_job

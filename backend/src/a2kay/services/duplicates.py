@@ -3,7 +3,7 @@
 Two kinds, found over every file-backed node the index holds:
 
 - an **exact** duplicate has the same kind, parent, fields, body and attachments as another (the create
-  fingerprint, :func:`a2kay.core.fingerprint.create_fingerprint`): nothing tells the two apart but an id;
+  fingerprint, :func:`a2kay.core.vault.fingerprint.create_fingerprint`): nothing tells the two apart but an id;
 - a **twin** has the same kind, title and parent as another, and is not a copy of it: the rule a write
   refuses (``duplicate_entity``, ADR 0052), found after the fact in what a merge brought in.
 

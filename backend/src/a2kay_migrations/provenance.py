@@ -28,15 +28,15 @@ from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
 from lean_wire import is_empty
 
-from a2kay.core.vault_format import PREDATES_PROVENANCE
-from a2kay.core.vault_paths import is_attachment
+from a2kay.core.vault.vault_format import PREDATES_PROVENANCE
+from a2kay.core.vault.vault_paths import is_attachment
 from a2kay_migrations.observations import RECORD_KINDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 #: What each kind must hold one of; the rule is the kind's ``any_of`` in the kernel ontology.
 REQUIRES: dict[str, tuple[str, ...]] = {

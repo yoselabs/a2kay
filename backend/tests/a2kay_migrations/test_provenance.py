@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import init_vault
-from a2kay.core.vault_format import PREDATES_PROVENANCE
+from a2kay.core.vault.vault_format import PREDATES_PROVENANCE
 from a2kay_migrations.provenance import migrate_provenance
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _STAMP = f'source_lost: "{PREDATES_PROVENANCE}"'
 

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
 from tests._helpers import run
 from tests.conftest import build_vault

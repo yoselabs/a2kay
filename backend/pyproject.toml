@@ -640,7 +640,7 @@ unknown-variable-type = false
 #     sits above the substrate, not beside it).
 #
 # `services` legitimately reaches the app via the jobsdk subprocess bridge
-# (runner → jobsdk → app), and `core.layout`/`core.audit_middleware` reach a couple
+# (runner → jobsdk → app), and `core.vault.layout`/`core.audit_middleware` reach a couple
 # of `services` stores — those crossings are real and out of scope for Phase 1
 # (reconcile, don't refactor). Entry/composition modules (jobsdk, cli, __main__,
 # __init__) import the spine by design.
@@ -860,24 +860,24 @@ source_modules = [
     "a2kay.serve",
     "a2kay.jobsdk",
 ]
-forbidden_modules = ["a2kay.core.frontmatter_io", "a2kay.core.document", "a2kay.core.file_pattern"]
+forbidden_modules = ["a2kay.core.files.frontmatter_io", "a2kay.core.files.document", "a2kay.core.files.file_pattern"]
 allow_indirect_imports = true
 ignore_imports = [
-    "a2kay.services.files.* -> a2kay.core.frontmatter_io",
-    "a2kay.services.files.* -> a2kay.core.document",
-    "a2kay.services.files.* -> a2kay.core.file_pattern",
+    "a2kay.services.files.* -> a2kay.core.files.frontmatter_io",
+    "a2kay.services.files.* -> a2kay.core.files.document",
+    "a2kay.services.files.* -> a2kay.core.files.file_pattern",
     # A module one level deeper is named, never globbed.
-    "a2kay.services.files.reid.place -> a2kay.core.frontmatter_io",
-    "a2kay.services.files.reid.place -> a2kay.core.file_pattern",
+    "a2kay.services.files.reid.place -> a2kay.core.files.frontmatter_io",
+    "a2kay.services.files.reid.place -> a2kay.core.files.file_pattern",
     # The format's own folder, each module named: `render`, `identity`, `export` and `projection` read no file format.
-    "a2kay.vaultfiles.attachments -> a2kay.core.document",
-    "a2kay.vaultfiles.body_file -> a2kay.core.frontmatter_io",
-    "a2kay.vaultfiles.documents -> a2kay.core.frontmatter_io",
-    "a2kay.vaultfiles.documents -> a2kay.core.document",
-    "a2kay.vaultfiles.parse -> a2kay.core.frontmatter_io",
-    "a2kay.vaultfiles.parse -> a2kay.core.document",
-    "a2kay.vaultfiles.walk -> a2kay.core.frontmatter_io",
-    "a2kay.vaultfiles.walk -> a2kay.core.document",
+    "a2kay.vaultfiles.attachments -> a2kay.core.files.document",
+    "a2kay.vaultfiles.body_file -> a2kay.core.files.frontmatter_io",
+    "a2kay.vaultfiles.documents -> a2kay.core.files.frontmatter_io",
+    "a2kay.vaultfiles.documents -> a2kay.core.files.document",
+    "a2kay.vaultfiles.parse -> a2kay.core.files.frontmatter_io",
+    "a2kay.vaultfiles.parse -> a2kay.core.files.document",
+    "a2kay.vaultfiles.walk -> a2kay.core.files.frontmatter_io",
+    "a2kay.vaultfiles.walk -> a2kay.core.files.document",
 ]
 
 [[tool.importlinter.contracts]]
@@ -893,30 +893,30 @@ source_modules = [
     "a2kay.core.uri",
     "a2kay.core.schema",
     "a2kay.core.entity",
-    "a2kay.core.document",
-    "a2kay.core.field_types",
-    "a2kay.core.field_schema",
+    "a2kay.core.files.document",
+    "a2kay.core.schema.field_types",
+    "a2kay.core.schema.field_schema",
     "a2kay.core.meta_schema",
     "a2kay.core.vault_placement",
-    "a2kay.core.file_pattern",
-    "a2kay.core.slug",
-    "a2kay.core.coerce",
+    "a2kay.core.files.file_pattern",
+    "a2kay.core.vault.slug",
+    "a2kay.core.schema.coerce",
     "a2kay.core.typed_errors",
     "a2kay.core.error_root",
     "a2kay.core.cursor",
 ]
 forbidden_modules = [
-    "a2kay.core.frontmatter_io",
-    "a2kay.core.layout",
-    "a2kay.core.config_home",
-    "a2kay.core.vault_paths",
-    "a2kay.core.attachments",
+    "a2kay.core.files.frontmatter_io",
+    "a2kay.core.vault.layout",
+    "a2kay.core.vault.config_home",
+    "a2kay.core.vault.vault_paths",
+    "a2kay.core.vault.attachments",
     "a2kay.core.version",
-    "a2kay.core.constitution",
+    "a2kay.core.vault.constitution",
     "a2kay.core.events",
-    "a2kay.core.leases",
-    "a2kay.core.write_guard",
-    "a2kay.core.owner_lock",
+    "a2kay.core.writes.leases",
+    "a2kay.core.writes.write_guard",
+    "a2kay.core.vault.owner_lock",
 ]
 
 [[tool.importlinter.contracts]]
@@ -954,7 +954,7 @@ source_modules = [
     "a2kay.bundled_jobs",
     "a2kay.job_samples",
 ]
-forbidden_modules = ["a2kay.core.document", "a2kay.core.frontmatter_io", "a2kay.core.file_pattern"]
+forbidden_modules = ["a2kay.core.files.document", "a2kay.core.files.frontmatter_io", "a2kay.core.files.file_pattern"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

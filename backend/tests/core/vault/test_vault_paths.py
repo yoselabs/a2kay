@@ -6,7 +6,7 @@ tests; what is left here is the config rule's one case they do not reach.
 
 from __future__ import annotations
 
-from a2kay.core import vault_paths as vp
+from a2kay.core.vault import vault_paths as vp
 
 
 def test_config_keys_on_a_directory_not_a_filename() -> None:

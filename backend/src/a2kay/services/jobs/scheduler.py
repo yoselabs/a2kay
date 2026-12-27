@@ -43,8 +43,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Coroutine
 
     from a2kay.core.events import ChangeEvent, ChangeEventBus
-    from a2kay.core.layout import VaultLayout
-    from a2kay.core.leases import LeaseRegistry
+    from a2kay.core.vault.layout import VaultLayout
+    from a2kay.core.writes.leases import LeaseRegistry
     from a2kay.services.jobs.history import JobRunResult
     from a2kay.services.jobs.manifest import JobMeta
 

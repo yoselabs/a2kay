@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, cast
 
 from lean_wire import is_empty
 
-from a2kay.core.coerce import str_seq
 from a2kay.core.schema import Aspect, FieldSpec
+from a2kay.core.schema.coerce import str_seq
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core import scope as lexical
 from a2kay.core.uri import canonical_id, resolution_key
+from a2kay.core.vault import scope as lexical
 from a2kay.services.graph.store.base import whole
 from a2kay.services.graph.store.edges import EdgeStore
 from a2kay.services.graph.store.model import (
@@ -44,7 +44,7 @@ class BindingStore(EdgeStore):
         id 85. ``kinds`` narrows the candidates to those types (a ``link[org]``
         field looks only among orgs).
 
-        Any other text is a *name*, read lexically (:mod:`a2kay.core.scope`): ``scope`` is
+        Any other text is a *name*, read lexically (:mod:`a2kay.core.vault.scope`): ``scope`` is
         the ref of the entity writing (what sits under it is the first level) or of the
         parent a new entity will sit under, and the first level outward with exactly one
         match binds; a level with several is ambiguous and stays waiting (ADR 0006).

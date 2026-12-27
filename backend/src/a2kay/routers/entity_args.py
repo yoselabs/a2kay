@@ -18,20 +18,20 @@ from typing import TYPE_CHECKING, cast
 from lean_wire import is_empty
 from pydantic import BaseModel, ValidationError
 
+from a2kay.core.calls.transcript import text_of
 from a2kay.core.entity import SERVER_OWNED
-from a2kay.core.field_patch import member_label, same_member
-from a2kay.core.transcript import text_of
 from a2kay.core.typed_errors import InvalidArgumentError, ServerOwnedKeyError
 from a2kay.core.uri import canonical_id
 from a2kay.core.version import split_partial
+from a2kay.core.writes.field_patch import member_label, same_member
 from a2kay.routers._entity_helpers import reject_double_escaped
 from a2kay.wire.models import Attach, BodyEdit, BodyFile
 
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-    from a2kay.core.body_edits import Edit
     from a2kay.core.schema import FieldSpec
+    from a2kay.core.writes.body_edits import Edit
 
 
 @dataclass(frozen=True)

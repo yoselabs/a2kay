@@ -1,7 +1,7 @@
 """``VaultPlacement`` — the half of a type that answers "where" (a2kay-641.6).
 
 Every question here was previously asked at a call site by pairing
-``schema.file_pattern`` with ``core.file_pattern`` by hand, or — for ``needs_parent``
+``schema.file_pattern`` with ``core.files.file_pattern`` by hand, or — for ``needs_parent``
 and ``mints_numeric_id`` — by testing the pattern string for a brace spelling.
 """
 

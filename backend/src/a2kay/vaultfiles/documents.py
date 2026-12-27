@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core import frontmatter_io, version
-from a2kay.core.document import Document
-from a2kay.core.frontmatter_io import FrontmatterError as DocumentError
+from a2kay.core import version
+from a2kay.core.files import frontmatter_io
+from a2kay.core.files.document import Document
+from a2kay.core.files.frontmatter_io import FrontmatterError as DocumentError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

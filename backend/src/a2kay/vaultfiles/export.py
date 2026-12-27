@@ -14,7 +14,7 @@ from a2kay.core.typed_errors import InvalidArgumentError
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 def copy_vault(layout: VaultLayout, dest: Path) -> int:

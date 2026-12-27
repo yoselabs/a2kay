@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 import any_frontmatter
 import pytest
 
-from a2kay.core import frontmatter_io
-from a2kay.core.document import Document
+from a2kay.core.files import frontmatter_io
+from a2kay.core.files.document import Document
 from a2kay.core.typed_errors import VersionConflictError
 from a2kay.core.version import check_precondition, version_of_file, write_with_precondition
 

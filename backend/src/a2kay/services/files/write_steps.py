@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core import frontmatter_io
-from a2kay.core.document import Document
+from a2kay.core.files import frontmatter_io
+from a2kay.core.files.document import Document
 from a2kay.services.entity.store import (
     refuse_blocked,
 )

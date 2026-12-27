@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.core.vault_config import config_path, read_vault_config
+from a2kay.core.vault.vault_config import config_path, read_vault_config
 
 if TYPE_CHECKING:
     from pathlib import Path

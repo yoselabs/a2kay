@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from a2kay.core.call_context import Call, entered
+from a2kay.core.calls.call_context import Call, entered
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, TrustRaiseError
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import decider, dig, latest, run

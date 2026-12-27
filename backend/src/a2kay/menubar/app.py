@@ -19,7 +19,7 @@ from pathlib import Path
 import rumps
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.core.vault_config import read_vault_config
+from a2kay.core.vault.vault_config import read_vault_config
 from a2kay.menubar.dock import hide_dock_icon
 from a2kay.menubar.state_view import menu_model
 from a2kay.menubar.worker import Worker
