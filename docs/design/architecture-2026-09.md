@@ -34,7 +34,7 @@ vault layout stay), and a supervised one-time vault migration is permitted.
 | Cold start must fit the MCP 30 s handshake | `app.py:149-157` — full re-derivation broke it past ~250 entities | "just rebuild the sidecar" as an invalidation strategy |
 | Entity types are user data, known at runtime | `ontology.register` writes a `.yml` and the live server must serve it | exhaustive `match` / closed unions over entity types |
 | Every line is written by agents, none reviewed line by line | the premise | invariants held by convention or by a docstring |
-| The verb wire contract is frozen | `tests/test_mcp_surface_invariant.py` pins exactly thirteen tools | anything needing a new wire shape |
+| The verb wire contract is frozen | `tests/mcp/test_mcp_surface_invariant.py` pins exactly thirteen tools | anything needing a new wire shape |
 
 The fourth is the sharp one: it is why "generate strict types from the kinds" and "check
 exhaustively at compile time" pull in opposite directions, and every design had to pick a side.

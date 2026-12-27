@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=b9a633d1d1585107: never edit -->
+<!-- rendered by `blueprint gate render` sha256=30c7802f64af6f2f: never edit -->
 # Testing
 
 Stack-neutral. The stack file names the tools.
@@ -31,7 +31,7 @@ Stack-neutral. The stack file names the tools.
 
 - Actor-visible behaviour → scenario in `backend/tests/usecases/`.
 - One function's rule → table-style unit test in `backend/tests/`, mirroring the source path.
-- Architecture rule → `backend/pyproject.toml [tool.importlinter], guarded by backend/tests/test_layer_contract.py` ([architecture.md](architecture.md)).
+- Architecture rule → `backend/pyproject.toml [tool.importlinter], guarded by backend/tests/architecture/test_layer_contract.py` ([architecture.md](architecture.md)).
 - A shelf package's own contract → that package's tests; here one wiring scenario.
 
 ## Slow tests

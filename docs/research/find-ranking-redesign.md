@@ -23,7 +23,7 @@ Probe, copy of the live vault, 8 paraphrased questions, 2 targets (one pass, que
 The reranker moved the target down in 2 of 8 queries (fused #11 → #28, #5 → #10). Scripts:
 `~/Workspaces/kb-compare/probe_find.py`, `rank_variants.py` (real data, not in the repo).
 
-The retrieval eval (`evals/retrieval`, 378 fictional entities, no long word-soup documents) scores
+The retrieval eval (`src/evals/retrieval`, 378 fictional entities, no long word-soup documents) scores
 paraphrase at 0.84 and cannot see this (a2kay-p0h0.10).
 
 ## 2. What others do
@@ -112,7 +112,7 @@ have no graph leg; `served` does.
 Same 40 questions against the built server, reranker warm: first row **26** of 40 (was 20), top-10 32
 (was 31), top-20 35 (same), MRR **0.71** (was 0.60); paraphrase-body 0.48 → 0.71, crosslingual 0.54 →
 0.58, multihop 0.06 → 0.22. The committed fictional eval is flat overall (0.880 → 0.881; recency −2.1
-from one query), see `evals/retrieval/baseline.md`.
+from one query), see `src/evals/retrieval/baseline.md`.
 
 ## 3. Verdict on the current design
 

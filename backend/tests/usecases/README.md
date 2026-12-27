@@ -20,7 +20,7 @@ as "an enum value outside the list is refused", is a unit test and does not belo
 4. **Actor tags**: `@agent` (MCP), `@owner` (CLI/menubar/daemon), `@scheduler` (jobs).
    **Cost tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@slow` (over 3.5 s, with the reason in the scenario; `uv run pytest -m slow`, outside the gate), `@macos`. The cost tags decide
    which gate a scenario runs in. Models are always fake, in a child a2kay too (`A2KAY_FAKE_MODELS`, set by
-   `tests/conftest.py`): what a real model ranks is an eval (`evals/`, `just eval models`, ADR 0067), never a scenario.
+   `tests/conftest.py`): what a real model ranks is an eval (`src/evals/`, `just eval models`, ADR 0067), never a scenario.
 5. **Write from `STEPS.md` verbatim.** A step that is missing is proposed there, not coined
    inline.
 6. **Names are fictional** (`Harbor migration`, `Acme`, `the ops team`). Never copy an
@@ -63,7 +63,7 @@ a2kay-myym): on the owner's Mac a git process costs at least 16 ms and a commit 
 was two thirds of a write-heavy scenario (29 entity scenarios: 47 s on real git, 16 s recorded).
 A verb refuses a secret file's name (a `.env`, an `id_rsa`) before it writes (secret-names).
 `RecordingHistory` (`tests/_history.py`) remains for the unit path-shape table in
-`tests/services/test_history.py`, where a new kind of path name gets its row, not a scenario.
+`tests/services/history/test_history.py`, where a new kind of path name gets its row, not a scenario.
 
 Each domain folder is collected by one `test_<domain>.py` (`scenarios("<domain>")`), so every
 feature is collected as soon as it is written. A scenario whose steps do not exist yet is tagged

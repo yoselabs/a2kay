@@ -3,11 +3,11 @@
 The one instructions file: there is no CLAUDE.md. Design docs live under `docs/`; every change goes through the grill, spec, ticket flow (§2).
 
 **Layout** (shelf ADR 0034): two code bases, each in its own folder, and the root holds only what is repo-wide.
-`backend/` is the Python stack (`pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`, `evals/`, `tools/contract`,
+`backend/` is the Python stack (`pyproject.toml`, `uv.lock`, `.python-version`, `src/`, `tests/`, `src/evals/`, `tools/contract`,
 `tools/shipped_kind_history`); `frontend/` is the web UI (a React app built by Vite, `package.json`, its build committed in `frontend/dist/`, ADR 0098; `src/` is `areas/`, `shared/`, `app/`, ADR 0099; the CSS is utilities and shadcn on the theme tokens in `src/shared/styles/theme.css`: no area css, no css file beyond `index.css`, `theme.css`, `base.css`; the page `/ui/kit` shows them all). The root keeps
 `justfile`, `.config/` (tool config, ADR 0035), `blueprint.toml`, `docs/`, `contract/` (the file the two share, ADR 0093),
 `deploy/` (`Dockerfile`, `compose.yml`) and `tools/owner_install`. In this file and in `docs/`, a bare `src/`,
-`tests/`, `evals/`, `pyproject.toml` or `uv.lock` means the one in `backend/`; `ui/` was renamed `frontend/`. Python commands run from
+`tests/`, `src/evals/`, `pyproject.toml` or `uv.lock` means the one in `backend/`; `ui/` was renamed `frontend/`. Python commands run from
 `backend/` (or `uv run --project backend`); `just` recipes run from anywhere. `just install` sets a fresh clone up, `just build`
 makes the one app (the frontend copied into the backend package, then the wheel).
 
@@ -32,7 +32,7 @@ While iterating, run pytest directly from `backend/`, without coverage: `uv run 
 `uv run pytest -n0 <file>`. It is the inner loop, never the gate: Done is `just check`.
 The suite in the gate leaves out one layer (§2): `slow` runs only as `uv run pytest -n auto -m slow`. No test
 loads real weights, on any machine (ADR 0067): what a real model embeds or ranks is an eval
-(`backend/evals/`, `just eval models`, `just eval retrieval`).
+(`backend/src/evals/`, `just eval models`, `just eval retrieval`).
 
 The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
 plus the rendered `arch` (import-linter). All of it must be green over all of `src/` and
@@ -87,8 +87,8 @@ deferral.
   `tests/_cli.py`; a process boundary under test is a use-case scenario), sleeps and timeouts
   (an event, a short window, an injected clock). Only a test that is long for a reason it cannot
   fake gets `@pytest.mark.slow` (or `@slow`) **with that reason next to it**; `uv run pytest -m slow`
-  runs those, outside the gate. Real models run only in the evals (`evals/`,
-  `just eval`; see `evals/README.md`), never in `just check` or CI (ADR 0067).
+  runs those, outside the gate. Real models run only in the evals (`src/evals/`,
+  `just eval`; see `src/evals/README.md`), never in `just check` or CI (ADR 0067).
 - A workflow bug's regression test is a scenario in its goal's feature, tagged `@bug:<bead>`,
   and it covers the sibling paths: every verb that takes the broken input, not only the one
   that broke.
@@ -420,7 +420,7 @@ Single-context: one set of domain docs at the root, no per-package contexts.
 |---|---|
 | Suppress a lint rule per path in `backend/pyproject.toml` with a reason, not inline `# noqa` | Inline hides where the rule is weakened |
 | A CLI rejects flags it does not know: `parse_args`, not `parse_known_args`, and keep `--help` (`add_help=True`) | A swallowed `--help` runs the command (a2kay-1k99) |
-| Every command and subcommand describes itself and each option in `--help`; a verb's description is its whole docstring, the text its MCP tool carries. `backend/tests/test_main_routing.py` walks the tree | `--help` is how an agent discovers the CLI (a2kay-f971) |
+| Every command and subcommand describes itself and each option in `--help`; a verb's description is its whole docstring, the text its MCP tool carries. `backend/tests/cli/test_main_routing.py` walks the tree | `--help` is how an agent discovers the CLI (a2kay-f971) |
 
 ### compose.md
 
@@ -447,7 +447,7 @@ container"; build caching: "Build speed" there.
   shelf's `mcp-arg-errors`, `mcp-bridge`, `mcp-clients` and (tests) `mcp-steps` ride on them.
 - Tools are declared, not hand-registered: each verb carries `verbs.read` / `verbs.write` on its router
   (`backend/src/a2kay/routers/_base.py`, `open_world=False`), and `backend/src/a2kay/mcp/server.py` builds one `verbs.App` over
-  the routers. `verbs.lint` (`tests/test_mcp_surface_invariant.py`) fails a raw `.tool(`, `add_tool(` or `from_function(`.
+  the routers. `verbs.lint` (`tests/mcp/test_mcp_surface_invariant.py`) fails a raw `.tool(`, `add_tool(` or `from_function(`.
   Change a tool by changing its verb, never the server module.
 - No output schema, on purpose (`output_schema=None`, mcp-wire-v2 D18): the wire is lean text. This overrides mcp.md's "return a
   model" rule.
@@ -466,7 +466,7 @@ container"; build caching: "Build speed" there.
 | Server object, tool registration, error mapping, annotations | `backend/src/a2kay/mcp/server.py` (+ `resources.py`): an adapter, no domain rules |
 | Domain logic | `backend/src/a2kay/core`, `vaultfiles`, `routers`, `services`: importable and testable without `fastmcp` (import-linter, `just arch`) |
 | Contract tests, snapshot | `backend/tests/contracts/` (`test_mcp_tool_list.py`, `mcp_tool_list.snapshot.json`, 13,978 B budget); in-memory `Client(fastmcp_server_from_components(...))` in `_surface.py` |
-| Stdio smoke test | `backend/tests/test_serve_stdio_e2e.py` |
+| Stdio smoke test | `backend/tests/runtime/test_serve_stdio_e2e.py` |
 
 <!-- blueprint:begin -->
 ## Working agreement (managed by blueprint; do not edit between the markers)

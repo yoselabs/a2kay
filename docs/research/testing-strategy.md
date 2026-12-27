@@ -62,7 +62,7 @@ It means that the bugs which got past them were found by people and agents.
 | router (one call) | 16 |
 | MCP/CLI surface, mostly single-call contract checks | 13 |
 | core function | 10 |
-| multi-step scenario | 4, all in `tests/test_write_integrity_r3.py` |
+| multi-step scenario | 4, all in `tests/entities/test_write_integrity_r3.py` |
 | none | 5 |
 
 Would a use-case test (an agent-shaped sequence of MCP verbs on a tmp vault) have caught it?
@@ -79,7 +79,7 @@ This is the pattern behind "units green, workflow broken", and it repeats:
 
 1. `3sa` → `wj2`. The fix test asserted on the graph store (`tests/routers/test_padded_id_identity.py:41`).
    Five days later the graph verbs returned nothing for padded ids.
-2. `n9x` → `i777`. Reconcile refreshed search (`tests/services/test_index_fan_out.py:54`). Boot
+2. `n9x` → `i777`. Reconcile refreshed search (`tests/services/graph/test_index_fan_out.py:54`). Boot
    bypassed the same fan-out, and this was found again 16 days later.
 3. `21s` → `5zq`. Comment loss was fixed in the frontmatter parser. Five other write paths still
    dropped comments.
@@ -119,8 +119,8 @@ Journeys with one test that drives them the way a client does:
 
 | journey | client-level end-to-end test |
 |---|---|
-| client connects via token or bridge | yes, `tests/test_client_bridge.py:55` |
-| many sessions, one server | yes, `tests/test_owner_bridge_e2e.py:50` |
+| client connects via token or bridge | yes, `tests/mcp/test_client_bridge.py:55` |
+| many sessions, one server | yes, `tests/owner/test_owner_bridge_e2e.py:50` |
 | job runs, projection, serve boot | partial: real spoke or real boot, but checked through the router |
 | capture a note, then find it | none |
 | find, then read a section | none |
@@ -132,7 +132,7 @@ Journeys with one test that drives them the way a client does:
 | feedback | none. Nothing calls `feedback` over MCP. |
 | file a transcript or large file | none |
 
-That is 2 of 13 covered. `evals/retrieval` (then `tests/retrieval_eval`) is the one use-case-shaped harness that exists.
+That is 2 of 13 covered. `src/evals/retrieval` (then `tests/retrieval_eval`) is the one use-case-shaped harness that exists.
 It runs graded queries through `find` on a seeded fictional vault, scored by nDCG/Recall/MRR. It
 covers one verb and enters one level below MCP.
 
@@ -202,7 +202,7 @@ written by agents.
 | ATDD outer loop (GOOS; Adzic) | ✅ outer loop only | A failing use-case test first, then units as needed. Cited from memory, not re-read. |
 | Approval/snapshot tests for tool output and errors | ✅ with a gate | A risk with agents is that they re-approve a snapshot without reading the diff. The snapshot diff needs a human. |
 | MCP tool-list contract snapshot | ✅ keep | It already exists (`tests/contracts/mcp_tool_list.snapshot.json`). |
-| FastMCP in-memory `Client(server)` as the harness | ✅ | Official testing pattern. It is already used in `tests/test_mcp_resources.py:47`. It does not exercise stdio. For that, `test_serve_stdio_e2e.py` already exists. |
+| FastMCP in-memory `Client(server)` as the harness | ✅ | Official testing pattern. It is already used in `tests/mcp/test_mcp_resources.py:47`. It does not exercise stdio. For that, `test_serve_stdio_e2e.py` already exists. |
 | LLM-in-the-loop evals (Anthropic, "Writing effective tools for agents", 2025) | ✅ for tool usability, ❌ as a regression gate | They are non-deterministic and slow, and a failure does not localise the cause. The cold-agent runs found 21 bugs, so keep them as discovery, then pin each find as a deterministic use-case test. |
 | Tell the agent to write tests first | ❌ as stated | Böckeler (2026-08) found non-TDD agent runs wrote about 3× more tests with no mutation-score gain, and some TDD runs wrote self-confirming tests. It was a small sample. Her move was mutation testing plus approved scenarios. |
 | Mutation testing, diff-scoped (mutmut; Google, Petrović & Ivanković 2018) | ✅ as the deletion and quality oracle | Delete or merge a test only if the set of surviving mutants does not grow. |

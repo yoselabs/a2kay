@@ -22,7 +22,9 @@ def test_the_wheel_holds_exactly_the_ui_files_the_server_serves(tmp_path: Path) 
     subprocess.run([sys.executable, str(ROOT / "tools" / "build_static.py")], check=True, capture_output=True)
     subprocess.run(["uv", "build", "--wheel", "--out-dir", str(tmp_path), str(ROOT / "backend")], check=True, capture_output=True)
     (wheel,) = tmp_path.glob("*.whl")
-    in_wheel = {n.removeprefix("a2kay/ui/") for n in zipfile.ZipFile(wheel).namelist() if n.startswith("a2kay/ui/")}
+    names = zipfile.ZipFile(wheel).namelist()
+    assert not any(n.startswith(("evals/", "tests/")) for n in names)
+    in_wheel = {n.removeprefix("a2kay/ui/") for n in names if n.startswith("a2kay/ui/")}
     served = {f.name for f in UI.iterdir()}
     assert {"index.html", "app.js"} <= served
     assert in_wheel == served

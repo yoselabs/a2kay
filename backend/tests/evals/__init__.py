@@ -1,1 +1,1 @@
-"""Gate tests of the evals' harnesses: what runs without real weights (evals/README.md)."""
+"""Gate tests of the evals' harnesses: what runs without real weights (src/evals/README.md)."""

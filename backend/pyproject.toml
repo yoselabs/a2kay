@@ -162,7 +162,7 @@ dev = [
     # and a dependency nobody imports is one nobody maintains.
     "codespell>=2.3,<3",
     "deptry>=0.20,<1",
-    # Fixture builders, declared explicitly. `tests/routers/test_entity_attachments.py`
+    # Fixture builders, declared explicitly. `tests/routers/entity/test_entity_attachments.py`
     # writes real .xlsx/.docx/.pptx to exercise the projection path; it used to reach
     # these through convert-md's transitive closure, which silently stopped delivering
     # them when v0.3.0 moved the engines behind `[documents]`. A test dependency the
@@ -303,7 +303,7 @@ pyrefly-includes-omitted = []
 # import-linter contracts (the layer DAG, spine isolation). No shelf equivalent: the
 # shelf's architectural rules are authored in Rego. The inner loop is plain `uv run pytest -n auto -m "not slow" <path>`
 # (no coverage); the layer the gate leaves out runs as `uv run pytest -n auto -m slow` (AGENTS.md §2).
-# `eval` runs the evals (evals/, ADR 0067: real model weights, scored against a recorded
+# `eval` runs the evals (src/evals/, ADR 0067: real model weights, scored against a recorded
 # baseline, outside the gate); the shelf has no model to score.
 # `secrets` is the gitleaks scan of the history (a gate step): a2kay is written to be published, so no
 # secret may sit in any commit; the shelf's preset justfile has no such recipe.
@@ -433,7 +433,7 @@ runtime-evaluated-decorators = [
 [tool.ruff.lint.per-file-ignores]
 # S101 assert / S105-S106 fake tokens / S104 the bind-all case a gate test exists to
 # exercise: all of them are what a test is for.
-"tests/test_children.py" = ["TID251"]  # the regression test builds a bare runner on purpose
+"tests/runtime/test_children.py" = ["TID251"]  # the regression test builds a bare runner on purpose
 "src/**" = ["TID251"]  # the ban is for tests; production code spawns its own children
 # A wrap serializer annotated `-> Any` makes pydantic emit `{}` as the model's serialization schema (the OpenAPI/JSON schema of
 # entity_read and graph_query was empty); unannotated, the schema is derived from the fields (a2kay-rer8).
@@ -459,9 +459,9 @@ runtime-evaluated-decorators = [
 "src/a2kay/cli/*.py" = ["T201"]
 "src/a2kay_migrations/cli.py" = ["T201"]
 # An eval's entry point prints its scores and their delta from the baseline: that IS its output.
-"evals/*/__main__.py" = ["T201"]
+"src/evals/*/__main__.py" = ["T201"]
 # The models eval's checks are pytest functions run on real weights: an assert is how a check fails.
-"evals/models/checks.py" = ["S101"]
+"src/evals/models/checks.py" = ["S101"]
 # Bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/bundled_jobs/*.py" = ["ANN", "INP001"]
@@ -475,9 +475,9 @@ runtime-evaluated-decorators = [
 # The filing eval's fixture is prose rows (names, notes, project blurbs), one record per line; its
 # tests spell the Cyrillic aliases the fixture carries. `mcp_tap.py` is a script the MCP client
 # starts as a child process, not a test: it spawns the server it taps.
-"evals/filing/fixture/*.py" = ["E501"]
+"src/evals/filing/fixture/*.py" = ["E501"]
 "tests/evals/test_filing_fixture.py" = ["RUF001"]
-"evals/filing/mcp_tap.py" = ["TID251"]
+"src/evals/filing/mcp_tap.py" = ["TID251"]
 # The rumps menu-bar shell: callback signatures (`sender`) are framework-dictated.
 "src/a2kay/menubar/app.py" = ["ARG002"]
 
@@ -506,7 +506,7 @@ tmp_path_retention_count = 1
 #
 # `addopts` carries no `-m`: a bare `pytest` runs everything. `just test` leaves out one layer
 # (owner decision 2026-10-11): `slow` runs only as `uv run pytest -n auto -m slow`. No test loads a real model
-# (ADR 0067): those checks are evals (`evals/`, `just eval`). Every other marker names a slice and
+# (ADR 0067): those checks are evals (`src/evals/`, `just eval`). Every other marker names a slice and
 # carves nothing out (AGENTS.md §1).
 markers = [
     "bundled_jobs: the test runs a2kay's own bundled jobs from the package (every other test sees none: ADR 0080)",
@@ -530,7 +530,7 @@ markers = [
 # from it, and `[tool.pyrefly.errors]` for what was not).
 [tool.pyrefly]
 # `tools` and `../tools`: the contract builder, the kind-history tool, the static build and the owner installer (blueprint's hidden-files row).
-project-includes = ["src", "tests", "evals", "tools", "../tools"]
+project-includes = ["src", "tests", "tools", "../tools"]
 # `src` FIRST: with only the repo root on the path, `src/a2kay/x.py` is ALSO reachable as
 # `src.a2kay.x`, and pyrefly then holds two modules for one file — a `JobRunResult` that
 # is not assignable to itself. The root is here so `tests` is a package (the suite does
@@ -976,7 +976,7 @@ source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__"
 forbidden_modules = ["a2kay.menubar"]
 
 [[tool.importlinter.contracts]]
-# The product ships without its harnesses: the evals (evals/, ADR 0067) and the suite import a2kay,
+# The product ships without its harnesses: the evals (src/evals/, ADR 0067) and the suite import a2kay,
 # never the other way round.
 name = "the product never imports the evals or the tests"
 type = "forbidden"
@@ -1005,9 +1005,9 @@ check-filenames = ""
 [tool.deptry]
 # The src-layout packages (a2kay and its migrations) are first-party, not an undeclared dependency (DEP003).
 known_first_party = ["a2kay", "a2kay_migrations"]
-# evals/ and tools/ run things the project does not depend on (torch: `just eval` adds it for the run), so
+# src/evals/ and tools/ run things the project does not depend on (torch: `just eval` adds it for the run), so
 # what they import is not the project's dependency list. The gate's `deps` reads the product and its tests.
-extend_exclude = ["evals", "tools"]
+extend_exclude = ["src/evals", "tools"]
 
 [tool.deptry.per_rule_ignores]
 # Declared for its index alone (see the dependency's comment); `anyembed[llamacpp]` imports it.
@@ -1015,10 +1015,10 @@ DEP002 = ["llama-cpp-python"]
 
 # ── the standard gate, as data (blueprint ADR 0033): a repo defines no recipe blueprint renders ──────────────────────
 [tool.blueprint.gate]
-# What ruff and codespell read (the rendered `lint`, `format`, `spell`). evals/ and tools/ are linted and formatted like the code;
+# What ruff and codespell read (the rendered `lint`, `format`, `spell`). src/evals/ and tools/ are linted and formatted like the code;
 # pyrefly does not check tools/ (`[tool.pyrefly] project-includes`).
 lint-paths = [".", "../.a2kay/jobs", "../tools"]
-spell-paths = ["src", "tests", "evals", "../docs", "../frontend", "../deploy/compose.yml", "../README.md", "../AGENTS.md", "../CONTEXT.md", "../justfile"]
+spell-paths = ["src", "tests", "../docs", "../frontend", "../deploy/compose.yml", "../README.md", "../AGENTS.md", "../CONTEXT.md", "../justfile"]
 # `image-pins` makes the rendered `images` step check every Dockerfile's and compose file's images by digest.
 image-pins = true
 # Opt-in module: `blueprint gate render` writes docs/adr/INDEX.md and `render --check` fails on a stale one. Needs blueprint >= the release that has it.
@@ -1079,7 +1079,7 @@ reads = ["../frontend/dist/*"]
 paths = ["tests/contracts"]
 
 [tool.blueprint.test.units.surfaces]
-paths = ["tests/transport", "tests/mcp", "tests/cli", "tests/jobsdk"]
+paths = ["tests/transport", "tests/mcp", "tests/cli", "tests/jobsdk", "tests/runtime"]
 # test_version.py reads the image workflow: its build count must use the paths the checkout identity uses.
 reads = ["../frontend/dist/*", "../.github/workflows/image.yml"]
 
@@ -1088,11 +1088,12 @@ paths = ["tests/owner", "tests/bootstrap", "tests/bundled_jobs", "tests/a2kay_mi
 
 # The repo's own tools, the wheel check, evals and the contract folder the tests rebuild (tests/tools/contract/test_contract.py).
 [tool.blueprint.test.units.repo]
-paths = ["tests/tools", "tests/packaging", "tests/evals"]
-reads = ["tools/**", "../contract/**", "../frontend/dist/*", "../deploy/Dockerfile", "pyproject.toml"]
+paths = ["tests/tools", "tests/packaging", "tests/evals", "tests/architecture"]
+reads = ["src/evals/**", "tools/**", "../contract/**", "../frontend/dist/*", "../deploy/Dockerfile", "pyproject.toml"]
 
 # The top-level test files, and any test file or folder no other unit claims: a new one joins this unit.
 [tool.blueprint.test.units.root]
+paths = ["tests/test_conftest.py", "tests/test_fixtures.py", "tests/test_real_vault.py", "tests/entities", "tests/packs", "tests/vaultfiles", "tests/wire"]
 rest = true
 reads = ["../frontend/dist/*", "pyproject.toml"]
 
@@ -1132,7 +1133,7 @@ unknown-variable-type = false
 # rerank eval's historical baseline (its own venv) and the retrieval eval's `--embedder`
 # candidates (`uv run --with torch --with transformers`). Imported lazily, unresolved here.
 [[tool.pyrefly.sub-config]]
-matches = "evals/rerank/backends.py"
+matches = "src/evals/rerank/backends.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
@@ -1140,17 +1141,17 @@ unknown-argument-type = false
 unknown-variable-type = false
 
 [[tool.pyrefly.sub-config]]
-matches = "evals/retrieval/embedders.py"
+matches = "src/evals/retrieval/embedders.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
 unknown-argument-type = false
 unknown-variable-type = false
 
-# The evals (evals/) keep src's annotation bar and drop only a2kay's two extra kinds, for the
+# The evals (src/evals/) keep src's annotation bar and drop only a2kay's two extra kinds, for the
 # reason tests do: they read YAML judgments and JSON reports, `dict[str, Any]` by nature.
 [[tool.pyrefly.sub-config]]
-matches = "evals/**"
+matches = "src/evals/**"
 
 [tool.pyrefly.sub-config.errors]
 unknown-argument-type = false

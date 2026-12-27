@@ -95,7 +95,7 @@ Three enumerations of the same nodes, each with its own filter:
 | # | Break | St | Spec |
 |---|---|---|---|
 | R6 | Private person with one inline employment. FULL: `nodes_total=3`. MCP: `nodes_total=1`, `sensitive={private: 1}`. 1+1 ≠ 3: the withheld inline item is in neither number | C | silent; contradicts the field's own docstring ("left out of every other number here") |
-| R8 | A restricted note with a broken link. MCP: `intro.stats.broken_refs == 1`, `graph.broken_refs()` lists 0 | C | **violates** D7. Pinned by `tests/routers/test_meta_router.py:123` and `tests/services/test_discovery_service.py:151` (`== len(graph.broken_refs())`, unfiltered) |
+| R8 | A restricted note with a broken link. MCP: `intro.stats.broken_refs == 1`, `graph.broken_refs()` lists 0 | C | **violates** D7. Pinned by `tests/routers/discovery/test_meta_router.py:123` and `tests/services/discovery/test_discovery_service.py:151` (`== len(graph.broken_refs())`, unfiltered) |
 | — | `asks.total/shown`: one list, OK. The `TypeLine` comment "the menu and the counts are one enumeration" holds inside the section and fails across sections | — | — |
 
 ### 1e. Spoke and CLI surface
@@ -281,7 +281,7 @@ Where it runs:
 |---|---|
 | `tests/contracts/test_questions.py` | after every question (cold vault), call `assert_page_invariants` when the answer is a `find` page. Today a text question never checks `total`; only one structured question (`total_of`, questions.yml l.99) does |
 | `tests/services/search/test_find_fuzzy_tier.py` | `walk_pages` over the related-tier fixtures at `limit ∈ {1, 2, 3, 20}` (catches R1, R2) |
-| new `tests/services/test_result_invariants.py` | a parametrized matrix over one fixture vault: {text name-only, text-only, related-only, mixed} × {no filter, `type`, `parent`} × {unordered, `order`} × {no facet, column facet, list facet, >20 values} × {CLI, MCP principal}. Plus a "write between pages" case (R9) and a prefix-crowding case (R10) |
+| new `tests/services/validation/test_result_invariants.py` | a parametrized matrix over one fixture vault: {text name-only, text-only, related-only, mixed} × {no filter, `type`, `parent`} × {unordered, `order`} × {no facet, column facet, list facet, >20 values} × {CLI, MCP principal}. Plus a "write between pages" case (R9) and a prefix-crowding case (R10) |
 | same module, `read` | for each entity under the MCP principal: `Σ link_counts["in:*:contained_in"] == find(parent=ref, transitive=False).total == row.children`; if `link_counts` is absent, `len(links) <= 20` and no children; every count ≥ the rows shown for its key |
 | same module, `intro` | `nodes_total(FULL) == nodes_total(MCP) + Σ sensitive` (same unit); `stats.broken_refs == len(graph_router.broken_refs())` under the same principal; `map.kinds[k].count == find(type=k).total` |
 | `tests/sensitivity/` rig | reuse it: the canary vault already has private and restricted containers, children and links, so the MCP-principal half of the matrix comes cheaply |
@@ -296,7 +296,7 @@ relation.
 
 No. Both grade ranking, not the response an agent reads.
 
-- `evals/retrieval/runner.py` (then `tests/retrieval_eval/`; l.180–215): one `find(text=…)` per query; reads only
+- `src/evals/retrieval/runner.py` (then `tests/retrieval_eval/`; l.180–215): one `find(text=…)` per query; reads only
   `page.items` order → nDCG@10, recall@20, MRR. It never reads `total`, `next_cursor` or
   `facets`, and never follows a cursor. R1 scores well there: the related rows are often the
   right answers.

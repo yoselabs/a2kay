@@ -1,6 +1,6 @@
 """The attribution eval's harness: replaying the engine on one call, and scoring predictions against a key (fast, in the gate).
 
-Every name is fictional. The live capture (``evals/attribution/capture.py``, over a running server) is not run here.
+Every name is fictional. The live capture (``src/evals/attribution/capture.py``, over a running server) is not run here.
 """
 
 from __future__ import annotations

@@ -218,7 +218,7 @@ Measured from the npm tarball (`npm pack @modelcontextprotocol/ext-apps@2.0.3`):
   latter isn't correct behavior according to the mcp-apps spec" (`fastmcp/server/server.py:211`,
   `_is_backend_tool`). Plain `@mcp.tool(app=AppConfig(visibility=["app"]))` stays in
   `tools/list`; the host filters it.
-- **a2kay surface freeze:** `tests/test_mcp_surface_invariant.py` pins 12 model-visible tools by
+- **a2kay surface freeze:** `tests/mcp/test_mcp_surface_invariant.py` pins 12 model-visible tools by
   enumerating router descriptors (`derive_descriptors`, `expose` contains `"mcp"`), not
   `tools/list`. App-only verbs would need a distinct `expose` marking (or registration outside
   routers) so the frozen set stays 12 while app tools exist.

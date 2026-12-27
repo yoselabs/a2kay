@@ -21,7 +21,7 @@ from a2kay.core.uri import ref as entity_ref
 from a2kay.mcp.server import fastmcp_server_from_components
 from tests._helpers import as_map, as_str, decider, run, structured
 from tests._vault import init_and_build
-from tests.test_error_catalogue import CATALOGUE
+from tests.architecture.test_error_catalogue import CATALOGUE
 
 if TYPE_CHECKING:
     from pathlib import Path
