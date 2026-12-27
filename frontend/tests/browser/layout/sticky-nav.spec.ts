@@ -6,8 +6,15 @@ import { open, PROJECT } from "./probe";
 for (const path of ["/ui/k/source", PROJECT]) {
   test(`defect 17: nothing shows above the sticky bar when scrolled (${path})`, async ({ page }) => {
     await open(page, path);
-    await page.evaluate(() => window.scrollTo(0, 400));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    // Scroll inside the poll: a page still laying out under load can be too short to scroll on the first try.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          window.scrollTo(0, 400);
+          return window.scrollY;
+        }),
+      )
+      .toBeGreaterThan(0);
     const owner = await page.evaluate(() => {
       const bar = document.querySelector("header");
       if (!bar) return "no header";
