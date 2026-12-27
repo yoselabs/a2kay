@@ -38,11 +38,11 @@ test("an area never imports the app", () => {
   expect(r.to.path).toBe("^src/app/");
 });
 
-test("raw Radix is imported only by the kit", () => {
-  const r = rule("radix-only-in-shared-ui");
+test("raw Base UI is imported only by the kit", () => {
+  const r = rule("base-ui-only-in-shared-ui");
   expect(r.severity).toBe("error");
   expect(r.from).toEqual({ pathNot: "^src/shared/ui/" });
-  expect(r.to.path).toBe("node_modules/(radix-ui|@radix-ui)/");
+  expect(r.to.path).toBe("node_modules/@base-ui/");
 });
 
 test("the generic rules stay", () => {

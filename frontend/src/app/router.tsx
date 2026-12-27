@@ -11,7 +11,7 @@ import { Shell } from "./shell";
 
 const rootRoute = createRootRoute({
   component: () => (
-    <TooltipProvider delayDuration={200}>
+    <TooltipProvider delay={200}>
       <Shell>
         <Outlet />
       </Shell>

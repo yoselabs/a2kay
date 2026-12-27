@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactElement } from "react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -12,7 +12,7 @@ import {
 export interface Crumb {
   key: string;
   label: string;
-  link?: ReactNode;
+  link?: ReactElement;
 }
 
 /** The trail above a page: each step a link, the last the current page. */
@@ -24,11 +24,7 @@ export function Crumbs({ trail }: { trail: Crumb[] }) {
           <Fragment key={step.key}>
             {n > 0 ? <BreadcrumbSeparator>/</BreadcrumbSeparator> : null}
             <BreadcrumbItem>
-              {step.link ? (
-                <BreadcrumbLink asChild>{step.link}</BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage>{step.label}</BreadcrumbPage>
-              )}
+              {step.link ? <BreadcrumbLink render={step.link} /> : <BreadcrumbPage>{step.label}</BreadcrumbPage>}
             </BreadcrumbItem>
           </Fragment>
         ))}
