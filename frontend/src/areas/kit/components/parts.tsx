@@ -55,9 +55,7 @@ export function Parts() {
         <Kbd>/</Kbd>
         <Spinner aria-label="Loading" />
         <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="outline">Hover or focus me</Button>
-          </TooltipTrigger>
+          <TooltipTrigger render={<Button variant="outline" />}>Hover or focus me</TooltipTrigger>
           <TooltipContent>A tooltip</TooltipContent>
         </Tooltip>
       </Specimen>
@@ -142,10 +140,8 @@ export function Parts() {
           <Skeleton className="h-3 w-full" />
         </div>
         <Collapsible defaultOpen>
-          <CollapsibleTrigger asChild>
-            <Button variant="link" className="h-auto p-0">
-              2 empty kinds
-            </Button>
+          <CollapsibleTrigger render={<Button variant="link" />} className="h-auto p-0">
+            2 empty kinds
           </CollapsibleTrigger>
           <CollapsibleContent className="mt-2 text-soft text-sm">kind-b, kind-c</CollapsibleContent>
         </Collapsible>

@@ -42,11 +42,12 @@ export function KindTiles({ tiles, empty, now }: { tiles: KindTile[]; empty: str
       </div>
       {empty.length ? (
         <Collapsible className="mt-3.5 text-sm text-soft" data-slot="empty-kinds">
-          <CollapsibleTrigger asChild>
-            <Button variant="link" size="xs" className={cn("group/fold h-auto p-0 font-semibold text-sm", FOCUS_RING)}>
-              {`${empty.length} empty ${empty.length === 1 ? "kind" : "kinds"}`}
-              <ChevronDown className="transition-transform group-data-[state=open]/fold:rotate-180" />
-            </Button>
+          <CollapsibleTrigger
+            render={<Button variant="link" size="xs" />}
+            className={cn("group/fold h-auto p-0 font-semibold text-sm", FOCUS_RING)}
+          >
+            {`${empty.length} empty ${empty.length === 1 ? "kind" : "kinds"}`}
+            <ChevronDown className="transition-transform group-data-panel-open/fold:rotate-180" />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <ul className="mt-2.5 flex flex-wrap gap-x-4.5 gap-y-1.5">

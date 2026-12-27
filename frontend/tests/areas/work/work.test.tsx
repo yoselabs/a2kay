@@ -338,7 +338,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       const tab = await within(await screen.findByRole("tablist", { name: "Kind" })).findByRole("tab", {
         name: vars.kind as string,
       });
-      fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+      fireEvent.click(tab);
     });
     Then(`the board shows cards of "<kind>"`, () => shownKind(vars.kind as string));
     And(`the address holds the kind "<kind>"`, () => waitFor(() => expect(sets().get("kind")).toBe(vars.kind)));

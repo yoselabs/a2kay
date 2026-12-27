@@ -15,16 +15,13 @@ export function ThemeToggle() {
   const next = theme === "dark" ? "light" : "dark";
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="secondary"
-          size="icon"
-          className={TOGGLE}
-          onClick={toggle}
-          aria-label={`Switch to ${next} theme`}
-        >
-          {theme === "dark" ? <Sun /> : <Moon />}
-        </Button>
+      <TooltipTrigger
+        render={<Button variant="secondary" size="icon" />}
+        className={TOGGLE}
+        onClick={toggle}
+        aria-label={`Switch to ${next} theme`}
+      >
+        {theme === "dark" ? <Sun /> : <Moon />}
       </TooltipTrigger>
       <TooltipContent>{next === "dark" ? "Dark theme" : "Light theme"}</TooltipContent>
     </Tooltip>

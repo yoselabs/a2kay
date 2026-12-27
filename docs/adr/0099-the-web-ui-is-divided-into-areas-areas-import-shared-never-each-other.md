@@ -61,3 +61,4 @@ another's parts. The owner decided on 2026-12-10: "We need to use slicing"; the 
 - 2026-12-11: owner decided "any of the old CSS must get removed, only new" (ui-kit-reassessment-2026-12). Amends item 6 (CSS: utilities and shadcn, no area css, none beyond the entry, theme and base), items 1 and 7 (no `<area>.css`, no `shell.css`) and renames the `palette` area to `kit` (route `/ui/kit`; `/ui/palette` no longer exists, no redirect: core is greenfield).
 - 2026-12-10: owner decided. Amends ADR 0098 item 8 (the feature files moved from `frontend/tests/features/` to
   `frontend/tests/areas/<area>/` and `frontend/tests/app/`).
+- 2026-12-27: owner decided to drop Radix now. The `shared/ui` parts run on Base UI (`@base-ui/react`); only `shared/ui` imports it (`base-ui-only-in-shared-ui`). They keep shadcn's new-york classes so the UI looks as before: shadcn publishes no new-york style for Base UI, so these files are no longer plain CLI output.
