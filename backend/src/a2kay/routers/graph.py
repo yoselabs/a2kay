@@ -60,8 +60,6 @@ if TYPE_CHECKING:
     from a2kay.services.jobs.budgets import BudgetStatus
     from a2kay.services.validation import ValidationService
 
-_SUGGEST_LIMIT = 3
-_SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 #: A text page holds passages, so it is shorter than a list of rows (find-one-ranking).
 _TEXT_LIMIT = 10
 _LIST_LIMIT = 20
@@ -95,9 +93,8 @@ _SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class GraphRouter(GraphChecks, verb.Router):
-    """The links between entities: query and walk them, and check the vault for broken or pending ones."""
-
     slug = "graph"
+    group_description = "The links between entities: query and walk them, and check the vault for broken or pending ones."
 
     def __init__(
         self,

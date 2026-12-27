@@ -29,6 +29,7 @@ class Router:
     """
 
     slug: str
+    group_description: str
 
     #: The `@audited` emitter, injected by app wiring. Declared here so every router
     #: shares one typed DI contract instead of six untyped `self.audit = None` lines;

@@ -462,9 +462,8 @@ runtime-evaluated-decorators = [
 "evals/*/__main__.py" = ["T201"]
 # The models eval's checks are pytest functions run on real weights: an assert is how a check fails.
 "evals/models/checks.py" = ["S101"]
-# Sample + bundled jobs are standalone user-style scripts (untyped `ctx`, copied
+# Bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
-"src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]
 "src/a2kay/bundled_jobs/*.py" = ["ANN", "INP001"]
 # This repo's own vault jobs, same shape: `.a2kay/` IS a vault's jobs dir, and these
 # are run by the sandboxed job runtime, never imported. `just check` lints `src tests`
@@ -672,7 +671,7 @@ type = "forbidden"
 source_modules = ["a2kay.packs"]
 forbidden_modules = [
     "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.vaultfiles", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
-    "a2kay.cli", "a2kay.jobsdk", "a2kay.verb_surface", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay.bundled_jobs", "a2kay_migrations",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.verb_surface", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay.bundled_jobs", "a2kay.job_samples", "a2kay_migrations",
 ]
 
 [[tool.importlinter.contracts]]
@@ -682,7 +681,7 @@ name = "nothing in a2kay imports a bundled pack"
 type = "forbidden"
 source_modules = [
     "a2kay.core", "a2kay.wire", "a2kay.transport", "a2kay.vaultfiles", "a2kay.services", "a2kay.routers", "a2kay.app", "a2kay.serve", "a2kay.__main__",
-    "a2kay.cli", "a2kay.jobsdk", "a2kay.verb_surface", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay.bundled_jobs", "a2kay_migrations",
+    "a2kay.cli", "a2kay.jobsdk", "a2kay.verb_surface", "a2kay.mcp", "a2kay.owner", "a2kay.menubar", "a2kay.bootstrap", "a2kay.bundled_jobs", "a2kay.job_samples", "a2kay_migrations",
 ]
 forbidden_modules = ["a2kay.packs"]
 
@@ -724,7 +723,7 @@ type = "layers"
 # `wire` and `transport` are independent siblings (`|`): the verbs' return types, and how
 # processes talk (ASGI types, the MCP endpoint, spoke and server auth, version identity).
 layers = [
-    "a2kay.serve : a2kay.__main__ : a2kay.cli : a2kay.jobsdk : a2kay.owner : a2kay.menubar : a2kay.bundled_jobs",
+    "a2kay.serve : a2kay.__main__ : a2kay.cli : a2kay.jobsdk : a2kay.owner : a2kay.menubar : a2kay.bundled_jobs : a2kay.job_samples",
     "a2kay.verb_surface",
     "a2kay.mcp",
     "a2kay.app",
@@ -852,6 +851,7 @@ source_modules = [
     "a2kay.transport",
     "a2kay.bootstrap",
     "a2kay.bundled_jobs",
+    "a2kay.job_samples",
     "a2kay.cli",
     "a2kay.verb_surface",
     "a2kay.mcp",
@@ -952,6 +952,7 @@ source_modules = [
     "a2kay.routers",
     "a2kay.jobsdk",
     "a2kay.bundled_jobs",
+    "a2kay.job_samples",
 ]
 forbidden_modules = ["a2kay.core.document", "a2kay.core.frontmatter_io", "a2kay.core.file_pattern"]
 allow_indirect_imports = true
