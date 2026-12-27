@@ -1093,7 +1093,7 @@ reads = ["src/evals/**", "tools/**", "../contract/**", "../frontend/dist/*", "..
 
 # The top-level test files, and any test file or folder no other unit claims: a new one joins this unit.
 [tool.blueprint.test.units.root]
-paths = ["tests/test_conftest.py", "tests/test_fixtures.py", "tests/test_real_vault.py", "tests/entities", "tests/packs", "tests/vaultfiles", "tests/wire"]
+paths = ["tests/test_conftest.py", "tests/test_fixtures.py", "tests/test_real_vault.py", "tests/entities", "tests/packs"]
 rest = true
 reads = ["../frontend/dist/*", "pyproject.toml"]
 
