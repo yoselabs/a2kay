@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core.field_schema import TIME_FORMS
-from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.link import Link
+from a2kay.core.schema.field_schema import TIME_FORMS
+from a2kay.core.schema.field_types import parse as parse_field_type
 from a2kay.services.findings import Finding
 
 if TYPE_CHECKING:

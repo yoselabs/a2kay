@@ -30,15 +30,15 @@ from typing import TYPE_CHECKING, Protocol
 
 import git_porcelain as git
 
-from a2kay.core import vault_paths
-from a2kay.core.layout import gitattributes_current
 from a2kay.core.secret_names import SECRET_NAME_PATTERNS, secret_pattern
+from a2kay.core.vault import vault_paths
+from a2kay.core.vault.layout import gitattributes_current
 from a2kay.services.history.write_lock import git_write_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from a2kay.core.write_scope import Change, WriteScope
+    from a2kay.core.writes.write_scope import Change, WriteScope
 
 _log = logging.getLogger(__name__)
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from a2kay.core.scope import choose
+from a2kay.core.vault.scope import choose
 
 _TWO_PROJECTS = {"decision/1": "project/7", "decision/2": "project/14"}
 

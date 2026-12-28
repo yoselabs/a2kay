@@ -61,7 +61,7 @@ Four sightings, one shared core, and the **only** real divergence is the fallbac
 which is a parameter, not a reason to fork. The rule of three (`docs/design/primitive-shelf.md`)
 fired twice over and nobody noticed, because the ledger was never consulted.
 
-**Resolved 2026-09-13, same day, into `core/slug.py`** — and consolidating exposed a defect the
+**Resolved 2026-09-13, same day, into `core/vault/slug.py`** — and consolidating exposed a defect the
 audit had not looked for: `re.sub(r"[^a-z0-9]+", ...)` over `Проект` or `報告書` leaves *nothing*, so
 every non-Latin title collapsed onto the same fallback slug. In a vault whose author writes in
 more than one script, that is a live collision. The fix transliterates first via `anyascii`
@@ -78,14 +78,14 @@ this capability, so a shelf package would be a worse version of an available dep
 
 ### 3. The repo violates its own "one notion of absence" rule in seven places
 
-`AGENTS.md` §2 names this as a code rule no linter enforces, and `core/coerce.py:21` spells
+`AGENTS.md` §2 names this as a code rule no linter enforces, and `core/schema/coerce.py:21` spells
 out the defect in its own docstring:
 
 > *"The local spelling was `value in (None, "")`, which is an equality against literals — and
 > equality is exactly what lean-wire's own docstring records going wrong elsewhere."*
 
 `lean_wire.is_empty` is a declared dependency. **Two** sites use it
-(`core/coerce.py:42`, `services/feedback_store.py:81`). **Seven** still use the literal
+(`core/schema/coerce.py:42`, `services/feedback_store.py:81`). **Seven** still use the literal
 spelling — and they do not even agree with each other:
 
 - `services/graph_indexer.py:126,165,198,476` — `in (None, "")`, so `[]` reads as **present**
@@ -103,7 +103,7 @@ ticket, not a style one.
 
 ### PROMOTE — generic, deep enough, nothing on the shelf covers it
 
-**`core/frontmatter_io.py`** — 97 LOC, zero a2kay knowledge. The cleanest seam in the repo.
+**`core/files/frontmatter_io.py`** — 97 LOC, zero a2kay knowledge. The cleanest seam in the repo.
 
 Capability: *round-trip-preserving frontmatter read/write*. The obvious package,
 `python-frontmatter`, defaults to a PyYAML handler that **destroys comments and key order**.
@@ -126,7 +126,7 @@ the version hash depends on `str()` of a ruamel scalar type. `conflict_path` doe
 `when_iso.replace(":", "-")` after the fact where `strftime("%Y%m%dT%H%M%SZ")` produces a
 filesystem-safe stamp directly.
 
-**`core/file_pattern.py`** (minus `identify_type`) — ~120 of 168 LOC.
+**`core/files/file_pattern.py`** (minus `identify_type`) — ~120 of 168 LOC.
 
 Capability: *bidirectional path templates*. Python has `str.format` forward and **nothing** in
 reverse. **Evaluate PyPI `parse` first** — it is literally "the inverse of `format()`",
@@ -249,8 +249,8 @@ the moment rather than growing a sibling and promising to merge later.
 
 | a2kay code | target | why |
 |---|---|---|
-| `core/owner_lock.py` (67) | **`a2effect`**, with the signature riding as a `duckdb-sidecar` feature | A textbook **sharp edge** (resolution 0012): DuckDB lock contention is detectable *only* by string-matching `"Conflicting lock is held"` inside an `IOException` — learned from a bug, not from the docs, which is precisely the lesson the shelf amortizes. But `a2effect.translate_to` is **already a dependency** and this function is a hand-rolled instance of it. The sizing rule then says the DuckDB-specific signature is a *feature of* a capability package, never a package of its own. |
-| `core/coerce.py` (`opt_str`, `str_seq`) | **`lean-wire`** | Already built on lean-wire's `is_empty`; the absence predicate and its total-coercion readers belong together. Nothing in the stdlib does this, and pydantic is the **opposite** posture — `TypeAdapter(str).validate_python` raises where this must miss. **And `services/jobs/manifest.py` reimplements both** (`_as_optional_text` ≡ `opt_str` at `:56-59`, `_as_text_sequence` ≡ `str_seq` at `:61-70`) while importing neither: sightings three and four of an already-promoted primitive. |
+| `core/vault/owner_lock.py` (67) | **`a2effect`**, with the signature riding as a `duckdb-sidecar` feature | A textbook **sharp edge** (resolution 0012): DuckDB lock contention is detectable *only* by string-matching `"Conflicting lock is held"` inside an `IOException` — learned from a bug, not from the docs, which is precisely the lesson the shelf amortizes. But `a2effect.translate_to` is **already a dependency** and this function is a hand-rolled instance of it. The sizing rule then says the DuckDB-specific signature is a *feature of* a capability package, never a package of its own. |
+| `core/schema/coerce.py` (`opt_str`, `str_seq`) | **`lean-wire`** | Already built on lean-wire's `is_empty`; the absence predicate and its total-coercion readers belong together. Nothing in the stdlib does this, and pydantic is the **opposite** posture — `TypeAdapter(str).validate_python` raises where this must miss. **And `services/jobs/manifest.py` reimplements both** (`_as_optional_text` ≡ `opt_str` at `:56-59`, `_as_text_sequence` ≡ `str_seq` at `:61-70`) while importing neither: sightings three and four of an already-promoted primitive. |
 | ISO-instant formatting (~15 sites) | **`timefmt`** | a2kay spells one instant two ways. Four sites use `.isoformat()`, which emits `+00:00`. `routers/_entity_helpers.py:73` uses `datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")` — which exists *only* to force `Z` and silently drops sub-second precision. `timefmt` already owns the duration half of this capability; this is its instant half, plus the tolerant parse from `feedback_store.py:222-227`. **This, not a `datetime-extra`, is the honest home.** |
 | `services/search/query.py::_rrf` (6) | a retrieval package, which does not exist yet | Already on the WATCH list as `rank-fusion`. Six lines and the famous `k=60`; `ranx` ships it. A feature, not a package — it may never clear the deep-module bar. |
 | `mcp_resources.py` markdown tables (~20) | **`page-tsv`** | Hand-writes the `\| --- \| --- \|` separator **twice in one file**, while a2kay's own shelf tabular-response library is already a runtime dependency. |
@@ -265,7 +265,7 @@ the moment rather than growing a sibling and promising to merge later.
 | `services/jobs/spoke_client.py:51,135` `_ALIAS` (2) | **`model_dump(by_alias=True)`.** The routers **already declare** those aliases 20+ times via `Field(alias="type")`. This dict is a second source of truth for the same mapping. |
 | `serve_version.py::_LOCAL_RE` + `_commit_count` (~25) | **`packaging.version.Version`** — a universal transitive dependency that orders PEP 440 local segments numerically, correctly, without a regex. The `{version}+{distance}.g{sha}` format itself is exactly what `setuptools-scm` produces at build time, which would additionally fix the installed-wheel case this currently degrades on. |
 | `services/jobs/spoke_client.py:62-78` major-version split | **`packaging.version.Version(a).major`** — one line, and correct for `1.0.0rc1` where `.split(".")` is not. |
-| `core/field_schema.py::_is_date_time` (8) | **Refuted, 2026-09-13 — keep the hand-written checker.** Two independent blockers. **Licence:** `jsonschema[format]` pulls **`rfc3987`, which is GPLv3**, into an Apache-2.0 project; the correct extra is `jsonschema[format-nongpl]`, and this repo has already rejected a dependency on exactly this basis (`pyproject.toml:23-25`, `anyascii` over `python-slugify`). **Behaviour:** `tests/core/schema/test_field_schema.py:62-70` asserts naive `"2026-04-27T10:00:00"` validates clean. RFC 3339 requires an offset, so it fails the `date-time` branch, and being a timestamp it fails the `date` branch too. Seven kernel ontology types declare `datetime` fields, so this reaches live vault data. The leniency is load-bearing, which the module docstring already said. |
+| `core/schema/field_schema.py::_is_date_time` (8) | **Refuted, 2026-09-13 — keep the hand-written checker.** Two independent blockers. **Licence:** `jsonschema[format]` pulls **`rfc3987`, which is GPLv3**, into an Apache-2.0 project; the correct extra is `jsonschema[format-nongpl]`, and this repo has already rejected a dependency on exactly this basis (`pyproject.toml:23-25`, `anyascii` over `python-slugify`). **Behaviour:** `tests/core/schema/test_field_schema.py:62-70` asserts naive `"2026-04-27T10:00:00"` validates clean. RFC 3339 requires an offset, so it fails the `date-time` branch, and being a timestamp it fails the `date` branch too. Seven kernel ontology types declare `datetime` fields, so this reaches live vault data. The leniency is load-bearing, which the module docstring already said. |
 | `services/search/query.py::_snippet` (2) | **`textwrap.shorten`** — test-clean, but it changes agent-visible search output for no functional gain. **`services/discovery.py::_truncate` must NOT be swapped** (corrected 2026-09-13): `shorten` collapses *all* whitespace including newlines, and `_truncate` runs over markdown prose — the copilot prompt, `me.md` profiles, context overlays — so every heading and list would be flattened. It also breaks `tests/services/discovery/test_discovery_service.py:54-60`, which asserts the `"truncated — call with detail=True"` marker that `shorten`'s `' [...]'` placeholder replaces. |
 | `services/jobs/triggers.py::trigger_matches` (13) | **`fnmatch.fnmatchcase`** — passes all 15 existing tests, but **widens the grammar**: `?` and `[seq]` become live metacharacters, so a job author's typo silently becomes a wildcard on a surface that spawns subprocesses. Caveat, not a cleanup. |
 | `services/jobs/scheduler.py:131-133,155-157` `_tasks` + `add_done_callback(discard)` | **`asyncio.TaskGroup`** (3.11+). The strong-reference-plus-discard dance is the documented workaround `TaskGroup` exists to delete. |
@@ -281,7 +281,7 @@ concentrates nothing generic.**
 Also domain: `core/schema.py` (the on-disk ontology format), `core/meta_schema.py`,
 `core/typed_errors.py` (a vocabulary over the already-promoted `a2effect`), `core/uri.py`
 (the `kay://` scheme *is* the addressing contract), `core/basis.py`, `core/inbox.py`,
-`core/layout.py`, `app.py`, `attach_recipe.py`, `verb_derivation.py`, `services/graph_*`,
+`core/vault/layout.py`, `app.py`, `attach_recipe.py`, `verb_derivation.py`, `services/graph_*`,
 `services/validation.py`, `services/sync.py`, `services/migration/`, `services/enrichers/`,
 `bootstrap/jobs/*`, and `services/watcher.py` — whose debounce is `watchfiles`' own
 (`debounce=1600`), correctly delegated, leaving only reconcile glue.
@@ -367,7 +367,7 @@ Still open: **10** (`layout.py` bare `write_text`) as `a2kay-872`.
    **silently dropped**. Add a `VAR_POSITIONAL` check. (This is the same defect class as the
    `ast.Assign`-only reader AGENTS.md §2 already records: *"a reader over source accepts every
    spelling the language allows."*)
-4. **`core/leases.py::resolve`** does a plain `dict.get` on a secret; `server_token.py` uses
+4. **`core/writes/leases.py::resolve`** does a plain `dict.get` on a secret; `server_token.py` uses
    `secrets.compare_digest`. Same threat model, two answers.
 5. **`core/events.py::ChangeEventBus`** holds subscribers by **strong** reference, so a
    forgotten unsubscribe pins a whole router graph for the process lifetime. `blinker` — the
@@ -375,7 +375,7 @@ Still open: **10** (`layout.py` bare `write_text`) as `a2kay-872`.
    `signal.connected_to(receiver)`, which is this module's unsubscribe handle as a context
    manager. Worth reading even if not adopted. (The `tuple(self._subscribers)` snapshot during
    delivery is right, and blinker does the same.)
-6. **`core/file_pattern.py::_to_regex`** recompiles per call → O(files × types) regex
+6. **`core/files/file_pattern.py::_to_regex`** recompiles per call → O(files × types) regex
    construction during vault indexing. One-line `functools.lru_cache`.
 7. **`services/search/chunk.py`** line-number computation is O(n²) per document.
 8. **`core/typed_errors.py`** annotates `kind` as `ClassVar[str]`, not `a2effect.ErrorKind`, so
@@ -383,8 +383,8 @@ Still open: **10** (`layout.py` bare `write_text`) as `a2kay-872`.
 9. **No global concurrency cap anywhere.** `services/jobs/scheduler.py::_schedule` suppresses
    overlap **per job name** only, so N distinct jobs start at once, each a 2 GiB-RLIMIT
    subprocess on the default thread pool.
-10. **`core/layout.py`** writes vault files with bare `Path.write_text` while
-    `core/frontmatter_io.py` insists on `atomic_io` for the same vault. Low stakes — these run
+10. **`core/vault/layout.py`** writes vault files with bare `Path.write_text` while
+    `core/files/frontmatter_io.py` insists on `atomic_io` for the same vault. Low stakes — these run
     once, on absent files — but the two halves disagree about whether a torn write matters.
 11. **`core/audit_middleware.py`** catches `BaseException`, so a `CancelledError` emits an audit
     row labelled `error:bug:CancelledError`. Deliberate or not, it needs a comment.
@@ -397,7 +397,7 @@ Still open: **10** (`layout.py` bare `write_text`) as `a2kay-872`.
 audit:
 
 - It listed `frontmatter-coerce` under **PROMOTED** while the import is still
-  `from a2kay.core.coerce import …`. It never left.
+  `from a2kay.core.schema.coerce import …`. It never left.
 - Its PROMOTED table claimed to be the complete "left a2kay" set while `pyproject.toml` carries
   eight shelf packages it never named: `page-tsv`, `git-porcelain`, `anyllm`, `anyembed`,
   `convert-md`, `llm-wobble`, `lean-wire`, `yaml-merge`.
@@ -423,14 +423,14 @@ immediately.
 
 **Tier 1 — clean seams, high depth.**
 1. Shelf `resolution 0015` + the `agent-loop.md` sizing-rule amendment.
-2. `core/frontmatter_io.py`.
+2. `core/files/frontmatter_io.py`.
 3. `core/version.py::write_with_precondition`.
 4. `services/search/chunk.py`.
 5. `services/jobs/trust.py`.
 
 **Tier 2 — real value, more seam work.**
 6. `net_transport.py`.
-7. `core/file_pattern.py`, after evaluating PyPI `parse`.
+7. `core/files/file_pattern.py`, after evaluating PyPI `parse`.
 8. `spoke_auth` + `server_token` — merge first, extract second.
 9. `services/jobs/schedule.py`, after BENCHing APScheduler.
 10. `owner_login_item.py`, then the `owner_daemon.py` supervisor.
@@ -684,7 +684,7 @@ Nothing on the shelf owns launchd or macOS bundling. a2kay plus an ADR.
 next write on the held lock*. That compounding chain lives only in a commit body and a version
 floor. It belongs in `mcp-result-wire` before it is lost.
 
-**A stale forward-looking comment.** `core/owner_lock.py:3-5` and `app.py:109-110` both say
+**A stale forward-looking comment.** `core/vault/owner_lock.py:3-5` and `app.py:109-110` both say
 "until the local-owner bridge lands" — it landed and was archived, and
 `tests/runtime/test_serve_shared_e2e.py` proves two clients now share one serve process. The guard is
 still correct and still needed; only the clause is wrong. A stale "coming soon" is how a correct

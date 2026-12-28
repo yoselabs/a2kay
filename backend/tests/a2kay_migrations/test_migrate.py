@@ -10,12 +10,12 @@ import pytest
 
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import kind_digest, read_ledger, seed_digest
-from a2kay.core.layout import PROMPT_STUB
-from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
+from a2kay.core.vault.layout import PROMPT_STUB
+from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay_migrations.migrate import _differences, job_copies, migrate_vault, plan_migration, removed_concepts
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 def _init(tmp_path: Path, *, refresh: list[str] | None = None, dry_run: bool = False) -> tuple[VaultLayout, list[str]]:

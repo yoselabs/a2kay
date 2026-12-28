@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 import pytest
 from fastmcp import Client
 
-from a2kay.core.field_patch import apply_patch
 from a2kay.core.schema import FieldSpec
+from a2kay.core.writes.field_patch import apply_patch
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
 from tests._helpers import dig, run, structured

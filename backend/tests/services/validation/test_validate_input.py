@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
+from a2kay.core.schema.field_schema import TIME_FORMS
 from a2kay.services.validation import ValidationService
 
 _ITEM = FieldSpec(

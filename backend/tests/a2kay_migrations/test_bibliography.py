@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay_migrations.bibliography import (
+from a2kay_migrations.knowledge.bibliography import (
     collect_citations,
     is_usable_url,
     normalize_url,

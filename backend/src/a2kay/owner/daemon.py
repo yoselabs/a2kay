@@ -25,8 +25,8 @@ from typing import TYPE_CHECKING
 
 from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
 
-from a2kay.core.owner_lock import OWNER_CONFLICT_PHRASE
 from a2kay.core.ports import DEFAULT_PORT
+from a2kay.core.vault.owner_lock import OWNER_CONFLICT_PHRASE
 from a2kay.owner.log_rotation import trim_in_place
 from a2kay.owner.log_view import recent_log
 
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 # How much of the child's log tail to scan when explaining an early exit.
 _LOG_TAIL_BYTES = 4096
@@ -244,7 +244,7 @@ class OwnerDaemon:
 
     def _layout(self) -> VaultLayout:
         if self._layout_cache is None:
-            from a2kay.core.layout import VaultLayout  # noqa: PLC0415 — lazy: avoid layout IO in unit tests
+            from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415 — lazy: avoid layout IO in unit tests
 
             self._layout_cache = VaultLayout.resolve(self.instance, self._vault_root)
         return self._layout_cache

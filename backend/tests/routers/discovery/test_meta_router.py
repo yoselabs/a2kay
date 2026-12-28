@@ -10,12 +10,12 @@ from typing import TYPE_CHECKING, Literal
 import pytest
 from pydantic import BaseModel
 
-from a2kay.core import constitution as constitution_mod
-from a2kay.core.call_context import Call, entered
+from a2kay.core.calls.call_context import Call, entered
 from a2kay.core.schema import EntityType
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.vault import constitution as constitution_mod
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.audit.middleware import AuditEmitter
@@ -30,7 +30,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.graph.store import GraphStore
     from a2kay.services.ontology_store import OntologyStore

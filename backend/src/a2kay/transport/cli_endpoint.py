@@ -22,7 +22,7 @@ from a2kay.transport.version import build_identity, check_attach_version
 if TYPE_CHECKING:
     from fastmcp.client.client import CallToolResult
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 #: How long a CLI waits for a server that holds the vault but has not opened its CLI endpoint:
 #: one starting up indexes the vault first.

@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.bootstrap.install import install_bootstrap, plugin_kinds
-from a2kay.core import constitution
-from a2kay.core.layout import CONSTITUTION_STUB, VaultLayout
+from a2kay.core.vault import constitution
+from a2kay.core.vault.layout import CONSTITUTION_STUB, VaultLayout
 from a2kay.services.ontology_store import OntologyStore
 from tests._vault import install_plugin
 

@@ -37,8 +37,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import SimpleNamespace
 
-    from a2kay.core.layout import VaultLayout
-    from a2kay.core.write_scope import WriteScope
+    from a2kay.core.vault.layout import VaultLayout
+    from a2kay.core.writes.write_scope import WriteScope
     from a2kay.services.history.commits import History
     from tests.usecases.conftest import Agent
 
@@ -300,7 +300,7 @@ def _vault_without_git(agent: Agent) -> None:
 @given("another a2kay holds the vault")
 def _another_holds_the_vault(agent: Agent) -> None:
     # A second descriptor on the owner lock, as a second process's: the first holder is this one.
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
 
     lock = VaultLayout.resolve(INSTANCE, agent.vault, None).owner_lock

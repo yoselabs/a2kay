@@ -21,8 +21,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
-    from a2kay.core.write_scope import WriteScope
+    from a2kay.core.vault.layout import VaultLayout
+    from a2kay.core.writes.write_scope import WriteScope
 
 log = logging.getLogger(__name__)
 

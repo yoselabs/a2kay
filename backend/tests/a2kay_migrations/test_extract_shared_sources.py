@@ -1,4 +1,4 @@
-"""The bibliography extraction step of ``a2kay migrate --extract-sources`` (``a2kay_migrations/bibliography.py``).
+"""The bibliography extraction step of ``a2kay migrate --extract-sources`` (``a2kay_migrations/knowledge/bibliography.py``).
 
 Driven against a vault made by ``init_vault`` with the numbered test plugin, so the step produces genuine
 ``source`` entities at the ``Sources/{id}-{slug}.md`` path that plugin declares; a fake ``create`` would prove nothing.
@@ -15,14 +15,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.app import init_vault
-from a2kay_migrations.bibliography import extract_shared_sources
+from a2kay_migrations.knowledge.bibliography import extract_shared_sources
 from a2kay_migrations.migrate import migrate_vault
 from tests._vault import install_plugin
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 
 class _World:

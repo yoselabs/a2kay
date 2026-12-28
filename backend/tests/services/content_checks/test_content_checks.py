@@ -88,7 +88,7 @@ def test_one_speakers_near_identical_titles_are_a_near_duplicate_unless_one_link
 
 
 def test_a_source_lost_that_predates_provenance_is_counted_apart_from_the_other_reasons() -> None:
-    from a2kay.core.vault_format import PREDATES_PROVENANCE  # noqa: PLC0415
+    from a2kay.core.vault.vault_format import PREDATES_PROVENANCE  # noqa: PLC0415
     from a2kay.services.content_checks import sources_lost  # noqa: PLC0415
 
     old = Entity(type="decision", id="a", fields={"source_lost": PREDATES_PROVENANCE})

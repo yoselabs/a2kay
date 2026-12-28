@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 
 from convert_md import convert, select_engine
 
-from a2kay.core.attachments import is_text_media
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection
+from a2kay.core.vault.attachments import is_text_media
 
 if TYPE_CHECKING:
     from convert_md import ConversionResult

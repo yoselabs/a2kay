@@ -28,12 +28,12 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from a2kay.core.file_pattern import PatternError
+from a2kay.core.files.file_pattern import PatternError
 from a2kay.core.ids import dated_folder
 from a2kay.core.schema import require_type
-from a2kay.core.slug import word_slugify
 from a2kay.core.typed_errors import InternalError, InvalidArgumentError, NotFoundError
 from a2kay.core.uri import EntityURI
+from a2kay.core.vault.slug import word_slugify
 from a2kay.core.vault_placement import PARENT_PATH
 
 if TYPE_CHECKING:
@@ -173,7 +173,7 @@ class EntityPlacement:
 
         ``max(existing numeric id for this type) + 1``, in **canonical** (unpadded) form
         — ADR 0032. The zero-padding a ``{n:04}`` pattern wants is applied by
-        :func:`a2kay.core.file_pattern.resolve`, which formats the placeholder to its
+        :func:`a2kay.core.files.file_pattern.resolve`, which formats the placeholder to its
         declared width, so minting a padded value here only ever produced an id that
         disagreed with the one the indexer derived. Ids are unique per kind in the vault (ADR 0050); the number people use under a
         parent is a handle, minted by :meth:`mint_handle`.

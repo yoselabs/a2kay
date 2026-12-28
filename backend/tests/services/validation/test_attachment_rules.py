@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core import frontmatter_io
+from a2kay.core.files import frontmatter_io
 from a2kay.core.schema import EntityType, IdSpec
 from a2kay.core.typed_errors import A2KayError
 from a2kay.core.uri import ref as entity_ref

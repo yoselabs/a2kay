@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.vaultfiles.export import copy_vault
 
 if TYPE_CHECKING:

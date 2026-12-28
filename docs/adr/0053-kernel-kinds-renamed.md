@@ -41,7 +41,7 @@ plain-English set scored 12/12 in every run. Field names read the same under eit
    a conversation (`call`) or not yet sorted (`inbox`)." HTML comments in the owner's seed files are notes to their author
    and are no longer sent to an agent, which pays for the sentence in the explicit constitution view.
 3. **Vault format 2** (ADR 0051). `a2kay migrate` converts a vault in one idempotent step
-   (`a2kay_migrations/kernel_kinds.py`): kind files (an unedited copy is replaced by the shipped one), the folders above,
+   (`a2kay_migrations/ontology/kernel_kinds.py`): kind files (an unedited copy is replaced by the shipped one), the folders above,
    each note's `type`, every link anchor and `kay://` URI, bare refs in frontmatter, the retired-ids ledger, the
    validation baseline and the config. Labels and aliases are left as written.
 

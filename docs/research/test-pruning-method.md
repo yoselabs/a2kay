@@ -313,7 +313,7 @@ attachments` (`.prune/attachments/`). Setup, the same for every tool:
 - **Image.** The test image plus the three tools, in an image of its own; mutahunter in a venv of its own. Run in
   the OrbStack container, never on the host. Another job used the same VM during the poodle and mutahunter
   runs, so treat the wall times as a range.
-- **Code.** The four modules the baseline mutated: `core/attachments.py`, `services/files/attachments.py`,
+- **Code.** The four modules the baseline mutated: `core/vault/attachments.py`, `services/files/attachments.py`,
   `services/projection.py`, `bootstrap/jobs/project_attachment.py`. The other five domain modules had no line
   that a candidate covers.
 - **Tests.** The baseline's 41 candidate tests (`candidates.txt`), with the test files restored to the commit

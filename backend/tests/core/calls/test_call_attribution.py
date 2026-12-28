@@ -1,11 +1,11 @@
-"""``core/call_attribution.py``: which projects, companies and people a call may be about (a2kay-cc0s.2)."""
+"""``core/calls/call_attribution.py``: which projects, companies and people a call may be about (a2kay-cc0s.2)."""
 
 from __future__ import annotations
 
 import pytest
 
-from a2kay.core import call_attribution as attribution
-from a2kay.core.call_attribution import Candidate, Known
+from a2kay.core.calls import call_attribution as attribution
+from a2kay.core.calls.call_attribution import Candidate, Known
 
 _FABRIKAM = Known("org/fabrikam", "FabriKam")
 _NORTHWIND = Known("project/northwind", "Northwind — Tailspin.ai Agentic Payments Workshop")

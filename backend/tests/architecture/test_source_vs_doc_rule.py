@@ -19,8 +19,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from a2kay.core import constitution
-from a2kay.core.layout import VaultLayout
+from a2kay.core.vault import constitution
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.ontology_store import OntologyStore

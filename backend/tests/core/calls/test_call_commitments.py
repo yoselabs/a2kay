@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from a2kay.core.call_commitments import (
+from a2kay.core.calls.call_commitments import (
     CallPack,
     Due,
     Filed,

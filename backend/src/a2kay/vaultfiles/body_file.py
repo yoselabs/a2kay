@@ -14,10 +14,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core import frontmatter_io
-from a2kay.core.attachments import looks_binary
+from a2kay.core.files import frontmatter_io
 from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.vault.attachments import looks_binary
 from a2kay.vaultfiles.attachments import allowed_ingest_path
 
 if TYPE_CHECKING:

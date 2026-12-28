@@ -6,9 +6,9 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-from a2kay.core import transcript as transcripts
-from a2kay.core.action_items import ReviewDecision
-from a2kay.core.call_context import base_visibility, current_call, is_job
+from a2kay.core.calls import transcript as transcripts
+from a2kay.core.calls.action_items import ReviewDecision
+from a2kay.core.calls.call_context import base_visibility, current_call, is_job
 from a2kay.core.events import publish_change
 from a2kay.core.sensitivity import require_visible
 from a2kay.core.typed_errors import (

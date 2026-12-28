@@ -85,7 +85,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
-    from a2kay.core.write_guard import WriteGuard
+    from a2kay.core.writes.write_guard import WriteGuard
     from a2kay.services.graph.store import GraphReads, Node
     from a2kay.services.indexes import IndexSet
     from a2kay.services.query_filter import QueryShape

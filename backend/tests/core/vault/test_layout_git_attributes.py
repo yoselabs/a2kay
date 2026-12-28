@@ -6,7 +6,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from a2kay.core.layout import VaultLayout
+from a2kay.core.vault.layout import VaultLayout
 
 if TYPE_CHECKING:
     from pathlib import Path

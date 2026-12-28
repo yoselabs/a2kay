@@ -10,10 +10,9 @@ from typing import TYPE_CHECKING, Annotated, Literal, cast, overload
 from lean_wire import is_empty
 from pydantic import Field
 
-from a2kay.core import transcript as transcripts
-from a2kay.core.call_context import base_visibility, current_call
+from a2kay.core.calls import transcript as transcripts
+from a2kay.core.calls.call_context import base_visibility, current_call
 from a2kay.core.events import publish_change
-from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.typed_errors import (
     A2KayError,
     DependencyFailedError,
@@ -22,7 +21,8 @@ from a2kay.core.typed_errors import (
 )
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
-from a2kay.core.write_plan import create_fields, own_keys
+from a2kay.core.vault.fingerprint import create_fingerprint
+from a2kay.core.writes.write_plan import create_fields, own_keys
 from a2kay.routers import _base as verb
 from a2kay.routers import entity_batch
 from a2kay.routers.entity_args import CreateArgs, create_args, split_title

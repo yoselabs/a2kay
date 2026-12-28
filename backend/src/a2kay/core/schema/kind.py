@@ -57,7 +57,7 @@ class RouteSpec(Spec, BaseModel):
     """A call the kind's owner vouches for (ADR 0068): the question it answers, the verb and its arguments.
 
     Data, not a call string, so each surface spells it as it runs it (``find(type="project", …)`` over MCP,
-    ``a2kay find --type project …`` at a terminal; see :mod:`a2kay.core.routes`). The loader checks the kinds,
+    ``a2kay find --type project …`` at a terminal; see :mod:`a2kay.core.vault.routes`). The loader checks the kinds,
     fields and lifecycle classes it names exist; a contract test runs every one.
     """
 
@@ -164,7 +164,7 @@ class EntityType(Spec, BaseModel):
     validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
     #: Whether a create looks for near matches, and by which speaker field (ADR 0055); ``None``: it does not.
     novelty: NoveltySpec | None = None
-    #: The id of the body section that holds action items in the grammar of :mod:`a2kay.core.action_items`
+    #: The id of the body section that holds action items in the grammar of :mod:`a2kay.core.calls.action_items`
     #: (``action-items``); a line there outside the grammar is refused at write (ADR 0075). ``None``: the kind has none.
     action_items: str | None = None
     # One-line trigger describing when an agent should reach for this type
@@ -285,7 +285,7 @@ class EntityType(Spec, BaseModel):
 
         Derived from the authored ``file_pattern`` and ``shape``, not a second copy of
         them: the ontology file stays exactly as it was, and everything that used to
-        pair ``schema.file_pattern`` with ``core.file_pattern`` by hand asks this
+        pair ``schema.file_pattern`` with ``core.files.file_pattern`` by hand asks this
         instead.
         """
         return VaultPlacement(pattern=self.file_pattern, shape=self.shape, root=self.root_pattern)

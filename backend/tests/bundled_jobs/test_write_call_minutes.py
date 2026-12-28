@@ -19,7 +19,7 @@ from a2kay.bundled_jobs.write_call_minutes import (
     _speakers,
     _verdict,
 )
-from a2kay.core.call_shortlist import Entry
+from a2kay.core.calls.call_shortlist import Entry
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.wire.models import AttachmentInfo, AttachmentResult, EntityMeta, EntityRead
 from tests._helpers import FakeCtxBase

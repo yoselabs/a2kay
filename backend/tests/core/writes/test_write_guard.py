@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.writes.write_guard import WriteGuard
 
 
 def test_concurrent_writers_do_not_interleave() -> None:

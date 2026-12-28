@@ -29,7 +29,7 @@ from a2kay.services.jobs.trust import TrustStore
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 # a2kay-level default OS resource limits for every job subprocess (D-3). A job may
 # tighten/loosen any of these via a ``resource_limits`` meta block.

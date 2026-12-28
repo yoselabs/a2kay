@@ -1,4 +1,4 @@
-"""The table of every shipped version of each kind file (``a2kay_migrations/shipped_kinds.py``, ADR 0088)."""
+"""The table of every shipped version of each kind file (``a2kay_migrations/ontology/shipped_kinds.py``, ADR 0088)."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ import pytest
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import kind_digest, shipped_ontology
 from a2kay_migrations.migrate import migrate_vault
-from a2kay_migrations.shipped_kinds import TABLE, was_shipped
+from a2kay_migrations.ontology.shipped_kinds import TABLE, was_shipped
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "usecases" / "fixtures" / "kinds_at_format_12"
 

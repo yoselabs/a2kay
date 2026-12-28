@@ -1,5 +1,5 @@
 # ruff: noqa: INP001, T201, E402 — a script: it reports on stdout and imports the package after fixing sys.path
-"""Regenerate ``src/a2kay_migrations/shipped_kinds.json``: the digest of every version of each shipped kind file (ADR 0088).
+"""Regenerate ``src/a2kay_migrations/ontology/shipped_kinds.json``: the digest of every version of each shipped kind file (ADR 0088).
 
 Run ``uv run python tools/shipped_kind_history/shipped_kind_history.py`` from ``backend/`` after any change to a kind file under
 ``bootstrap/core/ontology`` or ``bootstrap/plugins/*/ontology``;
@@ -20,7 +20,7 @@ REPO = ROOT.parent  # git paths (`git show <sha>:<path>`) are the repository's
 sys.path.insert(0, str(ROOT / "src"))
 
 from a2kay.bootstrap.install import _text_digest
-from a2kay_migrations.shipped_kinds import TABLE
+from a2kay_migrations.ontology.shipped_kinds import TABLE
 
 BOOTSTRAP = "src/a2kay/bootstrap"
 
@@ -63,7 +63,7 @@ def main() -> None:
         table[name] = digests
     for name, kept in TABLE.items():  # a kind file removed from the tree keeps its digests: a vault copy is still a shipped version
         table.setdefault(name, kept)
-    out = ROOT / "src" / "a2kay_migrations" / "shipped_kinds.json"
+    out = ROOT / "src" / "a2kay_migrations" / "ontology" / "shipped_kinds.json"
     out.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {out.relative_to(ROOT)}: {sum(map(len, table.values()))} versions of {len(table)} kind files")
 

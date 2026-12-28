@@ -20,9 +20,9 @@ from typing import TYPE_CHECKING, Final, NotRequired, TypedDict, cast
 
 from mcp_call import McpEndpoint
 
-from a2kay.core.call_attribution import KINDS, Known, candidates
-from a2kay.core.call_evidence import Turn, parse_turns, score
-from a2kay.core.layout import VaultLayout
+from a2kay.core.calls.call_attribution import KINDS, Known, candidates
+from a2kay.core.calls.call_evidence import Turn, parse_turns, score
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.wire.models import AttachmentResult
 
 if TYPE_CHECKING:

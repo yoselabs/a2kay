@@ -11,7 +11,7 @@ from a2kay.services.discovery import sections as discovery
 from tests._helpers import run
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from tests.conftest import Vault
 
 

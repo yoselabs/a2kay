@@ -49,12 +49,12 @@ from any_markdown import Markdown
 from lean_wire import is_empty
 from partial_time import interval
 
-from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.entity import format_timestamp, server_owned_frontmatter
-from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.link import Link
 from a2kay.core.schema import effective_fields
+from a2kay.core.schema.coerce import opt_str, str_seq
 from a2kay.core.sensitivity import FULL, rank
+from a2kay.core.vault.fingerprint import create_fingerprint
 from a2kay.services.content_checks import body_digest
 from a2kay.services.graph.edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph.inline_index import (

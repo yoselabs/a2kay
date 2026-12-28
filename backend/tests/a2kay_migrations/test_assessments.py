@@ -1,4 +1,4 @@
-"""The assessment step of ``a2kay migrate`` (``a2kay_migrations/assessments.py``, ADR 0081, vault format 10).
+"""The assessment step of ``a2kay migrate`` (``a2kay_migrations/knowledge/assessments.py``, ADR 0081, vault format 10).
 
 ``assessment.confidence`` is removed: status and the strength of the evidence say how sure we are (ADR 0043). An
 assessment that still holds the field would be refused on its next write, so the step drops that one line from the
@@ -12,12 +12,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import init_vault
-from a2kay_migrations.assessments import migrate_assessments
+from a2kay_migrations.knowledge.assessments import migrate_assessments
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _NOTE = "Assessments/31-tide-tables-are-wrong.md"
 

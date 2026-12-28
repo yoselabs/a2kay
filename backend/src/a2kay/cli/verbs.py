@@ -70,8 +70,8 @@ def _spoke_for_run(components: Components) -> AbstractAsyncContextManager[str]:
 
 async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, object]) -> object:
     """Run ``name`` on the server that owns the vault; its value comes back, its notices go to stderr, its refusal is raised."""
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
     from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
     from a2kay.transport import cli_endpoint  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
 

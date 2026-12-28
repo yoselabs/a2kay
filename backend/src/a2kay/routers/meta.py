@@ -6,9 +6,9 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
 import a2kay
-from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
+from a2kay.core.calls.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit.middleware import audited
 from a2kay.services.discovery import sections as discovery
@@ -20,7 +20,7 @@ from a2kay.transport.version import build_identity
 from a2kay.wire.models import DiscoveryCall, FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.audit.feedback_store import FeedbackStore
     from a2kay.services.graph.store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore

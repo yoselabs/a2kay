@@ -29,7 +29,7 @@ both sightings side by side to see that the shared core is trivial.
 implementations, none of them recorded here — the rule of three fired twice over and nothing
 caught it, because nobody consulted the file the convention tells them to consult. That is the
 ledger's own failure mode, written down so the next reader sees it. (Consolidated the same day
-into `core/slug`; the duplication also *hid a defect* — see that module's docstring — which is
+into `core/vault/slug`; the duplication also *hid a defect* — see that module's docstring — which is
 the argument for the rule that is not about tidiness.)
 
 ---
@@ -54,11 +54,11 @@ wrong fit under Apache-2.0.
 
 | primitive | import | stop caring about | call sites |
 |---|---|---|---|
-| `atomic-write` | `from atomic_io import atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
+| `atomic-write` | `from atomic_io import atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/files/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
 | `sqlite-sidecar` | `import sqlite_sidecar` | the SQLite sidecar dance (mkdir parent · `":memory:"` passthrough · autocommit + explicit `BEGIN IMMEDIATE` · WAL · extension load) and what was learned, not read: busy is not corruption, an integrity check needs a fresh connection, `-wal`/`-shm` travel with the file, a time column is fixed-width text | `services/graph_store.py:open` · `services/search/index/conn.py:connect` · `services/jobs/history.py:open` · `services/derived_store.py:set_aside` · `services/indexes.py:_rebuilt_on_drift` · `app.py` |
 | `managed-region` | `from managed_region import replace_region` | idempotent, prose-preserving machine-owned block between markers (direnv/terraform pattern) | `services/projection.py:replace_region` |
-| `slugify` (local) | `from a2kay.core.slug import slugify` | four copies of one filename convention — the length cap and the empty-input fallback are parameters, not forks | `a2kay_migrations/bibliography.py` · `services/feedback_store.py` · `bootstrap/jobs/adopt_inbox.py` · `services/migration/manifest.py` |
-| `derived-path` (local) | `from a2kay.core.vault_paths import is_derived, is_indexable` | "is this path machine-written?" — the predicate behind the indexer skip, the event-free rule and the sync exclusion | `services/graph_indexer.py` · `services/reconciler.py` · `services/watcher.py` · `services/discovery.py` · `routers/entity.py` · `core/layout.py` |
+| `slugify` (local) | `from a2kay.core.vault.slug import slugify` | four copies of one filename convention — the length cap and the empty-input fallback are parameters, not forks | `a2kay_migrations/knowledge/bibliography.py` · `services/feedback_store.py` · `bootstrap/jobs/adopt_inbox.py` · `services/migration/manifest.py` |
+| `derived-path` (local) | `from a2kay.core.vault.vault_paths import is_derived, is_indexable` | "is this path machine-written?" — the predicate behind the indexer skip, the event-free rule and the sync exclusion | `services/graph_indexer.py` · `services/reconciler.py` · `services/watcher.py` · `services/discovery.py` · `routers/entity.py` · `core/vault/layout.py` |
 | `yaml-merge` | `from yaml_merge import merge_into` | writing a model back into a YAML document without deleting its author's comments | `services/ontology_store.py` |
 | `mcp-envelope-reader` | `from a2effect.testing import envelope_of` | the error envelope out of an MCP result (structured content or its first text block), and the step `the call is refused with "{code}"` (`a2effect.testing.steps`) | `backend/tests/usecases/conftest.py:Agent` (owner, 2026-10-10: Gherkin steps move to the shelf; ADR 0047 amended) |
 | `mcp-steps` | `from mcp_steps import McpSessions` | one MCP session per actor on one server, called synchronously, the last result or refusal kept; the step `{actor} calls "{tool}" with:` | `backend/tests/usecases/conftest.py:Agent` |
@@ -84,7 +84,7 @@ row in the file rather than instance state. Recorded here because the next audit
 comments at `graph_indexer.py:267` and `search/index.py:105` and should know they were already
 promoted, as knowledge.
 
-**`duckdb-sidecar` retired 2026-10-05 (sqlite-graph-and-logs).** Every store moved to SQLite, so a2kay no longer depends on it; its row above became `sqlite-sidecar`, the same dance for SQLite with three consumers (two derived indexes that set aside and rebuild, one log that never does — run history; the audit log became JSON lines in lean-logs). The one-owner rule it used to imply is now `core/owner_lock.py` — an explicit re-entrant `flock`, the first sighting of a `process-lock` primitive (WATCH below).
+**`duckdb-sidecar` retired 2026-10-05 (sqlite-graph-and-logs).** Every store moved to SQLite, so a2kay no longer depends on it; its row above became `sqlite-sidecar`, the same dance for SQLite with three consumers (two derived indexes that set aside and rebuild, one log that never does — run history; the audit log became JSON lines in lean-logs). The one-owner rule it used to imply is now `core/vault/owner_lock.py` — an explicit re-entrant `flock`, the first sighting of a `process-lock` primitive (WATCH below).
 
 | `any-markdown` | `from any_markdown import Markdown, anchor_of, parse_one` | where markdown hides its code — reading a `[[wikilink]]` that is really a syntax example, and rewriting one inside backticks | `services/graph_indexer.py` (edge extraction) · `services/validation/service.py:_iter_wikilinks` (gate + report) · `services/graph_edge_rules.py:wikilink_anchor` · `services/link_names.py:_resync_body` (the write path) |
 
@@ -142,7 +142,7 @@ not the bar for reaching the shelf.
 | `frontmatter-coerce` | 5 | a malformed frontmatter value taking down a whole-vault walk — it is dropped, never raised | `services/graph_indexer.py:_identity_keys` (×2) · `graph_indexer.index_vault` · `services/search/index/` (×2) |
 
 `frontmatter-coerce` sits here, **not** in PROMOTED where this file used to list it: it still lives
-at `a2kay.core.coerce` and has never left the repo.
+at `a2kay.core.schema.coerce` and has never left the repo.
 
 **Not promoted, decided 2026-09-24 (a2kay-vli).** The proposed home was an EVOLVE of `lean-wire`,
 on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
@@ -172,7 +172,7 @@ on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
 | primitive | stop caring about | site |
 |---|---|---|
 | `rank-fusion` | reciprocal rank fusion (k=60) | `services/search/query.py` |
-| `process-lock` | an exclusive, non-blocking, kernel-released file lock, re-entrant within a process and not inherited by children | `core/owner_lock.py` |
+| `process-lock` | an exclusive, non-blocking, kernel-released file lock, re-entrant within a process and not inherited by children | `core/vault/owner_lock.py` |
 | `log-denoise` | drop exactly one benign third-party ERROR record, pass everything else | `serve.py` (the second site, `net_transport.py`, was retired) |
 | `procrun` | subprocess + timeout + rlimit + sentinel-marked stdout | **promoted** to the shelf as `any_proc.run` (any-proc v0.1.0); `services/jobs/runner.py` keeps trust, history and the job argv |
 | `redact` | payload field redaction | `services/audit_middleware` |
@@ -185,7 +185,7 @@ on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
 
 | primitive | reason |
 |---|---|
-| `derived-path` | **Not evicted — done.** Extracted locally to `core/vault_paths.py` (74bbde2, 2026-09-21) and listed under PROMOTED. Kept here one cycle so a reader of an older copy of this file finds where the PROMOTE-REVIEW row went. |
+| `derived-path` | **Not evicted — done.** Extracted locally to `core/vault/vault_paths.py` (74bbde2, 2026-09-21) and listed under PROMOTED. Kept here one cycle so a reader of an older copy of this file finds where the PROMOTE-REVIEW row went. |
 | `capture-run` | **One line is the whole primitive.** `subprocess.run(cmd, capture_output=True, text=True, check=False)` at `__main__.py`, `owner/login_item.py`, `menubar/app.py`. A helper would save no line and add an import — resolution 0015's risk #1. Same verdict as `monotonic-stopwatch`. |
 | `lazy` | **The prescribed deletion does not fit (checked 2026-09-24).** Of the three sites, `search/embed.py` is no longer lazy and `spoke_client._ensure` is a bounded retry across fresh event loops, not an init. The last, `owner/daemon.py:_layout`, seeds its cache from a constructor argument so a test can inject a layout; `functools.cached_property` has no seed, and forcing one means writing `__dict__` by hand. |
 | `truncate` | **The prescribed deletion would change behaviour (checked 2026-09-24).** `discovery._truncate` keeps newlines on purpose — it cuts markdown prose that a model reads — and `textwrap.shorten` collapses them. `search/query._snippet` does collapse, but `shorten` returns only its placeholder when the first word is longer than the width, so a note opening with a long URL would get an empty snippet. The two sites answer different questions, and `[:width]` is the whole of the one they share. |

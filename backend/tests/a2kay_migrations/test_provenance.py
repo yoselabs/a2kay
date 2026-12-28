@@ -1,4 +1,4 @@
-"""The provenance step of ``a2kay migrate`` (``a2kay_migrations/provenance.py``, ADR 0065 item 7, vault format 7).
+"""The provenance step of ``a2kay migrate`` (``a2kay_migrations/knowledge/provenance.py``, ADR 0065 item 7, vault format 7).
 
 The scenario in ``migrate_an_older_vault.feature`` drives the main path through the CLI. What is left here are the
 edges it does not reach: which entity the rule would refuse, and that the file keeps every other byte.
@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import init_vault
-from a2kay.core.vault_format import PREDATES_PROVENANCE
-from a2kay_migrations.provenance import migrate_provenance
+from a2kay.core.vault.vault_format import PREDATES_PROVENANCE
+from a2kay_migrations.knowledge.provenance import migrate_provenance
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _STAMP = f'source_lost: "{PREDATES_PROVENANCE}"'
 

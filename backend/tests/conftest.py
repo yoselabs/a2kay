@@ -31,8 +31,8 @@ from git_porcelain import Identity
 from git_porcelain.testing import apply_hermetic_env
 from launchd_agent.testing import refusing_launchctl_bin
 
-from a2kay.core.layout import VaultLayout
-from a2kay.core.vault_format import write_format
+from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.vault.vault_format import write_format
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.graph.indexer import index_vault
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 
     from a2kay.app import Components
     from a2kay.core.events import ChangeEventBus
-    from a2kay.core.write_scope import WriteScope
+    from a2kay.core.writes.write_scope import WriteScope
     from a2kay.services.entity.store import EntityStore
     from a2kay.services.indexes import SearchWriter
 

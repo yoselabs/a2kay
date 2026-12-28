@@ -24,7 +24,7 @@
 | stable-id identity | `core/uri.py` + frontmatter id | **fix precedence:** the indexer keys on the *path-captured* id before frontmatter (`_id_for`, `graph_indexer.py:125`) — frontmatter must win, or an out-of-band folder rename re-keys the node |
 | content-hash versioning | `core/version.py` | none |
 | cardinality / composition | `core/schema.py` (required/allowed_relations) | repurpose for foldering + intent |
-| foldering by file_pattern | `core/file_pattern.py` | none — `{parent_path}` already does it |
+| foldering by file_pattern | `core/files/file_pattern.py` | none — `{parent_path}` already does it |
 | shape change | `routers/entity.py` (`convert`) | add shape awareness |
 | field validation | `services/validation.py` (custom) | **swap field layer → `jsonschema`** |
 | schema store | `services/ontology_store.py` (`.yml`) | later: evolve to `.md` schema-nodes |
@@ -203,7 +203,7 @@ Six independently-shippable OpenSpec changes. Each block below is scoped to be t
 - **Scope:** formalize composition on `KindSchema` (confirm/extend existing `required_relations`/`allowed_relations`); foldering keyed on cardinality (`card-1` → flat, `card-n` → folder in `file_pattern`, materializes on first child); referential integrity — a composition referencing an unknown kind is flagged. **Resolve §7 items 5–6** (single-sided relation declaration; `on_create_emit` derived from required card-1 composition).
 - **Tasks:** (a) composition on `KindSchema`; (b) cardinality→folder resolution in `file_pattern`/`_entity_helpers`; (c) referential check on schema load + on child-create (parent composition permits this child + count); (d) surface composition in `intro`; (e) subsume the child-side `cardinality_per_instance_per_parent` into parent-declared composition (migrate `timeline.yml`); (f) schema-load consistency check: `file_pattern` ↔ cardinality/shape (max=n ⇒ grouping segment; max=1 ⇒ no per-kind folder).
 - **Acceptance:** first `card-n` child lands in the kind's folder; `card-1` stays flat; a 2nd `card-1` child is blocked; a composition referencing an unknown kind is reported by `validate_vault`.
-- **Modules:** `core/schema.py`, `core/file_pattern.py`, `routers/_entity_helpers.py`, `services/validation.py`, `routers/meta.py`. · **Depends on:** none.
+- **Modules:** `core/schema.py`, `core/files/file_pattern.py`, `routers/_entity_helpers.py`, `services/validation.py`, `routers/meta.py`. · **Depends on:** none.
 
 ### Change 2 — `jsonschema-field-validation`
 - **Goal:** field-value validation via **JSON Schema** (library), replacing custom type checks; define the meta-schema (D8).

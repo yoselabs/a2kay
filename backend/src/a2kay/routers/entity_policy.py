@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from lean_wire import is_empty
 
-from a2kay.core.lists import ITEM_KIND
+from a2kay.core.schema.lists import ITEM_KIND
 from a2kay.core.sensitivity import parse_level, rank
 from a2kay.core.typed_errors import (
     InvalidArgumentError,
@@ -22,8 +22,8 @@ from a2kay.core.typed_errors import (
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.uri import resolution_key
-from a2kay.core.vault_config import ROOT_KIND, read_vault_config
-from a2kay.core.write_plan import own_keys
+from a2kay.core.vault.vault_config import ROOT_KIND, read_vault_config
+from a2kay.core.writes.write_plan import own_keys
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import EntityHelpers
 from a2kay.routers.entity_support import (

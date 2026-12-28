@@ -22,9 +22,9 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 
-from a2kay.core.layout import VaultLayout
-from a2kay.core.leases import LeaseRegistry
 from a2kay.core.typed_errors import TrustRequiredError
+from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.writes.leases import LeaseRegistry
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 

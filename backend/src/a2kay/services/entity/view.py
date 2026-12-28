@@ -16,15 +16,15 @@ from typing import TYPE_CHECKING, cast
 
 from any_markdown import Markdown
 
-from a2kay.core import sections
-from a2kay.core.aspects import aspect_fields, removed_keys
-from a2kay.core.coerce import opt_str
 from a2kay.core.entity import format_timestamp
 from a2kay.core.lean_reply import wire_json
 from a2kay.core.schema import effective_fields
+from a2kay.core.schema.aspects import aspect_fields, removed_keys
+from a2kay.core.schema.coerce import opt_str
 from a2kay.core.sensitivity import level_of, rank, require_visible
 from a2kay.core.typed_errors import UnknownSectionError
 from a2kay.core.uri import resolution_key
+from a2kay.core.vault import sections
 from a2kay.core.version import partial
 from a2kay.services.action_source import source_line_gone
 from a2kay.services.addressing import ref_of
@@ -83,7 +83,7 @@ def entity_view(
     """``entity`` as ``read`` returns it; ``section`` picks one part of a long body, ``outline``
     describes the body instead of sending it (:func:`_outline_view`).
 
-    The whole response stays within :data:`~a2kay.core.sections.READ_BYTES` (read-fits-a-client):
+    The whole response stays within :data:`~a2kay.core.vault.sections.READ_BYTES` (read-fits-a-client):
     the envelope is built first and the body gets what is left, whole or as its lead and an
     outline. A named ``section`` is a lean read (:func:`_section_view`); ``"*"`` is the whole
     entity with the whole body, whatever its size. ``full`` is a plain read with the whole body, whatever

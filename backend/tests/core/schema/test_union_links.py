@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.field_types import parse, type_token_error
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
+from a2kay.core.schema.field_types import parse, type_token_error
 from a2kay.core.typed_errors import LinkTargetKindError
 from a2kay.services.graph.indexer import link_scopes
 from tests._helpers import run

@@ -485,7 +485,7 @@ class OwnerConflictError(A2KayError):
     """Another live process already owns this vault's writable derived state.
 
     The owner holds an exclusive ``flock`` on the instance's ``owner.lock`` for its
-    lifetime (``core.owner_lock``), so a second a2kay process asking to own the vault is
+    lifetime (``core.vault.owner_lock``), so a second a2kay process asking to own the vault is
     refused. This carries the "one at a time" guidance so the serve entrypoint refuses
     cleanly instead of leaking an opaque ``-32000``. ``details``: ``vault``, and ``pid``
     of the holder when it wrote one."""

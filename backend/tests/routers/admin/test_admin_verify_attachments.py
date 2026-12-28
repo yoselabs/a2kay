@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from git_porcelain.testing import git as _git
 
-from a2kay.core import frontmatter_io
+from a2kay.core.files import frontmatter_io
 from a2kay.services.files import verify as attachment_verify
 from a2kay.wire.models import Attach
 from tests._cli import run_cli

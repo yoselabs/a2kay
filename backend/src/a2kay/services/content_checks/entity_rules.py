@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 from lean_wire import is_empty
 
 from a2kay.core.link import Link
-from a2kay.core.lists import item_field_specs
+from a2kay.core.schema.lists import item_field_specs
 from a2kay.services.content_checks.evidence_rules import circular_evidence, stage_findings, unbacked_project_findings
 from a2kay.services.content_checks.name_rules import ambiguous_name_findings, label_finding, unmatched_speaker_findings
 from a2kay.services.content_checks.names import anchored_links, short_ref

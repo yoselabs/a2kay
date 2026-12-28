@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import git_porcelain as git
 
-from a2kay.core.read_only import SYNC_PRINCIPAL
+from a2kay.core.writes.read_only import SYNC_PRINCIPAL
 from a2kay.services.history.sync.status import HistoryStatus
 
 if TYPE_CHECKING:

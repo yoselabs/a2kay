@@ -41,9 +41,9 @@ from typing import TYPE_CHECKING, Literal
 import git_porcelain as git
 from atomic_io import atomic_write_text
 
-from a2kay.core.read_only import SYNC_PRINCIPAL, read_only
-from a2kay.core.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.vault.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
+from a2kay.core.writes.read_only import SYNC_PRINCIPAL, read_only
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.services.history.commits import (
     COMMITTER,
     EXTERNAL_EDIT,
@@ -71,7 +71,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.history.commits import History, HistoryHealth
     from a2kay.wire.models import HistorySyncResult
 

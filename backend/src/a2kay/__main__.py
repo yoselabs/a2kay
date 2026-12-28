@@ -85,8 +85,8 @@ def _run_status(argv: list[str]) -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core import lock_drift  # noqa: PLC0415
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.core.vault_format import VAULT_FORMAT, format_problem, read_format  # noqa: PLC0415
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault.vault_format import VAULT_FORMAT, format_problem, read_format  # noqa: PLC0415
     from a2kay.transport.endpoint import connect  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
@@ -178,7 +178,7 @@ def _run_owner_login_item(argv: list[str]) -> None:
 def _owner_login_item_action(args: argparse.Namespace, agents_dir: Path, run: Launchctl) -> None:
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay.core.config_home import default_vault_root  # noqa: PLC0415
+    from a2kay.core.vault.config_home import default_vault_root  # noqa: PLC0415
     from a2kay.owner import login_item as li  # noqa: PLC0415
 
     if args.action == "install":

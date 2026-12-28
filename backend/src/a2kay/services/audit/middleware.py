@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, ParamSpec, Protocol, TypeVar, cast
 
 import verbs
 
-from a2kay.core.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, stamp_trace
+from a2kay.core.calls.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, stamp_trace
 from a2kay.services.audit.store import AuditEntry, AuditStore
 from a2kay.transport.agent_surface import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 
     from fastmcp.server.context import Context
 
-    from a2kay.core.leases import LeaseRegistry
+    from a2kay.core.writes.leases import LeaseRegistry
 
 _log = logging.getLogger(__name__)
 
@@ -124,7 +124,7 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     """Who is calling, decided once when a verb call starts (the one principal resolver).
 
     ``job:<name>`` when the request carries a live spoke lease or a job runs in process
-    (:func:`~a2kay.core.call_context.as_job`), ``ui`` on an MCP session whose
+    (:func:`~a2kay.core.calls.call_context.as_job`), ``ui`` on an MCP session whose
     client is the web UI (``a2kay-ui``), ``mcp:<client name>`` on any other MCP session (the
     session id kept beside it, so two sessions of one client stay apart), ``cli`` through the
     server's CLI endpoint and otherwise.

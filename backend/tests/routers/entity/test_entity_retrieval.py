@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.typed_errors import A2KayError, AttachmentTooLargeError
+from a2kay.core.vault.attachments import WIRE_BYTES_LIMIT
 from a2kay.wire.models import Attach
 from tests._helpers import run
 

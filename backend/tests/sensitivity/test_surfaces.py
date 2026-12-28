@@ -14,7 +14,7 @@ import pytest
 import verbs
 from verbs.testing_degradation import Outcome, Surface
 
-from a2kay.core.call_context import Call, entered
+from a2kay.core.calls.call_context import Call, entered
 from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE
 from tests._helpers import as_map, as_str, decider, dig, maps
 from tests.sensitivity._rig import build

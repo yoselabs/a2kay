@@ -1,4 +1,4 @@
-"""The research step of ``a2kay migrate`` (``a2kay_migrations/research_projects.py``, ADR 0085, vault format 12).
+"""The research step of ``a2kay migrate`` (``a2kay_migrations/planning/research_projects.py``, ADR 0085, vault format 12).
 
 A project's ``research`` list is copied onto each target research's ``projects`` (the dependent names what it serves) and
 dropped from the project. An entry whose research does not exist is asked (ADR 0084), never skipped; a second run changes nothing.
@@ -11,14 +11,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import init_vault
+from a2kay_migrations.planning.research_projects import migrate_research_projects
 from a2kay_migrations.questions import Inquiry
-from a2kay_migrations.research_projects import migrate_research_projects
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _HARBOR = "Projects/harbor/README.md"
 _TIDES = "Researches/tides/README.md"

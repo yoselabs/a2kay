@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, cast
 from plugin_surface import describe_directory
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from a2kay.core.coerce import opt_str
+from a2kay.core.schema.coerce import opt_str
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

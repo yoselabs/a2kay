@@ -12,7 +12,7 @@ updated: 2026-09-30
 
 ## Decision
 
-1. **Static patterns.** The `.gitattributes` region sends `**/*.attachments/**` and `**/attachments/**` through LFS and excepts the text extensions (`core/attachments.TEXT_EXTENSIONS`, matched case-insensitively), leaving git's own diff, merge and line endings for them. No write changes the region; `a2kay init` writes it, the server reports it stale.
+1. **Static patterns.** The `.gitattributes` region sends `**/*.attachments/**` and `**/attachments/**` through LFS and excepts the text extensions (`core/vault/attachments.TEXT_EXTENSIONS`, matched case-insensitively), leaving git's own diff, merge and line endings for them. No write changes the region; `a2kay init` writes it, the server reports it stale.
 2. **Text by name, checked against the bytes.** A text-named file whose first 8 KiB hold a NUL is refused (`attachment_binary_as_text`): git would commit it raw.
 3. **LFS in the vault's own config.** Before the first commit in a process, history writes `filter.lfs.*` with `required=true` into the repository's local config. No hooks are installed, so the sync uploads objects (`git lfs push`) before `git push`, and downloads them (`git lfs fetch`) before merging, so git's checkout never downloads. After a merge, `git lfs checkout` fills pointer files.
 4. **Without LFS, nothing binary is committed.** A verb writing a binary attachment is refused (`lfs_missing`, policy); the watcher, the sweep and boot recovery leave LFS paths out and report them; the status carries the alert `lfs_missing`.

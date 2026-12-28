@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.aspects import attached
-from a2kay.core.coerce import str_seq
 from a2kay.core.entity import format_timestamp
+from a2kay.core.schema.aspects import attached
+from a2kay.core.schema.coerce import str_seq
 
 if TYPE_CHECKING:
     from collections.abc import Collection, MutableMapping

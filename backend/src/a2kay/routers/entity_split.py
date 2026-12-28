@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from a2kay.core import conversation_split
-from a2kay.core import transcript as transcripts
-from a2kay.core.call_context import base_visibility, current_call
+from a2kay.core.calls import conversation_split
+from a2kay.core.calls import transcript as transcripts
+from a2kay.core.calls.call_context import base_visibility, current_call
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.typed_errors import (
     ConflictError,

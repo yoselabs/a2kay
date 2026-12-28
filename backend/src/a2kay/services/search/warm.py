@@ -60,7 +60,7 @@ _STARTUP = "a2kay.startup"
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine, Mapping
 
-    from a2kay.core.write_scope import WriteScope
+    from a2kay.core.writes.write_scope import WriteScope
     from a2kay.services.search.index import SearchStore
     from a2kay.services.search.index.vectors import Coverage
     from a2kay.services.search.retrieval import Retrieval

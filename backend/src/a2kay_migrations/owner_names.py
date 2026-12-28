@@ -20,7 +20,7 @@ from ruamel.yaml.error import YAMLError
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---", re.DOTALL)
 _YAML = YAML(typ="safe")

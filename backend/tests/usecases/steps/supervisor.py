@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 from pytest_bdd import given, parsers, when
 
-from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import OwnerConflictError
+from a2kay.core.vault.owner_lock import OwnerLock
 from a2kay.menubar.state_view import menu_model
 from a2kay.owner.daemon import Health, OwnerDaemon, stage_health
 

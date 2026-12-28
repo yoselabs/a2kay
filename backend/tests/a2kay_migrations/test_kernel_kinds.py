@@ -1,4 +1,4 @@
-"""The kernel-kind rename step of ``a2kay migrate`` (``a2kay_migrations/kernel_kinds.py``, ADR 0053)."""
+"""The kernel-kind rename step of ``a2kay migrate`` (``a2kay_migrations/ontology/kernel_kinds.py``, ADR 0053)."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ import pytest
 
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import kind_digest
-from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 from a2kay_migrations.migrate import migrate_vault
+from a2kay_migrations.ontology.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 #: An entity of each old kind, where its old pattern put it, and where the new pattern puts it.
 _OLD_NOTES = [

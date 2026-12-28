@@ -20,9 +20,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core import version
-from a2kay.core.coerce import str_seq
 from a2kay.core.entity import SERVER_OWNED, Entity, Meta, attachment_entries, parse_timestamp
 from a2kay.core.link import parse_link_fields
+from a2kay.core.schema.coerce import str_seq
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.vaultfiles.identity import FileIdentity, identify
 
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
-    from a2kay.core.document import Document
+    from a2kay.core.files.document import Document
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
     from a2kay.core.vault_placement import VaultPlacement
@@ -69,7 +69,7 @@ def container_of(
     ``read`` opens a file by vault-relative path (``None`` when it cannot be read): a batch that has read the
     container's file already hands that read back, so the file is parsed once.
     """
-    from a2kay.core import frontmatter_io  # noqa: PLC0415 — the walk's read, kept local to one use
+    from a2kay.core.files import frontmatter_io  # noqa: PLC0415 — the walk's read, kept local to one use
 
     folder = vault / parent_path
     if not folder.is_dir():

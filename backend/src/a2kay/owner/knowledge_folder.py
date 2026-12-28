@@ -28,7 +28,7 @@ import git_porcelain as git
 from managed_region import replace_region
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.core.vault_config import read_vault_config
+from a2kay.core.vault.vault_config import read_vault_config
 from a2kay.owner.attach_recipe import server_name
 from a2kay.owner.vault_guard import MATCHER
 

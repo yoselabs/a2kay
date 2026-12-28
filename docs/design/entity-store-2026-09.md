@@ -78,7 +78,7 @@ class Entity(BaseModel):
 a2kay constructs itself, so no user value reaches a validator and nothing can raise on a
 read. `frontmatter` stays an open, untyped mapping. This is what keeps reads total — the
 constraint that exists because one job file with `timeout_seconds: "5m"` made every job
-in its directory undiscoverable (`core/coerce.py:9-11`).
+in its directory undiscoverable (`core/schema/coerce.py:9-11`).
 
 **`title` is a property, not a field.** Hoisting it would put the same value in two
 places and violate one-notion-per-value. The `node` table does mirror frontmatter keys as
@@ -141,7 +141,7 @@ updates deliberately.
 **The write scope owns the lock.** `async with store.write():` replaces
 `@serialized_write` on the verbs. The lock stays one process-wide non-reentrant
 `asyncio.Lock`, and the whole read-check-write of an `if_version` precondition stays
-inside it (`core/write_guard.py:70-73`). Per-call locking is **ruled out**: a create would
+inside it (`core/writes/write_guard.py:70-73`). Per-call locking is **ruled out**: a create would
 become three separately-locked writes with another writer able to land between them.
 `admin.sync` and the two `meta` write verbs move to the same scope.
 
@@ -247,6 +247,6 @@ it deletes `core/surface.py` and `schema.valid_parents`, which no change here to
   change `.2`; `VaultPlacement` when its own change arrives.
 - `AGENTS.md` §2 — the layer-returns-its-own-abstraction rule, with change `.2`, when there is
   an abstraction for it to be about.
-- `core/layout.py:16-18` and `:231` — both still claim *"v0.1 is bring-your-own-git — we write
+- `core/vault/layout.py:16-18` and `:231` — both still claim *"v0.1 is bring-your-own-git — we write
   these files but run no git commands"*. `services/sync.py` commits, pulls, resolves merge
   stages and pushes with retry. Corrected in change `.1`.

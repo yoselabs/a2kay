@@ -12,7 +12,7 @@ That asymmetry is the point. Reads must be TOTAL. One job file carrying
 ``timeout_seconds: "5m"`` once made every job in its directory undiscoverable, because
 the read path raised on the one bad row and the caller was listing a folder. A model that
 validated fields would put that failure back. Fields are coerced where they are USED
-(``core/coerce.py``), never at the read edge; a ``created`` that does not parse becomes
+(``core/schema/coerce.py``), never at the read edge; a ``created`` that does not parse becomes
 ``None`` in meta.
 
 ``title`` is a property, not an attribute: the title is a field, and an attribute would

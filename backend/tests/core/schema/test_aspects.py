@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.aspects import attached, parse_aspect, plugin_of, removed_keys, with_aspects
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
+from a2kay.core.schema.aspects import attached, parse_aspect, plugin_of, removed_keys, with_aspects
 from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:

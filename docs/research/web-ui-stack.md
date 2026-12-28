@@ -69,7 +69,7 @@ PyPI JSON for versions; `gzip -9` over the jsDelivr / esm.sh dist file for sizes
   `c.graph_router.backlinks(...)`, `c.search_router.search(...)`. Same single-writer core,
   same `@audited` path.
 - Integration fact: `@audited` and `publish_change` read `current_call()`
-  (`src/a2kay/core/call_context.py`); principals today are `mcp:<client>`, `job:<name>`,
+  (`src/a2kay/core/calls/call_context.py`); principals today are `mcp:<client>`, `job:<name>`,
   `cli`. A UI handler must enter a call context (e.g. principal `ui`) or audit rows and
   change events arrive with `principal=None`.
 

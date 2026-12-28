@@ -35,14 +35,14 @@ from any_frontmatter import (
     write_checked,
 )
 
-from a2kay.core import frontmatter_io
+from a2kay.core.files import frontmatter_io
 from a2kay.core.typed_errors import VersionConflictError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
-    from a2kay.core.document import Document
+    from a2kay.core.files.document import Document
 
 
 #: How many hex characters of the shelf's hash a2kay hands out and accepts as a version.

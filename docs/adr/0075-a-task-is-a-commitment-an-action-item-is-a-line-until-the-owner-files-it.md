@@ -138,4 +138,4 @@ Reversal: tasks and their fields are plain frontmatter; going back to lines mean
 Reverses "when the model says null the task files at the root" for a call with exactly one attributed project that is on
 the roster: the task goes under that project, from the call's own attribution, not a model guess. A call with none or
 two or more projects still files at the root. Owner can revert by restoring the `None` branch of `choose_parent`
-(`src/a2kay/core/call_commitments.py`) and the pinned cases in `tests/core/calls/test_call_commitments.py`.
+(`src/a2kay/core/calls/call_commitments.py`) and the pinned cases in `tests/core/calls/test_call_commitments.py`.

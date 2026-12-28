@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from ruamel.yaml.error import YAMLError
 
 from a2kay.core.uri import canonical_id
-from a2kay.core.vault_config import VaultConfig, config_path
+from a2kay.core.vault.vault_config import VaultConfig, config_path
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Final, NamedTuple, NotRequired, TypedDict
 
-from a2kay.core.call_evidence import STRONG_MENTIONS, STRONG_TURNS, tier
+from a2kay.core.calls.call_evidence import STRONG_MENTIONS, STRONG_TURNS, tier
 
 if TYPE_CHECKING:
     from pathlib import Path

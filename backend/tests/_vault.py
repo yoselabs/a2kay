@@ -16,9 +16,9 @@ from ruamel.yaml import YAML
 
 from a2kay.app import Components, build_components, init_vault
 from a2kay.bootstrap.install import install_aspects, install_bootstrap
-from a2kay.core.layout import VaultLayout
 from a2kay.core.schema import EntityType, IdSpec
-from a2kay.core.vault_config import config_path
+from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.vault.vault_config import config_path
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence

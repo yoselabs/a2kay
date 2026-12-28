@@ -15,7 +15,7 @@ import pytest
 from git_porcelain.testing import git as _git
 
 from a2kay.core.typed_errors import VaultLockedError
-from a2kay.core.vault_format import VAULT_FORMAT
+from a2kay.core.vault.vault_format import VAULT_FORMAT
 from a2kay.services import reconciler
 from a2kay.services.history.commits import recover_at_boot
 from a2kay.services.history.sync import (

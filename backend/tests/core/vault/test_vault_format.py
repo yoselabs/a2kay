@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import VaultFormatError
-from a2kay.core.vault_format import (
+from a2kay.core.vault.vault_format import (
     VAULT_FORMAT,
     format_path,
     format_problem,

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from partial_time import interval
 
-from a2kay.core.slug import word_slugify
+from a2kay.core.vault.slug import word_slugify
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

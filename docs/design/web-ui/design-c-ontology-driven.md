@@ -20,7 +20,7 @@ the same split:
 
 - **Open — entity types.** Never matched by name anywhere in the default path. A page is a
   function of an `EntityType` value, not of a type name.
-- **Closed — field kinds.** The field-type grammar (`core/field_types.py`) is small and
+- **Closed — field kinds.** The field-type grammar (`core/schema/field_types.py`) is small and
   owned by a2kay: scalar × {string, int, bool, datetime, object}, `list[string|object]`,
   `link[...]`, `list[link[...]]`, `list[<inline kind>]`, `enum[a < b]`. Widgets key on this
   closed set, so they *can* be checked exhaustively.
@@ -33,7 +33,7 @@ registered.
 Module `a2kay.ui` (new). Four public names; everything else is private.
 
 ```python
-class WidgetKey(StrEnum):         # in core/field_types.py, beside parse() — one file per grammar change
+class WidgetKey(StrEnum):         # in core/schema/field_types.py, beside parse() — one file per grammar change
     TEXT, INT, BOOL, DATETIME, OBJECT, TEXT_LIST, OBJECT_LIST,
     LINK, LINK_LIST, INLINE_LIST, ENUM, UNPARSED
 

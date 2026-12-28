@@ -16,16 +16,16 @@ from typing import TYPE_CHECKING, Annotated
 from atomic_io import atomic_write_text
 from pydantic import Field
 
-from a2kay.core import constitution
 from a2kay.core.entity import SERVER_OWNED, Entity
+from a2kay.core.meta_schema import validate_type_definition
+from a2kay.core.schema import EntityType, FieldSpec, InlineKind, children_of
 
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
 # definition, so the model is used here, not only named in an annotation.
-from a2kay.core.field_types import type_family
-from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, FieldSpec, InlineKind, children_of
+from a2kay.core.schema.field_types import type_family
 from a2kay.core.typed_errors import InvalidArgumentError, OntologyInvalidError
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.vault import constitution
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit.middleware import audited
 from a2kay.services.discovery.sections import ESCAPE_FIELDS, field_definition, required_when

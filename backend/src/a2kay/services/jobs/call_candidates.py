@@ -1,15 +1,15 @@
 """What a job needs to find and score the projects, companies and people a call may be about (a2kay-cc0s.5, .7).
 
 Shared by ``attribute-calls`` (writes the links the scores settle) and ``write-call-minutes`` (shows the model the ones
-they leave tied). The scoring itself is ``core.call_attribution`` and ``core.call_evidence``; this reads the store.
+they leave tied). The scoring itself is ``core.calls.call_attribution`` and ``core.calls.call_evidence``; this reads the store.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from a2kay.core.call_attribution import KINDS, Known, candidates
-from a2kay.core.call_evidence import Evidence, Turn, parse_turns, score
+from a2kay.core.calls.call_attribution import KINDS, Known, candidates
+from a2kay.core.calls.call_evidence import Evidence, Turn, parse_turns, score
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence

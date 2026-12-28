@@ -25,8 +25,8 @@ from a2kay.services.jobs.runner import _child_env, execute_job_subprocess, resol
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
-    from a2kay.core.layout import VaultLayout
-    from a2kay.core.leases import LeaseRegistry
+    from a2kay.core.vault.layout import VaultLayout
+    from a2kay.core.writes.leases import LeaseRegistry
     from a2kay.services.jobs.history import JobRunResult
 
 # Least-privilege scope for a job's lease (jobs reach entity/graph verbs, never

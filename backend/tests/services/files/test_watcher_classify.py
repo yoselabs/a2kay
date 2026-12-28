@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.layout import VaultLayout
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.services.history.watcher import classify_change
 
 if TYPE_CHECKING:

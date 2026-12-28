@@ -1,4 +1,4 @@
-"""The records step of ``a2kay migrate`` (``a2kay_migrations/records.py``, ADR 0054).
+"""The records step of ``a2kay migrate`` (``a2kay_migrations/recordings/records.py``, ADR 0054).
 
 The scenario in ``migrate_an_older_vault.feature`` drives the main path through the CLI: an inline
 transcript split out, a projection region written beside its attachment, the rest scheduled. What is
@@ -13,13 +13,13 @@ from ruamel.yaml import YAML
 
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import read_ledger
-from a2kay_migrations.records import migrate_records
+from a2kay_migrations.recordings.records import migrate_records
 from tests._helpers import as_str, maps
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _CALL = "Conversations/2026/10/2026-10-06_10-00-00Z.md"
 _FOLDER = "Conversations/2026/10/2026-10-06_10-00-00Z.attachments"

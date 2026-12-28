@@ -1,11 +1,11 @@
-"""``core/call_evidence.py``: how strongly a call's words support one project, company or person (a2kay-cc0s.3)."""
+"""``core/calls/call_evidence.py``: how strongly a call's words support one project, company or person (a2kay-cc0s.3)."""
 
 from __future__ import annotations
 
 import pytest
 
-from a2kay.core.call_attribution import Known
-from a2kay.core.call_evidence import Turn, parse_turns, score
+from a2kay.core.calls.call_attribution import Known
+from a2kay.core.calls.call_evidence import Turn, parse_turns, score
 
 _NORTHWIND = Known("project/northwind", "Northwind — Tailspin.ai Agentic Payments Workshop")
 _ANNA_V = Known("person/anna-vale", "Anna Vale")

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core import frontmatter_io
-from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name, projection_name, resolve_within
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection
+from a2kay.core.files import frontmatter_io
 from a2kay.core.typed_errors import (
     InvalidArgumentError,
     LfsMissingError,
     NotFoundError,
 )
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.vault.attachments import WIRE_BYTES_LIMIT, is_text_name, projection_name, resolve_within
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.services.entity.store import (
     AttachmentBytes,
     AttachmentRef,
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from a2kay.core.document import Document
+    from a2kay.core.files.document import Document
     from a2kay.core.uri import EntityURI
     from a2kay.services.files.placement import EntityPlacement
     from a2kay.services.indexes import IndexSet

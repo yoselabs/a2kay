@@ -19,7 +19,7 @@ import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from a2kay.core.call_context import base_visibility, current_call, is_job
+from a2kay.core.calls.call_context import base_visibility, current_call, is_job
 from a2kay.core.typed_errors import ConsentDeclinedError, ConsentLimitError, ConsentUnavailableError
 from a2kay.wire.models import Sensitive
 

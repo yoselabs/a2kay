@@ -114,7 +114,7 @@ _CONSENT_ORDER = ("agent", "user", "declined")
 class Exposure:
     """What one call carried and how it was let through (audit v3, design D12).
 
-    Held by the call (:class:`a2kay.core.call_context.Call`), filled by the verb, written by
+    Held by the call (:class:`a2kay.core.calls.call_context.Call`), filled by the verb, written by
     the audit emitter. ``consent`` is ``agent`` (a private opt-in), ``user`` (an approved
     elicitation) or ``declined``.
     """

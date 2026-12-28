@@ -1,4 +1,5 @@
-"""The retired-commitments step of ``a2kay migrate`` (``a2kay_migrations/retired_commitments.py``, ADR 0075 amendment, vault format 15).
+"""The retired-commitments step of ``a2kay migrate``
+(``a2kay_migrations/planning/retired_commitments.py``, ADR 0075 amendment, vault format 15).
 
 ``action_item``, ``conversation.actions_reviewed`` and ``task.source_action`` are retired (ADR 0075 amendment, L6): an
 ``action_item`` file is deleted with the vault's copy of its kind file, a conversation loses ``actions_reviewed``, and a
@@ -12,12 +13,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.app import init_vault
-from a2kay.core.vault_format import VAULT_FORMAT, read_format, write_format
+from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay_migrations.migrate import migrate_vault
-from a2kay_migrations.retired_commitments import migrate_retired_commitments
+from a2kay_migrations.planning.retired_commitments import migrate_retired_commitments
 
 if TYPE_CHECKING:
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "usecases" / "fixtures" / "kinds_at_format_14"
 _CALL = "Conversations/2026/10/2026-10-13_17-31-22Z.md"

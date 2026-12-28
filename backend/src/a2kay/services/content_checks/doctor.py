@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 from any_markdown import ATX_HEADING_RE
 
 from a2kay.core.uri import resolution_key
-from a2kay.core.vault_format import PREDATES_PROVENANCE
+from a2kay.core.vault.vault_format import PREDATES_PROVENANCE
 from a2kay.services.content_checks.name_rules import intended_shadows
 from a2kay.services.content_checks.names import (
     ANCHOR,

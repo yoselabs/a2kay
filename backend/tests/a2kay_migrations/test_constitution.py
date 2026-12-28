@@ -1,4 +1,4 @@
-"""The vault's constitution keeps only the owner's rules (ADR 0056, ``a2kay_migrations/constitution.py``)."""
+"""The vault's constitution keeps only the owner's rules (ADR 0056, ``a2kay_migrations/ontology/constitution.py``)."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 
 from a2kay.app import init_vault
-from a2kay.core import constitution
-from a2kay.core.layout import CONSTITUTION_STUB
-from a2kay_migrations.constitution import shipped_versions, strip_kernel_rules
+from a2kay.core.vault import constitution
+from a2kay.core.vault.layout import CONSTITUTION_STUB
 from a2kay_migrations.migrate import migrate_vault, plan_migration
+from a2kay_migrations.ontology.constitution import shipped_versions, strip_kernel_rules
 
 #: The text a vault was seeded with: the last one in the shipped list (the list is final, ADR 0056), not the
 #: current file, which a later change may edit.
-_SEEDED = Path(str(files("a2kay_migrations"))) / "kernel_constitutions" / "11-fb4c5e7.md"
+_SEEDED = Path(str(files("a2kay_migrations.ontology"))) / "kernel_constitutions" / "11-fb4c5e7.md"
 _NATURE = _SEEDED.read_text(encoding="utf-8").split("## nature", 1)[1].split("## evidence", 1)[0]
 
 #: A fictional owner's file: the kernel's text as an older init seeded it (rewrapped, one rule renamed by hand

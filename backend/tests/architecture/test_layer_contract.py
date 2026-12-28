@@ -23,7 +23,7 @@ from typing import TypedDict
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "src"  # REPO is backend/ here: pyproject.toml and src/ live there
 #: The markdown format's modules; outside `core`, only the file storage imports them.
-TARGETS = ("a2kay.core.frontmatter_io", "a2kay.core.document", "a2kay.core.file_pattern")
+TARGETS = ("a2kay.core.files.frontmatter_io", "a2kay.core.files.document", "a2kay.core.files.file_pattern")
 OWNER = "a2kay.services.files"
 #: The format's modules that read a file, each named: the rest of `vaultfiles` may not.
 FORMAT_READERS = {f"a2kay.vaultfiles.{m}" for m in ("attachments", "body_file", "documents", "parse", "walk")}
@@ -68,7 +68,7 @@ def _imports_the_format(path: Path) -> bool:
         if isinstance(node, ast.ImportFrom):
             if node.module in TARGETS:
                 return True
-            if node.module == "a2kay.core" and any(a.name in leaves for a in node.names):
+            if node.module == "a2kay.core.files" and any(a.name in leaves for a in node.names):
                 return True
         elif isinstance(node, ast.Import) and any(a.name in TARGETS for a in node.names):
             return True

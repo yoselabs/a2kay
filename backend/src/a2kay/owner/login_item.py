@@ -92,7 +92,7 @@ def install(
 
     Raises :class:`LoginItemError` when launchd refuses; no plist is left behind.
     """
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415 — core, but lazy to keep import cost off callers
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415 — core, but lazy to keep import cost off callers
 
     layout = VaultLayout.resolve(instance, vault_root, config_home)
     environment = {"A2KAY_VAULT": str(vault_root), "PATH": launch_path(env)}

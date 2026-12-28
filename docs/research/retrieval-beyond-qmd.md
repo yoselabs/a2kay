@@ -250,7 +250,7 @@ background warm service (bge-small: minutes); per-write updates stay incremental
 - `stopwords_ru.txt` beside `stopwords_en.txt`.
 - The `name` tier and `find` stay exactly as they are; `recall` adds, it does not replace.
 
-- `chunk.py` cuts on its own `_HEADING_RE`, which does not skip fenced code; `core/sections.py`
+- `chunk.py` cuts on its own `_HEADING_RE`, which does not skip fenced code; `core/vault/sections.py`
   does. Chunk on `sections.outline` instead, so a chunk's `section` is exactly the id `read`
   accepts (heading slug, deduped `-2`; or `lines:A-B` for heading-less bodies). One parse rule.
 

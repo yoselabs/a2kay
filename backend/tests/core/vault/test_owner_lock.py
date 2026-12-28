@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 import pytest
 from any_proc.testing import Child, kill_group, start_child
 
-from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import OwnerConflictError
+from a2kay.core.vault.owner_lock import OwnerLock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -27,7 +27,7 @@ _HOLDER = textwrap.dedent(
     """
     import sys
     from pathlib import Path
-    from a2kay.core.owner_lock import OwnerLock
+    from a2kay.core.vault.owner_lock import OwnerLock
     lock = OwnerLock.acquire(Path(sys.argv[1]), vault=Path(sys.argv[2]))
     print("READY", flush=True)
     sys.stdin.readline()

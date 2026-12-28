@@ -34,7 +34,7 @@ from pydantic import TypeAdapter
 from ruamel.yaml import YAML
 
 from a2kay.app import Components, build_components, init_vault
-from a2kay.core.vault_config import config_path
+from a2kay.core.vault.vault_config import config_path
 from a2kay.mcp.server import owner_api
 from a2kay.services.search.embed import FAKE_MODELS_ENV
 from a2kay.wire.models import (

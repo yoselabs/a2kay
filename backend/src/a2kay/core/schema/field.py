@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 from lean_wire import prune_dict
 from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
-from a2kay.core.field_types import parse as parse_field_type
+from a2kay.core.schema.field_types import parse as parse_field_type
 from a2kay.core.sensitivity import Level
 
 if TYPE_CHECKING:
-    from a2kay.core.field_types import FieldType
+    from a2kay.core.schema.field_types import FieldType
 
 from a2kay.core.schema.base import Spec
 from a2kay.core.schema.ui import FieldUi
@@ -25,11 +25,11 @@ class FieldSpec(Spec, BaseModel):
     having to know what this module's defaults are.
 
     ``type`` is kept as authored; what it means (a link, an inline kind, an ordered
-    enum) is read through the properties below, parsed by :mod:`a2kay.core.field_types`.
+    enum) is read through the properties below, parsed by :mod:`a2kay.core.schema.field_types`.
     """
 
     name: str
-    type: str = "string"  # see a2kay.core.field_types for the grammar
+    type: str = "string"  # see a2kay.core.schema.field_types for the grammar
     required: bool = False
     # Optional value constraint (Change 2): allowed values, compiled to a JSON
     # Schema ``enum``. Absent (``None``) means unconstrained by value.

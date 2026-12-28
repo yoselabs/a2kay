@@ -32,7 +32,7 @@ def run_init(argv: list[str]) -> None:
     import git_porcelain as git  # noqa: PLC0415
 
     from a2kay.app import init_vault  # noqa: PLC0415
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay init", description=OWN_COMMANDS["init"])
     parser.add_argument("--plugin", action="append", default=None, help="plugin for a new vault: kernel (default) or none; repeatable")
@@ -69,9 +69,9 @@ def run_admin_reid(argv: list[str]) -> None:
     import json  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.core.owner_lock import OwnerLock  # noqa: PLC0415
     from a2kay.core.typed_errors import InvalidArgumentError  # noqa: PLC0415
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.core.vault.owner_lock import OwnerLock  # noqa: PLC0415
     from a2kay.services.files.reid import apply_reid, plan_reid  # noqa: PLC0415
     from a2kay.services.ontology_store import OntologyStore  # noqa: PLC0415
 

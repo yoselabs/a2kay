@@ -34,7 +34,7 @@ a rule. `--refresh-ontology constitution` could bring it, only by deleting the o
 4. **Migration, format 5.** `a2kay migrate` removes from the vault's `constitution.md` every block (paragraph, list
    item, HTML comment) whose text, whitespace collapsed, equals a block of a kernel constitution a2kay ever shipped,
    or of that version with the kernel kinds renamed (ADR 0053). The versions are data in
-   `a2kay_migrations/kernel_constitutions/`, one per commit that changed the shipped file; the list is final, since no
+   `a2kay_migrations/ontology/kernel_constitutions/`, one per commit that changed the shipped file; the list is final, since no
    later version is copied anywhere. The owner's blocks stay in place under their headings, an emptied heading goes,
    and the file opens with the stub's note. The run says what it removed and kept per heading. It lives in the
    migrations package; core never imports it. `VAULT_FORMAT` is 5.

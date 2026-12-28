@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 from event_bus import EventBus
 
-from a2kay.core.call_context import current_call
+from a2kay.core.calls.call_context import current_call
 
 if TYPE_CHECKING:
     from a2kay.core.uri import EntityURI

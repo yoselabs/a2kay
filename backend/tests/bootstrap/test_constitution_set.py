@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.core.write_scope import Change, WriteScope
+from a2kay.core.writes.write_scope import Change, WriteScope
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService

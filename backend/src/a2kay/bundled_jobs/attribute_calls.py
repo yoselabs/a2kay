@@ -1,8 +1,8 @@
 """Link each imported call to the projects, companies and people it is about, with the evidence (a2kay-cc0s.5).
 
-No model. For every call marked ``attribution: pending`` the job finds candidates (``core.call_attribution``: the
+No model. For every call marked ``attribution: pending`` the job finds candidates (``core.calls.call_attribution``: the
 calendar title, the opening minutes, the vault's hybrid search) and scores each by what the call says
-(``core.call_evidence``):
+(``core.calls.call_evidence``):
 
 - **strong** (the title names it, or three mentions in two turns): the link is written to ``projects`` (a project),
   ``companies`` (a company) or ``mentions`` (a person), with an ``attributions`` row, status ``auto``.
@@ -27,8 +27,8 @@ from a2kay.services.jobs.call_candidates import known_targets, paged, score_call
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 
 if TYPE_CHECKING:
-    from a2kay.core.call_attribution import Known
-    from a2kay.core.call_evidence import Evidence
+    from a2kay.core.calls.call_attribution import Known
+    from a2kay.core.calls.call_evidence import Evidence
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import EntityRead
 

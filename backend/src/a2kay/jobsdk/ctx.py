@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Protocol, cast, overload
 
 from page_tsv import Page
 
-from a2kay.core.call_context import as_job
+from a2kay.core.calls.call_context import as_job
 from a2kay.core.typed_errors import JobConfigError, NoProviderError
 from a2kay.wire.models import (
     AttachmentResult,

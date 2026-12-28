@@ -25,7 +25,7 @@ only existing specs). All scenarios `@owner`; they drive HTTP via a new STEPS.md
 
 | # | ticket | lives in |
 |---|---|---|
-| 1 | UI calls run under principal `ui`, audit rows say `ui`, reads are read-only | `usecases/surface/open_the_web_ui.feature` + unit `tests/core/test_call_context.py` |
+| 1 | UI calls run under principal `ui`, audit rows say `ui`, reads are read-only | `usecases/surface/open_the_web_ui.feature` + unit `tests/core/calls/test_call_context.py` |
 | 2 | Cold first search is warm at boot; Cmd-K lex default; hits carry `node_uri` + title | `usecases/index/` (extend the find feature); a2kay-6x01.60 overlaps |
 | 3 | Ontology type writes publish a ChangeEvent | `usecases/jobs/` (change-events spec) |
 | 4 | `/ui` mounted beside `/mcp`; token, Host/Origin and `/healthz` unchanged | `usecases/surface/open_the_web_ui.feature` |

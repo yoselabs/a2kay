@@ -36,8 +36,6 @@ from typing import TYPE_CHECKING, cast
 
 import any_file
 
-from a2kay.core import attachments as att
-from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection
 from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.typed_errors import (
@@ -49,12 +47,14 @@ from a2kay.core.typed_errors import (
     NoAttachmentError,
     NotFoundError,
 )
+from a2kay.core.vault import attachments as att
+from a2kay.core.vault.attachments import WIRE_BYTES_LIMIT
 from a2kay.vaultfiles import projection
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from a2kay.core.document import Document
+    from a2kay.core.files.document import Document
 
 # On-disk store cap. The vault's real sidecars run to ~155 MB call recordings and
 # genome VCFs, which the previous 100 MiB cap refused outright — so 1 GiB, permissive
@@ -313,7 +313,7 @@ class AttachmentStore:
     def dir_for(self, entity_path: Path) -> Path:
         """Directory that holds an entity's raw attachments (D-1).
 
-        Thin wrapper over the shared :func:`a2kay.core.attachments.attachments_dir`
+        Thin wrapper over the shared :func:`a2kay.core.vault.attachments.attachments_dir`
         so the store (write) and the projection job (read) resolve the same layout.
         """
         return att.attachments_dir(entity_path)

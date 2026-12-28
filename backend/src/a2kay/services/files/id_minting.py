@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.file_pattern import PatternError
+from a2kay.core.files.file_pattern import PatternError
 from a2kay.core.ids import dated_id
 from a2kay.core.typed_errors import (
     IdRequiredError,

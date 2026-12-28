@@ -22,8 +22,8 @@ from typing import TYPE_CHECKING, Self, override
 import httpx
 from pytest_bdd import given, parsers, then, when
 
-from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import A2KayError
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.jobsdk.main import _resolve_llm
 from a2kay.services.jobs import manifest as job_manifest

@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 from jsonschema import Draft202012Validator
 
-from a2kay.core.field_schema import (
+from a2kay.core.schema import FieldSpec
+from a2kay.core.schema.field_schema import (
     ALLOWED_TYPE_TOKENS,
     field_schema,
     format_checker,
 )
-from a2kay.core.schema import FieldSpec
 from tests._helpers import as_map, dig
 
 

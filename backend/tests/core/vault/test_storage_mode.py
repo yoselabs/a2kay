@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.storage_mode import require_storage, storage_problem, sync_service
 from a2kay.core.typed_errors import StorageModeError, VaultFormatError
+from a2kay.core.vault.storage_mode import require_storage, storage_problem, sync_service
 
 if TYPE_CHECKING:
     from pathlib import Path

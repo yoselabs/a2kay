@@ -15,15 +15,14 @@ import shutil
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
-from a2kay.core import frontmatter_io, version
-from a2kay.core.attachments import WIRE_BYTES_LIMIT
-from a2kay.core.document import Document
+from a2kay.core import version
 from a2kay.core.entity import AttachmentEntry, AttachmentProjection, Entity, attachment_entries, moved_stamp, parse_timestamp
-from a2kay.core.field_patch import apply_patch
+from a2kay.core.files import frontmatter_io
+from a2kay.core.files.document import Document
 from a2kay.core.ids import id_problem
 from a2kay.core.link import render_link_fields
-from a2kay.core.lists import ITEM_KIND
 from a2kay.core.schema import require_type
+from a2kay.core.schema.lists import ITEM_KIND
 from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.typed_errors import (
     EntityUnreadableError,
@@ -33,7 +32,9 @@ from a2kay.core.typed_errors import (
     VersionConflictError,
 )
 from a2kay.core.uri import ref as entity_ref
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.vault.attachments import WIRE_BYTES_LIMIT
+from a2kay.core.writes.field_patch import apply_patch
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.services.content_checks import plain_quotes
 from a2kay.services.entity.store import (
     AttachmentBytes,
@@ -77,7 +78,7 @@ def _readable[Method: "Callable[..., object]"](method: Method) -> Method:
     """A verb's entity whose file does not parse fails ``entity_unreadable`` (error-catalogue D6).
 
     This store is the only code that parses entity files for a verb, so the parse error
-    stops here: ``FrontmatterError`` stays inside ``core/frontmatter_io`` and never
+    stops here: ``FrontmatterError`` stays inside ``core/files/frontmatter_io`` and never
     crosses the store boundary as an untyped ``ValueError``. The file is not touched.
     """
 

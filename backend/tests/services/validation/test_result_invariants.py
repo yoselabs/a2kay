@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.call_context import Call, entered
+from a2kay.core.calls.call_context import Call, entered
 from a2kay.core.uri import parse as parse_uri
 from a2kay.wire.models import Sensitive
 from tests._helpers import as_str, decider, run, walk_pages

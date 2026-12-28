@@ -255,7 +255,7 @@ Counts are Python forks; children are extra. Medians of 5 runs.
   The identity `rev-list` alone used 762 s of the 3,107 s total git wall: 884 ms median each,
   because it walks the whole history.
 - **Commit policy.** One commit per outermost scope, synchronous, with the scope held
-  (`core/write_scope.py:165`).
+  (`core/writes/write_scope.py:165`).
   - (i) Cache the probes ✅: 11 → 5 forks per git write; zero on a plain vault.
   - (ii) Background queue ❌: no CPU saved, and it breaks the spec.
   - (iii) Coalescing window ❌: ADR 0040 rejects it explicitly.
@@ -429,15 +429,15 @@ at the seam.
 
 | # | a2kay module | shelf home | tests moved | LOC | effort |
 |---|---|---|---|---|---|
-| 0 | `core/sections` + `services/search/chunk.py` | evolve `any-markdown` | 43 | 490 | M |
+| 0 | `core/vault/sections` + `services/search/chunk.py` | evolve `any-markdown` | 43 | 490 | M |
 | 1 | `services/search/match.py` | new `fts-query` | 50 | 147 | S |
 | 2 | `owner/login_item.py` | new `launchd-agent` | 14 | 169 | S |
-| 3 | `core/attachments` + media-type sniff | new `any-file` (fixes `a2kay-6cqa` at the root) | 29 | ~190 | S–M |
-| 4 | `core/file_pattern.py` | new `path-pattern` | 22 | 108 | S |
+| 3 | `core/vault/attachments` + media-type sniff | new `any-file` (fixes `a2kay-6cqa` at the root) | 29 | ~190 | S–M |
+| 4 | `core/files/file_pattern.py` | new `path-pattern` | 22 | 108 | S |
 | 5 | `services/audit_store.py` | new `jsonl-log` (a2kit has the same code) | 13 | 164 | S |
 | 6 | `services/jobs/schedule.py` | new `due-schedule` | 27 | 90 | S |
-| 7 | `core/leases` + `transport/spoke_auth` + `server_token` | new `asgi-token-gate` | 17 | 208 | M |
-| 8 | `core/owner_lock.py` | new `process-lock` | 6 | 93 | S |
+| 7 | `core/writes/leases` + `transport/spoke_auth` + `server_token` | new `asgi-token-gate` | 17 | 208 | M |
+| 8 | `core/vault/owner_lock.py` | new `process-lock` | 6 | 93 | S |
 | 9 | `core/time_interval.py` | new `partial-time` | 20 | 74 | S |
 | 10 | `cli/verbs.py` flag derivation | new `verb-cli` (3 copies: a2kay, a2web, a2kit) | 18 | ~120 | M |
 | 11–15 | `owner/clients`, `jobs/trust`, `transport/version`, `menubar/worker`, `core/off_loop` | `mcp-clients`, `dir-trust`, evolve `git-porcelain`, evolve `async-scope` ×2 | ~22 | ~280 | S |
@@ -446,7 +446,7 @@ at the seam.
 - **Free deletes**, where nothing moves:
   - `cli/verbs.py:_KIND_EXIT` duplicates a2effect's `cli_exit_code`.
   - The two rank-fusion copies diverge; unify them locally.
-  - `core/constitution.py` becomes a call over `any-markdown` sections.
+  - `core/vault/constitution.py` becomes a call over `any-markdown` sections.
 - **Stays in a2kay:**
   - The naming and derivation rules: `verb_derivation`, `mcp/server`, `embed` policy.
   - The write and commit topology: `write_scope`, `call_context`, `events`.
@@ -482,12 +482,12 @@ move.
 
 | # | a2kay code | shelf home | what it does | LOC out | tests out | effort | verdict |
 |---|---|---|---|---|---|---|---|
-| 1 | `core/sections.py:58-355` | evolve `any-markdown` | fits a body into a byte budget: whole, lead plus outline, or line parts | ~290 | 26 | M | ✅ left behind by the sections move |
-| 2 | `core/frontmatter_io.py`, `core/document.py`, `core/version.py:39-78,114-206`, `core/coerce.py:36-60` | new `any-frontmatter` | comment-keeping frontmatter read/write, atomic save, content-hash versions, checked write | ~360 | 29 | S–M | ✅ ledger `frontmatter-coerce` is past its promote count |
+| 1 | `core/vault/sections.py:58-355` | evolve `any-markdown` | fits a body into a byte budget: whole, lead plus outline, or line parts | ~290 | 26 | M | ✅ left behind by the sections move |
+| 2 | `core/files/frontmatter_io.py`, `core/files/document.py`, `core/version.py:39-78,114-206`, `core/schema/coerce.py:36-60` | new `any-frontmatter` | comment-keeping frontmatter read/write, atomic save, content-hash versions, checked write | ~360 | 29 | S–M | ✅ ledger `frontmatter-coerce` is past its promote count |
 | 3 | `owner/daemon.py:34-83,148-325` | new `proc-supervisor` | keeps one child alive: probe, start timeout, restart budget, backoff, log rotation | ~280 | ~12 | M | ✅ |
 | 4 | `mcp/server.py:61-155` | evolve `mcp-arg-errors` or new `mcp-error-wire` | any tool exception → `is_error` result with the error envelope | ~95 | 2 | S–M | ✅ a2web has a copy (`error_wire.py`) |
 | 5 | `core/events.py:52-104` | new `event-bus` | in-process publish/subscribe with scoped subscribe | ~50 | 6 | S | ✅ |
-| 6 | `core/slug.py`, `core/secret_names.py:19-45` | evolve `any-file` | transliterated slug; secret-file name patterns | ~85 | 6 | S | ✅ |
+| 6 | `core/vault/slug.py`, `core/secret_names.py:19-45` | evolve `any-file` | transliterated slug; secret-file name patterns | ~85 | 6 | S | ✅ |
 | 7 | `services/derived_store.py`, `services/indexes.py:47-67`, `services/graph_store_schema.py:173-208` | evolve `sqlite-sidecar` | damaged sidecar set aside and rebuilt; rebuild on schema change | ~100 | ~2 | S | ✅ |
 | 8 | `services/jobs/runner.py:36-201`, `jobsdk/main.py:39-66` | new `proc-run` | subprocess under rlimits, timeout, JSON in, one marked JSON result out | ~180 | ~5 | M | ✅ |
 | 9 | `core/cursor.py` | evolve `page-tsv` | opaque keyset cursors bound to a query fingerprint | ~119 | 3 | S | later: next page-tsv change |
@@ -499,8 +499,8 @@ move.
 | 15 | retry loops in `history.py`, `history_sync.py`, `owner/daemon.py` | with row 3, or `tenacity` | three backoff loops | ~30 | 0 | S | later |
 | 16 | `services/search/index.py` | new `hybrid-index` | FTS5 + sqlite-vec chunk store, embedding cache | ~600 | ~60 | L | later: `Visibility` and kinds run through every query |
 | 17 | `services/history_sync.py` | evolve `git-porcelain` | fetch/merge/push state machine | ~400 | ~10 | L | later; `history._merging` repeats `git_porcelain.merge_in_progress` now |
-| 18 | `core/own_writes.py`, `services/watcher.py:143-172` | new `fs-watch` | debounced watch dropping the program's own writes | ~85 | 0 | S–M | later: no tests leave |
-| 19 | `core/body_edits.py` | — | exact-text edits | 40 | 3 | — | ❌ refusal texts are wire contract |
+| 18 | `core/writes/own_writes.py`, `services/watcher.py:143-172` | new `fs-watch` | debounced watch dropping the program's own writes | ~85 | 0 | S–M | later: no tests leave |
+| 19 | `core/writes/body_edits.py` | — | exact-text edits | 40 | 3 | — | ❌ refusal texts are wire contract |
 | 20 | `menubar/state_view`, `bibliography`, `fingerprint`, `suggest`, `jobs/triggers` | — | product logic or one-liners | — | — | — | ❌ |
 
 `owner/attach_recipe.py` (79 LOC, 4 tests) goes with `mcp-clients`.

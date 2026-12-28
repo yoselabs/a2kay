@@ -1,7 +1,7 @@
 """OntologyStore — read/write EntityType YAML files from the vault's ontology dir.
 
 Layout (ADR 0014): ``<vault>/.a2kay/ontology/<type>.yml``;
-:class:`~a2kay.core.layout.VaultLayout` names it. A kind is that one file
+:class:`~a2kay.core.vault.layout.VaultLayout` names it. A kind is that one file
 (kinds-without-templates).
 
 The store loads every YAML at startup; ``ValidationService`` and every router read
@@ -28,8 +28,6 @@ from pydantic import ValidationError
 from ruamel.yaml.error import YAMLError
 from yaml_merge import merge_into
 
-from a2kay.core.aspects import parse_aspect, with_aspects
-from a2kay.core.coerce import str_seq
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import (
     Aspect,
@@ -41,14 +39,16 @@ from a2kay.core.schema import (
     inherit_fields,
     require_type,
 )
+from a2kay.core.schema.aspects import parse_aspect, with_aspects
+from a2kay.core.schema.coerce import str_seq
 from a2kay.core.typed_errors import OntologyInvalidError
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.services.query_filter import route_problem
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 # Written like frontmatter: comments kept, the same indent, a double-spaced string quoted.
 _YAML = round_trip_yaml()

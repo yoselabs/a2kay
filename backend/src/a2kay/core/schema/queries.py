@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from lean_wire import is_empty
 
-from a2kay.core.field_types import type_family
+from a2kay.core.schema.field_types import type_family
 from a2kay.core.typed_errors import UnknownTypeError
 
 if TYPE_CHECKING:
@@ -98,7 +98,7 @@ class FieldClash:
 def field_type_clashes(schemas: Iterable[EntityType]) -> list[FieldClash]:
     """Every field name declared with different types by different kinds (ADR 0042 item 14).
 
-    A type is the shape of the value (:func:`~a2kay.core.field_types.type_family`): links to
+    A type is the shape of the value (:func:`~a2kay.core.schema.field_types.type_family`): links to
     different kinds agree, and an enum is the string it constrains. Fields a kind inherits
     from the core ``base`` are the same everywhere and are not compared. One clash per
     disagreeing kind, each against the first kind that declared the name.

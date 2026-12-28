@@ -16,7 +16,7 @@ Key: Y = met, P = partly, N = missing. Test file below = `tests/routers/discover
 | Body wikilink -> ref + title / unresolved | P | Mention rows carry `text` = link as written (`LinkRow.text`, `entity_view.py:318-330`), unresolved rows have `ref` null and `title` = text. But rows share the 20-row cap, so on a hub body some `[[x]]` have no row. Fix: mention rows for links actually in the body are exempt from the cap, or `read` returns resolved spans |
 | Typed before mentions, counts when cut | Y | `_row_order` sorts mention last; each (edge,dir) keeps `GROUP_SHARE=2` then fill (`entity_view.py:45-49,299-315`); `link_counts` keyed `dir:type:edge` |
 | Ancestors root-first with titles | Y | `EntityRead.ancestors: [RefTitle]` with `children` (UN 7.2) |
-| Full body on demand | Y | `read(ref, section="*")` = whole entity, whole body (`entity_view.py:83,152`). Plain cap is 12,000 B of the whole reply (`core/sections.py:36`, spec read-fits-a-client D2, no ADR). Note `"*"` also flattens aspect fields and `extra` into `fields` |
+| Full body on demand | Y | `read(ref, section="*")` = whole entity, whole body (`entity_view.py:83,152`). Plain cap is 12,000 B of the whole reply (`core/vault/sections.py:36`, spec read-fits-a-client D2, no ADR). Note `"*"` also flattens aspect fields and `extra` into `fields` |
 | `version` for edit | Y | `meta.version`; a section read gives `~part` (not valid with whole `body`) |
 | Totality (bad value comes back as value + finding) | P | Unresolved link is marked (above). No scenario shows a malformed field on read returning raw + finding; `validate_vault` is CLI-only (`graph.py`, `surfaces=_CLI`). Untested, treat as N |
 | Roots | Y | `find(parent="/")`, `+type=` (UN 7.1) |
@@ -29,7 +29,7 @@ Key: Y = met, P = partly, N = missing. Test file below = `tests/routers/discover
 | `find(type=T)` by title/updated, page, total | Y | `order` takes `title`, `created`, `updated`, `when`, any scalar field |
 | `update` diff + `version`; link values as refs | Y | `entity.py:664`; `LinkResolver` resolves refs before store |
 | Conflict carries current in read shape | Y | `current_view` `entity_view.py:348` = `entity_view(section="*")` dumped (UN: "conflict carrying read model") |
-| Defaulted field saved unchanged stays defaulted | Y | `core/write_plan.py:71` drops default-equal fields |
+| Defaulted field saved unchanged stays defaulted | Y | `core/writes/write_plan.py:71` drops default-equal fields |
 | Per-field validation findings on update | Y | `validation_failed` `details.findings[{check, field, reason}]` (`typed_errors.py:124`), ADR 0072: block or counted work-down |
 | Create with parent | Y | `create(parent=…)`; `update(parent=…)` moves |
 | Tag values in use + counts | P | `find(type=T, counts=["tags"])` -> `counts[{field, values[{value,count,title}], truncated}]` (renamed from `facet`, a2kay-z1u2; `backend-needs.md` still says `facet=`). Capped at 20 values (`retrieval.py:93 _FACET_VALUES`), no prefix param: chip suggest sees only top 20. Fix: `counts_limit`/prefix or raise cap |

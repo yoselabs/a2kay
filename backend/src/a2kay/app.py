@@ -23,15 +23,15 @@ from sqlite_sidecar import is_corruption, prepare
 
 from a2kay.bootstrap.install import DEFAULT_PLUGIN, install_bootstrap
 from a2kay.core.events import ChangeEventBus
-from a2kay.core.layout import VaultLayout
-from a2kay.core.leases import LeaseRegistry
-from a2kay.core.owner_lock import OwnerLock
-from a2kay.core.storage_mode import require_storage, sync_service
 from a2kay.core.typed_errors import DerivedStoreDamagedError, NotAVaultError, StorageModeError
-from a2kay.core.vault_config import read_vault_config
-from a2kay.core.vault_format import require_format, write_format
-from a2kay.core.write_guard import WriteGuard
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.vault.owner_lock import OwnerLock
+from a2kay.core.vault.storage_mode import require_storage, sync_service
+from a2kay.core.vault.vault_config import read_vault_config
+from a2kay.core.vault.vault_format import require_format, write_format
+from a2kay.core.writes.leases import LeaseRegistry
+from a2kay.core.writes.write_guard import WriteGuard
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
@@ -58,7 +58,7 @@ from a2kay.services.validation import ValidationService
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from a2kay.core.vault_config import VaultConfig
+    from a2kay.core.vault.vault_config import VaultConfig
     from a2kay.routers._base import Router
 
 log = logging.getLogger(__name__)

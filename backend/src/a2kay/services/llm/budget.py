@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.llm.select import LLMAdapter
 
 _TABLE = """CREATE TABLE IF NOT EXISTS model_attempts (

@@ -33,12 +33,12 @@ from typing import TYPE_CHECKING, TypedDict, cast
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
 
-from a2kay.core.layout import CONSTITUTION_STUB, PROMPT_STUB
+from a2kay.core.vault.layout import CONSTITUTION_STUB, PROMPT_STUB
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from a2kay.core.layout import VaultLayout
+    from a2kay.core.vault.layout import VaultLayout
 
 # The clean-slate sentinel: install no kinds.
 NONE_PLUGIN = "none"

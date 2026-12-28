@@ -20,16 +20,16 @@ from typing import TYPE_CHECKING
 
 import git_porcelain as git
 
-from a2kay.core.attachments import attachments_dir
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
-from a2kay.core.read_only import SYNC_PRINCIPAL
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
-from a2kay.core.vault_format import VAULT_FORMAT, read_format
-from a2kay.core.write_scope import WriteScope
+from a2kay.core.vault.attachments import attachments_dir
+from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format
+from a2kay.core.writes.read_only import SYNC_PRINCIPAL
+from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import frontmatter_out
 from a2kay.routers.admin_jobs import AdminJobs
@@ -68,8 +68,8 @@ from a2kay.wire.models import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from a2kay.core.layout import VaultLayout
-    from a2kay.core.leases import LeaseRegistry
+    from a2kay.core.vault.layout import VaultLayout
+    from a2kay.core.writes.leases import LeaseRegistry
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.audit.store import AuditStore
     from a2kay.services.entity.store import EntityStore

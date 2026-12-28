@@ -6,7 +6,7 @@ import unicodedata
 
 import pytest
 
-from a2kay.core.action_items import line_key, parse_section
+from a2kay.core.calls.action_items import line_key, parse_section
 
 _SECTION = "## Action items\n"
 
