@@ -1,5 +1,3 @@
-"""Fields the migration dropped and the owner kept (restore-dropped-fields, a2kay-p0h0.77)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -62,7 +60,6 @@ def test_an_experiment_settles_several_questions(c: Components) -> None:
 
 
 def test_validate_vault_reports_a_waiting_link_field(c: Components) -> None:
-    """A link field naming no entity yet was a warning at write and then invisible (a2kay-p0h0.70)."""
     run(
         c.entity_router.create(
             type_="assessment", title="C", fields={"source_lost": "fixture", "evidence": ["Some missing observation"]}, body="x"
@@ -73,9 +70,6 @@ def test_validate_vault_reports_a_waiting_link_field(c: Components) -> None:
     (row,) = [r for r in report.schema_findings if r.check == "waiting_link"]
     assert "Some missing observation" in row.reason
     assert "evidence" in row.reason
-
-
-# --- create defects from mcp-feedback r3 (W7, W8, W9) -----------------------------------------
 
 
 def test_a_second_entity_with_the_same_title_is_refused_naming_the_first(c: Components) -> None:

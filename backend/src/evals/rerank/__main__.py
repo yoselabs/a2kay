@@ -107,7 +107,6 @@ class _Entry(_ScoreMeta):
 
 
 def _copy_db(src: Path, dst: Path) -> None:
-    """Copy a SQLite file through SQLite (a WAL file's pages included), both handles closed after."""
     import sqlite3  # noqa: PLC0415
     from contextlib import closing  # noqa: PLC0415
 
@@ -116,7 +115,6 @@ def _copy_db(src: Path, dst: Path) -> None:
 
 
 def _vault(out: Path) -> Generator[EvalVault]:
-    """The eval vault, built and embedded; the embedding cache is seeded from and saved to ``out``."""
     import tempfile  # noqa: PLC0415
 
     from a2kay.app import build_components  # noqa: PLC0415
@@ -157,7 +155,7 @@ def capture(out: Path) -> None:
     calls: list[_Call] = []
 
     def record(query: str, passages: Sequence[str], model: str = rerank.DEFAULT) -> list[float]:
-        del model  # one model is measured: the one each score file names
+        del model
         calls.append({"q": query, "passages": list(passages)})
         return [0.5] * len(passages)
 
@@ -211,7 +209,6 @@ def score(name: str, calls_name: str, out: Path) -> None:
 
 
 def replay(files: list[Path], out: Path) -> dict[str, _Run]:
-    """``find`` per query with the reranker answered from each file; an unscored pair reads 0.5."""
     from a2kay.services.search import rerank  # noqa: PLC0415
     from evals.retrieval.runner import load_queries, run_queries  # noqa: PLC0415
 
@@ -231,13 +228,10 @@ def replay(files: list[Path], out: Path) -> dict[str, _Run]:
 
 
 class _Score(Protocol):
-    """``rerank.score``'s signature."""
-
     def __call__(self, query: str, passages: Sequence[str], model: str = ...) -> list[float]: ...
 
 
 def _answered_from(table: dict[tuple[str, str], float]) -> _Score:
-    """A stand-in for ``rerank.score`` that reads each pair's score from ``table`` (0.5 if absent)."""
 
     def score(query: str, passages: Sequence[str], model: str = "") -> list[float]:
         del model
@@ -270,7 +264,6 @@ def report(files: list[Path], out: Path) -> dict[str, Mapping[str, object]]:
     runs = replay(files, out)
     names = list(runs)
     ref = runs[names[0]]
-    # The queries every file scored, plus those that never reach the reranker (identical everywhere).
     reranked = {c["q"] for c in json.loads((out / "calls.json").read_text(encoding="utf-8"))}
     common = set.intersection(*(set(r["by_q"]) for r in runs.values()))
     keep = {qid for qid, row in ref["rows"].items() if row["text"] in common}
@@ -333,7 +326,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         files = args.files if args.cmd == "report" else _found(args.out_dir)
         if not files:
-            # `just eval` runs every eval bare; this one needs a venv per backend first (steps above).
             sys.stdout.write(
                 f"rerank: SKIPPED -- no score files under {args.out_dir}; run capture and score first (python -m evals.rerank -h)\n"
             )
@@ -345,20 +337,18 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _found(out: Path) -> list[Path]:
-    """The score files in ``out``, the reference first; none without the reference."""
     files = sorted(out.glob("calls*-scores/*.json"))
     ref = [f for f in files if f.stem == "torch-fp32"]
     return ref + [f for f in files if f.stem != "torch-fp32"] if ref else []
 
 
 def _against_baseline(table: Mapping[str, Mapping[str, object]]) -> str:
-    """nDCG@10 and same-first-result per candidate, beside the recorded run's."""
     base = json.loads(BASELINE.read_text(encoding="utf-8"))["quality_on_subset"]
     lines = ["candidate: nDCG@10 (baseline) · same first result as torch (baseline)"]
     for name, row in table.items():
         if name.startswith("_") or "top1_agree" not in row:
             continue
-        entry = cast("_Entry", row)  # `top1_agree` marks a candidate's line
+        entry = cast("_Entry", row)
         was = base.get(name, {})
         lines.append(
             f"  {name}: {entry['ndcg10']:.3f} ({was.get('ndcg10', float('nan')):.3f}) · "

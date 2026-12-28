@@ -1,29 +1,3 @@
-"""Projection per attachment; a call's body is its minutes (ADR 0054, vault format 3): a step of ``a2kay migrate``.
-
-The step converts a vault in one idempotent pass and says in a sentence what it changed:
-
-- **Kind files.** A kind no longer declares a projection: ``projection:`` leaves every kind file in
-  ``.a2kay/ontology/``, edited or not. A kernel vault gets the inline kinds ``record`` and ``speaker``
-  a call's ``records`` and ``speakers`` are made of.
-- **Projections.** The entity-level ``projection_status`` and ``projection`` keys and the managed region
-  (``<!-- a2kay:projection start -->`` ... ``end -->``) leave every note. A region that holds text becomes
-  the projection file of the attachment it was converted from (the first with role ``source``), written
-  beside it as ``{name}.md`` and recorded ``done`` with the engine and fidelity the entity carried; the
-  text outside the region stays the body. Every attachment entry with no projection gets the one a new
-  attachment records: ``pending`` for a format a converter reads, which the ``project-attachment`` job's
-  sweep then writes (the migration converts nothing itself); ``none`` for a binary nothing reads.
-- **Calls** (``type: conversation`` by the time this runs: ``conversations.py`` renames them first). A
-  transcript in the body (its ``[mm:ss] speaker:`` lines, and any ``## ... transcript`` sections, after the
-  minutes) moves to ``{id}.transcript.md``,
-  an attachment with role ``transcript``; when a text attachment already
-  holds that transcript it takes the role instead, and no second copy is written. A text attachment of
-  timestamped lines is the transcript too. The sentence pointing at an attachment ("Verbatim transcript
-  is the attachment ...") goes. ``audio``, ``transcriber`` and ``transcribed_at`` become ``records``
-  (a recording is ``stored: false``); ``extra.speakers`` becomes ``speakers``. A call left with no minutes
-  is ``minutes: pending``. A transcript that another heading interrupts is left, and named.
-- A vault's copy of ``project_attachment.py`` is not replaced here: every copy of a bundled job is removed (ADR 0080).
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -50,7 +24,6 @@ if TYPE_CHECKING:
 
     from a2kay.core.vault.layout import VaultLayout
 
-#: The inline kinds the kernel ships for a call's files and speakers.
 INLINE_KINDS: tuple[str, ...] = ("record", "speaker")
 
 _YAML = round_trip_yaml()
@@ -58,7 +31,6 @@ _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)",
 _REGION = re.compile(
     r"[ \t]*<!-- a2kay:projection start -->[ \t]*\n?(?P<text>.*?)\n?[ \t]*<!-- a2kay:projection end -->[ \t]*\n?", re.DOTALL
 )
-#: One line of a recorder's transcript: ``[mm:ss] speaker: text`` (an hour in front when it ran that long).
 _STAMP = re.compile(r"^\[(?:\d{1,2}:)?\d{1,2}:\d{2}\][ \t]*[^:\n]{1,60}:")
 _HEADING = re.compile(r"^#{1,6}[ \t]")
 _TRANSCRIPT_HEADING = re.compile(r"^#{1,6}[ \t].*\btranscript\b", re.IGNORECASE)
@@ -86,7 +58,6 @@ class _Tally:
 
 
 def migrate_records(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Convert the vault at ``layout`` to projections per attachment and calls whose body is the minutes."""
     tally = _Tally()
     _kind_files(layout, tally)
     root = layout.vault_root
@@ -120,9 +91,6 @@ def migrate_records(layout: VaultLayout, say: Callable[[str], None]) -> None:
         say(f"left {len(tally.to_review)} call(s) whose transcript a heading interrupts; split them by hand: {', '.join(tally.to_review)}")
 
 
-# --- the kind files ------------------------------------------------------------------------
-
-
 def _kind_files(layout: VaultLayout, tally: _Tally) -> None:
     ontology = layout.ontology_dir
     if not ontology.is_dir():
@@ -141,7 +109,6 @@ def _kind_files(layout: VaultLayout, tally: _Tally) -> None:
         if not target.exists():
             shutil.copyfile(shipped / f"{kind}.yml", target)
             tally.inline_kinds.append(kind)
-    # The ledger notes the copies as shipped, so a later shipped change refreshes them.
     record_shipped(layout, {f"{kind}.yml": shipped / f"{kind}.yml" for kind in tally.inline_kinds})
 
 
@@ -149,9 +116,6 @@ def _installed(layout: VaultLayout) -> list[str]:
     doc = _load(layout.plugin_marker) if layout.plugin_marker.is_file() else None
     installed = doc.get("installed") if doc else None
     return [str(name) for name in cast("list[object]", installed)] if isinstance(installed, list) else []
-
-
-# --- the notes -----------------------------------------------------------------------------
 
 
 def _note(root: Path, path: Path, tally: _Tally) -> None:
@@ -177,7 +141,6 @@ def _note(root: Path, path: Path, tally: _Tally) -> None:
 
 
 def _projection(front: CommentedMap, body: str, folder: Path, tally: _Tally) -> str | None:
-    """Move an entity-level projection onto its attachment: the region's text into the projection file."""
     status = front.pop("projection_status", None)
     detail = front.pop("projection", None) if status is not None else None
     found = _REGION.search(body)
@@ -202,7 +165,6 @@ def _projection(front: CommentedMap, body: str, folder: Path, tally: _Tally) -> 
 
 
 def _schedule(entries: list[CommentedMap], tally: _Tally) -> bool:
-    """Give each entry with no projection the one a new attachment records; whether any changed."""
     changed = False
     for entry in entries:
         if "projection" in entry or not entry.get("name"):
@@ -217,11 +179,7 @@ def _schedule(entries: list[CommentedMap], tally: _Tally) -> bool:
     return changed
 
 
-# --- the calls -----------------------------------------------------------------------------
-
-
 def _call(root: Path, path: Path, note: tuple[CommentedMap, str], entries: list[CommentedMap], tally: _Tally) -> str:
-    """A call's body becomes its minutes, its transcript an attachment, its files ``records``."""
     front, body = note
     folder = attachments_dir(path)
     minutes, transcript = _cut(body)
@@ -260,10 +218,6 @@ def _call(root: Path, path: Path, note: tuple[CommentedMap, str], entries: list[
 
 
 def _cut(body: str) -> tuple[str, str | None]:
-    """``(minutes, transcript)``: the body split at its transcript, or ``(body, None)`` when it holds none to move.
-
-    The transcript starts at the first stamped line or ``## ... transcript`` heading and runs to the end; a
-    heading inside it that is not a transcript's is the author's structure, so the body is left as it is."""
     lines = body.split("\n")
     stamps = [i for i, line in enumerate(lines) if _STAMP.match(line)]
     if not stamps:
@@ -285,7 +239,6 @@ def _has_stamps(body: str) -> bool:
 
 
 def _holds(folder: Path, entry: CommentedMap, transcript: str) -> bool:
-    """Whether the text attachment ``entry`` already holds ``transcript`` (whitespace aside)."""
     if str(entry.get("media_type")) not in _TEXT_MEDIA:
         return False
     try:
@@ -317,7 +270,6 @@ def _drop_pointer(body: str) -> tuple[str, int]:
 
 
 def _records(front: CommentedMap, call_id: str, entries: list[CommentedMap], tally: _Tally) -> None:
-    """``audio``, ``transcriber`` and ``transcribed_at``, and the transcript attachment, as ``records``."""
     audio = front.get("audio")
     producer, produced_at = front.get("transcriber"), front.get("transcribed_at")
     transcripts = [str(e["name"]) for e in entries if e.get("role") == "transcript" and e.get("name")]
@@ -344,7 +296,6 @@ def _records(front: CommentedMap, call_id: str, entries: list[CommentedMap], tal
 
 
 def _speakers(front: CommentedMap, tally: _Tally) -> None:
-    """``extra.speakers`` (a label -> channel map) as ``speakers``."""
     extra = front.get("extra")
     if not isinstance(extra, dict) or not isinstance(extra.get("speakers"), dict) or "speakers" in front:
         return
@@ -355,9 +306,6 @@ def _speakers(front: CommentedMap, tally: _Tally) -> None:
     if not extra:
         del front["extra"]
     tally.speakers += 1
-
-
-# --- the files -----------------------------------------------------------------------------
 
 
 def _notes(root: Path) -> list[Path]:
@@ -371,7 +319,7 @@ def _split(text: str) -> tuple[CommentedMap, str] | None:
         return None
     try:
         front = _YAML.load(match["front"])
-    except Exception:  # noqa: BLE001 — a note this cannot read is not one this step converts
+    except Exception:  # noqa: BLE001
         return None
     return (front, text[match.end() :]) if isinstance(front, CommentedMap) else None
 
@@ -402,20 +350,18 @@ def _flow(values: dict[str, object]) -> CommentedMap:
 
 
 def _text(value: object) -> str | None:
-    """A stored timestamp as the text a ``datetime`` field holds."""
     if value is None:
         return None
     return value.isoformat().replace("+00:00", "Z") if isinstance(value, (datetime, date)) else str(value)
 
 
 def _load(path: Path, *, mentions: str | None = None) -> CommentedMap | None:
-    """``path`` as a round-trip map, or ``None``: unreadable, not a map, or its text never says ``mentions``."""
     try:
         text = path.read_text(encoding="utf-8")
         if mentions is not None and mentions not in text:
             return None
         raw = _YAML.load(text)
-    except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
+    except Exception:  # noqa: BLE001
         return None
     return raw if isinstance(raw, CommentedMap) else None
 

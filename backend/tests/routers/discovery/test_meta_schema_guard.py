@@ -1,5 +1,3 @@
-"""Meta-schema enforced on register/update (block) and load (finding) — Change 2, group 5."""
-
 from __future__ import annotations
 
 import asyncio
@@ -52,7 +50,6 @@ def test_register_rejects_malformed_kind(tmp_path: Path, definition: dict[str, o
     with pytest.raises(OntologyInvalidError) as exc:
         asyncio.run(router.register(definition=definition))
     assert expected in str(exc.value)
-    # No config file written.
     assert not (tmp_path / "ontology" / "widget.yml").exists()
 
 
@@ -82,7 +79,6 @@ def test_load_surfaces_malformed_vault_kind_as_finding(tmp_path: Path) -> None:
     findings = store.load_findings()
     assert findings
     assert any("widget" in f for f in findings)
-    # Still loaded best-effort (not silently dropped, not crashed).
     assert "widget" in store.names()
 
 

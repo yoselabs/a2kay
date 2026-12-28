@@ -1,12 +1,3 @@
-"""The bundled project_attachment job's run(ctx, args) logic (ADR 0054).
-
-The use-case scenarios (`read_an_attachment_as_markdown.feature`) drive the reactive run, the
-backstop sweep, the unverified bytes and the second run over a real vault. What is left here is
-what they do not reach: an entity holding several attachments, only the pending ones converted;
-and a file a converter is chosen for but cannot read, recorded ``failed`` with the converter's
-reason. Driven against a fake ctx whose ``attachment`` serves bytes stored under ``tmp_path``.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -24,8 +15,6 @@ _URI = f"kay://entity/{_REF}"
 
 
 class _FakeCtx(FakeCtxBase):
-    """Reads one doc; ``attachment`` serves the bytes under ``folder``; records every projection written."""
-
     def __init__(self, folder: Path, attachments: list[AttachmentInfo]) -> None:
         self._folder = folder
         self._read = EntityRead(ref=_REF, type="doc", id="deck", title="Deck", meta=EntityMeta(version="v1", attachments=attachments))

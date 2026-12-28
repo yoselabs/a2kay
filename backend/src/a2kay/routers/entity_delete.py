@@ -1,5 +1,3 @@
-"""The delete verb of :class:`~a2kay.routers.entity.EntityRouter`: what refers to an entity, and where its links go."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast, overload
@@ -37,20 +35,16 @@ if TYPE_CHECKING:
 
 
 def _via(edge_type: str) -> str:
-    """Where a link to an entity sits: ``body`` for a ``[[mention]]``, ``field:<name>`` for a link field."""
     return "body" if edge_type == "mention" else f"field:{edge_type}"
 
 
 def _links_to(value: object, keys: Collection[str]) -> bool:
-    """Whether a field value is a link to one of ``keys``: a stored :class:`Link`, or text written as ``[[link]]``."""
     if isinstance(value, Link):
         return resolution_key(value.anchor) in keys
     return isinstance(value, str) and (link := parse_one(value)) is not None and resolution_key(link.anchor) in keys
 
 
 def _without_links(fields: Mapping[str, object], keys: Collection[str]) -> dict[str, object]:
-    """The fields that change when every ``[[link]]`` to one of ``keys`` is removed: a list
-    that keeps other values, and ``None`` for a field left with nothing."""
     changed: dict[str, object] = {}
     for name, value in fields.items():
         if isinstance(value, list):
@@ -63,8 +57,6 @@ def _without_links(fields: Mapping[str, object], keys: Collection[str]) -> dict[
 
 
 def _with_links_moved(fields: Mapping[str, object], keys: Collection[str], target: Link) -> dict[str, object]:
-    """The fields that change when every link to one of ``keys`` names ``target`` instead: a list
-    keeps its order and holds ``target`` once."""
 
     def moved(value: object) -> object:
         return target if isinstance(value, Link) else target.stored
@@ -82,7 +74,6 @@ def _with_links_moved(fields: Mapping[str, object], keys: Collection[str], targe
 
 
 def _link_key(value: object) -> str | None:
-    """What a link value names, in the form links are matched in; ``None`` for a value that is no link."""
     if isinstance(value, Link):
         return resolution_key(value.anchor)
     link = parse_one(value) if isinstance(value, str) else None
@@ -90,8 +81,6 @@ def _link_key(value: object) -> str | None:
 
 
 class EntityDeletes(EntityCreates):
-    """Delete entities, moving or dropping the links that name them."""
-
     @overload
     async def delete(
         self, *, ref: str, version: str | None = None, force: bool = False, replace_with: str | None = None
@@ -127,8 +116,6 @@ class EntityDeletes(EntityCreates):
             survivor = None if replace_with is None else self._survivor(address, self._address(replace_with, visibility))
             if version is not None:
                 version = unseal(version, version_of(self._store.get(address)))
-            # Children are never orphaned, not even by `force`: a forced delete of a parent left
-            # them at the top level, where nobody looks (mcp-feedback r3 W3).
             children = [addressing.ref_of(n.uri) for n in self._graph.contains(uri, transitive=False) if n.derived_from is None]
             if children:
                 msg = f"has_children: {address.anchor} holds {len(children)} children; move or delete them first"
@@ -138,10 +125,7 @@ class EntityDeletes(EntityCreates):
                     details={"ref": address.anchor, "children": children[:50], "reason": "has_children"},
                 )
             required: list[str] = []
-            # A `[[…]]` naming it would be a broken ref once it is gone (zero broken refs).
             named = [e for e in self._graph.backlinks(uri) if e.origin in {"wikilink", "frontmatter_ref"}]
-            # Where each link sits decides how to remove it: a body link by `edits`, a field by
-            # `remove`, or `fields` with null (r9: both read as the same ref and text, and the hint named only edits).
             links = [{"ref": addressing.ref_of(e.source_uri), "text": e.text, "via": _via(e.edge_type)} for e in named]
             by_source: dict[str, set[str]] = {}
             for e in named:
@@ -161,8 +145,6 @@ class EntityDeletes(EntityCreates):
                 )
             with self._conflict_carries_current():
                 self._store.remove(address, if_version=version, force=force)
-            # A delete leaves no broken ref: a link moves to the survivor; a forced one becomes its text, a field link goes.
-            # The survivor's own link to what is deleted has nowhere to move to, so it is dropped like a forced one.
             unlinked = [
                 source
                 for source, keys in by_source.items()
@@ -175,7 +157,6 @@ class EntityDeletes(EntityCreates):
         return DeleteResult(ref=address.anchor, dangling_referrers=required)
 
     def _survivor(self, address: EntityURI, survivor: EntityURI) -> EntityURI:
-        """The entity a deleted duplicate's links move to: another entity of the same kind that exists."""
         if survivor == address:
             msg = f"invalid_argument: replace_with names the entity being deleted: {address.anchor}"
             raise InvalidArgumentError(msg, details={"argument": "replace_with", "value": address.anchor})
@@ -186,8 +167,6 @@ class EntityDeletes(EntityCreates):
         return survivor
 
     def _relink(self, source_uri: str, keys: Collection[str], survivor: EntityURI) -> bool:
-        """Point each ``[[link]]`` in ``source_uri``'s body and each link field value naming one of ``keys`` at
-        ``survivor``, keeping a label it had, now the survivor's title. Whether anything changed."""
         address = parse_uri(source_uri)
         current = self._store.get(address)
         anchor = survivor.anchor
@@ -207,11 +186,6 @@ class EntityDeletes(EntityCreates):
         return True
 
     def _unlink(self, source_uri: str, keys: Collection[str]) -> bool:
-        """Turn each ``[[link]]`` in ``source_uri``'s body whose anchor is one of ``keys`` into its
-        display text, and remove each such link from its fields. Whether anything changed.
-
-        A field keeps no text in place of the link: text in a link field is a link by name,
-        and it bound to the next entity created with that name (mcp-feedback r3 W1)."""
         address = parse_uri(source_uri)
         current = self._store.get(address)
 
@@ -226,8 +200,6 @@ class EntityDeletes(EntityCreates):
         return True
 
     def _refuse_emptied_required(self, by_source: Mapping[str, Collection[str]]) -> None:
-        """Refuse a forced delete that would leave a required field of a referrer empty, before
-        anything is written."""
         emptied: list[dict[str, str]] = []
         for source, keys in by_source.items():
             address = parse_uri(source)
@@ -236,7 +208,6 @@ class EntityDeletes(EntityCreates):
             changed = _without_links(current.fields, keys)
             gone = {name for name, value in changed.items() if value is None}
             emptied += [{"ref": address.anchor, "field": f.name} for f in schema.fields if f.required and f.name in gone]
-            # A rule over several fields (a record or evidence or a stated loss) is broken by the same cascade.
             after = {k: v for k, v in {**current.fields, **changed}.items() if v is not None}
             before = {f.reason for f in basis_findings(schema, current.fields)}
             emptied += [

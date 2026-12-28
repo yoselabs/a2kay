@@ -1,9 +1,3 @@
-"""A kind may require something when a field has a value (ontology-v2 D9).
-
-P160's `audit.py` checked these by hand ("a refuted hypothesis names what refuted it");
-declared on the kind, every write is checked the same way.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -98,9 +92,9 @@ def test_meta_schema_refuses_a_condition_on_an_unknown_field() -> None:
 @pytest.mark.parametrize(
     ("held_fields", "refused"),
     [
-        (None, True),  # a create, or no stored entity: the write brings the gap
-        ({"status": "refuted"}, False),  # the stored entity already lacked both: an unrelated update is not refused for it
-        ({"status": "open"}, True),  # the write is what turns the rule on
+        (None, True),
+        ({"status": "refuted"}, False),
+        ({"status": "open"}, True),
     ],
 )
 def test_an_old_one_of_gap_is_not_refused_on_an_update_that_leaves_it_alone(held_fields: dict[str, object] | None, refused: bool) -> None:
@@ -119,7 +113,6 @@ def test_an_old_require_gap_is_still_refused_whatever_the_held_entity_had() -> N
 
 
 def test_a_kind_override_naming_the_retired_escaped_quote_check_is_refused_by_name() -> None:
-    # Core keeps no shim for a retired check name (constitution article 11); the refusal names it so the author can drop it.
     with pytest.raises(ValueError, match="escaped_quote"):
         EntityType.model_validate(
             {

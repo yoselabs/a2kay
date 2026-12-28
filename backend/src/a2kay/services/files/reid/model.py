@@ -1,5 +1,3 @@
-"""The plan a rename pass makes, and what one scan of the vault saw."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -27,19 +25,13 @@ class Move:
 class ReidPlan:
     """What a rename pass will do, decided and checked, nothing written yet."""
 
-    #: ``type/old -> type/new``, the pairs that will be renamed (canonical ids).
     renames: dict[str, str] = field(default_factory=dict)
-    #: Pairs whose old id is gone and whose new id is live: a previous run did them.
     done: list[str] = field(default_factory=list)
     moves: list[Move] = field(default_factory=list)
-    #: Vault-relative file -> how many references in it change (its path before the moves).
     rewrites: dict[str, int] = field(default_factory=dict)
-    #: ``type/new`` -> the old ids it takes as aliases, because a note links them bare.
     aliases: dict[str, list[str]] = field(default_factory=dict)
-    #: File text to write, by vault-relative path before the moves.
     texts: dict[str, str] = field(default_factory=dict)
     retired: dict[str, int | list[str]] | None = None
-    #: ``(type/old, its file before the move, its file after, type/new)`` for each rename.
     entities: list[tuple[str, str, str, str]] = field(default_factory=list)
 
     @property
@@ -47,7 +39,6 @@ class ReidPlan:
         return bool(self.renames or self.texts)
 
     def report(self) -> list[str]:
-        """The plan as lines a person reads: renames, moves, rewrite counts, aliases, retirements."""
         lines = [f"{len(self.renames)} id(s) to rename, {len(self.done)} already done"]
         lines += [f"rename {old} -> {new}" for old, new in sorted(self.renames.items())]
         lines += [f"move {m.old} -> {m.new}" + ("" if m.what == "file" else f" ({m.what})") for m in self.moves]

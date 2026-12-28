@@ -1,12 +1,3 @@
-"""A batch find, planned (ADR 0071): ``find(queries=[…])`` is several separate questions in one call.
-
-Nothing here searches: :func:`plan` turns what an agent sent into one :class:`Ask` per question, the
-arguments of one ordinary ``find`` (the call's own values under the question's, rows compact unless
-said), or the refusal the question already earned. The router runs each as the single call it is, so
-ranking per question is the single find's. A call-wide fault (no questions, too many, a ``text`` or
-``cursor`` beside them, a default no question takes) refuses the whole call.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -20,7 +11,6 @@ from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
 from a2kay.routers.entity_batch import invalid
 from a2kay.wire.models import Sensitive
 
-#: The most questions one call takes: each runs the whole pipeline.
 MAX_QUESTIONS = 10
 
 
@@ -57,7 +47,6 @@ class Ask:
 
 
 def plan(queries: Sequence[object], defaults: Mapping[str, object]) -> list[Ask]:
-    """Each question's :class:`Ask`: ``defaults`` (the call's values beside ``queries``) under the question's own."""
     if not queries or len(queries) > MAX_QUESTIONS:
         msg = f"invalid_argument: queries takes 1 to {MAX_QUESTIONS} questions; send more in further calls"
         raise InvalidArgumentError(msg, details={"argument": "queries", "value": len(queries)})
@@ -77,7 +66,6 @@ def plan(queries: Sequence[object], defaults: Mapping[str, object]) -> list[Ask]
 
 
 def _selects(question: _Question) -> bool:
-    """Whether a question with no text names what to list: a kind, a parent, a link side or a field predicate."""
     chosen = (question.type_, question.parent, question.backlinks_of, question.outgoing_of, question.where)
     return any(not is_empty(value) for value in chosen)
 
@@ -102,7 +90,6 @@ def _ask(index: int, raw: object, shared: Mapping[str, object]) -> Ask:
         )
         return Ask(index, refusal=InvalidArgumentError(msg, details={"argument": f"queries[{index}].text"}))
     args: dict[str, object] = {name: getattr(question, name) for name in question.model_fields_set}
-    # An explicit `rows: null` is no choice: compact, as when a question says nothing.
     if args.get("rows") is None:
         args["rows"] = "compact"
     return Ask(index, args=args)

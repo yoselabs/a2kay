@@ -1,5 +1,3 @@
-"""What a2kay refuses at the command line beyond the shelf's parse, and the spellings it forgives (``a2kay.cli.flags``)."""
-
 from __future__ import annotations
 
 import pytest
@@ -24,7 +22,6 @@ def test_a_spelling_from_a_tool_call_runs_the_verb_it_stands_for(words: list[str
     assert argument in kwargs
 
 
-# Every verb argument typed as an object, and the one typed as a list of objects: (command words, the argument refused).
 _OBJECT_ARGUMENTS: list[tuple[list[str], str]] = [
     (["find", "where=42"], "where"),
     (["entity", "create", "--title", "T", "--type", "project", "fields=42"], "fields"),

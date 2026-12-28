@@ -1,5 +1,3 @@
-"""Fields kay-vault's data needed and the ontology could not say (vault-kind-fields)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -79,7 +77,6 @@ def test_employment_keeps_its_history(tmp_path: Path) -> None:
 
 
 def test_an_inline_statement_is_indexed_as_a_node_of_its_owner(tmp_path: Path) -> None:
-    """Uses the test-only `note` kind: no shipped kind carries `statements` since ontology-v2."""
     c = _k(tmp_path)
 
     note = run(c.entity_router.create(type_="note", title="Pick DuckDB", fields={"statements": [{"content": "DuckDB holds the graph"}]}))

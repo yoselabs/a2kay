@@ -1,9 +1,3 @@
-"""An update merges `extra` by key (extra-merges-on-update).
-
-A plain read leaves `extra` out, so an agent that reads, adds one key and writes `extra`
-back never saw the other keys. Under replace semantics that write deleted them.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -79,7 +73,6 @@ def test_the_update_description_teaches_the_merge() -> None:
 
 
 def test_a_null_in_extra_survives_the_mcp_wire(tmp_path: Path) -> None:
-    """A null inside `fields.extra` must reach the store; pruning it on the way in would lose the delete."""
     server = fastmcp_server_from_components(init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config"))
 
     async def _go() -> object:
@@ -97,7 +90,6 @@ def test_a_null_in_extra_survives_the_mcp_wire(tmp_path: Path) -> None:
 
 
 def test_a_non_mapping_extra_is_replaced_whole() -> None:
-    """A kind may override `extra` as a string; that value is replaced, never merged."""
     plain = [FieldSpec(name="extra", type="string")]
     target: dict[str, object] = {"extra": {"a": 1}}
     apply_patch(target, plain, (), fields={"extra": "plain"})

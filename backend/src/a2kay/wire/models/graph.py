@@ -1,5 +1,3 @@
-"""The graph verbs' returns: edges, recent rows, the walk, and the vault's validation report."""
-
 from __future__ import annotations
 
 from typing import Literal
@@ -39,17 +37,14 @@ class WalkEdge(BaseModel):
 
 class WalkResult(BaseModel):
     nodes: list[str] = []
-    #: Each node's title by uri, so a reader can label what it drew without a read per node.
     titles: dict[str, str] = {}
     edges: list[WalkEdge] = []
-    #: The walk met more entities than its `limit` and left the rest out.
     truncated: bool = False
 
 
 class OverviewResult(WalkResult):
     """A `WalkResult` for the owner's graph, plus the day each entity happened, so a page can replay the vault in time."""
 
-    #: Each node's day ("2026-07-03") by uri; an entity with no time of its own is left out.
     dates: dict[str, str] = {}
 
 
@@ -73,14 +68,12 @@ class KindLinksResult(BaseModel):
     """The vault's map for the owner: every pair of kinds that reference each other, with the number of references."""
 
     links: list[KindPair] = []
-    #: Per kind, the entities with no link at all (kinds with none are left out).
     alone: dict[str, int] = {}
 
 
 class BrokenRefRow(BaseModel):
     source_uri: str
     link_text: str | None = None
-    #: `not_found` (nothing answers to the text) or `ambiguous` (several do: `candidates` names them).
     reason: str = "not_found"
     candidates: list[str] = []
 
@@ -114,9 +107,5 @@ class ValidateVaultReport(BaseModel):
     broken_refs: list[BrokenRefRow] = []
     schema_findings: list[SchemaFindingRow] = []
     summary: dict[str, int] = {}
-    #: The doctor's count of entities lacking each required field, by kind then field (``{observation: {derived_from: 9}}``):
-    #: data that arrived before the field was required, which the next write to each one asks for.
     missing: dict[str, dict[str, int]] = {}
-    #: The doctor's installed dists that differ from ``uv.lock`` (``name: installed X, uv.lock pins Y``): this
-    #: environment runs other dependencies than the checkout was tested with. Reinstall with ``just install-owner``.
     dependency_mismatches: list[str] = []

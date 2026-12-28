@@ -1,24 +1,3 @@
-"""A query's ``where`` and ``order``, checked against the ontology and typed for the store.
-
-The read side of the closed world (04-loud-closed-world): the ontology knows every kind,
-every field of a kind, every enum value and every field's type, so a filter that names
-something it rules out is refused with the valid set — never answered with an empty page
-that reads as "no data". Silence is left for one case only: a free value nobody holds.
-
-The same declarations type the comparison (02-time-and-order): a ``datetime`` field
-compares as a span, so ``{"date": "2026-07"}`` is July and ``{"date>=": "2026-07-01"}`` a
-range; an ``int`` field and an ordered enum (by rank) compare as numbers; anything else is
-text, where only ``=`` and ``!=`` mean something; a link field names an entity (a ref or a
-name) and matches the edge to it. The store receives
-:class:`~a2kay.services.graph.store.Predicate` and :class:`~a2kay.services.graph.store.Sort`
-values and stays ontology-free.
-
-``where`` keys carry their operator as a suffix — ``field``, ``field!=``, ``field>=``,
-``field>``, ``field<=``, ``field<`` — so the wire schema stays ``dict[str, str]``. A value
-``@<class>`` on an enum field that declares lifecycle classes matches the class's values
-(mcp-wire-v2 D17). ``path`` is storage, not a field: no filter or order names it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -46,14 +25,9 @@ if TYPE_CHECKING:
 
 _KEY = re.compile(r"^(?P<field>[A-Za-z_][A-Za-z0-9_.]*?)(?P<op>>=|<=|!=|>|<)?$")
 _STAMPS = ("created", "updated")
-#: Names an agent writes for a time that no kind need declare: they are `when`.
 _TIME_NAMES = frozenset({"date", "time", "day", "datetime", "timestamp"})
-#: Node columns ``order`` may name beside the ontology's fields. Without an ``order`` the
-#: page is in ``uri`` order — by ref — which no caller names.
 _ORDER_COLUMNS = ("id", "title", "type")
-#: The node columns a filter may name. ``path`` is a column the store keeps for itself.
 FILTER_COLUMNS: frozenset[str] = NODE_FIELD_COLUMNS - {"path"}
-#: A ``where`` value naming a lifecycle class starts with this.
 CLASS_PREFIX = "@"
 _BOOL_TEXT = {"true": "true", "false": "false", "yes": "true", "no": "false"}
 
@@ -63,23 +37,21 @@ class _Field:
     """What one filterable name means for the kinds in scope."""
 
     kind: ValueKind
-    allowed: tuple[str, ...] | None = None  # enum values; None when any value goes
-    order: tuple[str, ...] | None = None  # an ordered enum's values, weakest first
+    allowed: tuple[str, ...] | None = None
+    order: tuple[str, ...] | None = None
     is_bool: bool = False
     is_list: bool = False
-    classes: Mapping[str, tuple[str, ...]] | None = None  # lifecycle classes over the enum
+    classes: Mapping[str, tuple[str, ...]] | None = None
     is_link: bool = False
 
     @property
     def operators(self) -> tuple[Operator, ...]:
-        """The comparisons the compiler accepts for an ordinary value of this field."""
         if self.is_link or self.kind in {"text", "column"} or (self.allowed is not None and self.order is None):
             return ("=", "!=")
         return ("=", "!=", ">", ">=", "<", "<=")
 
 
 def _kind_of(spec: FieldSpec) -> _Field | None:
-    """How ``spec`` compares, or ``None`` for a field no filter can read (object, inline items)."""
     if spec.type in {"object", "list[object]"} or spec.node_kind is not None:
         return None
     if spec.type == "datetime":
@@ -99,7 +71,6 @@ def _kind_of(spec: FieldSpec) -> _Field | None:
 
 
 def _class_kinds(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], list[str]]:
-    """Each ``(field, class)`` the ontology declares, with the kinds that declare it."""
     out: dict[tuple[str, str], list[str]] = {}
     for kind, schema in schemas.items():
         for spec in schema.fields:
@@ -109,7 +80,6 @@ def _class_kinds(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], lis
 
 
 def _plain_kinds(by_kind: Mapping[str, Sequence[FieldSpec]]) -> dict[str, list[str]]:
-    """Each field, with the kinds that declare it as plain text: no enum, no link."""
     out: dict[str, list[str]] = {}
     for kind, fields in by_kind.items():
         for spec in fields:
@@ -118,18 +88,13 @@ def _plain_kinds(by_kind: Mapping[str, Sequence[FieldSpec]]) -> dict[str, list[s
     return out
 
 
-#: The sha256 of each file attached to an entity, as the index holds it: computed, never authored.
 _ATTACHMENT_SHA_FIELD = FieldSpec(name=ATTACHMENT_SHA, type="list[string]", required=False)
 
 
 class QueryShape:
-    """The filterable fields of the kinds a query ranges over: some kinds, or all of them."""
-
     def __init__(self, schemas: Mapping[str, EntityType], type_: str | Sequence[str] | None) -> None:
         names = [type_] if isinstance(type_, str) else list(type_) if type_ is not None else None
         self.type_ = ", ".join(names) if names else None
-        # An inline kind (a statement) has nodes of its own but no file kind: its fields
-        # are the ones its owners' `list[<inline kind>]` field carries.
         inline = {f.node_kind: f.fields or () for s in schemas.values() for f in s.fields if f.node_kind is not None}
         if names is None:
             by_kind = {k: s.fields for k, s in schemas.items()} | {k: f for k, f in inline.items() if k not in schemas}
@@ -140,23 +105,15 @@ class QueryShape:
             if schema is not None and (speakers := schema.speaker_fields):
                 level = max((f.sensitivity for f in speakers), key=rank)
                 by_kind[kind] = (*fields, FieldSpec(name="unmatched_speakers", type="bool", required=False, sensitivity=level))
-        # Every kind may hold attachments, and the index keeps each one's sha256 (a2kay-z7pn).
         by_kind = {kind: (*fields, _ATTACHMENT_SHA_FIELD) for kind, fields in by_kind.items()}
         kinds = list(by_kind.values())
-        #: Each kind in scope and the fields it declares: what :meth:`lacking` reads.
         self._declared = {kind: {spec.name for spec in fields} for kind, fields in by_kind.items()}
-        #: The lifecycle classes the ontology names, by field and class, with the kinds that declare them: what a
-        #: `@class` on a field that has none is told (a2kay-6x01.32).
         self._classes = _class_kinds(schemas)
-        #: Per field, the kinds in scope that declare it as plain text (no enum, so no classes).
         self._plain = _plain_kinds(by_kind)
-        #: Each kind in scope and the fields holding its domain time (`when` reads the first filled).
         self._times = {kind: schemas[kind].time_fields for kind in by_kind if kind in schemas and schemas[kind].time_fields}
-        #: The kinds in scope with a time field of their own: one of theirs that left it empty is undated (`order` puts it last).
         self.dated_kinds = tuple(sorted(self._times))
         self._fields: dict[str, list[_Field]] = {}
         self._opaque: set[str] = set()
-        #: Each field's declared sensitivity rank, the highest among the kinds in scope.
         self._levels: dict[str, int] = {}
         for fields in kinds:
             for spec in fields:
@@ -177,7 +134,6 @@ class QueryShape:
         return sorted(self._fields)
 
     def field(self, name: str) -> _Field | None:
-        """The one way ``name`` compares across the kinds in scope; text when they disagree."""
         found = self._fields.get(name)
         if not found:
             return None
@@ -198,58 +154,46 @@ class QueryShape:
         )
 
     def class_missing(self, name: str, value: str) -> str | None:
-        """Why ``value`` (``@live``) names no class of ``name`` for the kinds in scope that declare it as
-        plain text, or ``None``. Only a class the ontology gives some kind's field of that name is told:
-        a free value that starts with ``@`` (a handle) is a value, not a class."""
         cls = value.removeprefix(CLASS_PREFIX)
         plain = self._plain.get(name)
         if not value.startswith(CLASS_PREFIX) or not plain or (name, cls) not in self._classes:
             return None
         if self.class_skipped(name, value):
             return None
-        has = ", ".join(sorted(self._classes[(name, cls)]))
+        has = ", ".join(sorted(self._classes[name, cls]))
         return (
             f"{value} is a lifecycle class, but {name} of {', '.join(sorted(plain))} is free text and declares no lifecycle classes, "
             f"so it would match nothing; filter on its values, or use {value} on {has}"
         )
 
     def class_skipped(self, name: str, value: str) -> list[str]:
-        """The kinds in scope whose ``name`` is plain text, when some other kind in scope declares the class
-        ``value`` (``@live``) on it: the class matches nothing of them, so a wide find runs and says so
-        (a2kay-5jyh). Empty when no kind in scope declares the class: then it is :meth:`class_missing`'s refusal."""
         cls = value.removeprefix(CLASS_PREFIX)
         plain = self._plain.get(name)
         if not value.startswith(CLASS_PREFIX) or not plain or (name, cls) not in self._classes:
             return []
-        if not any(kind in self._declared for kind in self._classes[(name, cls)]):
+        if not any(kind in self._declared for kind in self._classes[name, cls]):
             return []
         return sorted(plain)
 
     def time_hint(self, name: str) -> str | None:
-        """For a time-like name no kind declares (``date``), the field that holds the time of the kinds in scope."""
         if name not in _TIME_NAMES or not self._times:
             return None
         held = "; ".join(f"{kind}: {' or '.join(fields)}" for kind, fields in sorted(self._times.items()))
         return f"the time of an entity is `{VIRTUAL_TIME_FIELD}` (every kind's domain time), or the kind's own field ({held})"
 
     def lacking(self, name: str) -> list[str]:
-        """The kinds in scope that do not declare the field ``name``: none of their entities
-        holds it. Empty for a node column, a stamp or ``when``, which every entity has."""
         if name in FILTER_COLUMNS or name in _STAMPS or name == VIRTUAL_TIME_FIELD:
             return []
         return sorted(kind for kind, declared in self._declared.items() if name not in declared)
 
     def level(self, name: str) -> int:
-        """The sensitivity rank a field is declared with (its root, for a dotted name); 0 for none."""
         return self._levels.get(name, self._levels.get(name.split(".", 1)[0], 0))
 
     def opaque(self, name: str) -> bool:
-        """Whether ``name`` reaches into free-form data: a dotted path into an object, not a plugin's ``crm.stage``."""
         root = name.split(".", 1)[0]
         return root in self._opaque or ("." in name and name not in self._fields)
 
 
-#: What a compiled ``Predicate`` carries: a span for a time, a float for a number, a tuple of class members, text otherwise.
 type _PredicateValue = str | float | tuple[datetime, datetime] | tuple[str, ...]
 
 
@@ -257,8 +201,7 @@ def _finding(check: str, field: str, reason: str, **more: object) -> dict[str, o
     return {"check": check, "field": field, "reason": reason, **more}
 
 
-def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, _PredicateValue] | dict[str, object]:  # noqa: PLR0911 — one exit per field kind
-    """The value as the store compares it, or the finding that refuses it."""
+def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, _PredicateValue] | dict[str, object]:  # noqa: PLR0911
     kind = field.kind
     if field.is_link:
         return _link_value(name, op, value)
@@ -291,14 +234,12 @@ def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
 
 
 def _link_value(name: str, op: Operator, value: str) -> tuple[ValueKind, _PredicateValue] | dict[str, object]:
-    """The entity a link field's value names; the caller resolves the ref or name to a uri, loudly."""
     if op not in {"=", "!="}:
         return _finding("bad_operator", name, f"{name} links to an entity; only = and != apply", value=value, allowed=["=", "!="])
     return "link", value
 
 
 def _class_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, _PredicateValue] | dict[str, object]:
-    """``@<class>``: the class's values, or the finding naming the classes there are."""
     classes = field.classes or {}
     members = classes.get(value.removeprefix(CLASS_PREFIX))
     if members is None:
@@ -311,8 +252,6 @@ def _class_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
 
 
 def _entries(where: Mapping[str, object]) -> tuple[list[tuple[str, Operator, object]], list[dict[str, object]]]:
-    """``where`` as ``(field, operator, value)``: ``{"when>=": v}`` and ``{"when": {">=": v}}``
-    spell the same condition (mcp-feedback r3 §3: only the first was accepted)."""
     out: list[tuple[str, Operator, object]] = []
     findings: list[dict[str, object]] = []
     for key, value in where.items():
@@ -331,12 +270,10 @@ def _entries(where: Mapping[str, object]) -> tuple[list[tuple[str, Operator, obj
     return out, findings
 
 
-#: What may stand between a field and its value, glued to the key or as a nested map's key.
 _OPERATORS = frozenset({"=", "!=", ">=", ">", "<=", "<"})
 
 
 def _as_text(value: object) -> str | None:
-    """A JSON scalar as the text the store compares; ``None`` for anything else."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int | float):
@@ -345,10 +282,6 @@ def _as_text(value: object) -> str | None:
 
 
 def compile_where(shape: QueryShape, where: Mapping[str, object] | None) -> list[Predicate]:
-    """Each ``where`` entry as a typed predicate; every refusal at once, in one error.
-
-    A value may be text, a number, true/false, or null: ``{"x": null}`` matches an entity
-    with no ``x``, ``{"x!=": null}`` one that has it."""
     predicates: list[Predicate] = []
     entries, findings = _entries(where or {})
     for name, op, raw in entries:
@@ -389,7 +322,6 @@ def compile_where(shape: QueryShape, where: Mapping[str, object] | None) -> list
 
 
 def class_skipped_fields(shape: QueryShape, where: Mapping[str, object] | None) -> dict[str, list[str]]:
-    """Per field ``where`` gives a lifecycle class, the kinds in scope the class matches nothing of."""
     entries, _ = _entries(where or {})
     out: dict[str, list[str]] = {}
     for name, _op, raw in entries:
@@ -400,17 +332,11 @@ def class_skipped_fields(shape: QueryShape, where: Mapping[str, object] | None) 
 
 
 def filtered_fields(where: Mapping[str, object] | None) -> list[str]:
-    """The fields ``where`` needs an entity to hold, in order: every one it names but those
-    it asks to be missing (``{"due": null}``), which an entity of a kind without them matches."""
     entries, _ = _entries(where or {})
     return list(dict.fromkeys(name for name, op, raw in entries if not (raw is None and op == "=")))
 
 
 def echo_where(where: Mapping[str, object] | None, predicates: Sequence[Predicate]) -> list[str]:
-    """How each ``where`` entry was read, one line each: what a page that found nothing says
-    it looked for. ``predicates`` are :func:`compile_where`'s, in its order (a link's value
-    resolved to the entity's uri): a lifecycle class reads as its values, a time as the
-    bound the comparison uses, a link as the entity it named."""
     entries, _ = _entries(where or {})
     return [_echo(name, op, raw, predicate) for (name, op, raw), predicate in zip(entries, predicates, strict=False)]
 
@@ -433,7 +359,6 @@ def _echo(name: str, op: Operator, raw: object, predicate: Predicate) -> str:
 
 
 def _moment(at: datetime) -> str:
-    """A bound as a person writes it: the date alone at midnight."""
     return at.date().isoformat() if at.time() == time(0) else at.isoformat()
 
 
@@ -447,12 +372,10 @@ def _invalid_filter(type_: str | None, findings: Sequence[dict[str, object]]) ->
     )
 
 
-#: The verbs a kind's route may name: reading, never a write.
 ROUTE_VERBS = frozenset({"find", "intro", "read"})
 
 
 def _find_route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | None:
-    """A ``find`` route's arguments, each of the shape ``find`` takes, then through ``find``'s own checks (which raise)."""
     type_, where, order = (route.args.get(key) for key in ("type", "where", "order"))
     kinds = [type_] if isinstance(type_, str) else type_
     names = [name for name in kinds if isinstance(name, str)] if isinstance(kinds, list) else None
@@ -469,9 +392,6 @@ def _find_route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> 
 
 
 def route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | None:
-    """Why a kind's ``route`` would not run on these kinds, or ``None``: the closed world, applied to a
-    declaration. A ``find`` route's ``type``, ``where`` and ``order`` go through the checks a ``find`` applies
-    (a kind, field or ``@class`` that is not there is refused); an ``intro`` route's kinds must exist."""
     if route.verb not in ROUTE_VERBS:
         return f"{route.verb!r} is not a read verb ({', '.join(sorted(ROUTE_VERBS))})"
     try:
@@ -485,7 +405,6 @@ def route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | 
 
 
 def _intro_route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) -> str | None:
-    """Validate authored intro selectors before advertising an executable route."""
     named = route.args.get("kinds")
     registered = set(schemas) | {f.node_kind for schema in schemas.values() for f in schema.fields if f.node_kind}
     problems = [
@@ -511,10 +430,6 @@ def _intro_route_problem(schemas: Mapping[str, EntityType], route: RouteSpec) ->
 
 
 def aspect_predicate(aspect: str, known: Collection[str], type_: str | None = None) -> Predicate:
-    """The condition ``find(aspect=…)`` means: the entity has that aspect attached (``aspects`` lists it).
-
-    An aspect no plugin declares is refused with the ones there are.
-    """
     if aspect not in known:
         allowed = sorted(known)
         reason = f"{aspect!r} is not an aspect" + (f"; the aspects are {', '.join(allowed)}" if allowed else "; no plugin declares one")
@@ -523,8 +438,6 @@ def aspect_predicate(aspect: str, known: Collection[str], type_: str | None = No
 
 
 def compile_order(shape: QueryShape, order: str | None) -> Sort:
-    """``order`` as a :class:`Sort` — ``-`` first for descending; ``None`` is kind, then id with
-    numbers in number order."""
     if order is None:
         return Sort("ref", "column")
     descending = order.startswith("-")

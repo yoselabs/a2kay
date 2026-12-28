@@ -1,7 +1,3 @@
-"""The guard in front of the owner API and the UI: which Host, Origin and Sec-Fetch-Site it lets
-through (a2kay-qh19). The served surfaces behind it are the scenarios of
-`read_the_vault_over_the_owner_api.feature`."""
-
 from __future__ import annotations
 
 import asyncio
@@ -51,7 +47,7 @@ def _status(
         ({"host": "localhost:7842"}, 200),
         ({"host": "[::1]:7842"}, 200),
         ({"host": "127.0.0.1:7842", "origin": "http://127.0.0.1:7842", "sec-fetch-site": "same-origin"}, 200),
-        ({"host": "127.0.0.1:7842", "sec-fetch-site": "none"}, 200),  # typed in the address bar
+        ({"host": "127.0.0.1:7842", "sec-fetch-site": "none"}, 200),
         ({"host": "evil.example:7842"}, 421),
         ({"host": "evil.example:7842", "origin": "http://evil.example:7842", "sec-fetch-site": "same-origin"}, 421),
         ({}, 421),
@@ -68,26 +64,25 @@ def test_a_request_from_elsewhere_is_refused(headers: dict[str, str], status: in
 @pytest.mark.parametrize(
     ("host", "status"),
     [
-        ("a2kay:8000", 200),  # a name A2KAY_ALLOWED_HOSTS lists
+        ("a2kay:8000", 200),
         ("127.0.0.1:8000", 200),
-        ("0.0.0.0:8000", 421),  # the wildcard bind is no name a caller reaches
-        ("192.168.1.20:8000", 421),  # a LAN address the operator did not list
+        ("0.0.0.0:8000", 421),
+        ("192.168.1.20:8000", 421),
     ],
 )
 def test_a_wildcard_bind_answers_loopback_and_the_listed_names_only(host: str, status: int) -> None:
-    assert _status({"host": host}, bound="0.0.0.0", hosts=("a2kay",)) == status  # the container's bind
+    assert _status({"host": host}, bound="0.0.0.0", hosts=("a2kay",)) == status
 
 
 @pytest.mark.parametrize(
     ("headers", "status"),
     [
-        # behind a TLS proxy the server sees http, the browser's module script sends its page's https origin (a2kay-dz5q)
         ({"host": "a2kay.sol.example", "origin": "https://a2kay.sol.example", "sec-fetch-site": "same-origin"}, 200),
         ({"host": "a2kay.sol.example", "origin": "http://a2kay.sol.example", "sec-fetch-site": "same-origin"}, 200),
         ({"host": "a2kay.sol.example", "origin": "https://evil.example"}, 403),
         ({"host": "a2kay.sol.example", "origin": "https://a2kay.sol.example.evil.example"}, 403),
         ({"host": "a2kay.sol.example", "origin": "https://a2kay.sol.example:8443"}, 403),
-        ({"host": "evil.example", "origin": "https://evil.example"}, 421),  # an unlisted name stays refused
+        ({"host": "evil.example", "origin": "https://evil.example"}, 421),
     ],
 )
 def test_a_listed_names_https_origin_is_its_own_behind_a_tls_proxy(headers: dict[str, str], status: int) -> None:
@@ -116,27 +111,22 @@ _NAVIGATE = {"host": "127.0.0.1:7842", "sec-fetch-site": "cross-site", "sec-fetc
 @pytest.mark.parametrize(
     ("method", "path", "headers", "status"),
     [
-        # a link clicked on another site (claude.ai on the web or a phone) opens the page and an entity's web link
         ("GET", "/e/doc/q3-notes", _NAVIGATE, 200),
         ("HEAD", "/e/doc/q3-notes", _NAVIGATE, 200),
         ("GET", "/ui/", _NAVIGATE, 200),
         ("GET", "/ui", _NAVIGATE, 200),
-        # where the /e/ redirect lands: a redirect keeps the initiator, so it is cross-site too
         ("GET", "/ui/e/doc/q3-notes", _NAVIGATE, 200),
         ("GET", "/ui/kit", _NAVIGATE, 200),
         ("GET", "/", _NAVIGATE, 200),
-        # and nothing else: the API and the MCP endpoint stay shut to a page from elsewhere
         ("GET", "/v1/entity_read", _NAVIGATE, 403),
         ("GET", "/mcp", _NAVIGATE, 403),
         ("GET", "/healthz", _NAVIGATE, 403),
-        ("GET", "/ui/app.js", _NAVIGATE, 403),  # the page's own script is same-origin; a cross-site navigation to it is no click
-        # only a navigation: a script's fetch or an image from another site is refused
+        ("GET", "/ui/app.js", _NAVIGATE, 403),
         ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "sec-fetch-mode": "cors"}, 403),
         ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "sec-fetch-mode": "no-cors"}, 403),
         ("GET", "/e/doc/q3-notes", {"host": "127.0.0.1:7842", "sec-fetch-site": "cross-site"}, 403),
         ("POST", "/e/doc/q3-notes", _NAVIGATE, 403),
         ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "origin": "http://evil.example"}, 403),
-        # the Host rule holds for a navigation too (a2kay-qh19)
         ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "host": "evil.example:7842"}, 421),
     ],
 )

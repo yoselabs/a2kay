@@ -84,19 +84,14 @@ repos:
     language: system
     pass_filenames: false
     stages: [pre-commit]
-  - id: ruff-check
-    name: ruff check
-    files: ^backend/(src|tests)/
-    entry: uv run --project backend --frozen ruff check --force-exclude
+  - id: blueprint-hook
+    name: staged files (secrets, guard, preset, ruff)
+    # ruff through blueprint, so findings frozen in .config/rule-floor.json do not stop a commit.
+    # unset GIT_DIR: a linked worktree's hook sets it, and blueprint 0.47.0 then misses every frozen count.
+    entry: sh -c 'unset GIT_DIR; exec uv run --project backend --frozen blueprint gate hook'
     language: system
-    types: [python]
-    stages: [pre-commit]
-  - id: ruff-format
-    name: ruff format
-    files: ^backend/(src|tests)/
-    entry: uv run --project backend --frozen ruff format --check --force-exclude
-    language: system
-    types: [python]
+    always_run: true
+    pass_filenames: false
     stages: [pre-commit]
   - id: hadolint
     name: hadolint
@@ -128,10 +123,11 @@ repos:
     stages: [pre-commit]
   - id: biome
     name: biome lint (ui)
-    # The UI's own scripts (frontend/biome.json: the recommended rules, warnings failing); `just frontend::lint` runs the same over all of them.
-    # Installs the UI's tooling on first use, as the gate does.
-    entry: sh -c '[ -d frontend/node_modules ] || pnpm install --frozen-lockfile --dir frontend; cd frontend; for f; do shift; set -- "$@" "${f#frontend/}"; done; exec node_modules/.bin/biome lint --error-on-warnings --no-errors-on-unmatched "$@"' --
+    # The UI's lint, through blueprint: findings frozen in .config/rule-floor.json do not stop a commit. Installs the UI's tooling on
+    # first use, as the gate does.
+    entry: sh -c 'unset GIT_DIR; [ -d frontend/node_modules ] || pnpm install --frozen-lockfile --dir frontend; cd frontend && exec uv run --project ../backend --frozen python -I -m blueprint gate folder-lint --repo ..'
     language: system
+    pass_filenames: false
     files: ^frontend/(src|tests)/.*\.tsx?$|^frontend/[^/]+\.(ts|cjs)$
     stages: [pre-commit]
 - repo: local

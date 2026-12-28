@@ -1,5 +1,3 @@
-"""The names a write's links point at, read from the store and the graph."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
@@ -22,16 +20,12 @@ if TYPE_CHECKING:
 
 
 class _EntityReads(Protocol):
-    """The slice of the entity store a name lookup reads."""
-
     def get(self, ref: EntityURI) -> Entity: ...
 
     def record_text(self, ref: EntityURI) -> RecordText | None: ...
 
 
 class StoredNames:
-    """The names a write's links point at, read from the store and the graph (``content_checks`` ``NameIndex``)."""
-
     def __init__(self, store: _EntityReads, graph: GraphStore, vault: Path) -> None:
         self._store = store
         self._graph = graph

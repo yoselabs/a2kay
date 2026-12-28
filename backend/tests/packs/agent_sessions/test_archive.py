@@ -1,5 +1,3 @@
-"""The archive run: batches, idempotent, resumable, and it never touches a source."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -68,8 +66,6 @@ def test_a_batch_takes_the_newest_first_and_the_next_run_the_rest(tmp_path: Path
 
 
 class _DiesOnNthPut(LocalStore):
-    """A store whose process "is killed" on the Nth put (the exception stands for ``kill -9``)."""
-
     def __init__(self, root: Path, die_on: int) -> None:
         super().__init__(root)
         self.puts = 0
@@ -140,13 +136,13 @@ def test_each_snapshot_gets_a_marker_naming_it_under_its_session(tmp_path: Path)
 
 
 def test_remaining_counts_only_the_archives_own_rows(tmp_path: Path) -> None:
-    from any_work import Item, Work  # noqa: PLC0415 - only this test writes the ledger by hand
+    from any_work import Item, Work  # noqa: PLC0415
 
     home, store, state = tmp_path / "h", LocalStore(tmp_path / "store"), tmp_path / "state"
     for sid in ("a", "b", "c"):
         write_session(home, sid)
     state.mkdir()
-    Work(state / "work.db", state / "leases").enqueue([Item("import:x@1", kind="conversation", payload={})])  # another job's row
+    Work(state / "work.db", state / "leases").enqueue([Item("import:x@1", kind="conversation", payload={})])
 
     report = _run(home, store, state, batch=1)
 

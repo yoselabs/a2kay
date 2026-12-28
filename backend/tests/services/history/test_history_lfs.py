@@ -1,6 +1,3 @@
-"""Attachments are committed; binaries through git LFS, never raw
-(attachments-behind-a-blob-store D1, D5-D7; vault-history)."""
-
 from __future__ import annotations
 
 import os
@@ -29,7 +26,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.skipif(not git.lfs_available(ambient=os.environ), reason="git-lfs is not installed")
 
 PNG = bytes(range(256)) * 40
-PDF = b"%PDF-1.7\n" + bytes(range(256)) * 20_000  # ~5 MB, over the sweep's 1 MiB cap
+PDF = b"%PDF-1.7\n" + bytes(range(256)) * 20_000
 POINTER = b"version https://git-lfs.github.com/spec/v1"
 
 
@@ -39,7 +36,6 @@ def _committed(vault: Path, rel: str, rev: str = "HEAD") -> bytes:
 
 @pytest.fixture(autouse=True)
 def _isolated_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No global LFS filter: only what a2kay writes into the vault's own config counts."""
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -157,7 +153,6 @@ def test_a_pushed_binary_reaches_a_fresh_clone_as_bytes(tmp_path: Path) -> None:
 
 
 def _publish_binary(tmp_path: Path, data: bytes, *, keep_object: bool = True) -> None:
-    """Another machine adds `deck.png` to project 7 and pushes it."""
     other = tmp_path / "other"
     _git(tmp_path, "clone", "-q", "--no-checkout", str(tmp_path / "remote.git"), str(other))
     git.lfs_setup(other, ambient=os.environ)
@@ -210,7 +205,7 @@ def test_a_clone_holding_pointers_gets_bytes_on_its_first_sync(tmp_path: Path) -
     assert _sync(c).push_now().state == "ok"
     c.close()
     plain = tmp_path / "plain"
-    _git(tmp_path, "clone", "-q", str(tmp_path / "remote.git"), str(plain))  # no filter: pointers
+    _git(tmp_path, "clone", "-q", str(tmp_path / "remote.git"), str(plain))
     assert (plain / ATT / "scan.png").read_bytes().startswith(POINTER)
     c2 = init_and_build("lfs-clone", vault_root=plain, config_root=tmp_path / "config2")
 
@@ -235,7 +230,6 @@ def test_without_lfs_a_binary_attach_is_refused_and_nothing_written(tmp_path: Pa
 
     assert not (vault / ATT / "scan.png").exists()
     assert _git(vault, "rev-parse", "HEAD") == head
-    # A text attachment still goes through: git needs no LFS for it.
     run(
         c.entity_router.update(
             ref="project/7", version=latest(c.entity_router, "project/7"), attach=Attach(local_file=_drop(tmp_path, "data.json", b"{}\n"))

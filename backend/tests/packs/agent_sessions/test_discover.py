@@ -1,5 +1,3 @@
-"""Finding every agent session on the machine: CLI, Desktop, ssh-* folders and the seed working tree."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

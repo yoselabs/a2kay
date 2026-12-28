@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
 
 def test_init_scaffolds_a_git_ready_vault(tmp_path: Path) -> None:
-    """ADR 0014/0017: `a2kay init` makes the vault git-ready with `.a2kay/` (init-only-vaults D2)."""
     init_and_build(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     vault = tmp_path / "vault"
     assert (vault / ".a2kay" / "ontology" / "project.yml").exists()
@@ -31,13 +30,6 @@ def test_init_scaffolds_a_git_ready_vault(tmp_path: Path) -> None:
 
 
 def test_validation_service_is_shared_across_routers(tmp_path: Path) -> None:
-    """Spec: EntityRouter and GraphRouter MUST receive the same ValidationService.
-
-    The instance is shared by **constructor injection** from the single composition
-    root (`build_components`), not by an a2kit DI container — the App no longer
-    declares `providers` (sunset Phase 3.3). This pins the real sharing invariant:
-    both routers, and `Components.validation`, are the one identical object.
-    """
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     assert isinstance(c.validation, ValidationService)
@@ -46,27 +38,14 @@ def test_validation_service_is_shared_across_routers(tmp_path: Path) -> None:
 
 
 def test_on_serve_services_are_the_job_trigger_then_fs_watcher(tmp_path: Path) -> None:
-    """job-scheduler/change-events/fs-watcher: the serve path runs two services (ADR-0030).
-
-    The serve path (a2kay.serve) runs them inside its FastMCP lifespan; a CLI verb
-    never does. Two are built from the components: the job-trigger service (inert
-    without a spoke) and the fs-watcher. We prove the first is inert by driving it
-    with a no-spoke ServeContext stand-in — it must return at once without firing.
-    """
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     services = (make_job_trigger_service(c), make_fs_watcher_service(c))
     assert len(services) == 2
 
-    # internal_url=None → the job-trigger service returns immediately (inert).
     asyncio.run(services[0](SimpleNamespace(internal_url=None, transport="http")))
 
 
 def test_entity_router_publishes_to_the_components_change_bus(tmp_path: Path) -> None:
-    """change-events: build_components wires the EntityRouter to c.events.
-
-    Proven behaviorally — a write through the wired router reaches a subscriber on
-    the same `c.events` bus.
-    """
     components = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     seen: list[str] = []
     components.events.subscribe(lambda e: seen.append(e.op))
@@ -77,13 +56,6 @@ def test_entity_router_publishes_to_the_components_change_bus(tmp_path: Path) ->
 
 
 def _is_closed(store: GraphStore | AuditStore | SearchStore) -> bool:
-    """True if `store`'s SQLite connections (the audit log: its file) have been closed.
-
-    There is no public predicate for this, and a second open of the same file succeeds
-    regardless — so re-building is NOT evidence of release. Executing on a closed
-    connection raising `ProgrammingError` is the only signal available. The search store
-    holds a writer handle as well.
-    """
     if isinstance(store, AuditStore):
         return store.closed
     conns = [store._conn, *([store._writer] if isinstance(store, SearchStore) else [])]
@@ -99,12 +71,6 @@ def _is_closed(store: GraphStore | AuditStore | SearchStore) -> bool:
 
 
 def test_close_releases_every_sidecar_handle(tmp_path: Path) -> None:
-    """`Components.close` closes all three sidecars, and is idempotent.
-
-    `close` also releases the owner lock, so a Components nobody closes keeps a second
-    `a2kay serve` on the same vault refused for the life of this one. Closing twice must
-    stay safe — teardown runs from a `finally` that cannot know what already ran.
-    """
     c = init_and_build(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     assert not _is_closed(c.graph), "sanity: the store should be open before close()"
 
@@ -112,17 +78,10 @@ def test_close_releases_every_sidecar_handle(tmp_path: Path) -> None:
     for store in (c.graph, c.audit, c.search):
         assert _is_closed(store), f"{type(store).__name__} still holds an open connection"
 
-    c.close()  # idempotent
+    c.close()
 
 
 def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A failure part-way through the three opens leaks none of the earlier handles.
-
-    The opens used to run as a bare tuple, so a `SearchStore.open` failure left
-    `GraphStore` and `AuditStore` open for the life of the process. The symptom was
-    remote from the cause: the *next* `a2kay serve` on that vault refused as an owner
-    conflict, pointing at nothing in particular.
-    """
     opened: list[GraphStore | AuditStore] = []
     real_graph_open, real_audit_open = GraphStore.open, AuditStore.open
 
@@ -152,11 +111,7 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
         assert _is_closed(store), f"{type(store).__name__} was stranded open"
 
 
-# --- sqlite-search: the search file at start --------------------------------------
-
-
 def test_a_search_file_that_is_not_a_database_is_set_aside_on_start(tmp_path: Path) -> None:
-    """graph-index "A corrupt search file on start is set aside"."""
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     c.close()
     derived = tmp_path / "config" / "a2kay" / "kay-test"

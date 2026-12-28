@@ -1,5 +1,3 @@
-"""Which folders are read: this machine's own and the listed ones, each recognised by its shape; and how a lost one is told."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

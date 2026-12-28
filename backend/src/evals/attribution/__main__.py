@@ -23,7 +23,6 @@ _DEFAULT_GOLD = Path.home() / ".local/share/a2kay-evals/attribution/gold.jsonl"
 
 
 def _key_drift(gold_path: Path, live_tags: Path) -> list[str]:
-    """Calls whose projects in the vault now differ from the key's."""
     gold = load_gold(gold_path)
     live = load_gold(live_tags)
     return [call for call, labels in gold.items() if "projects" in labels and live.get(call, {}).get("projects") != labels["projects"]]

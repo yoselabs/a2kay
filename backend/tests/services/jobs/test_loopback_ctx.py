@@ -1,13 +1,3 @@
-"""LoopbackCtx: same job-facing surface as JobContext, backed by the spoke.
-
-A job's ``run(ctx)`` must behave identically whether ``ctx`` drives the routers
-in-process (JobContext) or funnels every call back over a2kay's internal spoke
-(LoopbackCtx). These tests pin the contract with a fake spoke client (anything
-with ``invoke(name, **kwargs)``): each ``ctx`` method maps to the right canonical
-verb, and every result is re-hydrated into the same response model JobContext
-returns, so ``.fields["status"]`` and attribute access both keep working.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -51,8 +41,6 @@ from a2kay.wire.models import (
 
 
 class FakeSpoke:
-    """Records invocations and returns canned decoded-JSON payloads."""
-
     def __init__(self, responses: dict[str, object] | None = None) -> None:
         self.calls: list[tuple[str, dict[str, object]]] = []
         self._responses = responses or {}
@@ -78,14 +66,10 @@ def test_read_maps_to_entity_read_and_rehydrates_model() -> None:
 
     result = ctx.read(ref="project/7")
 
-    # The job's Python names are forwarded verbatim; the UDS SpokeClient maps any
-    # Python-quirked ones (``type_``/``id_``) onto the wire aliases.
     assert spoke.calls == [("entity_read", {"ref": "project/7", "section": None})]
-    # Re-hydrated to the same model JobContext returns: attribute access works...
     assert isinstance(result, EntityRead)
     assert result.body == "hello"
     assert result.meta.version == "v1"
-    # ...and fields stays a dict (key access, not a namespace).
     assert result.fields["status"] == "active"
 
 
@@ -104,8 +88,6 @@ def test_create_maps_to_entity_create_and_rehydrates() -> None:
 
 
 def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> None:
-    """A link field reads as ``{ref, title}`` dicts, and a write's ``unresolved_mentions``
-    are models, over the spoke as in-process (links-as-values D4/D7)."""
     links = [{"ref": "org/85", "title": "Acme"}, {"ref": None, "title": "Fabrikam"}]
     mention = {"text": "Acme", "candidates": [{"ref": "org/85", "title": "Acme"}, {"ref": "org/91", "title": "Acme"}]}
     read = {"ref": "person/1", "type": "person", "id": "1", "title": "Robin Vale", "fields": {"employer": links}}
@@ -129,7 +111,6 @@ def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> 
 @pytest.mark.parametrize(
     ("call", "spoke_name", "response", "sent"),
     [
-        # A job is not the wire: its attachment read is bounded by the store cap (design D11).
         pytest.param(
             lambda ctx: ctx.attachment(ref="project/1", name="a.pdf"),
             "entity_attachment",
@@ -166,18 +147,17 @@ def test_graph_facade_routes_to_graph_verbs() -> None:
 
     routed = [name for name, _ in spoke.calls]
     assert routed == ["graph_backlinks", "graph_walk", "graph_broken_refs"]
-    # kwargs are forwarded verbatim.
     assert spoke.calls[0][1] == {"type_": "project", "id_": "1", "origin": None}
     assert spoke.calls[1][1] == {"type_": "project", "id_": "1", "steps": 2}
 
 
 def test_llm_is_local_and_unaffected_by_the_spoke() -> None:
-    sentinel = cast("LLMAdapter", object())  # ctx never touches it; it must arrive unchanged
+    sentinel = cast("LLMAdapter", object())
     spoke = FakeSpoke()
     ctx = LoopbackCtx(spoke=spoke, llm=sentinel)
 
     assert ctx.llm is sentinel
-    assert spoke.calls == []  # resolving llm never touches the spoke
+    assert spoke.calls == []
 
 
 def test_llm_absent_raises_no_provider() -> None:
@@ -199,10 +179,10 @@ def test_config_is_local_lazy_and_the_same_object_on_every_read() -> None:
 
     spoke = FakeSpoke()
     ctx = LoopbackCtx(spoke=spoke, config_factory=factory)
-    assert built == []  # nothing is read until a job asks
+    assert built == []
     assert ctx.config is ctx.config
     assert built == [1]
-    assert spoke.calls == []  # configuration never touches the spoke
+    assert spoke.calls == []
 
 
 def test_config_absent_is_refused_the_same_way_on_both_backends() -> None:
@@ -213,16 +193,6 @@ def test_config_absent_is_refused_the_same_way_on_both_backends() -> None:
 
 
 def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
-    """`ctx.list(...).items` must be the rows, over the spoke as much as in-process.
-
-    The Page-returning verb was once missing from the rehydration map, so the spoke
-    handed back the raw decoded dict and `.items` resolved to `dict.items` — the bound
-    method, which is not iterable. Every job iterating `.items` must get the same
-    rows whether it runs in process or through the spoke.
-
-    `ctx.list` reaches `graph_query` now: the `entity.list` verb it used to call was a
-    narrower spelling of the same index query (a2kay-641.5).
-    """
     payload = {
         "items": [
             {"ref": "note/a", "type": "note", "id": "a", "title": "Alpha"},
@@ -240,11 +210,8 @@ def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
     assert isinstance(page, FindPage)
     assert [row.title for row in page.items] == ["Alpha", "Beta"]
     assert page.next_cursor is None
-    # A job pages by the count the agent wire leaves out of a complete page (a2kay-6cwt.11): the spoke keeps it.
     assert page.total == 2
 
-
-# --- both backends return the same models (mcp-wire-v2 task 4.1) -----------------
 
 _READ = EntityRead(
     ref="assessment/c1",
@@ -261,7 +228,6 @@ _READ = EntityRead(
     ),
     links=[LinkRow(ref="document/d1", title="Contoso deck", edge="supports", dir="in")],
 )
-# No row sends its type or id (the ref says both), but a compact row of a text query, which keeps its type.
 _PAGE = FindPage(
     items=[
         EntityRow(ref="note/a", title="Alpha", when="2026-10-09"),
@@ -276,14 +242,12 @@ _MENTION = UnresolvedMention(text="Acme", candidates=[LinkRead(ref="org/85", tit
 _CREATE = CreateResult(ref="note/n", version="v1", warnings=["w"], unresolved_mentions=[_MENTION], emitted=["task/t1"])
 _WRITE = WriteResult(ref="note/n", version="v2", changed=False)
 _DELETE = DeleteResult(ref="note/n", dangling_referrers=["task/t1"])
-# The batch shapes: `items` answers with `results`, one entry per item (a result or a refusal).
 _REFUSED = ItemRefusal(code="version_conflict", message="stale", hint="retry", details={"current": {"ref": "note/n"}})
 _CREATE_ITEMS = CreateBatchResult(results=[_CREATE, _REFUSED])
 _WRITE_ITEMS = ChangeBatchResult(results=[_WRITE, _REFUSED])
 _DELETE_ITEMS = ChangeBatchResult(results=[_DELETE, _REFUSED])
 _REFS = ReadBatchResult(results=[_READ, _REFUSED])
 _QUERIES = FindBatchResult(results=[_PAGE, FindPage(items=[], total=0, semantic="off"), _REFUSED])
-# Not valid UTF-8 and not ASCII: the bytes only survive the spoke if they travel as base64.
 _ATTACHMENT = AttachmentResult(ref="assessment/c1", name="a.bin", media_type="application/octet-stream", size=4, bytes=b"\x00\xff\xfe\x80")
 _DISTILLED = WriteResult(ref="profile/me", version="v4")
 _SEARCH = SearchPage(
@@ -292,8 +256,6 @@ _SEARCH = SearchPage(
 
 
 class _FakeRouter:
-    """Every router a JobContext wraps, answering each verb with its canned model."""
-
     async def read(self, **sent: object) -> EntityRead | ReadBatchResult:
         return _REFS if "refs" in sent else _READ
 
@@ -344,12 +306,6 @@ _CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], object]]] = [
 
 @pytest.mark.parametrize(("verb", "spoke_name", "model", "call"), _CASES, ids=[c[0] for c in _CASES])
 def test_both_backends_return_the_same_model(verb: str, spoke_name: str, model: BaseModel, call: Callable[[JobCtx], object]) -> None:
-    """Every ctx verb returns the same model type, equal field for field, in-process and over the spoke.
-
-    The spoke payload is the model's JSON form — what the spoke's wire carries — so this
-    is the round trip a loopback job sees (AGENTS.md §2: two backends behind one surface
-    return the same types).
-    """
     router = _FakeRouter()
     direct = JobContext(entity_router=router, graph_router=router, meta_router=object(), search_router=router)  # type: ignore[arg-type]
     spoke = FakeSpoke({spoke_name: model.model_dump(mode="json")})
@@ -365,7 +321,6 @@ def test_both_backends_return_the_same_model(verb: str, spoke_name: str, model: 
 
 
 def test_a_row_and_a_read_the_wire_sent_without_type_and_id_get_them_back_from_the_ref() -> None:
-    """Jobs read ``row.type`` and ``read.id``; over the spoke the wire leaves both to the ref (a2kay-rded)."""
     read = {"ref": "project/7", "title": "Seven", "fields": {"status": "scoping"}, "body": "", "meta": {"version": "v1"}}
     page = {
         "items": [
@@ -388,7 +343,7 @@ def test_a_row_and_a_read_the_wire_sent_without_type_and_id_get_them_back_from_t
     assert [(r.type, r.id) for r in rows] == [("decision", "2"), ("statement", "1#statement-000")]
     assert rows[0].related is not None
     assert rows[0].related[0].type == "assessment"
-    assert FindPage.model_validate(page).model_dump(mode="json") == page  # and sends none of it again
+    assert FindPage.model_validate(page).model_dump(mode="json") == page
 
 
 def test_split_maps_to_entity_split_and_rehydrates() -> None:

@@ -1,5 +1,3 @@
-"""The model-output contract before any conversation can be changed."""
-
 from __future__ import annotations
 
 import hashlib
@@ -50,8 +48,6 @@ def test_a_three_section_draft_is_kept_as_written() -> None:
 
 
 class _Ctx(FakeCtxBase):
-    """A context that serves the bytes of the attachments by name; nothing else is asked of it."""
-
     def __init__(self, data: dict[str, bytes]) -> None:
         self.data = data
 
@@ -62,7 +58,6 @@ class _Ctx(FakeCtxBase):
 
 
 def _call(texts: dict[str, str], produced_at: dict[str, str]) -> tuple[_Ctx, EntityRead]:
-    """A pending call holding one transcript attachment per name, and a context that serves their bytes."""
     data = {name: text.encode() for name, text in texts.items()}
     attachments = [
         AttachmentInfo(name=name, media_type="text/markdown", size=len(raw), role="transcript", sha256=hashlib.sha256(raw).hexdigest())
@@ -107,14 +102,12 @@ def test_a_single_transcript_is_sent_as_before() -> None:
 
 
 def test_the_prompt_asks_for_no_action_items_section() -> None:
-    """Commitments live as tasks (a2kay-ptj9.20); the minutes carry no second copy and no item-line grammar."""
     assert "Action items" not in _INSTRUCTIONS
     assert "- [ ]" not in _INSTRUCTIONS
     assert "Decisions & agreements" in _INSTRUCTIONS
 
 
 def test_a_long_call_within_the_bound_is_sent_whole() -> None:
-    """Calls of 90-250 KB were refused on 2026-11-09 though a model's context holds them."""
     ctx, held = _call({"a.v3.md": "x" * 150_000}, {})
     assert _sent(_prompt(ctx, held)) == ["x" * 150_000]
 
@@ -138,17 +131,13 @@ _CUTS = [{"at": "00:00:04", "topic": "Harbor"}, {"at": "00:20:52", "topic": "Cra
 @pytest.mark.parametrize(
     ("calendar", "expected"),
     [
-        # the event with the largest overlap names the part, however early it began
         (
             [("Zenith sync", -583.0, 1217.0), ("KZ sync", -2383.0, 317.0), ("AI Topic", 1217.0, 3017.0)],
             [("Zenith sync", "calendar"), ("AI Topic", "calendar")],
         ),
-        # no calendar, or no event over the part: what the model heard
         ([], [("Harbor", "content"), ("Cranes", "content")]),
         ([("Zenith sync", -583.0, 1217.0)], [("Zenith sync", "calendar"), ("Cranes", "content")]),
-        # an event that only touches the part's edge does not name it
         ([("Before", -100.0, 0.0)], [("Harbor", "content"), ("Cranes", "content")]),
-        # a tie is no answer: the model names it (the first part is counted from the recording's start, not its first line)
         ([("A", 0.0, 626.0), ("B", 626.0, 1252.0)], [("Harbor", "content"), ("Cranes", "content")]),
     ],
 )
@@ -203,4 +192,4 @@ def test_a_shortlist_adds_its_candidates_and_schema_to_the_prompt_and_no_shortli
     assert "ATTRIBUTION" not in plain
     assert "- project/acme: Acme harbor: Berth the cranes.\n- project/berth: Acme berth\n" in listed
     assert '{"pick": "none"}' in listed
-    assert _MODEL == "claude-sonnet-5-5"  # the minutes call, shortlist included, is pinned
+    assert _MODEL == "claude-sonnet-5-5"

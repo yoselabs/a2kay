@@ -1,6 +1,3 @@
-"""What a starting server says it waits for: the one rule of precedence between a refusal,
-a blocker, the running stage and ready (ADR 0066)."""
-
 from __future__ import annotations
 
 import contextlib
@@ -42,7 +39,6 @@ def _blocker_lifted(r: Readiness) -> None:
 def _indexing(r: Readiness) -> None:
     with r.stage("opening", "opening the vault"):
         pass
-    # Left running: the stage has not ended when the server is asked.
     contextlib.ExitStack().enter_context(r.stage("indexing", "building the search index"))
     r.progress(2, 5)
 
@@ -62,7 +58,6 @@ def _between_stages(r: Readiness) -> None:
         (_blocker_removed, "ready", {"stage": "ready"}),
         (_blocker_lifted, "ready", {"stage": "ready"}),
         (_indexing, "indexing", {"message": "building the search index", "progress": {"done": 2, "total": 5}}),
-        # Between two stages the boot has not finished: not ready.
         (_between_stages, "starting", {"stage": "starting"}),
     ],
     ids=["fresh", "refused", "blocker-over-stage", "blocker-over-ready", "blocker-removed", "blocker-lifted", "progress", "between-stages"],

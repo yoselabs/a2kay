@@ -1,5 +1,3 @@
-"""The vault-side own commands: init, admin reid, vault-guard, knowledge."""
-
 from __future__ import annotations
 
 import argparse
@@ -20,13 +18,6 @@ from a2kay.cli.commands import ADMIN_REID_HELP, OWN_COMMANDS, own_args
 
 
 def run_init(argv: list[str]) -> None:
-    """Make the folder a vault (the only command that creates one; init-only-vaults D1-D3, D7).
-
-    Writes ``.a2kay/`` and the selected plugin, the ``.gitignore`` managed region and
-    ``.gitattributes``; safe to run again. Runs no git command. Usage:
-    ``a2kay init [--plugin kernel|none] [--vault PATH]``. An older vault is brought up to date by
-    ``a2kay migrate``, not by init.
-    """
     from pathlib import Path  # noqa: PLC0415
 
     import git_porcelain as git  # noqa: PLC0415
@@ -59,13 +50,6 @@ def run_init(argv: list[str]) -> None:
 
 
 def run_admin_reid(argv: list[str]) -> None:
-    """Rename entity ids in the vault and rewrite every reference to them (offline owner tool).
-
-    ``a2kay admin reid OLD NEW`` or ``a2kay admin reid --map FILE`` (a JSON object of
-    ``{"type/old": "type/new"}``). Stop the server first: this edits files directly, runs no
-    version-control command, and takes the vault's owner lock. ``--dry-run`` prints the plan
-    and writes nothing.
-    """
     import json  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
@@ -119,7 +103,6 @@ def run_admin_reid(argv: list[str]) -> None:
 
 
 def run_vault_guard(argv: list[str]) -> None:
-    """The PreToolUse hook ``a2kay knowledge`` puts in the folder's settings. Usage: ``a2kay vault-guard VAULT``."""
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.owner.vault_guard import run  # noqa: PLC0415
@@ -131,12 +114,6 @@ def run_vault_guard(argv: list[str]) -> None:
 
 
 def run_knowledge(argv: list[str]) -> None:
-    """Create or refresh the knowledge folder (ADR 0046 §1). Usage: ``a2kay knowledge FOLDER``.
-
-    ``--server URL`` points the folder at a remote server and leaves ``Vault/`` out;
-    ``--clone URL`` fills ``Vault/`` from the vault's repository, on a second machine.
-    Opens no store, so it is safe with a server up.
-    """
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.owner.knowledge_folder import KnowledgeFolderError, set_up  # noqa: PLC0415

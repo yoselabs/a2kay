@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import { pulseGrid } from "@/areas/overview/lib/pulse";
 
-const today = new Date(Date.UTC(2026, 0, 15, 12)); // a Thursday, UTC noon
+const today = new Date(Date.UTC(2026, 0, 15, 12));
 
 it("the grid is 53 weeks of 7 days, Monday first, ending with the week of today", () => {
   const grid = pulseGrid({}, today);
   expect(grid).toHaveLength(53 * 7);
-  expect(grid[0]?.date).toBe("2025-01-13"); // a Monday, 52 weeks before the Monday of today's week
+  expect(grid[0]?.date).toBe("2025-01-13");
   expect(grid[grid.length - 1]?.date).toBe("2026-01-18");
   expect(grid.filter((c) => c.future).map((c) => c.date)).toEqual(["2026-01-16", "2026-01-17", "2026-01-18"]);
 });

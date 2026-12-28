@@ -1,11 +1,3 @@
-"""The client attach-recipe generator (serve-owner-bridge §2).
-
-The menu-bar shell's "Copy .mcp.json snippet" and the CLI both emit the *exact*
-`mcpServers` http entry a new session needs to attach to the shared server — url,
-and port; the server holds no token (ADR 0066). These golden tests pin that entry so the
-copied snippet pastes into `.mcp.json` and attaches with no further edits.
-"""
-
 from __future__ import annotations
 
 import json
@@ -31,8 +23,6 @@ def test_the_entry_without_a_port_points_at_the_default_port() -> None:
 
 
 def test_named_instance_gets_a_distinct_server_key_for_coexistence() -> None:
-    # A non-default instance keys under `a2kay-<instance>` so two daemons can
-    # coexist in one `.mcp.json` without clobbering each other.
     entry = build_attach_entry(instance="work", host="127.0.0.1", port=8100)
     servers = entry["mcpServers"]
     assert isinstance(servers, dict)
@@ -43,5 +33,5 @@ def test_named_instance_gets_a_distinct_server_key_for_coexistence() -> None:
 def test_snippet_is_pasteable_json_with_no_credential() -> None:
     snippet = mcp_json_snippet(port=8000)
     assert json.loads(snippet) == build_attach_entry(port=8000)
-    assert "\n  " in snippet  # pretty-printed for a human to paste
+    assert "\n  " in snippet
     assert "oken" not in snippet

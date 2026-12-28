@@ -1,5 +1,3 @@
-"""``intro``: the first screen, its sections, the catalog, and the profile packet."""
-
 from __future__ import annotations
 
 from typing import ClassVar, Literal
@@ -20,10 +18,6 @@ class CopilotSection(BaseModel):
 class UserSection(Lean, BaseModel):
     """Owner context from the authored profile or an unambiguous self-tagged person."""
 
-    # `status` says which answer this is (06-orientation §4.1): `ok` from the kernel;
-    # `fallback` when there is none but a person carries the `self` tag — then only that
-    # person's `ref` and title, never its fields or body; `missing` when there is
-    # neither. `fix` is present exactly when `status` is not `ok`.
     _OMIT: ClassVar[tuple[str, ...]] = (
         "text",
         "ref",
@@ -38,10 +32,7 @@ class UserSection(Lean, BaseModel):
     )
 
     text: str | None = None
-    #: How big the profile body should be, sent with an authored profile (a2kay-ba8o.19).
     guide: str | None = None
-    #: The owner's working docs the profile links, a bounded list; ``complete`` is false and
-    #: ``standing_docs_total`` says how many exist when it is cut (a2kay-ba8o.20).
     standing_docs: list[RefTitle] | None = None
     standing_docs_total: int | None = None
     complete: bool | None = None
@@ -58,7 +49,6 @@ class RecentEntity(BaseModel):
     id: str
     title: str | None = None
     path: str | None = None
-    # The graph's `updated` stamp the list is ordered by (newest first).
     updated: str | None = None
 
 
@@ -85,15 +75,11 @@ class SkillsSection(BaseModel):
 class TypeStructure(BaseModel):
     """A type's write-time shape — L1 only (lean-l0-ontology D1)."""
 
-    # Effective file shape ("leaf" | "container"), so an agent learns which types are
-    # per-node folders.
     shape: str = "container"
-    # The kinds that may live under this one (named by their own ``parents``).
     composition: list[str] = []
 
 
 class InlineCount(BaseModel):
-    # How many inline items one field of a kind holds, across the vault.
     field: str
     kind: str
     count: int
@@ -110,15 +96,9 @@ class TypeLine(Lean, BaseModel):
     _OMIT: ClassVar[tuple[str, ...]] = ("structure", "items")
 
     name: str
-    # One-line trigger describing when to reach for this type (lean-ontology D-4).
     when_to_use: str = ""
-    # L1-only write-time structure, nested under ONE optional member.
     structure: TypeStructure | None = None
-    # Entities of this kind in the vault (06-orientation §4.3): the menu and the
-    # counts are one enumeration, so they cannot disagree.
     count: int = 0
-    # The inline items this kind's entities carry (a person's rows of an inline kind): never a
-    # row of their own. Left out when there are none.
     items: list[InlineCount] | None = None
 
 
@@ -140,13 +120,9 @@ class StatsSection(BaseModel):
     """The graph's size, its waiting links, and markdown ``find`` cannot reach."""
 
     nodes_total: int = 0
-    #: Items inside an entity (for example a person's employment rows) that ``find`` lists as rows of their
-    #: own kind; not in ``nodes_total``, so the two totals reconcile (mcp-feedback r3 §3).
     inline_items: int | None = None
     broken_refs: int = 0
     unindexed_files: int = 0
-    #: How many entities are private and restricted, left out of every other number here
-    #: (entity-sensitivity); absent when there are none.
     sensitive: dict[str, int] | None = None
     model_budget: ModelBudgetSummary | None = None
 
@@ -176,7 +152,6 @@ class AsksSection(BaseModel):
 
     @model_serializer(mode="wrap")
     def _drop_unlisted(self, handler: SerializerFunctionWrapHandler):
-        """At L0 no ask is listed: `asks: []` and `shown: 0` say nothing, so only `total` is sent (ADR 0068)."""
         data = handler(self)
         if isinstance(data, dict) and not self.asks:
             data.pop("asks", None)
@@ -190,9 +165,7 @@ class ConstitutionSection(BaseModel):
     The scoped rules are the write-time slice of `intro(kinds=[…])`; a2kay sends none of its own (ADR 0068).
     """
 
-    #: The installed plugins' rules (the kernel's brief), shipped with a2kay and always current.
     plugin_rules: str | None = None
-    #: The vault's own rules (``.a2kay/constitution.md``), the owner's, read last.
     vault_rules: str | None = None
 
     @model_serializer(mode="wrap")
@@ -303,31 +276,24 @@ class IntroResult(Lean, BaseModel):
     )
 
     catalog: CatalogPage | None = None
-    #: Set only while the knowledge base is locked by a merge conflict: why, which files, and the way out (a2kay-ba8o.39).
     health: str | None = None
     purpose: Literal["read", "write", "both"] | None = None
     plugin_guidance: list[str] | None = None
     global_rules: str | None = None
     complete: bool | None = None
     shared_fields: list[KindField] | None = None
-    #: Shared query definitions, referenced by cards' shared_filters/shared_relationships indexes.
     shared_queries: list[KindFilter] | None = None
     revision: str | None = None
     next_call: DiscoveryCall | None = None
     copilot: CopilotSection | None = None
-    #: The code this server runs (``version+count.gsha``): a tool list older than the repo shows here (a2kay-p0h0.1).
     build: str | None = None
     user: UserSection | None = None
-    #: The kinds by group, names only: choosing one is ``intro(kinds=[…])``'s to explain.
     groups: list[GroupLine] | None = None
-    #: How to reach the parent a write files under: ``find`` it, never guess its ref.
     find_first: str | None = None
     constitution: ConstitutionSection | None = None
-    #: What to do before a first create.
     next: str | None = None
     skills: SkillsSection | None = None
     ontology: list[TypeLine] | None = None
     stats: StatsSection | None = None
     asks: AsksSection | None = None
-    #: Several kinds' structures, in the order ``intro(kinds=[…])`` named them.
     kinds: list[KindStructure] = Field(default_factory=list, exclude_if=lambda value: not value)

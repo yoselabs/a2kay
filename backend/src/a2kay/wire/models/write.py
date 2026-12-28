@@ -1,5 +1,3 @@
-"""The write verbs' returns: ``create``, ``update``, ``delete``, ``attachment``, and the inputs they take."""
-
 from __future__ import annotations
 
 from typing import ClassVar, Literal
@@ -11,8 +9,6 @@ from a2kay.wire.models.lean import Lean, Sensitivity
 from a2kay.wire.models.read import LinkRead
 from a2kay.wire.models.search import SearchMatch
 
-# Alias so ``AttachmentResult.bytes`` (a field named ``bytes``, which shadows the
-# builtin once it has a default) keeps a resolvable type annotation.
 _Bytes = bytes
 
 
@@ -37,15 +33,10 @@ class WriteResult(Lean, BaseModel):
     ref: str
     version: str
     changed: bool = True
-    #: True when the call sent ``validate_only``: every check ran, nothing was written (a2kay-sdz9).
     validate_only: bool | None = None
     warnings: list[str] = []
     unresolved_mentions: list[UnresolvedMention] = []
-    #: Each set the update's ``add``/``remove`` named, by dotted path, with its members after
-    #: the write: a link as its ref, an inline item as its key, a string as itself.
     members: dict[str, list[str]] = {}
-    #: The SHA-256 of the body as stored, when the write read it from a ``body_file``: what the
-    #: agent checks to know the file landed whole without reading it back.
     body_sha256: str | None = None
 
 
@@ -60,7 +51,8 @@ class ActionReview(BaseModel):
 
 class SplitPart(BaseModel):
     """One call of a recording being split (a2kay-ba8o.65). The first part is the original conversation, and needs
-    no ``at``; each next one starts at ``at`` (``HH:MM:SS`` into the recording) and needs a ``title``. Its own links."""
+    no ``at``; each next one starts at ``at`` (``HH:MM:SS`` into the recording) and needs a ``title``. Its own links.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -92,7 +84,8 @@ class ActionReviewResult(WriteResult):
 class Candidate(Lean, BaseModel):
     """An entity a create of a ``novelty`` kind may repeat (ADR 0055): its ref and title, when it
     happened and who said it, how well its title matches, by which tier, and what the two share
-    (the speaker field, ``about``, ``parent``). Advice for the agent; the server never merges."""
+    (the speaker field, ``about``, ``parent``). Advice for the agent; the server never merges.
+    """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("title", "date")
 
@@ -107,7 +100,8 @@ class Candidate(Lean, BaseModel):
 
 class Nearest(RefTitle):
     """The best of a create's weaker near matches: its ref and title, and ``score`` (0 to 1, how much its title
-    says the same words) so the caller can judge how near it is."""
+    says the same words) so the caller can judge how near it is.
+    """
 
     score: float | None = None
 
@@ -121,17 +115,14 @@ class CreateResult(WriteResult):
     for a kind that declares ``novelty``, the entities it most likely repeats (the same speaker, a title
     overlapping at least 0.6), at most five, best first. With none that close, ``near_matches`` counts the weaker
     ones and ``nearest`` is the best of them (ref and title). All three are absent when there is nothing, or when the create
-    sent ``candidates=false``."""
+    sent ``candidates=false``.
+    """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("body_sha256", "candidates", "duplicate_of", "nearest", "near_matches", "ref_as", "validate_only")
 
-    #: Set when an identical entity already existed (ADR 0090): its ref, which is also ``ref``; nothing was written.
     duplicate_of: str | None = None
-    #: In a batch, the ``ref_as`` name the item was given (``$name`` in the others), so a caller maps names to refs by name,
-    #: not by position: the batch writes dependencies first, and its ids need not follow the items' order.
     ref_as: str | None = None
     emitted: list[str] = []
-    #: The links the entity was written with, by link field: each target's ref, or the text of one still waiting.
     links: dict[str, list[str]] = {}
     candidates: list[Candidate] | None = None
     nearest: Nearest | None = None
@@ -140,24 +131,23 @@ class CreateResult(WriteResult):
 
 class ItemRefusal(Lean, BaseModel):
     """One batch item that was not written: the refusal a single ``create`` of it would have
-    returned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed."""
+    returned, without its ``details``. ``dependency_failed`` names the ``$name`` it needed.
+    """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("hint", "details", "ref_as")
 
     code: str
     message: str
     hint: str | None = None
-    #: In a batch, the ``ref_as`` name of the item that was refused.
     ref_as: str | None = None
-    #: What the single call's refusal carries (``current`` of a stale write, ``links`` of a blocked delete); an
-    #: ``update`` or ``delete`` batch fills it, a ``create`` batch leaves it out (ADR 0061).
     details: dict[str, object] | None = None
 
 
 class FeedbackResult(BaseModel):
     """Result of a ``feedback`` write — the persisted friction report (feedback-loop).
 
-    ``id`` names the record; feedback is not a kind, so it is no ref."""
+    ``id`` names the record; feedback is not a kind, so it is no ref.
+    """
 
     id: str
     kind: str
@@ -180,23 +170,16 @@ class AttachmentResult(Lean, BaseModel):
     """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("bytes", "text", "lines", "line_count", "projection")
-    # Bytes travel as base64 in JSON: an attachment is binary as often as it is text. Pydantic's "base64" is the
-    # URL-safe alphabet (`-`, `_`), so a plain decoder drops those characters and returns a shorter, broken file.
     model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
 
     ref: str
     name: str
     media_type: str | None = None
     size: int = 0
-    # ``bytes`` shadows the builtin in the class namespace once it carries a
-    # default, so annotate it through an alias to keep the type resolvable.
     bytes: _Bytes | None = None
-    #: With ``format="text"``: the lines read, which lines they are (``"A-B"``), and how many
-    #: the attachment has, so the next call asks for the line after ``B``.
     text: str | None = None
     lines: str | None = None
     line_count: int | None = None
-    #: With ``format="text"`` on a binary: the projection file the text was read from.
     projection: str | None = None
 
 
@@ -212,9 +195,6 @@ class Attach(BaseModel):
 
 
 class BodyFile(BaseModel):
-    # The body read from a local file (ADR 0058). No docstring on purpose: pydantic would send it
-    # in create's and update's schemas both, and create's description says it once.
-
     model_config = ConfigDict(extra="forbid")
 
     local_file: str
@@ -222,9 +202,6 @@ class BodyFile(BaseModel):
 
 
 class BodyEdit(BaseModel):
-    # Replace `old_string` with `new_string` in the body: it must occur once, or set `replace_all`.
-    # No docstring on purpose: update's description says it, and the schema would say it again.
-
     model_config = ConfigDict(extra="forbid")
 
     old_string: str
@@ -232,8 +209,6 @@ class BodyEdit(BaseModel):
     replace_all: bool = False
 
 
-#: Said by every refusal of a malformed ``sensitive``: a bad value never saw the schema (a2kay-ba8o.3).
-#: The levels are :data:`Sensitivity`; ``reason`` is shown to the owner when restricted asks.
 SENSITIVE_SHAPE = '`sensitive` is {"level": "private" or "restricted", "reason": "why"}; reason is required'
 
 
@@ -243,5 +218,4 @@ class Sensitive(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     level: Sensitivity
-    #: Why: logged, and shown to the user when restricted asks them to approve.
     reason: str

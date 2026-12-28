@@ -1,14 +1,3 @@
-"""A filter on ``find`` narrows the answer; it never empties it by accident.
-
-Two silent empties a cold agent hit on the real vault (2026-10-06 review):
-
-- a link field compared as text: ``where={"people": "person/105"}`` matched nothing, because
-  the store keeps the file's spelling (``[[person/105|Name]]``), while ``counts=[people]``
-  counted 28 calls for the same person;
-- the related tier ranked the whole vault, then dropped what the filters rule out: a narrow
-  filter (``type``, ``backlinks_of``, ``where``) left nothing of the top candidates.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -74,7 +63,6 @@ def test_a_link_field_filter_is_refused(c: Components, where: dict[str, object],
 
 
 def test_the_related_tier_searches_inside_the_filters(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Each leg keeps a small pool, so the inbox items fill it before the decision can enter.
     monkeypatch.setattr(fuzzy, "POOL", 2)
     for i in range(3):
         body = "Harbor sync options: harbor sync, harbor sync, harbor sync."

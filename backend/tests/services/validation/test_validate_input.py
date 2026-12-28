@@ -1,9 +1,3 @@
-"""``ValidationService.validate_input`` and the suggestion helper (write-values-fit-their-field).
-
-The router scenarios live in ``tests/routers/writes/test_write_values_fit.py``; these pin the
-check's own edges: what it judges, what it leaves to other checks, and what it says.
-"""
-
 from __future__ import annotations
 
 import pytest

@@ -1,5 +1,3 @@
-"""The graph leg of ``find``'s related tier: names in a question seed a walk over the graph."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -55,7 +53,7 @@ def test_a_possessive_first_name_seeds_the_walk_and_the_asked_kind_answers(c: Co
     assert len(answers) == 1
     assert answers[0].startswith("assessment/")
     assert run(c.entity_router.read(ref=answers[0])).title == "Reconciliation takes two days"
-    assert "project/2" not in _refs(leg.ranked)  # not tied to Lev
+    assert "project/2" not in _refs(leg.ranked)
 
 
 def test_a_question_that_names_no_entity_has_no_graph_leg(c: Components) -> None:

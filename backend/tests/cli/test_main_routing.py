@@ -1,11 +1,3 @@
-"""CLI routing: `main()` dispatches on the first non-flag token.
-
-a2kay's own subcommands — `serve` (FastMCP listener + co-resident loopback-TCP spoke,
-Phase 4-5) and the owner-bridge helper `status` (no a2kit, no DuckDB) — are
-handled natively; every other command falls through to the a2kit App path (CLI is
-Phase 6). These pin the `_subcommand` predicate that makes that split.
-"""
-
 from __future__ import annotations
 
 import inspect
@@ -34,27 +26,23 @@ def test_flags_are_skipped_to_find_the_subcommand() -> None:
 
 def test_non_native_commands_fall_through() -> None:
     assert _subcommand([]) is None
-    assert _subcommand(["entity", "read"]) == "entity"  # a real subcommand, just not native
+    assert _subcommand(["entity", "read"]) == "entity"
     assert _subcommand(["--help"]) is None
 
-
-# --- --help is how an agent discovers the CLI: every command answers it (a2kay-f971) ---
 
 _GLOBAL_OPTIONS = ("--vault", "--config", "--instance", "--json")
 _OWN_COMMANDS = ("init", "migrate", "serve", "bridge", "snippet", "status", "health", "models", "owner-login-item", "owner-update")
 _SHORTCUTS = ("sync", "doctor")
-_OWN_SUBCOMMANDS = ("admin reid",)  # run before the verb parser, under a router name
+_OWN_SUBCOMMANDS = ("admin reid",)
 _VERBS = [(router.slug, leaf) for router in ROUTER_TYPES for leaf, _ in cli_verbs(router)]
 
 
 def _described(text: str) -> bool:
-    """True when the help has prose between its usage block and its argument list."""
     blocks = text.split("\n\n")
     return len(blocks) > 2 and not blocks[1].startswith(("options:", "positional arguments:"))
 
 
 def _bare_arguments(text: str) -> list[str]:
-    """The options and positionals listed with no help text beside or under them."""
     bare: list[str] = []
     lines = text.splitlines()
     in_arguments = False
@@ -111,7 +99,6 @@ _ALIASES = sorted(shortcuts_of(cli_app()).items())
 
 
 def test_every_verb_an_agent_calls_over_mcp_is_a_cli_command() -> None:
-    """intro writes routes as MCP calls (`find(...)`); the CLI takes those names (a2kay-6x01.19)."""
     assert {name for name, _ in _ALIASES} >= {"find", "read", "create", "update", "delete", "intro", "attachment", "feedback"}
     assert dict(_ALIASES)["find"] == ("graph", "query")
     top = run_cli("--help").stdout

@@ -1,5 +1,3 @@
-"""Console-script entrypoint for `a2kay`."""
-
 from __future__ import annotations
 
 import argparse
@@ -20,21 +18,12 @@ if TYPE_CHECKING:
     from launchd_agent import Launchctl
 
 
-#: How long `a2kay status` waits for the server's MCP handshake. Unbounded, a server that accepts the
-#: connection and never answers (held at a startup stage, wedged) hung status, and a test run, forever.
 STATUS_PROBE_TIMEOUT_S = 10.0
 
-# The global flags that take a value, so `a2kay --vault X doctor` names `doctor`, not `X`.
 _VALUE_FLAGS = frozenset({"--vault", "--config", "--instance"})
 
 
 def _subcommand(argv: list[str]) -> str | None:
-    """The CLI subcommand — the first token that is neither a flag nor a flag's value.
-
-    ``serve`` / ``status`` / ``snippet`` are handled here natively (all but
-    ``serve`` open no store); every other command is a router verb, dispatched to the
-    native verb CLI (:func:`a2kay.cli.verbs.main`).
-    """
     skip = False
     for tok in argv:
         if skip:
@@ -47,7 +36,6 @@ def _subcommand(argv: list[str]) -> str | None:
 
 
 def _verb_after(argv: list[str], word: str) -> str | None:
-    """The first token after ``word`` that is not a flag (``admin`` -> its verb)."""
     rest: list[str] = argv[argv.index(word) + 1 :] if word in argv else []
     return next((tok for tok in rest if not tok.startswith("-")), None)
 
@@ -56,7 +44,6 @@ _Coverage = TypedDict("_Coverage", {"embedded": int, "pending": int, "percent": 
 
 
 def _search_coverage(host: str, port: int) -> str | None:
-    """The one-line embedding coverage from the server's ``/healthz`` (ADR 0073), or None when it says none yet."""
     import json  # noqa: PLC0415
     import urllib.request  # noqa: PLC0415
 
@@ -72,14 +59,6 @@ def _search_coverage(host: str, port: int) -> str | None:
 
 
 def _run_status(argv: list[str]) -> None:
-    """Report whether a shared a2kay server is reachable — the legible 'start a2kay first'.
-
-    Because a session attaches to the server directly, a down server surfaces to
-    Claude Code as an opaque ``-32000``. This is the human-facing diagnostic: it
-    probes the agent surface and either confirms the server (and version) or prints
-    the exact command to start one. A newer local checkout than the running server
-    is reported as a restart-needed skew (owner bridge §5).
-    """
     import argparse  # noqa: PLC0415
     import asyncio  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
@@ -97,7 +76,6 @@ def _run_status(argv: list[str]) -> None:
     args = parser.parse_args(own_args(argv, "status"))
     url = f"http://{args.host}:{args.port}/mcp/"
     layout = VaultLayout.resolve("default", args.vault)
-    # The vault's format first: a server that refused the vault is not up, and this says why (ADR 0051).
     recorded = read_format(layout.vault_root)
     print(f"a2kay: vault format {recorded if recorded is not None else 'not recorded'}, this a2kay reads {VAULT_FORMAT}")
     problem = format_problem(recorded)
@@ -112,7 +90,7 @@ def _run_status(argv: list[str]) -> None:
 
     try:
         advertised = asyncio.run(asyncio.wait_for(_probe(), STATUS_PROBE_TIMEOUT_S))
-    except Exception as exc:  # any connect/attach failure, or a server that accepts and never answers ⇒ no reachable server
+    except Exception as exc:
         print(
             f"a2kay: no server reachable at {url} ({type(exc).__name__}) — start one with:\n"
             f"    a2kay serve --transport http --port {args.port}",
@@ -141,16 +119,9 @@ def _run_status(argv: list[str]) -> None:
 
 
 def _run_owner_login_item(argv: list[str]) -> None:
-    """Install/remove/report the macOS LaunchAgent that keeps the owner app always-on.
-
-    GUI-free (no ``rumps``): it renders + loads a per-user LaunchAgent that launches the
-    menu-bar supervisor at login with ``KeepAlive``, so a reboot/logout no longer leaves
-    every session hitting ``-32000`` for a missing daemon. The login item runs the menu bar
-    under the interpreter a2kay is installed in, pinned to ``--vault``.
-    """
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay.owner.login_item import LoginItemError  # noqa: PLC0415 — only this verb pays for it
+    from a2kay.owner.login_item import LoginItemError  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay owner-login-item", description=OWN_COMMANDS["owner-login-item"])
     parser.add_argument(
@@ -203,20 +174,6 @@ def _owner_login_item_action(args: argparse.Namespace, agents_dir: Path, run: La
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Run the a2kay CLI, or a2kay's own FastMCP server for ``serve``.
-
-    Any ``a2kay serve`` is served by a2kay's FastMCP path — public listener +
-    co-resident loopback-TCP spoke. ``status`` / ``snippet`` are a2kay-native
-    owner-bridge helpers (no store). Every other command is a router verb,
-    dispatched to the native verb CLI (:func:`a2kay.cli.verbs.main`).
-
-    The verb CLI opens the sidecars eagerly; if another process on this vault already
-    holds the owner lock, a read verb runs beside it and any other verb is refused
-    (:class:`OwnerConflictError`) cleanly on stderr with a non-zero exit — never an
-    opaque ``-32000`` traceback. (stdout is the MCP protocol channel; diagnostics go to stderr.)
-
-    ``argv`` defaults to the process arguments; a test passes its own to run in-process.
-    """
     argv = sys.argv[1:] if argv is None else list(argv)
     subcommand = _subcommand(argv)
     if subcommand == "serve":
@@ -226,7 +183,6 @@ def main(argv: list[str] | None = None) -> None:
         run_init(argv)
         return
     if subcommand == "migrate":
-        # The one door to the migrations package; core imports it nowhere else (import-linter contract).
         from a2kay_migrations.cli import run as run_migrate  # noqa: PLC0415
 
         run_migrate(own_args(argv, "migrate"))
@@ -249,21 +205,19 @@ def main(argv: list[str] | None = None) -> None:
         native[subcommand](argv)
         return
     if subcommand == "sync":
-        # `a2kay sync` is `a2kay admin sync`: one sync now, through a running server if any.
         at = argv.index("sync")
         argv = [*argv[:at], "admin", "sync", *argv[at + 1 :]]
     if subcommand == "doctor":
-        # `a2kay doctor` is `a2kay graph doctor`: lint every file with the write rules.
         at = argv.index("doctor")
         argv = [*argv[:at], "graph", "doctor", *argv[at + 1 :]]
 
-    from a2kay.cli import fast  # noqa: PLC0415 — beside a running server this is all that loads
+    from a2kay.cli import fast  # noqa: PLC0415
 
     handled = fast.run(argv)
     if handled is not None:
         raise SystemExit(handled)
 
-    from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415 — deferred: build_components is heavy
+    from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415
 
     raise SystemExit(run_verb_cli(argv, own_commands=OWN_COMMANDS))
 

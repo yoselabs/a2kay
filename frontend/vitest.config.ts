@@ -11,7 +11,6 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
-      // the kit is shadcn CLI output: its own tests are shadcn's, and most of it is not used yet
       exclude: ["src/main.tsx", "src/gen/**", "src/shared/ui/*.tsx"],
       reporter: ["text"],
       thresholds: { statements: 93, branches: 82, functions: 92, lines: 94 },

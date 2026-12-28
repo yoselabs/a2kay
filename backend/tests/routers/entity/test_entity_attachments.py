@@ -1,15 +1,3 @@
-"""Tests for entity.attachment over first-class raw attachments (entity-attachments).
-
-The ``upload`` verb is removed (ADR 0033): a raw attachment now rides in on
-``entity.create(attach=...)``, and a file a converter reads gets its projection written
-beside it by the projection job (ADR 0054). These tests cover the attachment read path
-over that first-class attachment model, and the projection's life on its manifest entry.
-
-The inline ``file: bytes`` param these tests originally drove is gone
-(attachment-ingestion §1) — ``_drop`` writes the fixture bytes to a real file so
-the server-reads-a-path ingress is what is exercised.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -29,11 +17,6 @@ if TYPE_CHECKING:
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
-    """Write ``data`` to a real file named ``name`` and return its path.
-
-    Bytes now reach the vault only via a path the server reads itself, so fixtures
-    that used to be passed inline are staged on disk first.
-    """
     p = tmp_path / "_ingest" / name
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(data)
@@ -96,9 +79,6 @@ def test_attachment_without_one_errors(vault: Vault) -> None:
         run(router.attachment(ref="project/136"))
 
 
-# --- a projection's life on its manifest entry (ADR 0054) ------------------------------
-
-
 def _html_bytes() -> bytes:
     return b"<html><body><h1>Deck</h1><p>hello</p></body></html>"
 
@@ -109,7 +89,6 @@ def _status_of(router: EntityRouter, ref: str) -> str | None:
 
 
 def _deck(tmp_path: Path, router: EntityRouter) -> str:
-    """A doc holding ``deck.html``, its projection written; returns the attachment's sha256."""
     _project(router)
     run(
         router.create(

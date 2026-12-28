@@ -5,7 +5,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { type BoardKind, laneCountArgs, lanesOf } from "../lib/board";
 import { Lane } from "./lane";
 
-/** The board of one kind: its lanes in enum order, each total from one `counts` call. */
 function Lanes({
   board,
   today,
@@ -39,10 +38,6 @@ function Lanes({
   );
 }
 
-/**
- * The board: a switcher between the kinds that draw one (only when there is more than one) and the lanes of the chosen kind.
- * Read only: the lanes hold flat cards and the one control is the switcher.
- */
 export function BoardSection({
   boards,
   current,

@@ -494,23 +494,6 @@ export type FindPageWithheldKinds = {[key: string]: number} | null;
 
 export type FindPageWords = {[key: string]: number} | null;
 
-/**
- * A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.
- *
- * ``total`` counts the entities that match (with ``text``: the ``name`` and ``text`` rows).
- * ``related`` counts the ``related`` rows this page carries after them: similar entities
- * from a capped pool, never a population, so never part of ``total``. ``withheld`` counts
- * the private matches left out because the call did not opt in; restricted ones are never
- * counted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in
- * scope with entities that do not declare it, so none of theirs could match. ``filter``,
- * on a page that matched nothing (``total`` 0), says how each argument was read. ``semantic``,
- * on a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some
- * not yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.
- * ``rerank: warming`` says the related rows keep the fused order because serve is still loading the
- * rerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row
- * was checked against the floor. ``weak`` counts the related rows the reranker rated under it; each is kept
- * and marked ``weak: true`` (a2kay-ba8o.61).
- */
 export interface FindPage {
   counts?: Facets[] | null;
   did_you_mean?: NameGuess[] | null;
@@ -1026,10 +1009,6 @@ export interface SearchHit {
   type?: string;
 }
 
-/**
- * One hit per entity, best first. ``total`` counts the name and text matches,
- * however many ``limit`` kept; the related tail is never counted.
- */
 export interface SearchPage {
   items?: SearchHit[];
   next_cursor?: string | null;

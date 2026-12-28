@@ -1,20 +1,3 @@
-"""The `long` corpus: the same entities and judgments, with bodies as long as real notes.
-
-The `short` corpus (the default, the recorded baseline) has passages of a median 42 tokens;
-a real vault's chunks are ~275 tokens (600-1100 characters, part Cyrillic, with tables and
-lists). The eval could not see what a reranker's `max_tokens` or passage count costs, and its
-latencies were not a real `find`'s (a2kay-6x01.42).
-
-`lengthen(corpus, seed)` rewrites each entity's body in place: the original text stays whole,
-as one block, among seeded paragraphs, bullet lists and tables of neutral text
-(`longform_text.yml`) that no query asks about. Where the original block sits is drawn per
-entity (start, middle or end of the body), so the answer is not always in the first chunk.
-Frontmatter, ids and judgments are untouched, so the 108 queries keep their intent.
-
-`random.Random` per entity, seeded from (seed, key): same seed, byte-identical tree, and an
-entity's text does not move when another is added.
-"""
-
 from __future__ import annotations
 
 import random
@@ -28,14 +11,11 @@ if TYPE_CHECKING:
     from evals.retrieval.corpus import Corpus, Entity
 
 _TEXT = Path(__file__).with_name("longform_text.yml")
-_CYRILLIC = re.compile("[Ѐ-ӿ]")
-#: Body length targets, in characters. A chunk window is 1100, so ~2 to 5 chunks per long entity.
+_CYRILLIC = re.compile(r"[Ѐ-ӿ]")
 _LONG = (2400, 6000)
 _SHORT = (200, 600)
-#: Share of entities left note-sized (a quick capture); people and orgs are mostly short.
 _SHORT_SHARE = {"person": 0.7, "org": 0.7}
 _DEFAULT_SHORT_SHARE = 0.1
-#: Odds that padding is in the entity's own language (else the other one: a mixed-language note).
 _OWN_LANGUAGE = 0.8
 
 
@@ -63,9 +43,8 @@ TEXT = _load()
 
 
 def lengthen(corpus: Corpus, seed: int) -> None:
-    """Pad every entity's body to a real note's length, in place."""
     for entity in corpus.entities.values():
-        rng = random.Random(f"{seed}:{entity.key}")  # noqa: S311 — seeded fixture text, not a secret
+        rng = random.Random(f"{seed}:{entity.key}")  # noqa: S311
         entity.body = _lengthen(entity, rng)
 
 
@@ -87,7 +66,6 @@ def _lengthen(entity: Entity, rng: random.Random) -> str:
 
 
 def _split_heading(body: str) -> tuple[str, str]:
-    """A leading ``# Title`` line kept apart, so the padding never comes before the title."""
     if body.startswith("# "):
         first, _, rest = body.partition("\n")
         return first + "\n\n", rest

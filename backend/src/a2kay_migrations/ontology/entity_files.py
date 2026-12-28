@@ -1,5 +1,3 @@
-"""The entity files: a retired kind's type and links rewritten as text, only on the lines a step names."""
-
 from __future__ import annotations
 
 import re
@@ -24,7 +22,6 @@ _OLD_BARE_REF = re.compile(r"(?<![\w/\[-])(register_item|register)/(?=[\w-])")
 
 
 def active_field_renames(layout: VaultLayout) -> dict[str, tuple[str, str]]:
-    """The field renames that entities follow: a kind's ontology file declares the new name, so its entities still hold the old one."""
     active: dict[str, tuple[str, str]] = {}
     for kind, old, new, _prefix in FIELD_RENAMES:
         path = layout.ontology_dir / f"{kind}.yml"
@@ -33,11 +30,7 @@ def active_field_renames(layout: VaultLayout) -> dict[str, tuple[str, str]]:
     return active
 
 
-# --- the entity files ------------------------------------------------------------------
-
-
 def entity_files(vault_root: Path) -> list[Path]:
-    """Every markdown file outside a dot-folder (``.a2kay``, ``.git``): what a note or an entity can be."""
     return sorted(p for p in vault_root.rglob("*.md") if not any(part.startswith(".") for part in p.relative_to(vault_root).parts))
 
 
@@ -79,7 +72,6 @@ _DECIDED_BY = re.compile(r"^decided_by:[ \t]*(?P<value>[^\n]*?)[ \t]*$", re.MULT
 
 
 def _note_decider(path: Path, front: str, tally: Tally) -> None:
-    """Sort a decision by who made it: the owner (to be linked), or no one yet (to be reviewed)."""
     found = _DECIDED_BY.search(front)
     value = str(found.group("value")).strip("'\"[] ").lower() if found else ""
     if value == "owner":
@@ -97,7 +89,6 @@ def _new_ref(match: re.Match[str]) -> str:
 
 
 def move_register_folders(vault_root: Path, tally: Tally) -> None:
-    """Rename each ``registers/<slug>`` folder that holds a list to ``lists/<slug>``, with everything in it."""
     for readme in sorted(vault_root.rglob("README.md")):
         rel = readme.relative_to(vault_root).parts
         if any(part.startswith(".") for part in rel) or len(rel) < 3 or rel[-3] not in OLD_FOLDERS:

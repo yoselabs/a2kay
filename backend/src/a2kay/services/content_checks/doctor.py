@@ -1,5 +1,3 @@
-"""The doctor's cross-entity pass: twins, shadowed names, near duplicates, sources given up."""
-
 from __future__ import annotations
 
 import hashlib
@@ -30,11 +28,9 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import CheckName, EntityType, NoveltySpec
 
-#: A body shorter than this is a template or a stub; two of them agreeing says nothing.
 MIN_DUPLICATE_BODY = 200
 
 
-#: Two titles whose word sets overlap this much (Jaccard) say one thing (ADR 0055).
 NEAR_DUPLICATE = 0.6
 
 
@@ -48,8 +44,6 @@ class ContentFinding:
 
 
 def body_digest(body: str) -> str | None:
-    """A digest of a non-trivial body, whitespace-insensitive; ``None`` for a short one, or for
-    one that says nothing beyond its headings (a stub: the title and nothing under it)."""
     prose = [line for line in body.splitlines() if line.strip() and not ATX_HEADING_RE.match(line)]
     collapsed = " ".join(body.split())
     if not prose:
@@ -59,15 +53,7 @@ def body_digest(body: str) -> str | None:
     return hashlib.sha256(collapsed.encode()).hexdigest()
 
 
-# --- the doctor's cross-entity pass ------------------------------------------------------
-
-
 def duplicate_groups(entities: Sequence[Entity]) -> list[tuple[str, list[Entity]]]:
-    """Groups of one kind that look like one entity: ``("same title" | "same body", members)``.
-
-    Same title counts under one parent only (two calls titled alike under different
-    projects are two calls); the same non-trivial body counts anywhere in the kind.
-    """
     by_title: dict[tuple[str, str, str], list[Entity]] = {}
     by_body: dict[tuple[str, str], list[Entity]] = {}
     for entity in entities:
@@ -86,25 +72,14 @@ def duplicate_groups(entities: Sequence[Entity]) -> list[tuple[str, list[Entity]
 
 
 def given_keys(entity: Entity, schema: EntityType | None) -> dict[str, str]:
-    """``folded key -> the name as written`` for each alias and handle: the names an author gives,
-    which ADR 0050 makes unique in their scope. A title is a description, not a given name."""
     names = [*aliases_of(entity), *([label] if (label := handle_label(entity, schema)) else [])]
     return {resolution_key(n).casefold(): n for n in names}
 
 
 def name_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
-    """The two ways a given name stops meaning one thing from where it is written (ADR 0050).
-
-    A name sits in the scope of its entity's parent. ``duplicate_alias``: an entity's alias or handle
-    is a name another entity under the same parent answers to (its title, alias or handle), so a link
-    by that name from inside the scope is ambiguous. ``shadowed_name``: an alias or handle that an
-    entity in a scope around it also answers to; from inside the scope the name means the inner one,
-    which is advice. Titles alone are never compared: nobody writes a sixty-character title as a link.
-    """
     scope_of = {short_ref(e): (e.parent.anchor if e.parent is not None else "") for e in entities}
 
     def around(scope: str) -> list[str]:
-        """The scopes outside ``scope``, nearest first, ending at the vault root; none for the root itself."""
         out: list[str] = []
         while scope:
             scope = scope_of.get(scope, "")
@@ -145,19 +120,15 @@ def name_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType])
     return out
 
 
-#: A date a title opens with (``2026-10-14: ``): a filing habit that every title of a session shares, not a likeness.
 _LEADING_DATE = re.compile(r"^\s*\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2})?\s*[:\-\u2013\u2014]?\s*")
 
 
 def title_overlap(first: str | None, second: str | None) -> float:
-    """How much two titles say the same words: the Jaccard overlap of their word sets, 0 to 1. A date a title
-    opens with is left out of both (a2kay-ba8o.15): ``2026-10-14: pump failed`` and ``2026-10-21: lamp flickered`` share nothing."""
     a, b = words(_LEADING_DATE.sub("", first or "")), words(_LEADING_DATE.sub("", second or ""))
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
 def near_duplicate_reason(other: str, novelty: NoveltySpec) -> str:
-    """What a ``near_duplicate`` says to do, at write and in the doctor: one speaker's one point is one entity."""
     seen = f" and set {novelty.seen}" if novelty.seen else ""
     return (
         f"{other} has the same {novelty.speaker} and nearly this title; if it is the same point, update that one "
@@ -166,9 +137,6 @@ def near_duplicate_reason(other: str, novelty: NoveltySpec) -> str:
 
 
 def near_duplicates(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
-    """``near_duplicate`` pairs of each kind that declares ``novelty`` (ADR 0055): one speaker, titles that
-    overlap at least :data:`NEAR_DUPLICATE`, and no link from either to the other (a ``restates`` or a
-    ``superseded_by`` says the two are known to be two). The list a later take-up job reads."""
     out: list[ContentFinding] = []
     by_speaker: dict[tuple[str, str], list[Entity]] = {}
     for entity in entities:
@@ -191,7 +159,6 @@ def near_duplicates(entities: Sequence[Entity], schemas: Mapping[str, EntityType
 
 
 def _named_records(reason: str, kinds: Collection[str]) -> list[str]:
-    """The ``type/id`` records ``reason`` names (a ``[[…]]`` or a bare ref of a registered kind), in order, once each."""
     found = [m[1].strip() for m in ANCHOR.finditer(reason) if "/" in m[1]]
     if kinds:
         bare = re.compile(r"(?<![\w/\[])(" + "|".join(re.escape(k) for k in sorted(kinds, key=len, reverse=True)) + r")/([\w][\w.:-]*[\w])")
@@ -200,9 +167,6 @@ def _named_records(reason: str, kinds: Collection[str]) -> list[str]:
 
 
 def sources_lost(entities: Sequence[Entity], kinds: Collection[str] = ()) -> list[ContentFinding]:
-    """``source_lost``: an entity saying why it cites no source (ADR 0062), one finding each, so the
-    doctor's count is the list the owner works down. A reason that names candidate records is not lost,
-    it is a source to pick: ``source_unpicked``, listed apart (a2kay-6x01.30)."""
     out: list[ContentFinding] = []
     for entity in entities:
         why = entity.fields.get("source_lost")
@@ -220,14 +184,11 @@ def sources_lost(entities: Sequence[Entity], kinds: Collection[str] = ()) -> lis
 
 
 def _linked(first: Entity, second: Entity) -> bool:
-    """Whether either entity's fields link the other."""
     a, b = short_ref(first), short_ref(second)
     return any(b in link_anchors(v) for v in first.fields.values()) or any(a in link_anchors(v) for v in second.fields.values())
 
 
 def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
-    """The doctor's cross-entity findings over ``entities``, in a stable order. The one-entity rules
-    are :func:`entity_findings`, which the doctor runs through ``validate_entity``."""
     out = name_findings(entities, schemas)
     for how, members in duplicate_groups(entities):
         refs = ", ".join(sorted(short_ref(e) for e in members))

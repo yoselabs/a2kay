@@ -1,5 +1,3 @@
-"""``validate_type_definition``: the meta-schema's violations plus the rules a JSON Schema cannot say."""
-
 from __future__ import annotations
 
 import re
@@ -26,20 +24,10 @@ _META_VALIDATOR = Draft202012Validator(META_SCHEMA)
 
 
 def _error_path(err: ValidationError) -> list[str]:
-    """A json path as strings — the sort key and the label read the same thing.
-
-    `list(err.path)` mixes property names with array indices, so ordering two errors
-    could compare an `int` against a `str` and raise. Stringifying first cannot.
-    """
     return [str(p) for p in cast("Sequence[object]", err.path)]
 
 
 def validate_type_definition(raw: dict[str, object]) -> list[str]:
-    """Return meta-schema violation reasons for a type-definition dict (empty = valid).
-
-    Each reason is a terse ``<json-path>:<message>`` string naming the offending
-    location (e.g. the field with a bad ``type``), suitable for a validation finding.
-    """
     reasons: list[str] = []
     for err in sorted(_META_VALIDATOR.iter_errors(raw), key=_error_path):
         loc = ".".join(_error_path(err)) or "<root>"
@@ -62,23 +50,19 @@ def validate_type_definition(raw: dict[str, object]) -> list[str]:
     return reasons
 
 
-#: Most routes a kind declares: they ride in every `intro(kinds=[…])` of it.
 ROUTES_MAX = 3
 
 
 def _route_reasons(raw: dict[str, object]) -> list[str]:
-    """A kind declares at most :data:`ROUTES_MAX` routes."""
     routes = raw.get("routes")
     count = len(cast("list[object]", routes)) if isinstance(routes, list) else 0
     return [f"routes:{count} routes — a kind declares at most {ROUTES_MAX}"] if count > ROUTES_MAX else []
 
 
-#: Most fields a kind's `summary` may name: a row stays one short string.
 SUMMARY_MAX = 4
 
 
 def _summary_reasons(raw: dict[str, object]) -> list[str]:
-    """Each ``summary`` entry names a top-level scalar or single-link field; at most four."""
     summary = raw.get("summary")
     if not isinstance(summary, list):
         return []
@@ -99,7 +83,6 @@ def _summary_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _time_reasons(raw: dict[str, object]) -> list[str]:
-    """Each ``time:`` entry names a ``datetime`` field the kind declares."""
     time = raw.get("time")
     named: list[object] = [time] if isinstance(time, str) else cast("list[object]", time) if isinstance(time, list) else []
     types: dict[object, object] = {f.get("name"): f.get("type") for f in declared_fields(raw)}
@@ -113,7 +96,6 @@ def _time_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _unique_reasons(raw: dict[str, object]) -> list[str]:
-    """A unique field is a field of the kind."""
     unique = raw.get("unique")
     if not isinstance(unique, list):
         return []
@@ -123,7 +105,6 @@ def _unique_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _exactly_one_reasons(raw: dict[str, object]) -> list[str]:
-    """An ``exactly_one`` rule names only fields the kind declares."""
     rules = raw.get("exactly_one")
     if not isinstance(rules, list):
         return []
@@ -137,7 +118,6 @@ def _exactly_one_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _field_set_rule_reasons(raw: dict[str, object], key: str) -> list[str]:
-    """An ``any_of`` or ``at_most_one`` rule names only fields the kind declares."""
     rules = raw.get(key)
     if not isinstance(rules, list):
         return []
@@ -151,7 +131,6 @@ def _field_set_rule_reasons(raw: dict[str, object], key: str) -> list[str]:
 
 
 def _anchors_reasons(raw: dict[str, object]) -> list[str]:
-    """The ``anchors`` list names only fields the kind declares."""
     listed = raw.get("anchors")
     if not isinstance(listed, list):
         return []
@@ -160,7 +139,6 @@ def _anchors_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _condition_reasons(raw: dict[str, object]) -> list[str]:
-    """A condition reads and requires only fields the kind declares."""
     conditions = raw.get("conditions")
     if not isinstance(conditions, list):
         return []
@@ -189,7 +167,6 @@ def _condition_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _field_reasons(fields: object, path: str) -> list[str]:
-    """Each field's type is in the grammar, and its default is a value it accepts."""
     if not isinstance(fields, list):
         return []
     reasons: list[str] = []
@@ -220,7 +197,6 @@ def _field_reasons(fields: object, path: str) -> list[str]:
 
 
 def _class_reasons(classes: object, values: list[object], path: str) -> list[str]:
-    """Each class lists values of the field's enum, and no value is in two classes."""
     if not isinstance(classes, dict):
         return []
     if not values:
@@ -240,7 +216,6 @@ def _class_reasons(classes: object, values: list[object], path: str) -> list[str
 
 
 def _key_reasons(raw: dict[str, object]) -> list[str]:
-    """An inline kind's ``key`` names one of its own fields."""
     key = raw.get("key")
     if raw.get("storage") != "inline" or not isinstance(key, str):
         return []
@@ -251,12 +226,6 @@ def _key_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _id_reasons(raw: dict[str, object]) -> list[str]:
-    """The interlocks between a kind's ``id`` and its file pattern (ADR 0050).
-
-    ``{n}`` is no placeholder (a number under a parent is a ``handle``, and a file's id is
-    ``{id}``). A ``number``, ``date`` or ``instant`` id is written in the name through
-    ``{id}``; a ``slug`` through ``{slug}`` or ``{id}``.
-    """
     pattern = raw.get("file_pattern")
     if not isinstance(pattern, str):
         return []
@@ -279,7 +248,6 @@ def _id_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _handle_reasons(raw: dict[str, object]) -> list[str]:
-    """A handle needs a parent to number under and a ``{n}`` slot to show the number in."""
     handle = raw.get("handle")
     if not isinstance(handle, dict):
         return []
@@ -294,25 +262,13 @@ def _handle_reasons(raw: dict[str, object]) -> list[str]:
     return reasons
 
 
-#: Frontmatter field names an entity type may not declare. ``body`` is the entity's one
-#: unstructured-content field, and ``EntityType.body`` already holds a POLICY for it
-#: (optional | expected | none | derived). A frontmatter field of the same name would give
-#: one entity two bodies, with nothing deciding which one a reader gets.
 RESERVED_FIELD_NAMES: frozenset[str] = frozenset({"body"})
 
 
-#: The virtual field every kind answers to in a query: its domain time, or ``created``
-#: (02-time-and-order §5.1). A declared ``when`` would shadow it for one kind only.
 VIRTUAL_TIME_FIELD = "when"
 
 
 def _reserved_field_reasons(raw: dict[str, object]) -> list[str]:
-    """Reasons for any declared field whose name a2kay reserves.
-
-    Expressed here rather than in the JSON meta-schema because the reservation is about
-    what the WORD means to a2kay, not about the shape of the document — JSON Schema would
-    state it as a `not`/`propertyNames` clause whose error message says nothing useful.
-    """
     fields = raw.get("fields")
     if not isinstance(fields, list):
         return []
@@ -326,7 +282,6 @@ def _reserved_field_reasons(raw: dict[str, object]) -> list[str]:
             reasons.append(f"fields.{i}.name:'{name}' is reserved — `when` is every kind's domain time; list your field under `time:`")
         elif name == "unmatched_speakers":
             reasons.append(f"fields.{i}.name:'{name}' is reserved — computed from speaker labels without a person, never authored")
-        # An inline item's `id` is the item's own; an entity's is the server's (D2).
         elif isinstance(name, str) and name in SERVER_OWNED and not inline:
             reasons.append(f"fields.{i}.name:'{name}' is written by the server, never as a field — a kind cannot declare it")
     return reasons

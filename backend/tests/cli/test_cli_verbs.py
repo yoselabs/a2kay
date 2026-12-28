@@ -1,18 +1,3 @@
-"""Native argparse verb CLI (sunset-a2kit-dependency Phase 6b.2).
-
-`a2kay.cli.verbs.main(argv)->int` replaces `a2kit.run(app)`: a two-level
-`a2kay <slug> <leaf> [--flags]` CLI over `build_components()`, no a2kit. These pin
-the observable contract:
-
-  * a real verb round-trips (create → read) and renders its result to stdout;
-  * flags honor the pydantic `Field(alias=)` — `--type`/`--id`, the deliberate
-    divergence from a2kit's `--type-`/`--id-` (the a2kit-style flags are rejected);
-  * a typed error maps to its `kind` exit code (input→2), prose on stderr;
-  * argparse usage errors (unknown slug/leaf, missing required) exit 2;
-  * the flag machinery itself (`bool`→paired flag, containers→one JSON flag) is the
-    shelf's `verb-cli`, tested there.
-"""
-
 from __future__ import annotations
 
 import json
@@ -41,34 +26,31 @@ def test_create_then_read_roundtrips(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert rc == 0
     out = capsys.readouterr().out
     assert "Hello" in out
-    json.loads(out)  # a single compact-JSON object
+    json.loads(out)
 
 
 def test_a_finished_command_lets_go_of_the_vault(tmp_path: Path) -> None:
-    # a2kay-zki9: run in a process that outlives it, a command left its stores and its
-    # owner lock open. Every outcome closes them: success, a typed error, a usage error.
     import process_lock  # noqa: PLC0415
 
     assert main([*_base(tmp_path), "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello", "--body", "Notes."]) == 0
     assert main([*_base(tmp_path), "entity", "read", "--ref", "project/ghost"]) == 2
     assert main([*_base(tmp_path), "entity", "nope"]) == 2
-    # Only this test's vault: other tests in the same worker may hold their own locks.
     assert not [held for held in process_lock.held() if tmp_path in held.parents]
 
 
 def test_not_found_exits_input_code_with_stderr(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     rc = main([*_base(tmp_path), "entity", "read", "--ref", "project/ghost"])
-    assert rc == 2  # NotFoundError.kind == "input" → exit 2
+    assert rc == 2
     captured = capsys.readouterr()
-    assert captured.err  # prose on stderr
-    assert not captured.out  # nothing on stdout for the error path
+    assert captured.err
+    assert not captured.out
 
 
 @pytest.mark.parametrize(
     "flags",
     [
-        ["--type", "project", "--rows", "compact"],  # a bare word where the flag is JSON-typed
-        ["--type", '["project"]', "--rows", "compact"],  # JSON still parses as before
+        ["--type", "project", "--rows", "compact"],
+        ["--type", '["project"]', "--rows", "compact"],
     ],
 )
 def test_a_json_flag_takes_a_plain_word(tmp_path: Path, capsys: pytest.CaptureFixture[str], flags: list[str]) -> None:

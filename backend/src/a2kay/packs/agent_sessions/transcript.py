@@ -1,11 +1,3 @@
-"""Read one Claude Code transcript (``<sid>.jsonl``) into the turns a person would call the conversation.
-
-What counts: the owner's typed text, the agent's text, and one line per tool call. What does not: tool results, thinking,
-images, hook attachments, the harness's own meta messages, and everything a subagent said inline (``isSidechain``). All of it
-stays in the archive. Each turn carries the byte offset of its line in the transcript, so a reader can go from the
-projection back to the exact line in the archived file.
-"""
-
 from __future__ import annotations
 
 import json
@@ -15,8 +7,6 @@ from typing import TYPE_CHECKING, Literal, cast
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: Entry points where a person started the session (a Claude ``entrypoint``, or a Codex ``originator``). ``sdk-py``, ``sdk-cli``
-#: and Codex's ``codex_exec`` are programs driving the agent.
 HUMAN_ENTRYPOINTS = frozenset({"cli", "claude-desktop", "vscode", "jetbrains", "Codex Desktop", "codex_cli_rs", "codex_vscode"})
 
 _PEEK_LINES = 300
@@ -29,10 +19,10 @@ Role = Literal["owner", "agent", "tool"]
 
 @dataclass(frozen=True)
 class Turn:
-    offset: int  # byte offset of this turn's line in the transcript file
+    offset: int
     role: Role
     text: str
-    at: str | None  # the line's ISO timestamp
+    at: str | None
 
 
 @dataclass(frozen=True)
@@ -47,12 +37,10 @@ class Transcript:
 
     @property
     def human_started(self) -> bool:
-        """A person started it (an entry point that is not a program) and typed at least one turn."""
         return self.entrypoint in HUMAN_ENTRYPOINTS and self.first_human_at is not None
 
 
 def peek_entrypoint(path: Path) -> str | None:
-    """The entry point named in the first lines that name one; reads a few lines, never the file."""
     with path.open("rb") as fh:
         for _, line in zip(range(_PEEK_LINES), fh, strict=False):
             entry = json_line(line)
@@ -62,7 +50,6 @@ def peek_entrypoint(path: Path) -> str | None:
 
 
 def read_transcript(path: Path) -> Transcript:
-    """Parse the whole file. A line that is not JSON is skipped: a transcript being written may end mid-line."""
     sid, entrypoint, cwd, branch, first_human, last_at = path.stem, None, None, None, None, None
     turns: list[Turn] = []
     offset = 0

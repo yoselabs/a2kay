@@ -1,10 +1,3 @@
-"""verify-agent-sessions: weekly, downloads a random sample of the archive and checks it reads back whole.
-
-A snapshot that does not (rotted bytes, a short upload, a file the manifest lists but the tar lacks, bytes that differ from
-a source that never changed) fails the run, and a failed job opens the owner's failure ask: the archive is the only copy of
-sessions the machine may already have cleaned up, so this is not a log line. Shares the archive job's config.
-"""
-
 from __future__ import annotations
 
 import random
@@ -32,11 +25,11 @@ __a2kay_config__ = ArchiveConfig
 __a2kay_config_job__ = "archive-agent-sessions"
 
 
-def run(ctx: PackCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG001 - scheduled only; no triggers, so `args` is always empty
-    config = cast("ArchiveConfig", ctx.config)  # the job declared `__a2kay_config__ = ArchiveConfig`
+def run(ctx: PackCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG001
+    config = cast("ArchiveConfig", ctx.config)
     if config.store is None:
         return {"skipped": "no store configured"}
-    found, _unavailable = discover_all(config)  # a source that is down only skips the byte comparison with it; the archive job fails
+    found, _unavailable = discover_all(config)
     sessions = {s.key: s for s in found}
     config.state_dir.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="verify-", dir=config.state_dir))

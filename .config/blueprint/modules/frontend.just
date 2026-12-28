@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=c4a058bd9a1e03cb: never edit
+# rendered by `blueprint gate render` sha256=4038af6275df9d7a: never edit
 # Rendered by `blueprint gate render` -- never edit. The body of the `frontend` module: `frontend/mod.just` imports it and holds the
 # repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).
 # The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,
@@ -18,10 +18,10 @@ install:
         name=$1
         root="$PWD"
         lock="$root/.node-install.lock"
-        stamp=node_modules/.blueprint-install
+        node_stamp=node_modules/.blueprint-install
         key() { { cat pnpm-lock.yaml package.json 2>/dev/null || true; } | cksum; }
-        complete() { [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$(key)" ]; }
-        if complete; then exit 0; fi
+        up_to_date() { [ -f "$node_stamp" ] && [ "$(cat "$node_stamp")" = "$(key)" ]; }
+        if up_to_date; then exit 0; fi
         limit="${BLUEPRINT_INSTALL_WAIT:-600}"
         waited=0
         until mkdir "$lock" 2>/dev/null; do
@@ -47,23 +47,23 @@ install:
         done
         trap 'rm -rf "$lock"' EXIT
         echo "$$" > "$lock/pid"
-        if complete; then exit 0; fi
-        rm -f "$stamp"
+        if up_to_date; then exit 0; fi
+        rm -f "$node_stamp"
         want="$(key)"
         pnpm install --frozen-lockfile || exit $?
-        mkdir -p node_modules && echo "$want" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"
+        mkdir -p node_modules && echo "$want" > "$node_stamp.tmp" && mv "$node_stamp.tmp" "$node_stamp"
     )
     node_install install
 
-# Biome over the folder (format and lint), warnings failing too.
+# Biome over the folder, the floor's rules and versions, the comment ban; findings frozen per rule and file only shrink.
 [group('gate')]
 lint: install
-    pnpm exec biome ci --error-on-warnings .
+    uv run --project ../backend python -I -m blueprint gate folder-lint --repo ..
 
-# tsc over the folder, nothing emitted.
+# tsc over the folder, nothing emitted; findings frozen per code and file only shrink.
 [group('gate')]
 types: install
-    pnpm exec tsc --noEmit
+    uv run --project ../backend python -I -m blueprint gate folder-types --repo ..
 
 # knip: no unused or unlisted dependency, no unused export.
 [group('gate')]

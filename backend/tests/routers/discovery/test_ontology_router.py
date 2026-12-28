@@ -60,14 +60,12 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
             "leaf",
             id="declared_shape",
         ),
-        # Writing advice lives on the kind and reaches an agent through describe.
         pytest.param(
             {**_project_schema_dict(), "guidance": "Body sections: What, Why."},
             "guidance",
             "Body sections: What, Why.",
             id="the_kinds_guidance",
         ),
-        # A kind that may sit at the root says where (ontology-v2 D9).
         pytest.param(
             {
                 "name": "diary",
@@ -105,11 +103,9 @@ def test_describe_surfaces_a_declared_attribute(tmp_path: Path, definition: dict
 
 
 def test_describe_is_schema_derived_only(tmp_path: Path) -> None:
-    """Spec: describe MUST be the schema; no separate description field exists."""
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
     described = asyncio.run(router.describe(type_="project"))
-    # describe IS the schema — the model has no free-text kind-level description field.
     assert not hasattr(described, "description")
 
 
@@ -149,7 +145,6 @@ def test_describe_surfaces_type_scoped_constitution(tmp_path: Path) -> None:
 def test_describe_omits_non_matching_constitution(tmp_path: Path) -> None:
     router, _s, _v = _build_with_vault(tmp_path)
     _write_constitution(tmp_path, "## global\n\nEarn structure.\n\n## statements\n\n- statement rule.\n")
-    # `note` declares no `statements` field.
     asyncio.run(
         router.register(
             definition={
@@ -162,7 +157,7 @@ def test_describe_omits_non_matching_constitution(tmp_path: Path) -> None:
         )
     )
     described = asyncio.run(router.describe(type_="note"))
-    assert "Earn structure." in (described.constitution or "")  # global always surfaces
+    assert "Earn structure." in (described.constitution or "")
     assert "statement rule." not in (described.constitution or "")
 
 
@@ -176,7 +171,6 @@ def test_describe_absent_constitution_is_none(tmp_path: Path) -> None:
 def test_register_syncs_with_validation_service(tmp_path: Path) -> None:
     router, _store, validation = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    # validate against the kind we just registered
     result = validation.validate_entity(Entity(type="project", id="1", fields={"code": "p1"}, body=""))
     assert result.is_ok or result.severity == "warn"
     assert validation.schema_for("project") is not None
@@ -188,7 +182,6 @@ def test_list_types_returns_registered(tmp_path: Path) -> None:
     listed = asyncio.run(router.list_types())
     assert len(listed) == 1
     assert listed[0].name == "project"
-    # The shape says whether entities of the kind can hold others, which the owner's web UI needs to offer a tree (ADR 0078).
     assert listed[0].shape == "container"
 
 
@@ -228,14 +221,12 @@ def test_register_collision_raises(tmp_path: Path, first: dict, clash: dict) -> 
 
 
 def test_register_without_when_to_use_rejected(tmp_path: Path) -> None:
-    """ontology-engine (lean-ontology): a type missing `when_to_use` fails register."""
     from a2kay.core.typed_errors import A2KayError  # noqa: PLC0415
 
     router, store, _v = _build(tmp_path)
     with pytest.raises(A2KayError) as exc:
         asyncio.run(router.register(definition={"name": "bad", "file_pattern": "Bad/{slug}.md", "id": {"type": "slug"}, "shape": "leaf"}))
     assert "when_to_use" in str(exc.value)
-    # No config file was written.
     assert "bad" not in store.names()
 
 
@@ -266,7 +257,6 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
 
 
 def test_the_admission_ladder_is_taught_where_a_kind_is_added_not_in_every_agents_first_screen() -> None:
-    """Adding a kind is the owner's act at a terminal (ADR 0068): its help carries the ladder and the three gates."""
     doc = inspect.getdoc(OntologyRouter.register) or ""
     for taught in (
         "admission ladder",
@@ -278,11 +268,7 @@ def test_the_admission_ladder_is_taught_where_a_kind_is_added_not_in_every_agent
     assert "admission ladder" in (inspect.getdoc(OntologyRouter.update) or "")
 
 
-# --- ontology_ui: the whole ontology as the web UI needs it (ADR 0082) ---------------------------------------------------
-
-
 def _ui(tmp_path: Path) -> dict[str, dict]:
-    """The kernel kinds as the UI model gives them, by name."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     model = run(c.ontology_router.ui()).model_dump(mode="json", exclude_none=True)
     return {k["name"]: k for k in model["kinds"]}
@@ -317,7 +303,8 @@ def test_a_kind_carries_its_time_summary_shape_and_status_classes(tmp_path: Path
 def test_a_container_names_the_kinds_it_may_hold(tmp_path: Path) -> None:
     kinds = _ui(tmp_path)
     assert "task" in kinds["project"]["children"]
-    assert kinds["task"]["parents"] and "project" in kinds["task"]["parents"]
+    assert kinds["task"]["parents"]
+    assert "project" in kinds["task"]["parents"]
 
 
 def test_the_ui_model_is_a_read_on_the_api_and_never_on_mcp(tmp_path: Path) -> None:

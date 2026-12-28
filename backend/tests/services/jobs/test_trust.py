@@ -1,6 +1,3 @@
-"""Vault trust — a2kay's policy over dir-trust: only job files count, and an unusable trust
-file is trust_required. The mechanism's own tests live in the shelf."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

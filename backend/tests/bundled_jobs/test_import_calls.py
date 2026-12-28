@@ -1,10 +1,3 @@
-"""The bundled import-calls job: reading a recorder transcript, and filing one file through a ctx.
-
-The scenarios in `tests/usecases/jobs/import_recorded_calls.feature` run the job over the real routers;
-here are the reader's edges (front matter spellings, calendar choice) and the single-file entry a
-watcher will call. All text is fictional: Robin Vale, Sam, Acme, Contoso.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -35,8 +28,6 @@ def recording(*, status: str = "ok", recorded_at: str = "'2026-10-06T10:00:00Z'"
 
 
 class _Graph:
-    """``find`` over the held conversations' attachment hashes, a page of two rows at a time; no person, no owner."""
-
     def __init__(self, indexed: dict[str, list[str]]) -> None:
         self.indexed = indexed
         self.queries: list[dict[str, object]] = []
@@ -122,11 +113,8 @@ def test_a_file_that_is_not_a_v2_recording_is_unreadable_and_says_why(text: str,
     [
         ([], None),
         ([("Acme sync", -60, 600)], "Acme sync"),
-        # The recording is 0..1800: the second meeting covers more of it.
         ([("Acme sync", -60, 300), ("Contoso review", 300, 1800)], "Contoso review"),
-        # A tie goes to the first.
         ([("Acme sync", 0, 900), ("Contoso review", 900, 1800)], "Acme sync"),
-        # Outside the recording altogether still names it, rather than dropping the only title.
         ([("Acme sync", 4000, 5000)], "Acme sync"),
     ],
 )
@@ -233,7 +221,6 @@ def test_a_v3_recording_keeps_its_diarized_tracks_as_tracks_of_the_others_and_a_
 
 
 def _folder(tmp_path: Path, count: int) -> dict[str, str]:
-    """``count`` recordings a minute apart; each one's ref and the sha256 of its bytes."""
     import hashlib  # noqa: PLC0415
 
     shas: dict[str, str] = {}
@@ -252,12 +239,10 @@ def test_a_rescan_of_recordings_whose_hash_the_index_holds_reads_none_of_them(tm
     result = job.run(ctx, {"folder": str(tmp_path)})
     assert (result["unchanged"], result["imported"]) == (5, 0)
     assert ctx.reads == ["profile/me"]
-    assert len([q for q in ctx.finder.queries if q.get("type_") == "conversation"]) == 3  # pages of two
+    assert len([q for q in ctx.finder.queries if q.get("type_") == "conversation"]) == 3
 
 
 def test_a_recording_the_index_does_not_match_is_still_read_so_nothing_is_decided_from_the_index_alone(tmp_path: Path) -> None:
-    """A different hash (re-transcribed), a ref the index lacks (not yet indexed, or withheld), a split copy whose hash is
-    only in ``records``: each is read, and the read decides, as before."""
     shas = _folder(tmp_path, 3)
     refs = sorted(shas)
     other, missing, same = refs
@@ -277,7 +262,7 @@ def test_a_v4_recording_keeps_p_tracks_and_reads_the_people_map_as_names_by_trac
     )
     parsed = job.parse_recording(v4)
     assert [label for label, _ in parsed.speakers] == ["me", "others", "P20", "P41"]
-    assert parsed.named == (("P20", "Dana Reyes"), ("P99", "Not A Track"))  # read, then unused: P99 is no track here
+    assert parsed.named == (("P20", "Dana Reyes"), ("P99", "Not A Track"))
     assert job.parse_recording(recording(extra="people: [Robin Vale]\n")).named == ()
 
 
@@ -297,7 +282,7 @@ def test_a_v5_people_map_names_only_the_calendar_sourced_tracks() -> None:
     v5 = recording(
         extra="people:\n  P20: Dana Reyes\n  P41: I'm\n  P42: Robin Vale\npeople_source:\n  P20: calendar\n  P41: hint\n"
     ).replace("transcript_version: 2", "transcript_version: 5")
-    assert job.parse_recording(v5).named == (("P20", "Dana Reyes"),)  # a hint, or no source, names no track
+    assert job.parse_recording(v5).named == (("P20", "Dana Reyes"),)
 
 
 def test_an_unsupported_version_is_failed_with_a_cause_and_its_number(tmp_path: Path) -> None:

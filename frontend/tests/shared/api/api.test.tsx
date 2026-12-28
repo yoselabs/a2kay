@@ -16,7 +16,6 @@ const wrapper = ({ children }: { children: ReactNode }) => (
     {children}
   </QueryClientProvider>
 );
-/** The error a hook settles on: the hook is rendered and waited on until its query fails. */
 const failure = async (hook: () => { isError: boolean; error: unknown }): Promise<unknown> => {
   const { result } = renderHook(hook, { wrapper });
   await waitFor(() => expect(result.current.isError).toBe(true));

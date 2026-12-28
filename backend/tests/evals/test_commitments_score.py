@@ -1,5 +1,3 @@
-"""The commitments scorer, on a tiny hand-made gold (a2kay-ptj9.17). Written before the calls."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Unpack
@@ -68,9 +66,9 @@ PERFECT = [
         assignee="person/robin-vale",
         owed_to=["org/acme"],
         firmness="hedged",
-        due="2026-03-15",  # same month as the gold period end: an approximate due matches by month
+        due="2026-03-15",
         due_approximate=True,
-        project=None,  # the root: counted as unknown, like "root"
+        project=None,
         derived_from=["call-a"],
         excerpts=["I'll probably call Acme in March."],
     ),
@@ -104,7 +102,7 @@ def test_perfect_output_scores_one_everywhere(gold) -> None:
 def test_nothing_filed_has_zero_recall_and_no_precision(gold) -> None:
     rows = _rows(gold, [])
     assert rows["task"].recall == 0.0
-    assert rows["task"].precision is None  # nothing predicted: precision is undefined, not 1
+    assert rows["task"].precision is None
 
 
 def test_wrong_assignee_hits_both_sides_of_that_field_only(gold) -> None:
@@ -115,12 +113,11 @@ def test_wrong_assignee_hits_both_sides_of_that_field_only(gold) -> None:
 
 
 def test_unmatched_speaker_written_to_a_link_is_a_precision_miss(gold) -> None:
-    # gold t2 has an assignee; make a variant where the gold has none via a spurious task instead
     spurious = _task(assignee="person/nobody", firmness="firm", due=None, due_approximate=False, project=None,
                      owed_to=[], derived_from=["call-a"], excerpts=["something never said"])  # fmt: skip
     rows = _rows(gold, [*PERFECT, spurious])
     assert rows["task"].precision == pytest.approx(2 / 3)
-    assert rows["assignee"].precision == pytest.approx(2 / 3)  # a spurious task's value is a wrong value
+    assert rows["assignee"].precision == pytest.approx(2 / 3)
     assert rows["assignee"].recall == 1.0
 
 
@@ -130,22 +127,22 @@ def test_root_and_none_and_empty_all_count_as_unknown_project(gold) -> None:
         assert _rows(gold, bad)["project"].recall == 1.0
     guessed = [PERFECT[0], {**PERFECT[1], "project": "project/acme-portal"}]
     rows = _rows(gold, guessed)
-    assert rows["project"].precision == 0.5  # a guess where the gold is root is wrong
-    assert rows["project"].recall == 1.0  # the only gold project was found
+    assert rows["project"].precision == 0.5
+    assert rows["project"].recall == 1.0
 
 
 def test_due_exact_but_approximate_gold_matches_by_month(gold) -> None:
     off_month = [PERFECT[0], {**PERFECT[1], "due": "2026-04-15"}]
     assert _rows(gold, off_month)["due"].recall == 0.5
     wrong_day = [{**PERFECT[0], "due": "2026-03-07"}, PERFECT[1]]
-    assert _rows(gold, wrong_day)["due"].recall == 0.5  # exact gold wants the exact day
+    assert _rows(gold, wrong_day)["due"].recall == 0.5
 
 
 def test_due_approximate_is_scored_on_the_flag_being_on(gold) -> None:
     off = [PERFECT[0], {**PERFECT[1], "due_approximate": False}]
     rows = _rows(gold, off)
     assert rows["due_approximate"].recall == 0.0
-    assert rows["due_approximate"].precision is None  # no predicted flag at all
+    assert rows["due_approximate"].precision is None
 
 
 def test_firmness_is_compared_as_said(gold) -> None:
@@ -160,10 +157,10 @@ def test_a_restatement_filed_as_two_tasks_fails_dedupe(gold) -> None:
         PERFECT[1],
     ]
     rows = _rows(gold, split)
-    assert rows["dedupe"].recall == 0.5  # t1 is not one task with both sources
+    assert rows["dedupe"].recall == 0.5
     assert rows["dedupe"].precision == pytest.approx(1 / 3)
-    assert rows["task"].recall == 1.0  # both gold tasks were found
-    assert rows["task"].precision == 1.0  # each filed task is real, one was a duplicate: that is dedupe's miss
+    assert rows["task"].recall == 1.0
+    assert rows["task"].precision == 1.0
 
 
 def test_missing_derived_from_source_fails_dedupe(gold) -> None:

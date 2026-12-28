@@ -1,18 +1,3 @@
-"""Run `queries.yml` through `find(text=...)` over the eval vault and score the ranking.
-
-Each query is one call of the `find` verb (`GraphRouter.query`), in-process, as an agent's
-`find` reaches it. Metrics, per query and then averaged per category and overall:
-
-- **nDCG@10** — gain `2**grade - 1`, log2 discount, normalized by the ideal ordering of
-  every judged entity.
-- **Recall@20** — share of the answer set (grade >= 2) in the first 20 rows.
-- **MRR** — 1 / rank of the first answer (grade >= 2) in the first 20 rows, else 0.
-
-`warm=True` embeds every chunk first (the served state once search-warm has drained), so
-the text tier is fused with cosine and the related tier has a vector leg. `warm=False`
-is the cold index: keyword only, no model load — what the smoke test runs.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,6 +11,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
+from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
@@ -43,9 +29,7 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 QUERIES = Path(__file__).with_name("queries.yml")
-#: The recorded run every change is compared with (`baseline.md` beside it says how it was made).
 BASELINE = Path(__file__).with_name("baseline.json")
-#: The recorded run of each corpus (`--corpus long` is compared with its own, never with the short one's).
 BASELINES = {"short": BASELINE, "long": Path(__file__).with_name("baseline-long.json")}
 CATEGORIES = (
     "exact_id",
@@ -77,12 +61,9 @@ class Query:
     text: str
     judgments: tuple[Judgment, ...]
     derive: dict[str, str] | None = None
-    #: Other phrasings a calling agent would write for the same question (fictional);
-    #: sent beside `text` as a list only when the run asks for them.
     alt_phrasings: tuple[str, ...] = ()
 
     def grades(self, corpus: Corpus) -> dict[str, int]:
-        """Grade by ref; anything not listed is 0."""
         return {corpus.ref(j.key): j.grade for j in self.judgments}
 
 
@@ -102,9 +83,6 @@ def load_queries(path: Path = QUERIES) -> list[Query]:
     ]
 
 
-# --- the vault -----------------------------------------------------------------------
-
-
 @dataclass
 class EvalVault:
     """The eval corpus on disk, opened, its search index built (and embedded when warm)."""
@@ -114,7 +92,6 @@ class EvalVault:
     root: Path
     chunks: int
     warm: bool
-    #: The corpus name (`LENGTHS`) and the characters of every chunk the index holds.
     length: str = "short"
     chunk_chars: list[int] = field(default_factory=list)
 
@@ -127,7 +104,7 @@ def open_eval_vault(base: Path, *, warm: bool, length: str = "short") -> EvalVau
     stats = components.search.build(vault, components.ontology.schemas)
     if warm:
         components.search.embed_pending()
-    sizes = [len(str(row[0])) for row in components.search._rows("SELECT body FROM search_chunks", [])]  # noqa: SLF001 — the eval reads what the index holds
+    sizes = [len(str(row[0])) for row in components.search._rows("SELECT body FROM search_chunks", [])]  # noqa: SLF001
     return EvalVault(corpus, components, vault, stats.chunks, warm, length, sizes)
 
 
@@ -150,16 +127,10 @@ class QueryResult:
     mrr: float
     latency_ms: float
     missing: list[str] = field(default_factory=list)
-    #: The reranker's calls in this find: (model, the characters of each passage it was handed).
     rerank_calls: list[tuple[str, list[int]]] = field(default_factory=list)
 
 
 def run_queries(ev: EvalVault, queries: Sequence[Query], *, limit: int = RECALL_K, phrasings: bool = False) -> list[QueryResult]:
-    """One `find(text=...)` per query, timed; the verb is the one `find` serves.
-
-    With ``phrasings``, a query that carries ``alt_phrasings`` is sent as the list
-    ``[text, *alt_phrasings]``, as a calling agent that rewrote it would.
-    """
     router = ev.components.graph_router
     calls: list[tuple[str, list[int]]] = []
     real_score = rerank.score
@@ -169,7 +140,7 @@ def run_queries(ev: EvalVault, queries: Sequence[Query], *, limit: int = RECALL_
         return real_score(question, passages, model)
 
     async def _all() -> list[QueryResult]:
-        await router.query(text="warm-up query", limit=1)  # first-call costs stay out of the timings
+        await router.query(text="warm-up query", limit=1)
         out: list[QueryResult] = []
         for q in queries:
             calls.clear()
@@ -198,14 +169,11 @@ def run_queries(ev: EvalVault, queries: Sequence[Query], *, limit: int = RECALL_
             )
         return out
 
-    rerank.score = _counting  # type: ignore[assignment] — counts what `fuzzy.rerank` hands the models; scores unchanged
+    rerank.score = _counting  # type: ignore[assignment]
     try:
         return asyncio.run(_all())
     finally:
         rerank.score = real_score
-
-
-# --- the report ----------------------------------------------------------------------
 
 
 @dataclass
@@ -277,9 +245,7 @@ class Report:
     overall: Summary
     by_category: dict[str, Summary]
     results: list[QueryResult]
-    #: Per query language; English is the headline (most of the content is English).
     by_lang: dict[str, Summary] = field(default_factory=dict)
-    #: Per category over English queries only: the table a change is judged by.
     by_category_en: dict[str, Summary] = field(default_factory=dict)
 
     def to_json(self) -> str:
@@ -313,16 +279,14 @@ class Report:
             lines.append(_summary_row(name, s))
         if self.by_lang:
             lines += ["", "## By query language", "", *_TABLE_HEAD]
-            lines += [_summary_row(name, s) for name, s in self.by_lang.items()]
+            lines += list(starmap(_summary_row, self.by_lang.items()))
         if self.by_category_en:
             lines += ["", "## By category, English queries only (the headline)", "", *_TABLE_HEAD]
-            lines += [_summary_row(name, s) for name, s in self.by_category_en.items()]
+            lines += list(starmap(_summary_row, self.by_category_en.items()))
         lines += ["", f"## The {worst} worst queries (by nDCG@10)", ""]
         shown = self.worst(worst)
         for r in shown:
             lines += _query_block(r, titles)
-        # The overall worst can all be one category; the worst of every other one shows
-        # what fails there too.
         rest = [self.worst_of(c) for c in self.by_category if c not in {r.category for r in shown}]
         if rest:
             lines += ["## The worst query of every other category", ""]
@@ -393,7 +357,6 @@ def evaluate(
     phrasings: bool = False,
     length: str = "short",
 ) -> tuple[Report, Corpus]:
-    """Build the vault (the ``length`` corpus), run `queries` (all by default), and return the report."""
     queries = list(queries) if queries is not None else load_queries()
     with _workdir(base) as work:
         load_start = os.getloadavg()
@@ -425,7 +388,6 @@ def evaluate(
         "rerank": _rerank_meta(results),
         "load_1m": {"start": round(load_start[0], 2), "end": round(load_end[0], 2)},
         "setup_s": round(setup, 2),
-        # macOS reports bytes, Linux kilobytes.
         "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20 if sys.platform == "darwin" else 1 << 10)),
         "runtime_s": round(runtime, 2),
     }
@@ -433,7 +395,6 @@ def evaluate(
 
 
 def _spread(values: Sequence[int]) -> Spread:
-    """p10, p50, p90 and max of ``values``."""
     return {
         "p10": int(percentile(values, 10)),
         "p50": int(percentile(values, 50)),
@@ -443,7 +404,6 @@ def _spread(values: Sequence[int]) -> Spread:
 
 
 def _rerank_meta(results: Sequence[QueryResult]) -> dict[str, RerankMeta]:
-    """What `find` handed the rerank models: the models' max_tokens, and per model the pairs per find and the passage size."""
     out: dict[str, RerankMeta] = {}
     for model, spec in rerank.MODELS.items():
         calls = [lens for r in results for m, lens in r.rerank_calls if m == model]
@@ -464,7 +424,6 @@ def _by_category(results: Sequence[QueryResult]) -> dict[str, Summary]:
 
 @contextmanager
 def _workdir(base: Path | None) -> Generator[Path]:
-    """`base` as given, or a temporary directory removed afterwards."""
     if base is not None:
         yield base
         return
@@ -473,11 +432,6 @@ def _workdir(base: Path | None) -> Generator[Path]:
 
 
 def against_baseline(report: Report, baseline: Path | None = None) -> str | None:
-    """This run's overall scores beside the recorded baseline's, with the delta.
-
-    ``None`` when the two are not the same experiment: a cold run against a warm baseline, or a
-    subset of the queries (``--only``, ``--lang``) against the full set.
-    """
     baseline = baseline or BASELINES[report.meta.get("corpus", "short")]
     if not baseline.is_file():
         return None

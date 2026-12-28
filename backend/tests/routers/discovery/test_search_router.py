@@ -1,5 +1,3 @@
-"""SearchRouter end-to-end through build_components (lazy build, reindex, surface)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -50,7 +48,7 @@ def test_router_count_respects_cap(tmp_path: Path) -> None:
     c = _components(tmp_path)
     slugs = {router.slug for router in c.routers}
     assert "search" in slugs
-    assert len(slugs) <= 6  # ADR 0015/0023 top-level router cap
+    assert len(slugs) <= 6
 
 
 def test_lazy_build_then_search_returns_canonical_hit(tmp_path: Path) -> None:
@@ -62,9 +60,8 @@ def test_lazy_build_then_search_returns_canonical_hit(tmp_path: Path) -> None:
 
 
 def test_search_reads_the_index_and_the_graph_off_the_event_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Thread identity, not timing (a2kay-6x01.48): the ranking reads of `search` run in a worker thread."""
     c = _components(tmp_path)
-    asyncio.run(c.search_router.search(query="anything"))  # lazy build, outside the watch
+    asyncio.run(c.search_router.search(query="anything"))
     on_loop: list[str] = []
 
     def watch(cls: type, name: str, loop_ident: int) -> None:
@@ -90,10 +87,8 @@ def test_search_reads_the_index_and_the_graph_off_the_event_loop(tmp_path: Path,
 def test_reindex_makes_new_content_searchable(tmp_path: Path) -> None:
     c = _components(tmp_path)
     vault = c.layout.vault_root
-    # build the index once (lazy)
     asyncio.run(c.search_router.search(query="anything"))
 
-    # add a new doc the index has not seen
     new = vault / "Projects" / "008-quasar-telemetry"
     new.mkdir(parents=True)
     (new / "README.md").write_text(
@@ -109,7 +104,7 @@ def test_reindex_makes_new_content_searchable(tmp_path: Path) -> None:
 
 def test_create_is_immediately_searchable_without_manual_reindex(tmp_path: Path) -> None:
     c = _components(tmp_path)
-    asyncio.run(c.search_router.search(query="warm the index"))  # lazy-build once
+    asyncio.run(c.search_router.search(query="warm the index"))
 
     asyncio.run(
         c.entity_router.create(
@@ -137,12 +132,7 @@ def test_delete_removes_from_search(tmp_path: Path) -> None:
     assert any(h.ref == "project/12" for h in before)
     asyncio.run(c.entity_router.delete(ref="project/12", force=True))
     after = asyncio.run(c.search_router.search(query="quizzaxis marker")).items
-    # the deleted entity's own file (README) is gone from search (its orphaned
-    # timeline companion may linger — that is a2kay's delete semantics, not search's).
     assert not any(h.ref == "project/12" for h in after)
-
-
-# --- search-matches: tiers on the wire -----------------------------------------
 
 
 def _research(c: Components, id_: str, title: str, body: str, aliases: list[str] | None = None) -> None:
@@ -160,7 +150,7 @@ def _refuse(_text: str) -> list[float]:
 def test_an_alias_is_a_name_hit_ahead_of_text_hits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = _components(tmp_path)
     _research(c, "326", "Agent skills packaging", "# Survey\nPackaging notes.\n", aliases=["R189"])
-    _research(c, "189", "Vector stores compared", "# Engines\nThree engines.\n")  # the renumbering decoy
+    _research(c, "189", "Vector stores compared", "# Engines\nThree engines.\n")
     _research(c, "400", "Follow-ups", "# Notes\nSee R189 for the survey.\n")
     monkeypatch.setattr(embed, "embed_query", _refuse)
 

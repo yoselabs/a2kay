@@ -1,5 +1,3 @@
-"""AdminRouter job verbs — CLI-only, delegating to the jobs services (a2kay-jobs)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -30,7 +28,7 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditS
 def test_list_jobs_reports_valid_and_invalid(tmp_path: Path) -> None:
     admin, layout, _g, _a = _setup(tmp_path)
     write_job(layout, "good", "__a2kay_job__ = {'name': 'good', 'needs': ['llm']}\ndef run(ctx):\n    return 1\n")
-    write_job(layout, "bad", "def run(ctx):\n    return 1\n")  # no metadata
+    write_job(layout, "bad", "def run(ctx):\n    return 1\n")
     out = {j.name: j for j in run(admin.list_jobs())}
     assert out["good"].valid is True
     assert out["good"].needs == ["llm"]
@@ -59,7 +57,6 @@ def test_run_job_happy_path_no_llm_no_provider(tmp_path: Path) -> None:
         "    return {'ref': r.ref}\n",
     )
     run(admin.trust_vault())
-    # Release the parent's DuckDB handles so the job subprocess can open them (single-writer).
     graph.close()
     audit.close()
     report = run(admin.run_job(name="mk"))
@@ -76,16 +73,12 @@ def test_job_status_unknown(tmp_path: Path) -> None:
 
 
 def test_job_verbs_are_cli_only(tmp_path: Path) -> None:
-    # CLI-only (a2kit 0.43 surfaces=("cli",)): an agent can't trigger
-    # run_job/trust_vault over MCP, and a remote caller can't over the HTTP API.
     c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
     job_verbs = {"list_jobs", "run_job", "job_status", "trust_vault", "untrust_vault"}
     by_name = {d.name: d for d in verbs_of(c, c.admin_router)}
     for verb in job_verbs:
         d = by_name[f"admin_{verb}"]
         assert "mcp" not in d.expose, f"{d.name} must not be on the MCP agent surface"
-        # The two reads are on the owner API for the web UI's problems dashboard (ADR 0078); the verbs that run,
-        # trust or untrust stay off it.
         if verb in {"list_jobs", "job_status"}:
             assert "api" in d.expose, f"{d.name} is a read the owner API serves"
         else:

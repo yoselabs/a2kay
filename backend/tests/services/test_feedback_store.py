@@ -1,10 +1,3 @@
-"""FeedbackStore — indexer-skipped markdown friction sink (feedback-loop).
-
-The store writes one `.a2kay/feedback/<ts>-<slug>.md` per report: the envelope in
-frontmatter, the prose + an auto-correlated recent-audit trail in the body. It never
-touches the graph/search (that is the `.a2kay/` exclusion's job, tested separately).
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -54,7 +47,6 @@ def test_write_produces_a_feedback_file_with_envelope_and_prose(tmp_path: Path) 
     assert doc.frontmatter["instance"] == "kay-test"
     assert doc.frontmatter["a2kay_version"] == "0.1.0"
     assert "the verb wanted full paths" in doc.body
-    # The returned record mirrors the persisted envelope for the router.
     assert rec.kind == "ux"
     assert rec.source_tool == "a2kay"
     assert rec.path.startswith(".a2kay/feedback/")
@@ -70,7 +62,7 @@ def test_two_same_second_reports_get_distinct_filenames(tmp_path: Path) -> None:
 
     assert a.path != b.path
     files = sorted(layout.feedback_dir.glob("*.md"))
-    assert len(files) == 2  # neither overwrote the other
+    assert len(files) == 2
 
 
 def test_recent_audit_window_is_embedded_as_a_trail(tmp_path: Path) -> None:

@@ -1,16 +1,3 @@
-"""The architecture contracts are only as honest as their exception lists.
-
-`lint-imports` proves the contracts hold. It cannot prove that an entry in an
-`ignore_imports` list still corresponds to a real import — a stale exception reads as a
-known crossing and is really a leftover, which is the same failure `unused-ignore = "error"`
-exists to catch for pyrefly.
-
-That matters most for the markdown-format contract (layer-contract, mcp-wire-v2 D12.3):
-outside `core`, only the file storage (`a2kay.services.files`) and five named modules of the format
-(`a2kay.vaultfiles`) may import `frontmatter_io`, `document` or `file_pattern`. Another entry would
-quietly widen the contract.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -21,11 +8,9 @@ from pathlib import Path
 from typing import TypedDict
 
 REPO = Path(__file__).resolve().parents[2]
-SRC = REPO / "src"  # REPO is backend/ here: pyproject.toml and src/ live there
-#: The markdown format's modules; outside `core`, only the file storage imports them.
+SRC = REPO / "src"
 TARGETS = ("a2kay.core.files.frontmatter_io", "a2kay.core.files.document", "a2kay.core.files.file_pattern")
 OWNER = "a2kay.services.files"
-#: The format's modules that read a file, each named: the rest of `vaultfiles` may not.
 FORMAT_READERS = {f"a2kay.vaultfiles.{m}" for m in ("attachments", "body_file", "documents", "parse", "walk")}
 
 
@@ -61,7 +46,6 @@ def _module_name(path: Path) -> str:
 
 
 def _imports_the_format(path: Path) -> bool:
-    """Direct imports only — a module calling a service that reads a file is not a reader."""
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     leaves = {t.rsplit(".", 1)[1] for t in TARGETS}
     for node in ast.walk(tree):
@@ -76,7 +60,6 @@ def _imports_the_format(path: Path) -> bool:
 
 
 def _direct_readers() -> set[str]:
-    """Every module outside `core` that imports the markdown format."""
     return {name for path in SRC.rglob("*.py") if not (name := _module_name(path)).startswith("a2kay.core") and _imports_the_format(path)}
 
 
@@ -103,20 +86,16 @@ def test_the_stack_is_declared() -> None:
 
 
 def test_the_stack_names_no_exceptions() -> None:
-    """Every crossing the stack used to name is gone (architecture review candidate 3)."""
     assert "ignore_imports" not in _contract("the stack")
 
 
 def test_the_allowlist_is_the_file_storage_alone() -> None:
-    """The ignore list names `a2kay.services.files` and the format's reading modules, nothing else (D12.3)."""
     assert _allowlist() == {f"{OWNER}.*", f"{OWNER}.reid.place", *FORMAT_READERS}
     contract = _contract("the markdown format has two owners")
     assert set(contract["forbidden_modules"]) == set(TARGETS)
 
 
 def test_only_the_file_storage_reads_the_format() -> None:
-    """The contract enforces this too, but it fails as an import graph; here it fails as a
-    list of module names."""
     readers = _direct_readers()
     outside = sorted(name for name in readers - FORMAT_READERS if not name.startswith(f"{OWNER}."))
     assert outside == [], f"modules outside {OWNER} importing the markdown format: {outside}"
@@ -125,8 +104,6 @@ def test_only_the_file_storage_reads_the_format() -> None:
 
 
 def test_wire_layer_imports_no_a2kay_module() -> None:
-    """The wire models sit below `services` only because they depend on nothing. A single
-    import from `core` upward would make the layer a lie."""
     for path in (SRC / "a2kay" / "wire").rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
@@ -139,14 +116,10 @@ def test_wire_layer_imports_no_a2kay_module() -> None:
 
 
 def test_every_module_a_contract_names_exists() -> None:
-    """A contract over a module that was renamed away holds vacuously. import-linter
-    reports a stale ignore; it does not report a stale source or forbidden module."""
     named: set[str] = set()
     for contract in _contracts():
         named.update(contract.get("source_modules", ()))
         named.update(contract.get("forbidden_modules", ()))
-    # A third-party name exists when it is installed: a contract over a dropped
-    # dependency is as stale as one over a renamed module.
     missing = {
         m
         for m in named
@@ -158,19 +131,16 @@ def test_every_module_a_contract_names_exists() -> None:
 
 
 def test_the_entity_contract_names_only_modules_that_exist() -> None:
-    """A contract over a module that was renamed guards nothing, silently."""
     contract = _contract("the entity names no document")
     for name in [*contract["source_modules"], *contract["forbidden_modules"]]:
         path = SRC / name.replace(".", "/")
         assert path.is_dir() or path.with_suffix(".py").is_file(), f"{name} does not exist"
 
 
-#: This repo's own vault jobs. The job runtime runs them by path, so no contract, linter or type check follows their imports.
 VAULT_JOBS = sorted((REPO.parent / ".a2kay" / "jobs").glob("*.py"))
 
 
 def _runtime_imports(node: ast.AST) -> list[ast.ImportFrom]:
-    """Every `from a2kay... import` that executes: module level and inside functions, never under `TYPE_CHECKING`."""
     if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
         return []
     if isinstance(node, ast.ImportFrom):

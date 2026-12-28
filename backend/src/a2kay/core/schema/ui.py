@@ -1,5 +1,3 @@
-"""Hints for the owner UI (ADR 0082): the unit of a field, the views of a kind, its queue."""
-
 from __future__ import annotations
 
 from typing import Literal
@@ -33,7 +31,8 @@ class QueueSpec(Spec, BaseModel):
 
 class UiOptions(Spec, BaseModel):
     """The views a kind offers (ADR 0082): the enum a board groups by, which of its classes is the open one, how a list is
-    ordered, whether it has a calendar."""
+    ordered, whether it has a calendar.
+    """
 
     board: str | None = None
     open: str | None = None

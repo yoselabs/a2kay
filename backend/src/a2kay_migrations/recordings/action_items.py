@@ -1,22 +1,3 @@
-"""A conversation's Action items brought into the grammar (ADR 0075, vault format 8): a step of ``a2kay migrate``.
-
-From format 8 a write whose Action items section holds a line outside ``- [ ] (owner) text`` is refused
-(:mod:`a2kay.core.calls.action_items`). The minutes written before the rule follow no rule at all, so this step
-rewrites each of their sections, and **no item is dropped**: a plain bullet, a star, a numbered line, a box with
-no owner and a line of prose all become an item. Where the step had to guess it says so, line by line, for the
-owner to look at:
-
-- ``owner not named``: the line named nobody, so the owner is ``others``;
-- ``owner taken from the sentence``: ``Ana Ortiz: send it`` became ``(others — Ana Ortiz)``; the step cannot know
-  that a name is the vault's own owner (who is ``me``), so every such line is flagged;
-- ``was prose``: a line that was no bullet at all;
-- ``date was not a date``: ``📅 tomorrow`` lost its emoji and kept its words.
-
-An explicit ``None.`` / ``- None`` becomes ``_(none)_``. A heading that is not exactly ``Action items`` (a
-``Action items — none formally agreed``) is another section and is not touched. The edit is on the section's lines
-only, so nothing else in a hand-written note moves; a second run changes nothing and says nothing.
-"""
-
 from __future__ import annotations
 
 import io
@@ -50,7 +31,6 @@ _LABEL_NAME = re.compile(rf"^{_NAME}$")
 _LABEL_SPLIT = re.compile(r"\s*(?:/|,|&|\band\b)\s*")
 _LABEL_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}\b.*$")
 _MORE_LABELS = re.compile(rf"(?<=[.;])\s+(?={_NAME}:\s)")
-#: Words before a colon that are a heading of the sentence, not a person.
 _NOT_PEOPLE = frozenset(
     {
         "open",
@@ -76,7 +56,6 @@ _NOT_PEOPLE = frozenset(
         "summary",
     }
 )
-#: A ``Word:`` that heads a note (``Target: ready by Friday``), so the line is no item at all.
 _NOT_ITEMS = frozenset({"target", "status", "context", "goal", "deadline", "next", "source", "summary"})
 _SPEAKER = re.compile(rf"^\s*(?:\*\*(?P<bold>{_NAME}):?\*\*:?|(?P<plain>{_NAME}):)\s*$")
 _KEY_LINE = re.compile(r"^\s*(?:[a-z]+_[a-z_]+\b|(?:-{3,}|\*{3,})\s*$|>|\||<!--)")
@@ -84,12 +63,11 @@ _DATE = re.compile(r"\s*📅\s*(?P<date>\d{4}-\d{2}-\d{2})\s*$")
 _STRAY_DATE = re.compile(r"\s*📅\s*(?P<words>.*)$")
 _NONE = re.compile(r"^\s*(?:[-*+]\s+)?(?:_\(none\)_|\(none\)|none\.?)\s*$", re.IGNORECASE)
 NONE_LINE: Final = "_(none)_"
-#: How many flagged lines the run names before it only counts the rest.
 _NAMED_LINES = 300
 _NOBODY = Owner()
 _ASK_YAML = YAML(typ="safe")
 _ASK_YAML.default_flow_style = False
-_ASK_YAML.indent(mapping=2, sequence=4, offset=2)  # the way the vault's own writer lays a list out
+_ASK_YAML.indent(mapping=2, sequence=4, offset=2)
 _ASK_YAML.allow_unicode = True
 
 
@@ -99,18 +77,13 @@ class Scene:
 
     members: tuple[Person, ...] = ()
     tiers: Counter[str] = field(default_factory=Counter)
-    asks: list[tuple[str, str, tuple[Person, ...]]] = field(default_factory=list)  # (the line, the bare name, who it fits)
+    asks: list[tuple[str, str, tuple[Person, ...]]] = field(default_factory=list)
     line: str = ""
-    decided: list[str] = field(default_factory=list)  # each bare name settled on the line being read, with its tier
-    detail: list[str] = field(default_factory=list)  # what the owner needs to judge the line being read
+    decided: list[str] = field(default_factory=list)
+    detail: list[str] = field(default_factory=list)
 
 
 def normalise_line(line: str, owner: Owner = _NOBODY, label: str | None = None, scene: Scene | None = None) -> tuple[str, str | None]:
-    """The line in the grammar (two or more lines when it held two ``Name:`` parts), and what the step had to guess.
-
-    ``owner`` says who ``me`` is; ``label`` is the speaker label above the line (``**Quinn:**``), the owner of an unowned item;
-    ``scene`` holds the conversation's participants, which settle a bare first name.
-    """
     if scene is not None:
         scene.line = line.strip()
     if not line.strip():
@@ -151,7 +124,6 @@ def normalise_line(line: str, owner: Owner = _NOBODY, label: str | None = None, 
 
 
 def _label_names(label: str) -> list[str] | None:
-    """The people a ``Name / Name, 2026-10-19: …`` label names; ``[]`` for a word that is no person; ``None`` for no label."""
     if label.strip().casefold() in _NOT_PEOPLE:
         return []
     names = [str(p) for p in _LABEL_SPLIT.split(label.strip()) if p and not _LABEL_DATE.match(p)]
@@ -161,7 +133,6 @@ def _label_names(label: str) -> list[str] | None:
 
 
 def _split_labels(rest: str) -> list[str] | None:
-    """The segments of a line that holds two or more ``Name: …`` parts, else ``None``."""
     pieces = _MORE_LABELS.split(rest)
     if len(pieces) < 2:
         return None
@@ -173,7 +144,6 @@ def _split_labels(rest: str) -> list[str] | None:
 
 
 def _owner(rest: str, owner: Owner, label: str | None, scene: Scene | None) -> tuple[str, str, list[str]]:
-    """The owner of a line's remaining text, the text after it, and the guesses made."""
     explicit = _OWNER.match(rest)
     if explicit is not None:
         return explicit["owner"].strip(), rest[explicit.end() :], []
@@ -191,15 +161,14 @@ def _owner(rest: str, owner: Owner, label: str | None, scene: Scene | None) -> t
 
 
 def _owners(names: list[str], owner: Owner, scene: Scene | None) -> tuple[str, list[str]]:
-    """The owner text for the people a label names, and the guesses made (a bare first name is settled by the participants)."""
     mine: list[str] = []
     others: list[str] = []
     flags: list[str] = []
-    unsettled = False  # a name only the sentence gave
+    unsettled = False
     for name in names:
         found = owner.resolve(name, scene.members) if scene is not None else None
         if found is not None and found.tier != "none":
-            scene.tiers[found.tier] += 1  # type: ignore[union-attr]  # a result implies a scene
+            scene.tiers[found.tier] += 1  # type: ignore[union-attr]
             scene.decided.append(f"{name} {found.tier}")  # type: ignore[union-attr]
             if found.tier in {"high", "low"}:
                 mine.append(name)
@@ -208,7 +177,7 @@ def _owners(names: list[str], owner: Owner, scene: Scene | None) -> tuple[str, l
                     scene.detail.append("participants: " + (", ".join(m.title for m in scene.members) or "none recorded"))  # type: ignore[union-attr]
             elif found.tier == "medium":
                 others.append(found.who)
-                if owner.judge(name) != "other":  # the name could also be the owner's: a unique other first name is silent
+                if owner.judge(name) != "other":
                     flags.append("could be the owner assigned in absence")
             else:
                 others.append(f"{name}, unresolved")
@@ -228,7 +197,6 @@ def _owners(names: list[str], owner: Owner, scene: Scene | None) -> tuple[str, l
 
 
 def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Rewrite the Action items section of every conversation in the vault, saying what was changed and what was guessed."""
     owner = load_owner(layout)
     notes = 0
     lines = 0
@@ -276,7 +244,6 @@ def migrate_action_items(layout: VaultLayout, say: Callable[[str], None]) -> Non
 
 
 def _file_asks(vault_root: Path, conversation: str, asks: list[tuple[str, str, tuple[Person, ...]]]) -> int:
-    """File one ask per bare name that fits more than one participant: who owns the line, with the candidates as options."""
     folder = vault_root / "Asks"
     taken: list[int] = []
     for existing in folder.glob("*.md") if folder.is_dir() else []:
@@ -323,16 +290,11 @@ def _conversation_files(vault_root: Path) -> list[Path]:
 
 
 def _rewrite(text: str, owner: Owner, scene: Scene) -> tuple[str, list[Rewrite]]:
-    """``text`` with the Action items section normalised, and each line that changed (the old line, its flag).
-
-    A line that is no item at all (``**Quinn:**``, ``ended_at estimated: …``) moves to just above the heading, so the
-    section holds only items; a speaker label gives its owner to the unowned items under it.
-    """
     lines = text.splitlines(keepends=True)
     start = _section_start(lines)
     if start is None:
         return text, []
-    level = len(_HEADING.match(lines[start])["hashes"])  # type: ignore[index]  # _section_start matched this line
+    level = len(_HEADING.match(lines[start])["hashes"])  # type: ignore[index]
     rewrites: list[Rewrite] = []
     moved: list[str] = []
     kept: list[str] = []
@@ -371,8 +333,6 @@ def _rewrite(text: str, owner: Owner, scene: Scene) -> tuple[str, list[Rewrite]]
 
 
 class Rewrite(NamedTuple):
-    """A line that changed: the old line, what was guessed, and what it became (the owners, and what to judge it by)."""
-
     old: str
     flag: str | None
     outcome: str = ""
@@ -380,7 +340,6 @@ class Rewrite(NamedTuple):
 
 
 def _is_note(body: str) -> bool:
-    """A ``Target: …`` line: a note under the heading, not a commitment."""
     found = _LABEL.match(_LEAD.sub("", body, count=1).strip())
     return found is not None and str(found["label"]).strip().casefold() in _NOT_ITEMS
 

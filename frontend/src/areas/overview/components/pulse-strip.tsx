@@ -5,10 +5,6 @@ import { type PulseDay, pulseGrid } from "../lib/pulse";
 const HINT = "Hover or focus a square for that day's writes";
 const describe = (day: PulseDay) => `${day.date}: ${day.counts.map(([kind, n]) => `${kind} ${n}`).join(", ")}`;
 
-/**
- * The year as one square a day, in the hue of the kind written most that day, brighter above the 90th percentile.
- * A square with writes is focusable and reads its per-kind counts on hover or focus (a native title as well); the others are blank.
- */
 export function PulseStrip({ days, today }: { days: Record<string, Record<string, number>>; today?: Date }) {
   const grid = useMemo(() => pulseGrid(days, today ?? new Date()), [days, today]);
   const [reading, setReading] = useState<string | null>(null);

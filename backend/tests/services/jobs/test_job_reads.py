@@ -1,10 +1,3 @@
-"""A job reads edges and search results in sets (job-reads).
-
-The evidence matcher becomes a job (a2kay-dhl), and a job reaches a2kay only through
-the spoke. Over per-entity reads it would need one call per statement; these are the
-set-oriented reads that replace them, with no SQL or store handle reaching the job.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -29,8 +22,6 @@ from a2kay.core.schema import EntityType, IdSpec
 
 def _router(tmp_path: Path) -> tuple[GraphRouter, GraphStore]:
     graph = GraphStore.open(tmp_path / "graph.sqlite")
-    # The query checks `type` against the ontology (04-loud-closed-world), so the kinds
-    # these hand-built nodes claim must be registered.
     org = EntityType(
         id=IdSpec(type="number"),
         name="org",
@@ -184,5 +175,5 @@ def test_search_restricted_to_statements(tmp_path: Path) -> None:
 
 def test_a_row_carries_no_file_and_drops_its_unset_members() -> None:
     row = EntityRow(ref="statement/1#statement-000", derived_from="org/1")
-    assert (row.type, row.id) == ("statement", "1#statement-000")  # the ref says both: the wire sends neither
+    assert (row.type, row.id) == ("statement", "1#statement-000")
     assert row.model_dump() == {"ref": "statement/1#statement-000", "derived_from": "org/1"}

@@ -18,7 +18,6 @@ from tests.services.graph._indexer_helpers import _relation_schemas, _write
     ("employer", "origin"),
     [
         pytest.param("acme", "frontmatter_ref", id="declared_relation_bare_value_becomes_typed_edge"),
-        # explicit wikilink form is origin='wikilink' even for a declared relation.
         pytest.param("'[[acme]]'", "wikilink", id="declared_relation_authored_as_wikilink_keeps_relation_edge_type"),
     ],
 )
@@ -40,7 +39,7 @@ def test_undeclared_bare_value_is_a_property_not_an_edge(tmp_path: Path) -> None
         index_vault(tmp_path, _relation_schemas(), store)
         out = store.outgoing("kay://entity/person/robin")
         assert not any(e.edge_type == "mood" for e in out)
-        assert out == []  # no relations declared, no org to resolve against
+        assert out == []
         rows = store.query_nodes(where={"mood": "cautious"}, limit=50)
         assert {n.id for n in rows} == {"robin"}
 
@@ -67,7 +66,6 @@ def test_declared_relation_bare_unresolved_waits_as_a_frontmatter_ref(tmp_path: 
         assert pending[0].origin == "frontmatter_ref"
         assert pending[0].target_uri is None
         assert pending[0].text == "acme"
-        # never reported as a broken ref (promotes on target creation instead).
         assert store.broken_refs() == []
 
         _write(tmp_path / "Orgs" / "acme.md", "id: acme\ntype: org\n")
@@ -87,13 +85,10 @@ def test_unresolved_wikilink_in_frontmatter_waits_as_a_wikilink(tmp_path: Path) 
         assert pending[0].origin == "wikilink"
         assert pending[0].target_uri is None
         assert pending[0].text == "ghost"
-        # IS reported as a broken ref.
         assert any(e.text == "ghost" for e in store.broken_refs())
 
 
 def test_declared_relation_field_is_still_projected_as_a_property(tmp_path: Path) -> None:
-    """generic-edge-extraction 2.4: a declared-relation field's dual node_prop
-    projection is unchanged by the edge-rule rewrite."""
     _write(tmp_path / "Orgs" / "acme.md", "id: acme\ntype: org\n")
     _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
     with GraphStore.open(":memory:") as store:

@@ -1,8 +1,3 @@
-"""The attribution eval's harness: replaying the engine on one call, and scoring predictions against a key (fast, in the gate).
-
-Every name is fictional. The live capture (``src/evals/attribution/capture.py``, over a running server) is not run here.
-"""
-
 from __future__ import annotations
 
 import json
@@ -59,10 +54,10 @@ def test_a_call_is_replayed_without_skipping_what_it_already_links() -> None:
     assert (by_ref["project/contoso"]["mentions"], by_ref["project/contoso"]["segments"]) == (
         4,
         3,
-    )  # "rollout", the tail of its title, names it too
+    )
     assert by_ref["project/zephyr"]["via"] == ["search"]
     assert by_ref["org/fabrikam"]["mentions"] == 1
-    assert all(len(text) <= 500 for text, _ in searched)  # the job's search cut
+    assert all(len(text) <= 500 for text, _ in searched)
 
 
 def test_a_call_with_no_transcript_still_has_its_title_candidates() -> None:
@@ -88,9 +83,9 @@ def scored(tmp_path: Path) -> Report:
     gold = _write(
         tmp_path / "gold.jsonl",
         [
-            {"call": "conversation/c1", "projects": ["project/northwind"]},  # the title names it
-            {"call": "conversation/c2", "projects": ["project/contoso", "project/zephyr"]},  # transcript only
-            {"call": "conversation/c3", "projects": []},  # the owner said: no project
+            {"call": "conversation/c1", "projects": ["project/northwind"]},
+            {"call": "conversation/c2", "projects": ["project/contoso", "project/zephyr"]},
+            {"call": "conversation/c3", "projects": []},
             {"call": "conversation/c4", "projects": []},
         ],
     )
@@ -112,9 +107,7 @@ def scored(tmp_path: Path) -> Report:
 
 def test_precision_and_recall_are_per_tier_over_call_project_pairs(scored: Report) -> None:
     projects = scored["kinds"]["projects"]
-    # strong: northwind on c1 (right), northwind on c2 (wrong), contoso on c3 (wrong); 3 gold pairs.
     assert projects["tiers"]["strong"] == {"predicted": 3, "correct": 1, "precision": pytest.approx(1 / 3), "recall": pytest.approx(1 / 3)}
-    # weak: contoso on c2 (right).
     assert projects["tiers"]["weak"] == {"predicted": 1, "correct": 1, "precision": 1.0, "recall": pytest.approx(1 / 3)}
     assert projects["tiers"]["strong+weak"]["recall"] == pytest.approx(2 / 3)
 
@@ -125,13 +118,12 @@ def test_a_missed_project_says_whether_it_was_a_candidate(scored: Report) -> Non
 
 
 def test_the_none_tier_is_per_call_against_the_calls_the_owner_left_empty(scored: Report) -> None:
-    # c4 predicted nothing and is empty (right); c3 predicted contoso but is empty.
     none = scored["kinds"]["projects"]["tiers"]["none"]
     assert none == {"predicted": 1, "correct": 1, "precision": 1.0, "recall": 0.5}
 
 
 def test_only_the_kinds_the_key_labels_are_scored(scored: Report) -> None:
-    assert set(scored["kinds"]) == {"projects"}  # fabrikam is no false positive
+    assert set(scored["kinds"]) == {"projects"}
 
 
 def test_calls_split_by_whether_the_title_names_a_labelled_project(scored: Report) -> None:

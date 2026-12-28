@@ -1,21 +1,3 @@
-"""Link each imported call to the projects, companies and people it is about, with the evidence (a2kay-cc0s.5).
-
-No model. For every call marked ``attribution: pending`` the job finds candidates (``core.calls.call_attribution``: the
-calendar title, the opening minutes, the vault's hybrid search) and scores each by what the call says
-(``core.calls.call_evidence``):
-
-- **strong** (the title names it, or three mentions in two turns): the link is written to ``projects`` (a project),
-  ``companies`` (a company) or ``mentions`` (a person), with an ``attributions`` row, status ``auto``.
-- **weak** (named once or twice): no link. A row with status ``proposed`` and an ask for the owner (``yes`` / ``no``).
-- **none**: nothing.
-
-The next run applies the answers first: ``yes`` links the target and makes the row ``confirmed``; ``no`` makes it
-``rejected``. A target that already has a row, in any status, or is already linked is never touched again, so a
-rerun changes nothing and a rejected link is never proposed twice. Every row carries the run id.
-
-A call that has no room for its asks (``_MAX_OPEN_ASKS`` open at once) stays pending for a later run.
-"""
-
 from __future__ import annotations
 
 import time
@@ -42,7 +24,6 @@ __a2kay_job__ = {
 
 ASKER = "attribute-calls"
 YES, NO = "yes", "no"
-#: The conversation field each kind of target is linked in.
 _FIELD = {"project": "projects", "org": "companies", "person": "mentions"}
 _MAX_OPEN_ASKS = 25
 _STOP_AFTER_SECONDS = 420
@@ -56,12 +37,10 @@ def _row(evidence: Evidence, *, method: str, status: str, run: str) -> dict[str,
 
 
 def _ref_of(value: object) -> str:
-    """The ref of a link as a read gives it (``{"ref", "title"}``) or as a write takes it (the ref itself)."""
     return str(cast("dict[str, object]", value)["ref"] if isinstance(value, dict) else value)
 
 
 def _rows(held: EntityRead) -> list[dict[str, object]]:
-    """The conversation's ``attributions`` as plain rows whose ``target`` is a ref, ready to be written back."""
     rows = cast("list[dict[str, object]]", held.fields.get("attributions") or [])
     return [{**row, "target": _ref_of(row["target"])} for row in rows]
 
@@ -75,7 +54,6 @@ def _my_asks(ctx: JobCtx) -> list[EntityRead]:
 
 
 def _apply_answers(ctx: JobCtx, asks: list[EntityRead]) -> int:
-    """Settle every answered ask: ``yes`` links and confirms, ``no`` rejects; then the ask is deleted."""
     answered = [a for a in asks if a.fields.get("answer")]
     for ask in answered:
         payload = cast("dict[str, object]", ask.fields.get("payload") or {})
@@ -112,7 +90,6 @@ def _ask(ctx: JobCtx, held: EntityRead, evidence: Evidence, title: str) -> None:
 
 
 def _attribute(ctx: JobCtx, ref: str, known: list[Known], run: str, room: int) -> tuple[str, dict[str, int]]:
-    """One call's outcome (``attributed`` or ``deferred``) and its counts of links written and asks filed."""
     held = ctx.read(ref=ref, section="*")
     titles = {k.ref: k.title for k in known}
     skip = _linked(held) | {str(r["target"]) for r in _rows(held)}

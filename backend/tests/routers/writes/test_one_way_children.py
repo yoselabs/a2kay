@@ -1,10 +1,3 @@
-"""A child is stored one way: as a file in its parent's folder (one-way-to-store-children).
-
-A project's timeline is `Projects/<n>-<slug>/timeline.md`. A `timeline:` frontmatter key would be
-a second spelling of the same child, so it is refused on write, reported by the doctor, and never
-read as the relation. (The `timeline` child is test-only: `add_timeline_companion`.)
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

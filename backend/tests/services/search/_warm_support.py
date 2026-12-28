@@ -1,6 +1,3 @@
-"""Fakes and helpers the warm-service tests share (``cold_start/``, ``test_keep_warm``): a model that must not load, a
-deterministic stand-in for one, a small vault, and a poll that waits for a condition."""
-
 from __future__ import annotations
 
 import asyncio
@@ -38,7 +35,6 @@ def components(tmp_path: Path) -> Components:
     install_fixture_kinds(layout.ontology_dir)
     notes = layout.vault_root / "Notes"
     notes.mkdir(parents=True, exist_ok=True)
-    # Written by hand before the process started: the older file a cold build must still find.
     (notes / "zephyr-notes.md").write_text(
         "---\ntype: note\ntitle: Zephyr notes\n---\n# Zephyr\nThe quorvex relay predates every entity.\n", encoding="utf-8"
     )
@@ -49,8 +45,7 @@ DRIVE_LIMIT = 60.0
 
 
 async def poll(done: Callable[[], bool]) -> None:
-    """Wait for ``done`` to hold, at most ``DRIVE_LIMIT``; the caller's assertion says what failed."""
-    for _ in range(int(DRIVE_LIMIT / 0.01)):  # each sleep lasts at least 10 ms, so a loaded host only lengthens the wait
+    for _ in range(int(DRIVE_LIMIT / 0.01)):
         if done():
             return
         await asyncio.sleep(0.01)

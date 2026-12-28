@@ -1,13 +1,3 @@
-"""The CLI beside a running server: decide first, call, print (cli-fast-path).
-
-A server that owns the vault writes ``cli.url`` once its CLI endpoint is bound. When that file
-is there and this build's verb table (:mod:`a2kay.verb_surface.table`) knows the verb, the call goes
-straight to the endpoint with the shelf's light client, and the app, the routers and the MCP
-stack are never imported. Anything this path cannot settle returns ``None`` and the full CLI
-runs as it always did: no ``cli.url``, no table, ``--help``, a verb it does not know, an
-endpoint that refuses the connection (a ``cli.url`` left by a server that stopped).
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -28,14 +18,13 @@ _HELP = frozenset({"-h", "--help"})
 
 
 def run(argv: list[str]) -> int | None:
-    """Run ``argv`` through the server that owns the vault; ``None`` when the full CLI must."""
     plan = _plan(argv)
     if plan is None:
         return None
     _layout, url, slug, leaf, flags, specs, as_json = plan
     parser = argparse.ArgumentParser(prog=f"a2kay {slug} {leaf}")
     to_argparse(parser, specs)
-    ns = parser.parse_args(rewrite(flags, specs, LENIENT))  # argparse exits 2 on unknown/missing, as the full parser does
+    ns = parser.parse_args(rewrite(flags, specs, LENIENT))
     try:
         arguments = verb_table.wire_args(lenient_kwargs_of(ns, specs), specs)
     except FlagJsonError as exc:
@@ -62,14 +51,13 @@ def run(argv: list[str]) -> int | None:
 
 
 def _plan(argv: list[str]) -> tuple[VaultLayout, str, str, str, list[str], list[FlagSpec], bool] | None:
-    """What to call and with which flags, or ``None`` when this path cannot settle the command."""
     if _HELP.intersection(argv):
         return None
     globals_parser = argparse.ArgumentParser(add_help=False)
     verb_table.add_global_options(globals_parser)
     gopts, rest = globals_parser.parse_known_args(argv)
     if rest and not rest[0].startswith("-") and (pair := verb_table.alias_of(rest[0])) is not None:
-        rest = [*pair, *rest[1:]]  # an MCP verb name: `find` is `graph query`
+        rest = [*pair, *rest[1:]]
     if len(rest) < 2 or rest[0].startswith("-") or rest[1].startswith("-"):
         return None
     slug, leaf, *flags = rest
@@ -77,7 +65,7 @@ def _plan(argv: list[str]) -> tuple[VaultLayout, str, str, str, list[str], list[
     url = _endpoint_url(layout)
     specs = verb_table.specs_for(slug, leaf) if url else None
     if url is not None and specs is None and (pair := verb_table.alias_of(leaf)) is not None:
-        slug, leaf = pair  # `graph find`, `search find`: the MCP name under any router
+        slug, leaf = pair
         specs = verb_table.specs_for(slug, leaf)
     if url is None or specs is None:
         return None

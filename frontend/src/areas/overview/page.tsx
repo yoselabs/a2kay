@@ -21,14 +21,12 @@ const RECENT = 10;
 const COUNT = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many: string) => `${COUNT.format(n)} ${n === 1 ? one : many}`;
 
-/** What waits on the owner across every queue the ontology declares: one `find` of one item per queue kind, read for its exact `total`. */
 function useAttention(): number {
   const ontology = useOntologyUi();
   const counts = useFinds(queueKinds(ontology.data?.kinds ?? []).map(attentionCountArgs));
   return counts.reduce((sum, c) => sum + (c.data?.total ?? 0), 0);
 }
 
-/** `<instance> · N entities in K kinds · last write <when>`: the parts the other reads have not delivered yet are left out. */
 function TitleLine({ now }: { now: Date }) {
   const info = useAdminInstanceInfo();
   const activity = useGraphActivity();
@@ -62,7 +60,6 @@ function TitleLine({ now }: { now: Date }) {
 function Browse({ now }: { now: Date }) {
   const ontology = useOntologyUi();
   const activity = useGraphActivity();
-  // The tiles need both reads: the kinds (what each is) and the counts (how many).
   const query = {
     data: ontology.data && activity.data ? ([ontology.data, activity.data] as const) : undefined,
     error: ontology.error ?? activity.error,
@@ -112,7 +109,6 @@ function Recent({ now }: { now: Date }) {
   );
 }
 
-/** The home page: the shape of the vault, what moved lately, and whether anything is broken. Each block reads for itself. */
 export function OverviewPage() {
   const now = new Date();
   const info = useAdminInstanceInfo();

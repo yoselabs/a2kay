@@ -1,19 +1,3 @@
-"""ChangeEvent + ChangeEventBus — the post-commit change seam (change-events).
-
-The entity write path publishes a :class:`ChangeEvent` after every committed
-write (file + graph + search durable, success only). The bus is the shelf's
-``event-bus``: in-process, synchronous, no persistence — a fresh process starts
-empty and holds nothing beyond its current subscriber set.
-
-Producer: ``routers/entity.py`` (injected, like ``search``/``write_scope``).
-Consumer: the in-serve job trigger service subscribes a dispatcher under
-``serve`` only. With no subscriber, ``publish`` is a cheap no-op — exactly the
-CLI / standalone-job case.
-
-Lives in ``core`` so both the router (producer) and the jobs layer (consumer)
-depend on it without a ``routers → jobs`` import edge.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -41,16 +25,13 @@ class ChangeEvent:
     instance: str
     at: datetime
     old_uri: str | None = None
-    #: The trace, principal and job run of the verb call that made the change, when
-    #: one was in progress — the same values its audit row and history commit carry.
     trace_id: str | None = None
     principal: str | None = None
     job_run: str | None = None
 
 
 class ChangeEventBus(EventBus[ChangeEvent]):
-    """The shelf's ``EventBus`` over :class:`ChangeEvent`: synchronous, subscribers held
-    strongly, ``subscribe`` returning the release and ``subscribed`` scoping it."""
+    pass
 
 
 def publish_change(
@@ -61,12 +42,6 @@ def publish_change(
     instance: str,
     old_uri: str | None = None,
 ) -> None:
-    """Publish that ``ref`` was ``op``-ed, now. A no-op when no bus is wired (CLI, tests).
-
-    The one way to build a :class:`ChangeEvent`. Its ``type_``, ``id`` and ``uri`` are one
-    address spelled three times; taking the address once is what keeps them agreeing, and
-    every writer — the entity verbs, the admin writes, reconcile's divergence — goes here.
-    """
     if bus is None:
         return
     call = current_call()

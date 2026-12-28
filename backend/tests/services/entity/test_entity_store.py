@@ -1,14 +1,3 @@
-"""One suite, both adapters (a2kay-641.2).
-
-The store's contract is written once and run against the filesystem adapter and the
-in-memory one, rather than as two test files that drift. One adapter is a hypothetical
-seam; two are a real one, and only a shared suite keeps the second honest.
-
-Anything that depends on a derived index — backlinks, containment, `entity.list` — is
-absent on purpose: `MemoryEntityStore` derives none, and faking that would mean a second
-indexer that could disagree with the real one.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -118,7 +107,6 @@ def _with_extra(store: EntityStore, extra: dict[str, object]) -> EntityURI:
 @pytest.mark.parametrize(
     ("sent", "expected"),
     [
-        # extra-merges-on-update: a plain read leaves extra out, so a write of one key must not drop the rest.
         pytest.param(
             {"extra": {"reviewed": True, "rows": {"c": 3}, "topics": ["z"]}},
             {"source": "Acme wiki", "rows": {"a": 1, "b": 2, "c": 3}, "topics": ["z"], "reviewed": True},
@@ -152,7 +140,6 @@ def test_extra_on_an_entity_without_one_drops_the_nulls(store: EntityStore) -> N
 
 
 def test_a_null_in_extra_reaches_the_file(tmp_path: Path) -> None:
-    """The file store writes through yaml-merge; the deleted key must leave the bytes, not just the dict."""
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     store = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
@@ -165,7 +152,6 @@ def test_a_null_in_extra_reaches_the_file(tmp_path: Path) -> None:
 
 
 def test_an_identical_write_changes_nothing_and_says_so(store: EntityStore) -> None:
-    """The flag exists because an agent re-sending its own output is ordinary."""
     _new(store)
     ref = entity_ref("project", "136")
     before = _version(store.get(ref))
@@ -190,8 +176,6 @@ def test_a_stale_precondition_is_refused(store: EntityStore) -> None:
 
 @pytest.mark.parametrize("verb", ["save", "remove", "move"])
 def test_a_stale_version_hands_back_what_won(store: EntityStore, tmp_path: Path, verb: str) -> None:
-    """optimistic-concurrency: every precondition write refuses with the entity as it is
-    now, on both adapters, and writes nothing anywhere (error-catalogue D5)."""
     _new(store)
     ref = entity_ref("project", "136")
     won = store.save(ref, fields={"status": "closed"}).entity
@@ -239,7 +223,6 @@ def test_attaching_the_same_name_twice_upserts(store: EntityStore) -> None:
 
 
 def test_the_write_scope_is_mutually_exclusive(store: EntityStore) -> None:
-    """Two writers cannot be inside at once — the property the whole verb relies on."""
     order: list[str] = []
 
     async def writer(tag: str) -> None:
@@ -255,12 +238,7 @@ def test_the_write_scope_is_mutually_exclusive(store: EntityStore) -> None:
     assert order in (["a-in", "a-out", "b-in", "b-out"], ["b-in", "b-out", "a-in", "a-out"])
 
 
-# --- the filesystem adapter's own promises ----------------------------------
-
-
 def test_a_comment_on_an_untouched_key_survives_a_one_key_write(tmp_path: Path) -> None:
-    """The reason writes are patches at all: `with_frontmatter` deletes every key it is
-    not handed, comments included, and four call sites used to have to remember that."""
     v = build_vault(tmp_path)
     store = VaultEntityStore(
         vault_root=v.layout.vault_root,
@@ -282,11 +260,6 @@ def test_a_comment_on_an_untouched_key_survives_a_one_key_write(tmp_path: Path) 
 
 
 def test_minting_steps_past_and_never_clobbers_an_unindexed_file(tmp_path: Path) -> None:
-    """Minting asks the graph, so it cannot see a file that exists and was never indexed.
-
-    The mint steps past a number whose file is on disk (a2kay-ptj9.4), and the path check still fires for a number
-    asked for by name: that create is refused loudly instead of overwriting someone's file.
-    """
     v = build_vault(tmp_path)
     store = VaultEntityStore(
         vault_root=v.layout.vault_root,
@@ -296,7 +269,6 @@ def test_minting_steps_past_and_never_clobbers_an_unindexed_file(tmp_path: Path)
         instance=v.instance,
     )
     _new(store, "1")
-    # A second project on disk that no index has ever seen.
     stray = v.layout.vault_root / "Projects" / "002-stray" / "README.md"
     stray.parent.mkdir(parents=True, exist_ok=True)
     frontmatter_io.write(stray, frontmatter_io.parse("---\ntype: project\ntitle: Stray\n---\n"))
@@ -307,9 +279,6 @@ def test_minting_steps_past_and_never_clobbers_an_unindexed_file(tmp_path: Path)
     with pytest.raises(Exception, match="id_exists"):
         store.create("project", id_="2", fields={"title": "Clash"}, body="Notes.\n")
     assert stray.read_text(encoding="utf-8").count("Stray") == 1, "the unindexed file is untouched"
-
-
-# --- entity-is-fields-and-meta: the protocol both adapters share ------------------
 
 
 @pytest.mark.parametrize("key", sorted(SERVER_OWNED))
@@ -394,8 +363,6 @@ def test_locate_names_where_the_entity_is(store: EntityStore) -> None:
 
 
 def test_a_write_answers_with_the_entity_a_fresh_read_gives(tmp_path: Path) -> None:
-    # The file storage answers a write from the document the indexes read after it; that must be the entity a read of the
-    # file gives — the stamps, the version and the author's nested values included.
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     vault = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
@@ -415,11 +382,6 @@ def test_a_move_outcome_carries_only_the_entity(store: EntityStore) -> None:
 
 
 def test_both_adapters_return_equal_entities(tmp_path: Path) -> None:
-    """Two backends behind one surface return the same types (AGENTS.md §2) — and values.
-
-    `meta.version` hashes each storage's own canonical form, and the stamps are clocks,
-    so both are set aside; everything else must match after every step.
-    """
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     vault = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
@@ -449,9 +411,6 @@ def test_both_adapters_return_equal_entities(tmp_path: Path) -> None:
     memory.remove(ref)
     assert not vault.exists(ref)
     assert not memory.exists(ref)
-
-
-# --- the file storage's own promises (entity-is-fields-and-meta 3.4) --------------
 
 
 def test_a_one_field_write_keeps_comments_and_an_unreadable_created_and_drops_a_stale_parent(tmp_path: Path) -> None:

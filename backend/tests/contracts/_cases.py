@@ -1,11 +1,3 @@
-"""The question set and probes from `tests/coldvault/questions.yml`, as pytest params.
-
-`CAPABILITIES` is the ratchet: the `needs` tags that have landed. A case needing a tag
-not in it is `xfail(strict=True)`, so the change that makes it pass must add its tag
-here — and a regression on a passing case is a plain failure. It lives here, not in
-`conftest.py`, because parametrization needs it at collection time.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,18 +11,6 @@ from tests.contracts._ask import Call
 
 _QUESTIONS = Path(__file__).parent.parent / "coldvault" / "questions.yml"
 
-#: Tags already landed. `participant-edges`: a `[[person/N]]` in a call's `participants`
-#: (a plain `list[string]` field) is already a `references` edge
-#: (`graph.indexer._index_edges_for`). The review's miss there was data — attendees left
-#: in `extra` (C13) — which the migration owns, not the server. `exact-search` and
-#: `entity-hits`: search-matches (ids/dates/phrases match whole, one hit per entity).
-#: `read-budget`: a read over 12 KB (the whole response) is lead + outline, `section=` reads one part,
-#: and children are counted rather than listed (05-read-granularity §4.1-4.2).
-#: `defaults-visible`: a read shows a kind default the file leaves out, marked (04 §4.4).
-#: `aliases`: an addressing argument takes a name one entity answers to (mcp-wire-v2 D4).
-#: `recency`: intro shows the latest entities by domain time, not by a stamp (D7).
-#: `sensitivity`: private and restricted entities are left out of every answer unless the
-#: call opts in, and restricted asks the owner (entity-sensitivity).
 CAPABILITIES: frozenset[str] = frozenset(
     {"participant-edges", "exact-search", "entity-hits", "read-budget", "defaults-visible", "aliases", "recency", "sensitivity"}
 )
@@ -98,7 +78,6 @@ def probes() -> list[Probe]:
 
 
 def as_params(cases: list[Question] | list[Probe]) -> list[object]:
-    """One `pytest.param` per case, with its ratchet marked."""
     params: list[object] = []
     for case in cases:
         marks: list[pytest.MarkDecorator] = []

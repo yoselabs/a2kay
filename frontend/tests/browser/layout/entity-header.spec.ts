@@ -1,8 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { open, PROJECT } from "./probe";
 
-// Defect 11: the field panel keeps the height of its rows beside a tall title, and a panel of few fields is not a tall well.
-// The panel is the kit's field list (`data-slot="field-list"`, the one definition list of the header tile).
 for (const [name, path] of [
   ["project with a long title", PROJECT],
   ["doc with two fields", "/ui/e/doc/anvil-brief"],

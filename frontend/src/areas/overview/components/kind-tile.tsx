@@ -10,7 +10,6 @@ import type { KindTile } from "../lib/tiles";
 
 const COUNT = new Intl.NumberFormat("en-US");
 
-/** The grid of kinds that hold entities, each a link to the kind's list; the kinds with none fold into one disclosure. */
 export function KindTiles({ tiles, empty, now }: { tiles: KindTile[]; empty: string[]; now: Date }) {
   return (
     <>

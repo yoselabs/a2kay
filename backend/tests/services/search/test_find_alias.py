@@ -1,9 +1,3 @@
-"""A name row reached through an alias says which alias (find-shows-the-alias).
-
-An old code (``P168``) is an alias of an entity whose id differs (``project/166``). A row
-that only said ``match: name`` read to a weaker model as "no P168, closest is 166".
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

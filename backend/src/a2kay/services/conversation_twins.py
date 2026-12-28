@@ -1,17 +1,3 @@
-"""A conversation already on file: the same transcript bytes, or the same start and a shared participant.
-
-A create of a conversation lands and is told of the twin (a ``near_duplicate`` warning with its ref),
-as ``duplicate_body`` is: the server never refuses on similarity (ADR 0055). Two ways to be the same
-call: an attachment whose sha256 another conversation holds (the usual one: the transcript filed
-again), else the same ``started_at`` and at least one ``participants`` name in common.
-
-A chat or email that ends up to 14 days before a new one begins on the same ``channel``, with a shared participant, is
-told of as a ``later_chunk`` (ADR 0065 §4): the new one may be the next part of that thread.
-
-A conversation of the same ``channel`` and ``thread`` over an overlapping span is the stronger case, and
-is refused, not warned (ADR 0065): :func:`refuse_overlap`, and :func:`refuse_narrowing` for a fuller version.
-"""
-
 from __future__ import annotations
 
 import re
@@ -41,16 +27,12 @@ _ENDED = "ended_at"
 _THREAD = "thread"
 _CHANNEL = "channel"
 _MEDIUM = "medium"
-#: A chat or an email thread goes on over days; a call is over when it ends, so only these can have a next part.
 _CHUNKED = frozenset({"chat", "email"})
-#: How long a thread may go quiet and still be one conversation.
 _CHUNK_DAYS = 14
-#: The nearest earlier parts named, most recent first.
 _CHUNK_LISTED = 3
 
 
 def twin_warnings(entity: Entity, graph: GraphReads, *, visibility: Visibility) -> list[str]:
-    """``near_duplicate`` warnings naming the conversations that look like ``entity``, one each."""
     if entity.type != _KIND:
         return []
     mine = str(entity.ref)
@@ -76,9 +58,6 @@ def twin_warnings(entity: Entity, graph: GraphReads, *, visibility: Visibility) 
 
 
 def _later_chunks(mine: str, props: Mapping[str, list[str]], graph: GraphReads, *, visibility: Visibility) -> list[str]:
-    """``later_chunk`` warnings: a chat or email on the same channel, sharing a participant, that ended up to
-    :data:`_CHUNK_DAYS` before this one began. A thread goes on over days, so this may be its next part, filed as
-    a second conversation. The server cannot tell, so it names the candidates and says how to join (ADR 0065 §4)."""
     channel = _same(_first(props.get(_CHANNEL)))
     names = {n.casefold(): n for n in props.get(_PARTICIPANTS, [])}
     began = span_of(_first(props.get(_STARTED)), _first(props.get(_ENDED)))
@@ -118,8 +97,6 @@ def _shares_participant(mine: list[str], other: list[str]) -> bool:
 
 
 def span_of(started: object, ended: object = None) -> Span | None:
-    """``started_at`` to ``ended_at`` as instants; a conversation with only a start is a point (ADR 0065).
-    ``None`` when the start is missing or does not read as a time."""
     start = _instant(started)
     if start is None:
         return None
@@ -128,22 +105,16 @@ def span_of(started: object, ended: object = None) -> Span | None:
 
 
 def shown(span: Span) -> str:
-    """A span as an agent reads it: ``2026-10-01T08:15:00Z`` for a point, else ``<start> to <end>``."""
     first, last = (t.strftime("%Y-%m-%dT%H:%M:%SZ") for t in span)
     return first if first == last else f"{first} to {last}"
 
 
 def refuse_overlap(fields: Mapping[str, object], graph: GraphReads, *, visibility: Visibility, own: str | None = None) -> None:
-    """Refuse a conversation of the same ``channel`` and ``thread`` whose span overlaps one on file (ADR 0065):
-    the second is the first filed again, and a fuller version is an update of the first. ``own`` is the
-    conversation being changed, which does not clash with itself."""
     thread = _same(fields.get(_THREAD))
     mine = span_of(fields.get(_STARTED), fields.get(_ENDED))
     if not thread or is_unknown_thread(thread) or mine is None:
         return
     channel = _same(fields.get(_CHANNEL))
-    # Every conversation that names a thread: the spelling is compared here, not by the index, because a
-    # display title differs by case and spacing between two exports of the same chat.
     found = graph.match_uris(type_=_KIND, predicates=[Predicate(_THREAD, "=", "present", "prop")], visibility=visibility)
     for node in graph.nodes_at_uris(sorted(found), visibility=visibility):
         if node.anchor == own:
@@ -159,7 +130,6 @@ def refuse_overlap(fields: Mapping[str, object], graph: GraphReads, *, visibilit
 
 
 def refuse_narrowing(held: Mapping[str, object], new: Mapping[str, object]) -> None:
-    """Refuse a fuller version of a conversation with a thread whose span does not contain the old span (ADR 0065)."""
     old = span_of(held.get(_STARTED), held.get(_ENDED))
     now = span_of(new.get(_STARTED), new.get(_ENDED))
     if _text(held.get(_THREAD)) is None or is_unknown_thread(held.get(_THREAD)) or old is None or now is None:
@@ -182,12 +152,6 @@ def _needs_time(why: str, hint: str, argument: str) -> NoReturn:
 
 
 def require_time(fields: Mapping[str, object], *, supplied_id: str | None = None) -> dict[str, object]:
-    """``fields`` of a new conversation with its start as an instant, or a refusal that asks for what is missing.
-
-    A conversation needs the time it started and a time zone (ADR 0046's neighbour, a2kay-ba8o.12): ``started_at``
-    carries a zone (``Z``, ``+03:00``), or a local time comes with ``tz`` (an IANA name) and is converted to the
-    UTC instant the id keeps. A start the caller can only estimate is written with ``time_approximate: true``,
-    which stays on the entity: a guess is never silent. An id that is already an instant stands for the start."""
     out = dict(fields)
     raw = out.get(_STARTED)
     text = raw.isoformat() if isinstance(raw, datetime) else (raw.strip() if isinstance(raw, str) else "")
@@ -230,8 +194,6 @@ def _instant(value: object) -> datetime | None:
 
 
 def _same(value: object) -> str:
-    """``value`` as two spellings of one chat compare: casefolded, whitespace collapsed, stripped. No synonym
-    table: ``Telegram Desktop`` is not ``Telegram`` here, and the required ``ended_at`` is what catches a re-export."""
     return " ".join(value.split()).casefold() if isinstance(value, str) else ""
 
 

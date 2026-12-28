@@ -1,12 +1,3 @@
-"""Who the vault's owner is, by name, for Action items and speaker attribution (ADRs 0075, 0076).
-
-The names come from the vault's profile (``Profile/me.md``: ``title``, ``legal_name`` and ``aliases``), so the
-migration never carries a name of its own; ``A2KAY_MIGRATE_OWNER_NAMES`` (comma-separated) replaces them when set.
-A label matches by whole name or by initials (``Quinn H.`` for ``Quinn Harlow``). A first name alone matches only
-when no other person in the vault shares it: otherwise it is **unsure**, and the step reports it instead of
-guessing. Another person's name is never ``me``.
-"""
-
 from __future__ import annotations
 
 import os
@@ -29,7 +20,6 @@ Verdict = Literal["me", "other", "unsure"]
 
 
 def tokens(name: str) -> tuple[str, ...]:
-    """A name as case-folded words with the dots of initials removed: ``Quinn H.`` is ``("quinn", "h")``."""
     return tuple(name.replace(".", " ").casefold().split())
 
 
@@ -42,20 +32,12 @@ class Person:
     aliases: tuple[str, ...] = ()
 
     def answers_to(self, name: str) -> bool:
-        """Does a bare ``name`` (one word) mean this person: their first name, or one of their aliases?"""
         said = tokens(name)
         own = tokens(self.title)
         return bool(said) and (said == own[:1] or any(said == tokens(a) for a in self.aliases))
 
 
 class Resolution(NamedTuple):
-    """Who a bare name means in one conversation, and how sure that is.
-
-    ``tier``: ``high`` (the only participant it fits is the owner's person), ``medium`` (the only one is someone else),
-    ``low`` (nobody present fits; the name is an alias of the owner, so ``me`` is assumed), ``unresolved`` (more than one
-    participant fits), ``none`` (not decided here: the caller falls back on the name alone).
-    """
-
     tier: Literal["high", "medium", "low", "unresolved", "none"]
     who: str = ""
     candidates: tuple[Person, ...] = ()
@@ -70,11 +52,9 @@ class Owner:
     people: tuple[Person, ...] = field(default=(), compare=False)
 
     def is_self(self, person: Person) -> bool:
-        """Is ``person`` the owner's own person entity?"""
         return bool(person.id) and tokens(person.title) in self.names
 
     def resolve(self, name: str, members: tuple[Person, ...]) -> Resolution:
-        """Who a bare ``name`` means among a conversation's participants (deterministic; nothing is guessed)."""
         if len(tokens(name)) != 1:
             return Resolution("none")
         fits = tuple(p for p in members if p.answers_to(name))
@@ -86,7 +66,6 @@ class Owner:
         return Resolution("low", "me") if self.judge(name) == "me" else Resolution("none")
 
     def roster(self, front: str) -> tuple[Person, ...]:
-        """The participants a conversation's front matter names: its ``people`` links and its ``participants`` names."""
         try:
             raw: object = _YAML.load(front)
         except YAMLError:
@@ -107,7 +86,6 @@ class Owner:
         return tuple(members.values())
 
     def judge(self, label: str) -> Verdict:
-        """Is ``label`` the owner (``me``), someone else, or too ambiguous to say (``unsure``)?"""
         said = tokens(label)
         verdicts = {self._match(said, full) for full in self.names} if said else set()
         return "me" if "me" in verdicts else "unsure" if "unsure" in verdicts else "other"
@@ -123,17 +101,12 @@ def _strings(value: object) -> list[str]:
 
 
 def owner_person(layout: VaultLayout) -> str | None:
-    """The unique person whose title is a profile title, legal name or alias; never an inferred first name."""
     names = {n.strip().casefold() for n in _profile_names(layout.vault_root / "Profile" / "me.md") if n.strip()}
     found = [p for p in _people(layout.vault_root) if p.title.strip().casefold() in names]
     return f"person/{found[0].id}" if len(found) == 1 else None
 
 
 def load_owner(layout: VaultLayout) -> Owner:
-    """The owner from ``A2KAY_MIGRATE_OWNER_NAMES`` if set, else from the vault's profile and the person it names.
-
-    The person is the one whose title is the profile's title: its aliases (``Quinn``, ``QH``) are the owner's too.
-    """
     forced = [n for n in (p.strip() for p in os.environ.get("A2KAY_MIGRATE_OWNER_NAMES", "").split(",")) if n]
     names = forced or _profile_names(layout.vault_root / "Profile" / "me.md")
     people = _people(layout.vault_root)
@@ -174,7 +147,6 @@ def _profile_names(profile: Path) -> list[str]:
 
 
 def _people(vault_root: Path) -> list[Person]:
-    """Every person's title and aliases."""
     out: list[Person] = []
     for path in sorted(vault_root.rglob("README.md")):
         if any(part.startswith(".") for part in path.relative_to(vault_root).parts):

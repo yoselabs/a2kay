@@ -1,5 +1,3 @@
-"""The link codec: every stored spelling a vault holds parses into one ``Link`` (links-as-values D1/D2/D8)."""
-
 from __future__ import annotations
 
 import pytest
@@ -27,7 +25,7 @@ SPECS = (EMPLOYER, MANAGER, ROLE, statements_field())
         ("Acme", Link(ref=None, text="Acme"), True),
         ("org/85", Link(ref=ACME, text=""), True),
         ("  Acme  ", Link(ref=None, text="Acme"), True),
-        (["Robin Vale"], Link(ref=None, text="Robin Vale"), False),  # unquoted YAML [[Robin Vale]]
+        (["Robin Vale"], Link(ref=None, text="Robin Vale"), False),
         ("kay://entity/org/85", Link(ref=ACME, text=""), True),
         ({"ref": "org/85", "title": "Acme"}, Link(ref=ACME, text="Acme"), False),
         ({"ref": None, "title": "Acme"}, Link(ref=None, text="Acme"), False),
@@ -58,7 +56,7 @@ def test_origin_follows_how_it_was_stored() -> None:
     assert bare is not None
     assert not wikilink.bare
     assert bare.bare
-    assert wikilink == bare  # how it was stored is not part of what it is
+    assert wikilink == bare
 
 
 def test_render_bound_is_anchored_on_type_id_with_title() -> None:
@@ -102,9 +100,6 @@ def test_stored_keeps_a_bare_value_as_written() -> None:
     assert Link(ref=ACME, text="Acme").stored == "[[org/85|Acme]]"
 
 
-# --- fields: a link field's values, top level and inside inline items ---------------
-
-
 def test_list_and_scalar_link_fields_parse_and_other_fields_stay() -> None:
     fields = {"employer": ["[[org/85|Acme]]", "Fabrikam"], "manager": "[[Robin Vale]]", "role": "CTO"}
     parsed = parse_link_fields(SPECS, fields, KINDS)
@@ -114,7 +109,6 @@ def test_list_and_scalar_link_fields_parse_and_other_fields_stay() -> None:
 
 
 def test_unquoted_yaml_wikilink_parses_for_a_scalar_and_a_list_field() -> None:
-    # `manager: [[Robin Vale]]` and `employer: [[Acme]]` unquoted load as a list holding a list.
     parsed = parse_link_fields(SPECS, {"manager": [["Robin Vale"]], "employer": [["Acme"]]}, KINDS)
     assert parsed["manager"] == Link(ref=None, text="Robin Vale")
     assert parsed["employer"] == [Link(ref=None, text="Acme")]

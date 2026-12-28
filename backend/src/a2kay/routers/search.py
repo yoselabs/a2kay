@@ -1,15 +1,3 @@
-"""SearchRouter — similarity search for jobs and operators (ADR 0023, mcp-wire-v2 D16).
-
-``search`` stays on the job spoke and the CLI (``a2kay search search``) with ``kinds``,
-``mode`` (``hybrid|lex``) and a numeric ``score``, one hit per entity named by ``ref``. It
-is off MCP: an agent searches with ``find(text=…)``, which has no score and no mode. The
-evidence job reads the score: ``mode="lex"`` is an any-word keyword ranking that never
-loads the embedding model.
-
-The verb keeps the event loop free (search-cold-start): a cold build and the query
-embedding run in threads, and so do the ranking reads (a2kay-6x01.48).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -47,8 +35,6 @@ class SearchRouter(verb.Router):
         guard: WriteGuard | None = None,
     ) -> None:
         super().__init__()
-        # The process-wide write guard: a cold build writes the search sidecar, so it
-        # waits for, and holds off, every other writer of it.
         self._guard = guard or WriteGuard()
         self._store = store
         self._retrieval = retrieval or Retrieval(
@@ -67,14 +53,10 @@ class SearchRouter(verb.Router):
         counts the name and text matches. ``kinds`` keeps only those kinds; ``mode="lex"``
         is an any-word keyword ranking.
         """
-        with self._retrieval.finds.running():  # the background embedding pass waits while a search runs (ADR 0073)
+        with self._retrieval.finds.running():
             await self._retrieval.ensure_search(self._guard)
-            # Embed only a word query over embedded chunks, and off the loop: an id, date or
-            # phrase is matched whole, and while serve is still warming there is nothing to
-            # rank a vector against, so neither loads the model.
             wanted = await to_thread_joined(lambda: wants_vector(self._store, query, mode))
             vector = await to_thread_joined(lambda: embed.embed_query(query)) if wanted else None
-            # A job (the evidence matcher) sees normal only; the CLI everything (entity-sensitivity D6).
             visibility = base_visibility(current_call())
 
             def rank() -> SearchPage:

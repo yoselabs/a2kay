@@ -1,5 +1,3 @@
-"""A batch create's plan (ADR 0061), and an update or delete batch's (ADR 0070): defaults merged per item, names bound, the order."""
-
 from __future__ import annotations
 
 from typing import Literal
@@ -56,7 +54,6 @@ def test_an_items_own_values_win_and_null_drops_a_default() -> None:
     items = [{"title": "A", "parent": None, "fields": {"date": "2026-10-10", "attributed_to": None}}, {"type": "source", "title": "B"}]
     first, second = plan(items, defaults, _declared)
     assert (first.create["parent"], first.create["fields"]) == (None, {"date": "2026-10-10"})
-    # A default field goes only to the kinds that take it.
     assert (second.create["type_"], second.create["parent"], second.create["fields"]) == ("source", "project/7", {"date": "2026-10-09"})
 
 
@@ -175,7 +172,6 @@ def test_a_delete_item_takes_only_a_ref_a_version_and_force() -> None:
 
 @pytest.mark.parametrize("key", ["url", "date", "shelf"])
 def test_an_item_naming_a_kinds_own_field_is_told_it_goes_in_fields(key: str) -> None:
-    """a2kay-ef42: the refusal's hint ends with where such a key goes."""
     (step,) = plan([{"type": "source", "title": "A", key: "x"}], None, _declared)
     assert step.refusal is not None
     assert "goes in `fields`" in str(step.refusal.hint)

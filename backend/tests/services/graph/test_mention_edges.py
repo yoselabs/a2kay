@@ -1,12 +1,3 @@
-"""A body link is a mention; a declared relation keeps its relation name.
-
-`wikilink` used to be both an `edge_type` (this edge came from the body) and an
-`origin` value (this reference was SPELLED as `[[...]]`). Those are
-different facts — a frontmatter `about` authored as `[[project/136]]` is a
-declared relation that happens to be written as a link — so the word meant two
-things at once. `edge_type` now names the kind of claim and only that.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

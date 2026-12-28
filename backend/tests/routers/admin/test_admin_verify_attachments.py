@@ -1,6 +1,3 @@
-"""`admin.verify_attachments`: every manifest entry against the bytes on disk
-(attachments-behind-a-blob-store D8; entity-attachments "The manifest is verifiable")."""
-
 from __future__ import annotations
 
 import hashlib
@@ -53,19 +50,19 @@ def test_a_clean_vault_verifies_ok(tmp_path: Path) -> None:
 
     assert report.problems == []
     assert report.ok == 4
-    assert report.lfs_bytes == 3 * len(PDF)  # the three binaries; the csv is ordinary git content
+    assert report.lfs_bytes == 3 * len(PDF)
 
 
 def test_each_problem_is_named_and_nothing_is_written(tmp_path: Path) -> None:
     c = _vault(tmp_path)
     folder = c.layout.vault_root / ATT
     (folder / "gone.pdf").unlink()
-    (folder / "scan.pdf").write_bytes(POINTER)  # an unfetched LFS pointer
+    (folder / "scan.pdf").write_bytes(POINTER)
     (folder / "stray.png").write_bytes(b"\x89PNG")
     note = c.layout.vault_root / "Projects/007-acme-rollout/README.md"
     doc = frontmatter_io.read(note)
     entries = [dict(e) for e in maps(doc.frontmatter["attachments"])]
-    entries[0].pop("sha256")  # deck.pdf, recorded before hashes existed
+    entries[0].pop("sha256")
     frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": entries}))
     before = _tree(c.layout.vault_root)
 
@@ -116,7 +113,6 @@ def test_backfill_records_missing_hashes_in_one_commit(tmp_path: Path) -> None:
 
 
 def test_backfill_works_from_the_manifest_as_it_stands_when_the_lock_is_taken(tmp_path: Path) -> None:
-    # The check ran, then an agent attached another file; backfilling must not write the older manifest back.
     c = _vault(tmp_path)
     vault = c.layout.vault_root
     note = vault / "Projects/007-acme-rollout/README.md"
@@ -132,7 +128,7 @@ def test_backfill_works_from_the_manifest_as_it_stands_when_the_lock_is_taken(tm
 
     recorded = {e["name"]: e.get("sha256") for e in maps(frontmatter_io.read(note).frontmatter["attachments"])}
     assert filled == 4
-    assert "late.txt" in recorded  # the agent's attachment survives
+    assert "late.txt" in recorded
     assert all(recorded.values())
 
 

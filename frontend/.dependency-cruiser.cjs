@@ -1,5 +1,4 @@
 module.exports = {
-  // ADR 0099: the UI is divided into areas under src/areas/; an area imports shared, never another area.
   forbidden: [
     { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
     {

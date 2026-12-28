@@ -1,6 +1,3 @@
-"""Admin writes to entities are entity writes (ADR 0037, a2kay-foc): through the store's
-single-writer scope and reindex, with a change event per entity changed."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

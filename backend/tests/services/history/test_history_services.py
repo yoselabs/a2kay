@@ -1,5 +1,3 @@
-"""History outside a verb call: boot recovery, the watcher's batch, the daily sweep (D9, D20-D22)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -51,9 +49,6 @@ def _status(c: Components) -> str:
     return _git(c.layout.vault_root, "status", "--porcelain", "-uall")
 
 
-# --- boot recovery -----------------------------------------------------------------
-
-
 def test_a_dirty_tree_at_start_becomes_one_recovery_commit(tmp_path: Path) -> None:
     c = _components(tmp_path, "boot-dirty")
     vault = c.layout.vault_root
@@ -96,18 +91,11 @@ def test_serve_recovers_before_its_services_start(tmp_path: Path) -> None:
     assert _subject(c) == "recovered: uncommitted changes found at startup"
 
 
-# --- the watcher's batch -----------------------------------------------------------
-
-
-#: The watcher's batch window in these tests, and how long a test that expects nothing waits:
-#: five windows. Waiting out the 10 s poll ceiling instead made each such test 10 s long.
 _DEBOUNCE_S = 0.2
 _QUIET_S = 5 * _DEBOUNCE_S
 
 
 def _watch(c: Components, until: Callable[[], bool] | None, *, act: Callable[[], Awaitable[object]]) -> None:
-    """Run the watcher, `act`, then wait for `until()` — or, with `until=None`, for the quiet
-    period in which a batch that was going to land would have."""
 
     async def scenario() -> None:
         service = make_fs_watcher_service(c, debounce_ms=int(_DEBOUNCE_S * 1000))
@@ -180,10 +168,7 @@ def test_while_a_merge_conflict_locks_the_vault_the_watcher_stands_aside(tmp_pat
 
     assert _count(c) == before
     assert c.graph.get_node("kay://entity/note/fabrikam") is None
-    assert not [r for r in caplog.records if "could not apply" in r.getMessage()]  # it stood aside, nothing refused it
-
-
-# --- the daily workspace sweep -----------------------------------------------------
+    assert not [r for r in caplog.records if "could not apply" in r.getMessage()]
 
 
 def test_the_sweep_commits_small_files_and_reports_the_rest(tmp_path: Path) -> None:
@@ -215,8 +200,6 @@ def test_the_sweep_service_runs_on_first_start_and_then_waits_a_day(tmp_path: Pa
     service = make_workspace_sweep_service(c, stamp=stamp, clock=lambda: now[0], tick=0.01)
 
     async def run_until(done: Callable[[], bool], *, settle: float = 0.2) -> None:
-        """Run the service until ``done()`` holds (or 15 s pass), then a little longer so a
-        second, unwanted sweep would have had its chance."""
         task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         for _ in range(150):
             if done():

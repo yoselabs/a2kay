@@ -1,11 +1,3 @@
-"""Run as a fresh interpreter by ``test_preimport``: serve with fake models, then make a first request.
-
-Prints a JSON list of the third-party modules the first ``initialize``, ``tools/list`` and tool calls
-imported after the server said ready. A fresh interpreter is the only place that can be answered: in the
-test process the modules are long imported. Plain ``urllib`` makes the requests so that no HTTP client
-library is imported here and hides what the server would import on its own.
-"""
-
 from __future__ import annotations
 
 import json

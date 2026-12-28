@@ -39,8 +39,8 @@ def test_the_embedder_loads_with_its_threads_capped(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(embed, "available_cpus", lambda: 8)
     embed._llama(model_path="m", embedding=True)
     embed._llama(model_path="m", vocab_only=True)
-    assert (seen[0]["n_threads"], seen[0]["n_threads_batch"]) == (4, 4)  # both: n_threads_batch would take every core
-    assert "n_threads" not in seen[1]  # a vocabulary-only load computes nothing
+    assert (seen[0]["n_threads"], seen[0]["n_threads_batch"]) == (4, 4)
+    assert "n_threads" not in seen[1]
 
 
 def test_the_find_gate_waits_out_a_running_find_and_the_grace_after_it() -> None:
@@ -54,17 +54,17 @@ def test_the_find_gate_waits_out_a_running_find_and_the_grace_after_it() -> None
     gate = FindGate(clock=lambda: now[0], sleep=sleep)
 
     async def _drive() -> None:
-        await gate.quiet(2.0)  # never a find: no wait at all
+        await gate.quiet(2.0)
         assert slept == []
         with gate.running():
-            with gate.running():  # two finds at once
+            with gate.running():
                 assert gate.active == 2
             waiting = asyncio.create_task(gate.quiet(2.0))
             for _ in range(5):
                 await asyncio.sleep(0)
-            assert not waiting.done()  # one is still running
+            assert not waiting.done()
         await waiting
-        assert slept == [2.0]  # the grace, counted from when the last one ended
+        assert slept == [2.0]
         assert gate.active == 0
 
     run(_drive())
@@ -89,7 +89,7 @@ def test_a_find_that_starts_mid_pass_holds_back_the_next_batch_until_it_ends(tmp
         batches.append(len(texts))
         if len(batches) == 1:
             in_flight.set()
-            assert release.wait(30)  # the first batch stays in flight until the find has started
+            assert release.wait(30)
         else:
             second.set()
         return fake_documents(texts)
@@ -101,13 +101,12 @@ def test_a_find_that_starts_mid_pass_holds_back_the_next_batch_until_it_ends(tmp
         task = asyncio.create_task(make_search_warm_service(c, settle=0.0, tick=0.01, grace=0.0)(None))
         try:
             assert await asyncio.to_thread(in_flight.wait, 30)
-            with c.retrieval.finds.running():  # a find starts while batch 1 is in flight
-                release.set()  # the batch in flight finishes, and the pass comes back for the next one
-                await poll(lambda: len(c.search.pending(100)) == waiting - 2)  # batch 1's two chunks are stored
-                # The negative side: a window in which the next batch would have started were nothing holding it back.
+            with c.retrieval.finds.running():
+                release.set()
+                await poll(lambda: len(c.search.pending(100)) == waiting - 2)
                 assert not await asyncio.to_thread(second.wait, 0.5)
                 assert batches == [2]
-            assert await asyncio.to_thread(second.wait, 30)  # the find is over: the pass goes on
+            assert await asyncio.to_thread(second.wait, 30)
             await poll(lambda: not c.search.pending(1))
         finally:
             task.cancel()
@@ -115,7 +114,7 @@ def test_a_find_that_starts_mid_pass_holds_back_the_next_batch_until_it_ends(tmp
 
     run(_drive())
     assert not c.search.pending(1)
-    assert max(batches) <= search_warm.BACKGROUND_BATCH  # the rest follow, small
+    assert max(batches) <= search_warm.BACKGROUND_BATCH
 
 
 @pytest.mark.usefixtures("fake_model")
@@ -123,11 +122,11 @@ def test_a_real_find_runs_inside_the_gate_and_says_semantic_partial_while_chunks
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     c = _three_pending(tmp_path)
-    run(search_warm.embed_batch(c.search, c.write_scope))  # one batch in: some chunks have vectors, some still wait
+    run(search_warm.embed_batch(c.search, c.write_scope))
     during: list[int] = []
 
     def query(text: str) -> list[float]:
-        during.append(c.retrieval.finds.active)  # the find's own query embedding runs inside the gate
+        during.append(c.retrieval.finds.active)
         return fake_vector(text)
 
     monkeypatch.setattr(embed, "embed_query", query)
@@ -135,12 +134,10 @@ def test_a_real_find_runs_inside_the_gate_and_says_semantic_partial_while_chunks
     assert page.semantic == "partial"
     assert during
     assert set(during) == {1}
-    assert c.retrieval.finds.active == 0  # and the gate is open again when the find is over
+    assert c.retrieval.finds.active == 0
 
 
 class _BrokenCounts:
-    """The failures a count can meet between batches: the store closed under it, or its table dropped by a rebuild."""
-
     def __init__(self, error: Exception) -> None:
         self.error = error
 
@@ -165,9 +162,9 @@ def test_a_coverage_count_that_fails_does_not_end_the_warm_service_and_the_pass_
 
     _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01), lambda: not c.search.pending(1))
 
-    assert not c.search.pending(1)  # every chunk embedded although no count ever succeeded
+    assert not c.search.pending(1)
     shown = search_warm.status([])["coverage"]
-    assert shown["percent"] == 0  # type: ignore[index] — never 100 before a count has been taken
+    assert shown["percent"] == 0  # type: ignore[index]
 
 
 def test_health_always_carries_coverage_in_one_shape_zeroed_until_the_first_count(tmp_path: Path) -> None:
@@ -204,7 +201,7 @@ def test_an_idle_pass_counts_at_most_once_a_minute_and_a_pass_with_work_counts_e
     search_warm.reset_state()
 
     run(search_warm._pass.refresh(c.search))
-    run(search_warm._pass.refresh_if_due(c.search, done=0))  # idle, a moment later: no count
+    run(search_warm._pass.refresh_if_due(c.search, done=0))
     assert len(counts) == 1
-    run(search_warm._pass.refresh_if_due(c.search, done=2))  # a batch ran: counted
+    run(search_warm._pass.refresh_if_due(c.search, done=2))
     assert len(counts) == 2

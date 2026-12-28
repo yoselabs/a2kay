@@ -1,10 +1,3 @@
-"""The rows of a ``find`` page: an entity as the wire shows it, and what a text query adds beside it.
-
-Split from :mod:`a2kay.services.search.retrieval`. :class:`Rows` reads the graph for the page's nodes (summaries, handles,
-chosen columns, child counts, facets) and the evidence a text query keeps (how a row matched, its passages, the hits it
-links to); the functions around it are the small rules that shape a row and a miss's note.
-"""
-
 from __future__ import annotations
 
 import re
@@ -31,21 +24,14 @@ if TYPE_CHECKING:
     from a2kay.services.search.retrieval.rank import Match
     from a2kay.wire.models import SearchMatch
 
-#: Most values a facet counts (graph-index: "A query can count its rows by one field").
 _FACET_VALUES = 20
-#: Longest passage text a row shows: the words around the match, not the section.
 PASSAGE_CHARS = 120
-#: A ``related`` row's passage: the chunk nearest the question, with no match to keep, so the cheaper window (a2kay-ztek).
 _RELATED_PASSAGE_CHARS = 100
-#: The rows of a page that name their linked entities: the top of the page, where an agent
-#: reads on; further down, the links cost a quarter of the page and are one ``find`` away.
 NEIGHBOUR_ROWS = 10
-#: Most linked entities a row names.
 _NEIGHBOURS = 3
 
 
 def named_row(ref: str, title: str) -> EntityRow:
-    """A private match the call was not shown, as a row: its ref and title (so the agent links it), marked withheld, nothing else."""
     return EntityRow(ref=ref, title=title, sensitivity="private", withheld=True, match="name")
 
 
@@ -57,10 +43,6 @@ def passage_width(tier: str) -> int:
 
 
 def restates(title: str | None, passage: str) -> bool:
-    """Whether ``passage`` says nothing the title does not: its words, once a list marker, an ellipsis, case and spacing are
-    set aside, are a run of the title's. A passage is a window that starts a quarter of its width before the hit, so it may
-    begin or end inside a word (``er gloves``): the cut first or last word is set aside too, when that leaves most of the
-    passage. A hit in the title adds no passage (a2kay-6cwt readability run 3)."""
     if not title:
         return False
     flat = [" ".join(_LIST_MARK.sub("", s).replace("…", " ").replace("...", " ").casefold().split()) for s in (title, passage)]
@@ -71,19 +53,14 @@ def restates(title: str | None, passage: str) -> bool:
 
 
 def day_if_midnight(when: str, source: str | None) -> str:
-    """``when`` as its date when it is a ``created`` instant at 00:00:00Z: no time of day was recorded, so 10 B say all it knows."""
     return when.removesuffix("T00:00:00Z") if source == "created" else when
 
 
 def blind_guesses(words: Mapping[str, int], rows: Sequence[EntityRow]) -> bool:
-    """Whether a miss's rows are only weak guesses at words the vault never holds: every word counts none, and the reranker
-    rated every row under its floor. The note and ``words`` already say nothing matched, so the rows are noise (a2kay-6cwt)."""
     return bool(words) and not any(words.values()) and bool(rows) and all(r.weak for r in rows)
 
 
 def miss_note(text: str, guesses: Sequence[NameGuess], words: Mapping[str, int], *, rows: bool) -> str:
-    """What a text that matched nothing tells the agent: that nothing matches, which words the vault
-    does not know, what to do, and that any related row is close in meaning only."""
     if not words:
         return f"no entity matches {text!r}" + ("; the closest names are in did_you_mean" if guesses else "")
     unknown = [w for w, n in words.items() if n == 0]
@@ -119,32 +96,25 @@ _NOT_SHOWN = Shown()
 
 
 def how_matched(matches: Iterable[Match]) -> dict[str, Shown]:
-    """What a compact row of a text query keeps: how it matched, and the words a partial row lacks."""
     return {m.uri: Shown(m.tier, missing=list(m.missing) or None, weak=m.weak or None) for m in matches}
 
 
 def _fallback_source(node: Node, schemas: Mapping[str, EntityType]) -> str | None:
-    """``created`` when the kind declares a time field and the entity's was empty. A kind with no
-    time field has ``created`` for its time: that is no fallback, and the row does not say so."""
     schema = schemas.get(node.type)
     return "created" if node.when_source == "created" and schema is not None and schema.time_fields else None
 
 
 def _at_default(spec: FieldSpec | None, shown: Sequence[str]) -> bool:
-    """Whether the one value ``shown`` is the default of the field ``spec`` declares."""
     default = None if spec is None else spec.default
     return default is not None and len(shown) == 1 and shown[0].lower() == str(default).lower()
 
 
 def _visible_summary(schema: EntityType, visibility: Visibility) -> EntityType:
-    """``schema`` with its summary cut to the fields ``visibility`` admits."""
     hidden = {f.name for f in schema.fields if f.sensitivity is not None and not visibility.admits(f.sensitivity)}
     return schema.model_copy(update={"summary": tuple(n for n in schema.summary if n not in hidden)}) if hidden else schema
 
 
 class Rows:
-    """The rows of a page, read off the graph: one query per kind of column, never one per row."""
-
     def __init__(self, graph: GraphReads) -> None:
         self._graph = graph
 
@@ -159,11 +129,7 @@ class Rows:
         text: str,
         in_results: Collection[str] = (),
     ) -> dict[str, Shown]:
-        """What each row of a text query shows: how it matched (for a name reached through an
-        alias, which alias: ``P168`` read as ``research/166`` looked like a miss), its passages
-        (the section ``read`` opens, and the words there) and the other hits it is linked to. A linked
-        entity the query did not find is not named: ``read`` and ``find(backlinks_of=…)`` list it (a2kay-6cwt.18)."""
-        from a2kay.services.search import query as tiered  # noqa: PLC0415 — pulls the search stack; not every Retrieval wants it
+        from a2kay.services.search import query as tiered  # noqa: PLC0415
 
         shown: dict[str, Shown] = {}
         neighbours = self._neighbours([n.uri for n in nodes[:NEIGHBOUR_ROWS]], {*in_results, *evidence}, visibility)
@@ -175,12 +141,9 @@ class Rows:
                 continue
             passages: list[Passage] = []
             for cid in ev.cids:
-                # A second passage only when it opens another section: two windows of one
-                # section are one `read` away, and doubled the page (find-fuzzy-tier D7).
                 found = tiered.passage(store, cid, patterns, width=passage_width(ev.tier))
                 if found is None or not found[1] or restates(node.title, found[1]):
                     continue
-                # A wikilink to a withheld entity shows its ref only, here as in a read (D9).
                 text = mask_withheld_links(self._graph, node.derived_from or node.uri, found[1], visibility)
                 if all((p.section, p.attachment) != (found[0], found[2]) and p.text != text for p in passages):
                     passages.append(Passage(section=found[0], text=text, attachment=found[2]))
@@ -197,12 +160,6 @@ class Rows:
         return shown
 
     def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, list[Neighbour]]:
-        """Up to :data:`_NEIGHBOURS` entities per uri that are linked to it and are hits of the query too.
-
-        A neighbour the query did not find is left out: the agent that reads a hit gets every link in the read,
-        and paying a title for it under each row repeated the same few entities across a page (a2kay-6cwt.18).
-        Ranked: a child last (a container's own children crowded out the result it is confused with); then
-        declared links and containment, then body mentions."""
         ends: dict[str, list[tuple[str, str, Literal["in", "out"]]]] = {}
         for uri in uris:
             pairs: list[tuple[str | None, str, Literal["in", "out"]]] = [
@@ -210,7 +167,6 @@ class Rows:
                 *((e.source_uri, e.edge_type, "in") for e in self._graph.backlinks(uri)),
             ]
             ends[uri] = [(other, edge, way) for other, edge, way in pairs if other is not None and other != uri and other in in_results]
-        # A withheld neighbour is not named at all: a row is no place for a stub.
         linked = list({o for pairs in ends.values() for o, _, _ in pairs})
         nodes = {n.uri: n for n in self._graph.nodes_at_uris(linked, visibility=visibility)}
 
@@ -283,12 +239,6 @@ class Rows:
         columns: Columns,
         matched: Mapping[str, Shown] | None = None,
     ) -> list[EntityRow]:
-        """``find(rows="compact")``: ref, title and status (and the columns asked for), one query for the page's statuses.
-
-        A row of a text query also keeps its kind, how it matched and the words it lacks: without
-        them the page cannot tell a name hit from a partial or related row (a2kay-6x01.32).
-
-        A kind's ``status`` declared above what the call may see is left out, as a column of it would be refused."""
         visible = {
             kind
             for kind in {n.type for n in nodes}
@@ -300,7 +250,6 @@ class Rows:
         out: list[EntityRow] = []
         for node in nodes:
             row = (matched or {}).get(node.uri, _NOT_SHOWN)
-            # A row of a text query keeps its kind: a ``type`` given is a ``type`` sent.
             kind = node.type if row.match is not None else ""
             out.append(
                 EntityRow(
@@ -319,7 +268,6 @@ class Rows:
         return out
 
     def _handles(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType]) -> dict[str, str]:
-        """Each handled node's handle as people write it (``ADR 0007``), from the graph's property index."""
         wanted = [n.uri for n in nodes if n.type in schemas and schemas[n.type].handle is not None]
         if not wanted:
             return {}
@@ -336,11 +284,6 @@ class Rows:
     def _columns_of(
         self, nodes: Sequence[Node], columns: Columns, visibility: Visibility
     ) -> tuple[dict[str, dict[str, str | list[str]]], dict[str, dict[str, str]]]:
-        """Each node's values of the chosen ``columns`` (links as refs), and the title of each ref a link column holds.
-
-        One query for the values and one for every title of the page, never one per row. A ref whose entity
-        ``visibility`` does not admit gets no title: the title of a private entity is as withheld here as in a read.
-        """
         if not columns or not nodes:
             return {}, {}
         held = self._graph.field_values(
@@ -365,9 +308,6 @@ class Rows:
         return out, named
 
     def _summaries(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType], visibility: Visibility) -> dict[str, str]:
-        """Each row's ``summary`` from the index: ``field=value`` joined by `` · `` (D14); a
-        field declared above ``visibility`` is left out, and so is one at its kind's default
-        (a2kay-rded): the default says nothing the kind's ``intro`` does not."""
         wanted = {n.uri: _visible_summary(schemas[n.type], visibility) for n in nodes if n.type in schemas and schemas[n.type].summary}
         if not wanted:
             return {}
@@ -388,7 +328,7 @@ class Rows:
             for name in schema.summary:
                 shown = [ref_of(v) for v in held.get(name, []) if v]
                 if name == when_of[uri]:
-                    continue  # the row's `when` says it (a2kay-6cwt readability run 2)
+                    continue
                 if shown and not _at_default(specs.get(name), shown):
                     parts.append(f"{name}={', '.join(shown)}")
             if parts:
@@ -396,14 +336,10 @@ class Rows:
         return out
 
     def counts(self, counts_on: Sequence[FacetOn], scope: Scope) -> list[Facets] | None:
-        """One breakdown per field of ``counts_on`` over ``scope``, or None when none was asked."""
         return [self._facets(on, scope) for on in counts_on] or None
 
     def _facets(self, facet_on: FacetOn, scope: Scope) -> Facets:
-        """The counts by ``facet_on`` over ``scope``: one more value is asked for than is
-        shown, so a cut list says so (``truncated``)."""
         counted = scope.facet(self._graph, facet_on, limit=_FACET_VALUES + 1)
-        # A link value is a ref; its title saves the caller one read per value.
         linked = [v for v, _ in counted[:_FACET_VALUES] if v is not None and v.startswith(ENTITY_PREFIX)]
         titles = {n.uri: n.title for n in self._graph.nodes_at_uris(linked, visibility=scope.visibility)} if linked else {}
         values = [

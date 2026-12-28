@@ -17,13 +17,8 @@ import { summaryLine } from "../lib/entity-fields";
 const PAGE = 20;
 const COUNT = new Intl.NumberFormat("en-US");
 
-/** Every kind's `summary` field names, each once, in ontology order: the columns one find asks for when its rows are of mixed kinds (ADR 0082). */
 const summaryFields = (kinds: UiKind[]): string[] => [...new Set(kinds.flatMap((kind) => kind.summary ?? []))];
 
-/**
- * The entities inside a container, newest write first, a page at a time, with how many of each kind there are. The one
- * find asks for the summary columns of every kind; a row's Summary cell is its own kind's summary fields read from `fields`.
- */
 export function Contains({ entity, kinds, now }: { entity: EntityRead; kinds: UiKind[]; now: Date }) {
   const pages = useFindPages({
     parent: entity.ref,

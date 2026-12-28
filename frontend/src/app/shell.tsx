@@ -7,14 +7,12 @@ import { Input } from "@/shared/ui/input";
 import { Kbd } from "@/shared/ui/kbd";
 import { ThemeToggle } from "./theme-toggle";
 
-/** A field that takes typed text: a `/` pressed in one is a character, not the shortcut. */
 function takesText(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
   );
 }
 
-/** `/` focuses the search box from anywhere on the page (the one global shortcut); `Esc` in the box leaves it. */
 function useSearchShortcut() {
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -36,7 +34,6 @@ const NAV_LINK = cn(
 const SEARCH =
   "peer h-auto rounded-lg border-0 bg-muted px-3.5 py-2 text-sm shadow-(--press) placeholder:text-muted-foreground md:text-sm dark:bg-muted focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-solid focus-visible:outline-ring";
 
-/** The chrome around every page: skip link, the bar (pages, search, theme), and the page's own `main`. */
 export function Shell({ children }: { children: ReactNode }) {
   const box = useSearchShortcut();
   return (

@@ -1,7 +1,3 @@
-"""Excerpt rules of ADR 0065 (``services/excerpts.py``): the forms of ``at`` and the quote match. The write
-path and the doctor are the scenarios of ``log_an_observation.feature``, ``record_a_decision.feature`` and
-``check_vault_health.feature``; these pin the edges of the two pure rules."""
-
 from __future__ import annotations
 
 import pytest

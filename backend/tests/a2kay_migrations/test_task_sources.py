@@ -1,10 +1,3 @@
-"""The task-sources step of ``a2kay migrate`` (``a2kay_migrations/planning/task_sources.py``, ADR 0075 amendment, vault format 14).
-
-``task.sources`` is retired for ``derived_from`` (ADR 0075): each task's ``sources`` links move into ``derived_from``
-(once each, after the links it already names) and ``sources`` is emptied. Nothing else in a file moves, no task is
-created or deleted, and a second run finds nothing to do.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

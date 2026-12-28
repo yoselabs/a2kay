@@ -1,6 +1,3 @@
-"""a2kay's policy over mcp-clients: the server it looks for is `a2kay`, and the menu's
-wording. The client table and its rules are tested in the shelf."""
-
 from __future__ import annotations
 
 import json

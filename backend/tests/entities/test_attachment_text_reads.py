@@ -1,10 +1,3 @@
-"""A text attachment reads by lines at any size; a .jsonl file is ndjson (attachment-text-reads).
-
-R189's data files were over the 1 MiB wire ceiling, so an MCP-only session could list them and
-never read them; under it, a CSV came back as base64 (a2kay-l4hl). A .jsonl file was refused
-unless the caller set its type by hand (a2kay-ywik).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

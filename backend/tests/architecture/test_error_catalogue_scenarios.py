@@ -1,10 +1,3 @@
-"""Scenarios of the error catalogue (error-catalogue: self-correcting-errors,
-optimistic-concurrency, entity-crud, validation-service).
-
-Each test is one scenario from the change's delta specs: the refusal carries its code and
-exactly the details the catalogue lists, and a refused write leaves the vault as it was.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -48,20 +41,14 @@ def _files(c: Components) -> list[str]:
 
 
 def _acme(c: Components) -> str:
-    """Org stand-in: a project ``acme`` with a decision under it, read once; returns the
-    version the agent holds."""
     run(c.entity_router.create(type_="project", id_="7", title="Acme", fields={"status": "open"}, body="Notes.\n"))
     run(c.entity_router.create(type_="project", id_="8", title="Fabrikam", body="Notes.\n"))
     return run(c.entity_router.read(ref="project/7")).meta.version
 
 
 def _someone_else_saves(c: Components) -> str:
-    """Sam Okoro edits the same entity in between; returns the version that won."""
     held = run(c.entity_router.read(ref="project/7")).meta.version
     return run(c.entity_router.update(ref="project/7", version=held, fields={"status": "closed"})).version
-
-
-# --- optimistic-concurrency: a conflict hands back what won ------------------------
 
 
 @pytest.mark.parametrize("verb", ["update", "delete", "reparent"])
@@ -89,8 +76,6 @@ def test_a_stale_write_is_refused_with_the_current_entity(c: Components, verb: s
     assert dig(details, "current", "fields", "status") == "closed"
     assert _files(c) == before, "no conflict file, no side file, nothing moved or deleted"
 
-
-# --- self-correcting-errors: an unreadable file is a typed error -------------------
 
 _BROKEN = {
     "unclosed_fence": "---\ntitle: Acme\nstatus: open\n",
@@ -120,9 +105,6 @@ def test_an_unparseable_file_is_entity_unreadable_and_left_alone(c: Components, 
     assert path.read_bytes() == bytes_before
 
 
-# --- validation-service: a blocked write lists every blocking finding ---------------
-
-
 def test_two_blocking_findings_come_back_together(c: Components) -> None:
     before = _files(c)
     with pytest.raises(ValidationFailedError) as caught:
@@ -133,9 +115,6 @@ def test_two_blocking_findings_come_back_together(c: Components) -> None:
     assert {(f["check"], f["field"]) for f in findings} == {("required_field", "title"), ("undeclared_field", "mood")}
     assert all(f["reason"] for f in findings)
     assert _files(c) == before
-
-
-# --- entity-crud: refusals told by their code --------------------------------------
 
 
 def test_an_id_collision_names_the_existing_entity(c: Components) -> None:
@@ -176,15 +155,12 @@ def test_an_attachment_name_differing_only_by_case_collides(c: Components, tmp_p
     assert caught.value.details == {"ref": "project/7", "name": "deck.png", "existing": "Deck.png"}
 
 
-# --- a job receives the typed error a verb raised ----------------------------------
-
-
 @pytest.mark.net
 def test_a_job_over_the_spoke_catches_the_typed_errors(c: Components) -> None:
     token = c.leases.mint(scopes={"jobs"}, subject="job:catalogue")
     stale = _acme(c)
     _someone_else_saves(c)
-    with contextlib.suppress(NotFoundError):  # a vault with no profile/me already
+    with contextlib.suppress(NotFoundError):
         run(c.entity_router.delete(ref="profile/me", force=True))
 
     def job(url: str) -> dict[str, bool]:

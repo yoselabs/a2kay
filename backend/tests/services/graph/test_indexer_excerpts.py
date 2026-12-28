@@ -9,7 +9,6 @@ if TYPE_CHECKING:
 
 
 def _excerpt_owner(tmp_path: Path) -> tuple[str, EntityType]:
-    """A ``note`` kind holding ``excerpts: list[excerpt]``, the kernel excerpt kind expanded as a loaded ontology does."""
     from pathlib import Path as _Path  # noqa: PLC0415
 
     from a2kay.services.ontology_store import OntologyStore  # noqa: PLC0415
@@ -37,6 +36,6 @@ def test_excerpts_of_one_record_told_apart_by_at_are_distinct_nodes(tmp_path: Pa
         ],
     }
     items = inline_items(owner, schema, fm)
-    assert len(items) == 2  # the third repeats an at: one node
+    assert len(items) == 2
     assert len({i.uri for i in items}) == 2
     assert {i.values["at"] for i in items} == {"20:31", "21:20"}

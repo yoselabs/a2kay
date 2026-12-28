@@ -1,5 +1,3 @@
-"""Renaming entity ids across a vault: the engine behind `a2kay admin reid` (a2kay-6g7p.5)."""
-
 from __future__ import annotations
 
 import json

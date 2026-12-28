@@ -1,5 +1,3 @@
-"""Meta-schema validates type definitions (Change 2, group 3)."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -146,7 +144,6 @@ def test_a_well_formed_definition_is_accepted(definition: dict[str, object]) -> 
 @pytest.mark.parametrize(
     ("definition", "named"),
     [
-        # lean-ontology D-4: every type MUST declare a non-empty `when_to_use`.
         pytest.param(
             {"name": "bad", "file_pattern": "Bad/{slug}.md", "id": {"type": "slug"}, "shape": "leaf"},
             "when_to_use",
@@ -195,9 +192,6 @@ def test_a_malformed_definition_is_refused_naming_the_problem(definition: dict[s
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted([*_PLUGINS.glob("*/ontology/*.yml"), *(_PLUGINS.parent / "core").glob("ontology/*.yml")])
-    # kernel (17, and the inline `record` and `speaker`) + the core `ask` and `profile` (ADR 0037)
-    # = 21 shipped kind definitions;
-    # the numbered test plugin's kinds are held to the same schema.
     yml_files += sorted((Path(__file__).resolve().parents[2] / "fixture_plugins" / "numbered" / "ontology").glob("*.yml"))
     assert len(yml_files) == 25 + 6, f"expected 25 shipped and 6 numbered kind files, found {len(yml_files)}"
     for path in yml_files:
@@ -206,19 +200,11 @@ def test_all_bootstrap_types_pass_the_meta_schema() -> None:
 
 
 def test_body_is_a_reserved_field_name() -> None:
-    """A type declaring a frontmatter field named `body` would give one entity two.
-
-    `EntityType.body` already holds a POLICY for the body (optional | expected | none |
-    derived), so the body is a declared slot; a same-named frontmatter field leaves
-    nothing deciding which one a reader gets.
-    """
     base = {"name": "t", "file_pattern": "T/{id}.md", "id": {"type": "number"}, "shape": "leaf", "when_to_use": "x"}
     reasons = validate_type_definition({**base, "fields": [{"name": "body", "type": "string"}]})
     assert any("reserved name" in r for r in reasons), reasons
     assert validate_type_definition({**base, "fields": [{"name": "title", "type": "string"}]}) == []
 
-
-# --- domain time (02-time-and-order §5.1) ------------------------------------
 
 _TIMED_FIELDS = [{"name": "started_at", "type": "datetime"}, {"name": "fetched", "type": "datetime"}, {"name": "tz", "type": "string"}]
 _TIMED = {
@@ -250,7 +236,6 @@ def test_time_naming_a_field_that_is_not_a_declared_datetime_is_refused(time: st
 
 @pytest.mark.parametrize("name", ["when", "unmatched_speakers"])
 def test_a_kind_cannot_declare_a_field_named_when(name: str) -> None:
-    """Computed query fields cannot be shadowed by an authored field."""
     reasons = validate_type_definition({**_TIMED, "fields": [*_TIMED_FIELDS, {"name": name, "type": "datetime"}]})
     assert any(f"'{name}'" in r and "reserved" in r for r in reasons), reasons
 
@@ -264,8 +249,6 @@ def test_every_bundled_time_key_names_a_datetime_field() -> None:
             timed.append(f"{path.parent.parent.name}/{raw['name']}")
     assert {"kernel/conversation", "kernel/inbox", "kernel/decision", "kernel/journal", "kernel/source"} <= set(timed)
 
-
-# --- summary (ontology-engine: a kind may declare the fields that summarize it) ---------
 
 _SUMMARIZED_FIELDS = [
     {"name": "title", "type": "string", "required": True},
@@ -324,8 +307,6 @@ def test_bundled_kinds_declare_a_valid_summary_with_domain_time_first() -> None:
             assert raw["summary"][0] == raw["time"], path
     assert {"project", "research", "conversation", "decision", "observation", "inbox"} <= summarized
 
-
-# --- classes (ontology-engine: an enum may group its values into lifecycle classes) -----
 
 _INBOX_STATUS = ["new", "parked", "triaged", "absorbed", "dropped"]
 
@@ -414,8 +395,6 @@ def test_a_kinds_group_and_routes_are_checked(extra: dict[str, object], reason: 
     else:
         assert any(reason in r for r in reasons), reasons
 
-
-# --- ui hints (ADR 0082): what the owner UI may be told about a kind, checked against the kind's own fields -----------------
 
 _UI_KIND = {
     **_DOC,

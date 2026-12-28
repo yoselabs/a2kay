@@ -1,5 +1,3 @@
-"""Steps of a create and a move that touch files only: companions, the declared type, a month a kind needs."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -27,7 +25,6 @@ if TYPE_CHECKING:
 def emit_companions(
     placement: EntityPlacement, ontology: OntologyStore, vault: Path, schema: EntityType, *, parent_dir: Path, now: datetime
 ) -> list[str]:
-    """Create derived + declared companions (depth-1 cap, ADR 0012 / 0027)."""
     emitted: list[str] = []
     parent_path_rel = str(parent_dir.relative_to(vault))
     for companion_type in schema.companion_kinds():
@@ -49,14 +46,6 @@ def emit_companions(
 
 
 def rewrite_declared_type(placement: EntityPlacement, ontology: OntologyStore, new_path: Path) -> None:
-    """Rewrite the declared ``type:`` frontmatter to the new path-inferred type.
-
-    Called after a ``move`` re-resolves the path (the type may change). The path
-    stays authoritative (:func:`type_of` derives the type for read/index); this only
-    keeps the OKF-readable declared mirror in sync, so a later validation pass never
-    trips ``type_mismatch``. A no-op when the path resolves to no registered type or
-    the stored value already agrees.
-    """
     if not new_path.is_file():
         return
     rel = placement.rel(new_path)
@@ -64,8 +53,6 @@ def rewrite_declared_type(placement: EntityPlacement, ontology: OntologyStore, n
         doc = frontmatter_io.read(new_path)
     except frontmatter_io.FrontmatterError:
         return
-    # Infer purely from the PATH: drop the stored `type` hint so a stale declaration
-    # cannot bias identification back onto its own value (path wins).
     fm_without_hint = {k: v for k, v in doc.frontmatter.items() if k != "type"}
     identified = type_of(rel, fm_without_hint, ontology.schemas)
     if identified is None or doc.frontmatter.get("type") == identified:
@@ -74,8 +61,6 @@ def rewrite_declared_type(placement: EntityPlacement, ontology: OntologyStore, n
 
 
 def refuse_unplaceable_month(schema: EntityType, args: Mapping[str, object]) -> None:
-    """A kind filed by the month it happened needs that month (ADR 0055): a create without its time field
-    is the field's refusal, never the pattern engine's."""
     if "yyyy" in args or not schema.time_fields or "yyyy" not in schema.placement.placeholders:
         return
     name = schema.time_fields[0]

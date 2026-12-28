@@ -1,5 +1,3 @@
-"""``word_slugify``: a slug cut at a word boundary (``core/vault/slug.py``)."""
-
 from __future__ import annotations
 
 import pytest
@@ -12,8 +10,8 @@ from a2kay.core.vault.slug import word_slugify
     [
         ("Risks", "risks"),
         ("Single-dose creatine improves cognitive performance in sleep-deprived adults", "single-dose-creatine-improves-cognitive"),
-        ("a" * 47 + " bb cc", "a" * 47),  # the cut falls inside the second word
-        ("x" * 60, "x" * 48),  # one word longer than the limit is cut hard
+        ("a" * 47 + " bb cc", "a" * 47),
+        ("x" * 60, "x" * 48),
         ("Проект " * 10, "-".join(["proekt"] * 7)),
         ("   ", "untitled"),
     ],

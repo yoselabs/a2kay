@@ -1,5 +1,3 @@
-"""``a2kay owner-update``: parse its flags and run :mod:`a2kay.owner.update` on this checkout."""
-
 from __future__ import annotations
 
 import argparse

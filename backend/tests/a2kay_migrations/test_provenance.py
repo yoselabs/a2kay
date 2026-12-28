@@ -1,9 +1,3 @@
-"""The provenance step of ``a2kay migrate`` (``a2kay_migrations/knowledge/provenance.py``, ADR 0065 item 7, vault format 7).
-
-The scenario in ``migrate_an_older_vault.feature`` drives the main path through the CLI. What is left here are the
-edges it does not reach: which entity the rule would refuse, and that the file keeps every other byte.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -104,9 +98,6 @@ def test_crlf_files_keep_their_line_endings_and_an_empty_source_lost_key_is_repo
     assert path.read_bytes() == f"---\r\ntitle: A\r\ntype: decision\r\n{_STAMP}\r\n---\r\nb\r\n".encode()
     assert _read(layout, "Projects/harbor/empty.md").count("source_lost") == 1
     assert any("skipped 1" in s for s in said)
-
-
-# --- derived_from links that are no record (the second format 7 step) ----------------------------------------------
 
 
 def _observation(layout: VaultLayout, name: str, *, cites: str | None = None) -> None:

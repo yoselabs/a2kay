@@ -1,5 +1,3 @@
-"""The minutes line a task was filed from: which one, and whether the call still holds it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -17,11 +15,6 @@ if TYPE_CHECKING:
 
 
 def action_origin(entity: Entity) -> tuple[str, str] | None:
-    """The ``(conversation anchor, line key)`` a task was filed from, or ``None`` when it was not filed from a minutes line.
-
-    A review writes the line as the task's excerpt of its conversation (ADR 0075): the key is the quote's own key, so a
-    reworded or relabelled line keeps it.
-    """
     if entity.type != "task":
         return None
     held = entity.fields.get("excerpts")
@@ -37,7 +30,6 @@ def action_origin(entity: Entity) -> tuple[str, str] | None:
 
 
 def section_line_keys(body: str, heading: str) -> frozenset[str]:
-    """The keys of the lines under ``heading`` in a conversation body; none when the section is absent."""
     text = section(body, heading)
     return frozenset(item.key for item in parse_section(text).items) if text is not None else frozenset()
 
@@ -48,11 +40,6 @@ def source_line_gone(
     visibility: Visibility,
     line_keys: Callable[[str], frozenset[str]] | None,
 ) -> bool | None:
-    """Whether the origin still occurs, without exposing a withheld conversation's state.
-
-    ``line_keys`` answers, for a conversation anchor, the keys its Action items section holds now; without it the
-    answer is unknown (``None``).
-    """
     origin = action_origin(entity)
     if origin is None:
         return None

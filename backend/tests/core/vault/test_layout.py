@@ -1,5 +1,3 @@
-"""Tests for VaultLayout — portable `.a2kay/` + derived-data split (ADR 0014/0017)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -59,17 +57,14 @@ def test_rewriting_the_gitignore_region_is_idempotent(tmp_path: Path) -> None:
 
 
 def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
-    """A synced `.a2kay/ontology/` is authoritative — no overwrite, no re-bootstrap."""
     layout = _layout(tmp_path)
     install_plugin(layout, plugin="numbered")
-    # Simulate a synced user edit.
     proj = layout.ontology_dir / "project.yml"
     proj.write_text(
         "name: project\nid: {type: number}\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n",
         encoding="utf-8",
     )
 
-    # Re-init against the clone (non-force install).
     install_plugin(layout, plugin="numbered")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
@@ -77,7 +72,6 @@ def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
 
 
 def test_derived_graph_rebuilds_from_vault(tmp_path: Path) -> None:
-    """Deleting graph.sqlite loses nothing: reindex rebuilds it from vault files."""
     layout = _layout(tmp_path)
     layout.ensure_derived()
     note_dir = layout.vault_root / "Notes"
@@ -89,7 +83,7 @@ def test_derived_graph_rebuilds_from_vault(tmp_path: Path) -> None:
         index_vault(layout.vault_root, schemas, store)
         assert store.get_node("kay://entity/note/hello") is not None
 
-    layout.graph_db.unlink()  # simulate derived-data loss
+    layout.graph_db.unlink()
     assert not layout.graph_db.exists()
 
     with GraphStore.open(str(layout.graph_db)) as store:

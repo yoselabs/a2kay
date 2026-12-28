@@ -24,7 +24,7 @@ it("a slash typed in a text field is a character, not the shortcut", async () =>
   const box = await screen.findByRole("searchbox", { name: "Search the vault" });
   box.focus();
   const proceeded = fireEvent.keyDown(box, { key: "/" });
-  expect(proceeded).toBe(true); // not preventDefault-ed: the character lands in the box
+  expect(proceeded).toBe(true);
   expect(document.activeElement).toBe(box);
 });
 
@@ -35,7 +35,7 @@ it("a slash with a modifier is the browser's, and focus stays", async () => {
     expect(fireEvent.keyDown(document.body, { key: "/", ...mod })).toBe(true);
   }
   expect(document.activeElement).not.toBe(box);
-  expect(fireEvent.keyDown(document.body, { key: "/" })).toBe(false); // handled: default prevented
+  expect(fireEvent.keyDown(document.body, { key: "/" })).toBe(false);
   expect(document.activeElement).toBe(box);
 });
 
@@ -52,7 +52,6 @@ it("Escape in the box leaves it; another key keeps it", async () => {
 it("the sticky bar covers the gap above it, so scrolled content does not show through", async () => {
   render(<App />);
   const header = await screen.findByRole("banner");
-  // happy-dom lays nothing out: the rule is asserted where it is written, in the classes.
   expect(header.classList).toContain("sticky");
   expect(header.classList).toContain("top-0");
   expect(header.classList).toContain("bg-background");

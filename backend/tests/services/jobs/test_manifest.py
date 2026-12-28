@@ -1,5 +1,3 @@
-"""AST job discovery never executes job code (a2kay-jobs / job-runtime)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -19,7 +17,6 @@ def _write(jobs_dir: Path, name: str, body: str) -> Path:
 
 def test_metadata_read_without_execution(tmp_path: Path) -> None:
     jobs = tmp_path / "jobs"
-    # A side effect at import time would write this sentinel file.
     sentinel = tmp_path / "EXECUTED"
     _write(
         jobs,
@@ -40,7 +37,6 @@ def test_metadata_read_without_execution(tmp_path: Path) -> None:
     assert rec.meta.name == "weekly-summary"
     assert rec.meta.needs == ("llm",)
     assert rec.meta.timeout_seconds == 120
-    # Crucially: the side effect did NOT run.
     assert not sentinel.exists()
 
 
@@ -63,8 +59,6 @@ def test_missing_run_is_invalid_but_others_listable(tmp_path: Path) -> None:
 
 
 def test_an_empty_schedule_or_model_is_no_value(tmp_path: Path) -> None:
-    """`""` is "wrote nothing" (`opt_str`), same as leaving the key out — not a
-    schedule or model name that happens to be empty."""
     jobs = tmp_path / "jobs"
     _write(jobs, "j.py", '__a2kay_job__ = {"schedule": "", "llm_model": ""}\ndef run(ctx):\n    return {}\n')
     (record,) = discover(jobs)
@@ -81,10 +75,10 @@ def test_an_unreadable_file_is_listed_as_invalid(tmp_path: Path) -> None:
     records = {r.path.stem: r for r in discover(jobs)}
     assert records["good"].valid
     assert not records["bad"].valid
-    assert records["bad"].reason is not None and records["bad"].reason.startswith("unparseable:")
+    assert records["bad"].reason is not None
+    assert records["bad"].reason.startswith("unparseable:")
 
 
-#: a2kay's own jobs. A moved or mis-resolved folder lists nothing and raises nothing, so the names are stated.
 SHIPPED = ("adopt_inbox", "attribute_calls", "import_calls", "match_evidence", "project_attachment", "read_the_call", "write_call_minutes")
 
 

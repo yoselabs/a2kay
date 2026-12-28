@@ -1,5 +1,3 @@
-"""The archive job's settings: the ``sources`` key takes a bare path or a table, from the file and from ``A2KAY_ARCHIVE_*``."""
-
 from __future__ import annotations
 
 from pathlib import Path

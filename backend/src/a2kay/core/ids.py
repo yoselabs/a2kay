@@ -1,10 +1,3 @@
-"""Ids a kind derives rather than mints: a day or a moment, spelled the way a file name holds it (ADR 0050).
-
-``date`` and ``instant`` kinds (a journal, a conversation) are named by when they happened. A create that
-sends no ``id`` takes it from the kind's ``time`` field; the spellings are ``YYYY-MM-DD`` and
-``YYYY-MM-DD_HH-MM-SSZ`` (UTC), the ones the file patterns' ``{yyyy}/{mm}`` already read.
-"""
-
 from __future__ import annotations
 
 import re
@@ -22,7 +15,6 @@ if TYPE_CHECKING:
 
 
 def dated_id(schema: EntityType, fields: Mapping[str, object]) -> str | None:
-    """The id ``fields`` give a ``date`` or ``instant`` kind through its first non-empty ``time`` field, else ``None``."""
     for name in schema.time_fields:
         moment = _moment(fields.get(name))
         if moment is None:
@@ -34,9 +26,6 @@ def dated_id(schema: EntityType, fields: Mapping[str, object]) -> str | None:
 
 
 def dated_folder(schema: EntityType, fields: Mapping[str, object]) -> tuple[str, str] | None:
-    """``(yyyy, mm)`` of the first non-empty ``time`` field in ``fields``: the calendar month of the
-    value as written, with no timezone shift (``2026-10-31T23:00-05:00`` is October). What places a
-    kind whose id carries no date under the month it happened (ADR 0055); ``None`` when no time field holds one."""
     for name in schema.time_fields:
         moment = _moment(fields.get(name))
         if moment is not None:
@@ -44,8 +33,6 @@ def dated_folder(schema: EntityType, fields: Mapping[str, object]) -> tuple[str,
     return None
 
 
-#: What each id type looks like (ADR 0050). A dated id may carry ``-<n>`` to keep two of one day
-#: (or one second) apart, which is how two projects' journals of one day are named.
 _SHAPES: dict[str, re.Pattern[str]] = {
     "number": re.compile(r"\d+"),
     "date": re.compile(r"(?P<at>\d{4}-\d{2}-\d{2})(-\d+)?"),
@@ -61,11 +48,6 @@ _SPELLED = {
 
 
 def id_problem(schema: EntityType, id_: str) -> str | None:
-    """Why ``id_`` is no id of ``schema`` (ADR 0050), as a refusal says it; ``None`` when it is one.
-
-    A ``given`` id is the caller's to choose; any other type has one shape, and nothing else goes
-    in the id: a source, a channel or a note belongs in a field or an alias.
-    """
     kind = schema.id.type
     if kind == "given":
         return None
@@ -83,14 +65,13 @@ def id_problem(schema: EntityType, id_: str) -> str | None:
 
 def _real(text: str, form: str) -> bool:
     try:
-        datetime.strptime(text, form)  # noqa: DTZ007 — only whether the digits name a real day and time
+        datetime.strptime(text, form)  # noqa: DTZ007
     except ValueError:
         return False
     return True
 
 
 def _partial_start(text: str) -> datetime | None:
-    """The first instant of a partial time (``2025``, ``2025-04``): what places it, since only a whole date has a month."""
     span = interval(text)
     return span[0] if span is not None else None
 

@@ -1,10 +1,3 @@
-"""Durable questions for failed jobs, using the existing ask kind and notices.
-
-A failure that repeats unchanged leaves its question untouched: a rewrite is a change event,
-and other jobs trigger on change events (a2kay-ypd8). What keeps a run from resolving a
-failure that recurred during it is the run's own record of what it raised, not a new version.
-"""
-
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -22,13 +15,11 @@ if TYPE_CHECKING:
 
 PREFIX = "job-failure:"
 
-# The refs of the questions raised in the current run; None outside a run.
 _raised: ContextVar[set[str] | None] = ContextVar("failure_asks_raised", default=None)
 
 
 @contextmanager
 def failure_run() -> Generator[None]:
-    """One job run: questions raised inside it are never resolved by it."""
     token = _raised.set(set())
     try:
         yield
@@ -41,8 +32,6 @@ class _Graph(Protocol):
 
 
 class AskContext(Protocol):
-    """Only the job surface used to record and resolve its own failures."""
-
     @property
     def graph(self) -> _Graph: ...
     def read(self, *, ref: str, section: str | None = None) -> EntityRead: ...
@@ -52,7 +41,6 @@ class AskContext(Protocol):
 
 
 def failure_asks(ctx: AskContext, job: str) -> list[EntityRead]:
-    """Snapshot existing questions, including answered ones, before a run."""
     rows: list[EntityRead] = []
     cursor: str | None = None
     while True:
@@ -64,7 +52,6 @@ def failure_asks(ctx: AskContext, job: str) -> list[EntityRead]:
 
 
 def ensure_failure_ask(ctx: AskContext, job: str, exc: Exception, *, ref: str | None = None) -> str:
-    """Reuse one question per job and error code; a repeat that changes nothing writes nothing."""
     error = exc if isinstance(exc, A2KayError) else JobFailedError(str(exc), details={"job": job})
     payload: dict[str, object] = {"job": job, **error.to_envelope_dict()}
     if isinstance(error, NoProviderError):
@@ -96,7 +83,6 @@ def ensure_failure_ask(ctx: AskContext, job: str, exc: Exception, *, ref: str | 
 
 
 def _same(held: EntityRead, *, title: str, body: str, payload: dict[str, object], ref: str | None) -> bool:
-    """Whether the held question already says this, unanswered and about the same entity."""
     listed = held.fields.get("about")
     entries: list[object] = list(listed) if isinstance(listed, list) else []
     about = [a["ref"] if isinstance(a, dict) else a for a in entries]
@@ -117,7 +103,6 @@ def _raise(ref: str) -> str:
 
 
 def resolve_failure_asks(ctx: AskContext, prior: list[EntityRead]) -> None:
-    """Resolve only questions from before a successful run, leaving any the run raised again."""
     raised = _raised.get() or set()
     for held in prior:
         if held.ref in raised:

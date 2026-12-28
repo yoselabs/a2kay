@@ -1,12 +1,3 @@
-"""Attach-time version-skew handshake (owner bridge §5).
-
-A long-lived server can outlive a ``git pull``. A client that is **newer** than the
-server it attaches to must REFUSE — loudly, with a *restart* instruction — rather
-than run against stale code or unilaterally kill a server other sessions share. The
-server advertises an **orderable** build identity (a git commit count) on the
-standard ``initialize`` lifecycle (``serverInfo.version``), so "newer" is decidable.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,7 +19,6 @@ pytestmark = pytest.mark.net
 
 
 def _bump(identity: str, by: int) -> str:
-    """``identity`` with its git commit count shifted by ``by`` (a synthetic build)."""
     base, _, local = identity.partition("+")
     count, _, sha = local.partition(".")
     return f"{base}+{int(count) + by}.{sha}"
@@ -41,13 +31,13 @@ class TestCheckAttachVersion:
         with pytest.raises(ServerVersionSkewError) as exc:
             check_attach_version(client, server)
         text = str(exc.value)
-        assert "restart" in text.lower()  # directs the human to restart the server
-        assert server in text  # names the stale server build
-        assert client in text  # …and the newer client build
+        assert "restart" in text.lower()
+        assert server in text
+        assert client in text
 
     @pytest.mark.parametrize(
         "by",
-        [-5, 0],  # never lock out a behind client; an equal identity does not raise
+        [-5, 0],
         ids=["older-client-attaches", "equal-identity-attaches"],
     )
     def test_a_client_that_is_not_newer_attaches(self, by: int) -> None:
@@ -55,8 +45,6 @@ class TestCheckAttachVersion:
         check_attach_version(_bump(server, by), server)
 
     def test_undecidable_identity_is_tolerated(self) -> None:
-        # An installed wheel advertises a bare version (no git suffix) — skew is
-        # undecidable, so we attach rather than lock anyone out.
         check_attach_version("0.1.0", "0.1.0+100.gabc1234")
         check_attach_version("0.1.0+100.gabc1234", "0.1.0")
         check_attach_version("0.1.0", "0.1.0")
@@ -67,7 +55,7 @@ class TestBuildIdentity:
     def test_reflects_the_git_checkout(self) -> None:
         ident = build_identity()
         assert ident.split("+")[0] == "0.1.0"
-        if "+" in ident:  # the normal test env (a git checkout) → orderable suffix
+        if "+" in ident:
             count, _, sha = ident.split("+", 1)[1].partition(".")
             assert count.isdigit()
             assert sha.startswith("g")
@@ -86,7 +74,6 @@ class TestBuildIdentity:
     def test_without_a_repository_reads_the_build_env(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], expected: str
     ) -> None:
-        """An image has no ``.git``: the commit passed at build is its identity (ADR 0065 decision 7)."""
         for name, value in env.items():
             monkeypatch.setenv(name, value)
         assert build_identity(tmp_path) == expected
@@ -107,8 +94,6 @@ class TestBuildIdentity:
 
 
 def test_server_advertises_orderable_identity_and_handshake_refuses_newer(tmp_path: Path) -> None:
-    """End to end: the real serve server advertises ``build_identity()`` on the wire;
-    a client reads it and the handshake refuses a synthetically-newer client."""
     c = init_and_build("skew", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport="http", enable_spoke=False)
 
@@ -118,8 +103,7 @@ def test_server_advertises_orderable_identity_and_handshake_refuses_newer(tmp_pa
             async with client:
                 assert client.initialize_result is not None
                 advertised = client.initialize_result.serverInfo.version
-                assert advertised == build_identity()  # the orderable identity, over the real wire
-                # Same identity → attaches; a newer client → refused with a restart instruction.
+                assert advertised == build_identity()
                 check_attach_version(advertised, advertised)
                 with pytest.raises(ServerVersionSkewError):
                     check_attach_version(_bump(advertised, +1), advertised)
@@ -149,7 +133,6 @@ def test_a_docs_only_commit_leaves_the_identity_alone(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("leak", ["GIT_DIR", "GIT_WORK_TREE"])
 def test_a_hooks_git_variables_leave_the_identity_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, leak: str) -> None:
-    """A git hook exports GIT_DIR and its kin; the identity still counts a2kay's own tree (a2kay-ftqi)."""
     import subprocess  # noqa: PLC0415
 
     def repo(root: Path, commits: int) -> Path:
@@ -184,7 +167,6 @@ def _repo_with_lock(root: Path, lock: str) -> Path:
 
 
 def test_the_identity_carries_the_lock_hash_and_a_lock_edit_changes_it(tmp_path: Path) -> None:
-    """A dependency change with no src commit is still a different build (a2kay-p0h0.1)."""
     pkg = _repo_with_lock(tmp_path, "version = 1\n")
     before = build_identity(pkg)
     assert before.startswith("0.1.0+1.g")

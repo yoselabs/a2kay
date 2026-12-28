@@ -1,10 +1,3 @@
-"""An error's text carries its hint and details, not only its message (error-text-details).
-
-Claude Code shows an agent the text of a failed tool call and drops ``structured_content``, so
-``details`` never reached it: a refused delete said ``referenced_required`` and nothing about who
-links to the entity, and the agent had to search (mcp-feedback r8, a2kay-p0h0.87).
-"""
-
 from __future__ import annotations
 
 import asyncio

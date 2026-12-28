@@ -1,5 +1,3 @@
-"""The ontology verbs' returns: what a kind is, as the owner UI and ``ontology.describe`` show it."""
-
 from __future__ import annotations
 
 from typing import Literal
@@ -19,7 +17,6 @@ class TypeSummary(BaseModel):
 
     name: str
     file_pattern: str
-    #: ``container`` when entities of the kind can hold others, else ``leaf`` (the web UI shows a tree only for the former).
     shape: Literal["leaf", "container"]
 
 
@@ -40,17 +37,12 @@ class UiField(BaseModel):
     """One field of a kind as the web UI draws it (ontology.ui, ADR 0082)."""
 
     name: str
-    #: What the value is: ``string``, ``int``, ``datetime``, ``bool``, ``object``, ``link`` or ``inline``.
     type: str
-    #: A list or set of that type.
     many: bool = False
-    #: The kinds a ``link`` field points to; an empty list is ``any``; ``None`` for a field that is not a link.
     link_to: list[str] | None = None
     enum: list[str] | None = None
-    #: Lifecycle classes over the enum's values (``live``, ``done``): class name to values.
     classes: dict[str, list[str]] | None = None
     required: bool = False
-    #: A unit the type cannot say (``duration`` for seconds), from the field's ``ui`` hint.
     format: str | None = None
 
 
@@ -65,18 +57,15 @@ class UiKind(BaseModel):
     """One kind as the web UI needs it: what it holds, how it is timed and summarized, and who links to it."""
 
     name: str
-    #: ``inline`` kinds (an action item) live inside their owner's file and have no page of their own.
     storage: Literal["file", "inline"] = "file"
     group: str = ""
     shape: Literal["leaf", "container"]
     parents: list[str] = Field(default_factory=list)
     children: list[str] = Field(default_factory=list)
-    #: The datetime field(s) holding when an entity happened (the kind's domain time).
     time: list[str] = Field(default_factory=list)
     summary: list[str] = Field(default_factory=list)
     fields: list[UiField] = Field(default_factory=list)
     incoming: list[UiIncoming] = Field(default_factory=list)
-    #: The kind's ``ui`` hints as written (``order``, ``together``, ``hide``, ``options``, ``queue``); absent: none.
     ui: dict[str, object] | None = None
 
 
@@ -93,34 +82,22 @@ class TypeDescription(BaseModel):
     id: IdView
     handle: HandleView | None = None
     file_pattern: str
-    # Where an entity created with no parent goes, when the kind may also nest (ontology-v2 D9).
     root_pattern: str | None = None
-    # Declared file shape (shape-and-convert): "leaf" | "container".
     shape: str
-    # Every field, defined as `intro(kinds=[…])` defines it (ontology-engine): nothing dropped.
     fields: list[KindField] = []
     time: list[str] = []
     summary: list[str] = []
     unique: list[str] = []
-    # The kinds this one may live under, and the kinds that may live under it.
     parents: list[str] = []
     children: list[str] = []
     on_create_emit: list[str] = []
-    # What is required while a field has a value (ontology-v2 D9), as the kind declares it.
     conditions: list[dict[str, object]] = []
     cardinality_per_instance: int | None = None
     validation_overrides: dict[str, str] = {}
-    # One-line trigger describing when to reach for this type (lean-ontology D-4).
     when_to_use: str = ""
-    # How an entity of this kind is usually written (kinds-without-templates).
     guidance: str = ""
-    # What the body is for, as authored (expected|none|optional); when it may stay empty is a condition's `body: optional`.
     body: str | None = None
-    #: Hints for the owner UI as authored (ADR 0082); absent: none.
     ui: dict[str, object] | None = None
-    # The ingestion-constitution slice relevant to this type: the `global` rules plus
-    # any scoped section whose heading matches a field this type declares. Read-only
-    # prose sourced from `.a2kay/constitution.md`; null when absent (ingestion-constitution).
     constitution: str | None = None
 
 

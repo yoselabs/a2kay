@@ -1,5 +1,3 @@
-"""One kind's whole contract, as ``intro(kinds=[…])`` returns it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
@@ -40,7 +38,6 @@ if TYPE_CHECKING:
 
 
 def read_structure(ontology: OntologyStore, kind: str, *, cli: bool = False) -> KindStructure:
-    """Query routes, filter values/classes and declared relationships, without write-time rules."""
     query = QueryShape(ontology.schemas, kind)
     filters: list[KindFilter] = []
     relationships: list[KindFilter] = []
@@ -74,7 +71,6 @@ def read_structure(ontology: OntologyStore, kind: str, *, cli: bool = False) -> 
 def kind_contract(
     ontology: OntologyStore, layout: VaultLayout, named: list[str], *, purpose: Literal["read", "write", "both"], cli: bool
 ) -> IntroResult:
-    """Scoped query/write disclosure with shared definitions and explicit response limits."""
     rules = constitution_svc.plugin_rules(ontology.installed_plugins()).then(constitution_svc.read(layout.constitution_path))
     sent: set[str] = set()
     found = [kind_card(ontology, name, purpose=purpose, rules=rules, sent=sent, batch=len(named) > 1, cli=cli) for name in named]
@@ -105,9 +101,6 @@ def kind_contract(
                 ),
             )
         )
-    # One kind's write contract: the conversation kind (the largest) is 5355 bytes on a fresh vault and 6480 on the owner's,
-    # which carries its own guidance, so 5400 and then 5700 refused it (2026-11-13, a2kay-97rz). Past 5700 the global rules
-    # go to the constitution view as before; only the refusal waits for 7000, so the headroom is the owner's to fill.
     shed_rules_at = 5700 if len(named) == 1 else 22000
     budget = 7000 if len(named) == 1 else 22000
     if len(result.model_dump_json().encode()) > shed_rules_at and result.global_rules:
@@ -130,7 +123,6 @@ def kind_card(
     batch: bool,
     cli: bool,
 ) -> KindStructure:
-    """One selected kind's mode projection, keeping query support separate from write validation."""
     if name not in ontology.schemas and name not in ontology.inline_kinds:
         msg = f"unknown canonical kind: {name[:80]}"
         raise UnknownTypeError(msg, details={"type": name})
@@ -152,7 +144,6 @@ def kind_card(
 
 
 def share_kind_queries(kinds: list[KindStructure]) -> list[KindFilter]:
-    """Share repeated query definitions while retaining each kind's predicates and relationships."""
     declarations: dict[str, list[KindFilter]] = {}
     for kind in kinds:
         for field in [*(kind.filters or []), *(kind.relationships or [])]:
@@ -175,14 +166,6 @@ def kind_structure(
     sent: set[str] | None = None,
     cli: bool = False,
 ) -> KindStructure:
-    """One kind's whole contract: what ``intro(kinds=[…])`` returns (ADR 0052).
-
-    Every rule a write of the kind applies is here, read off the kind itself: its fields with
-    the conditions that require them, its body policy and when an expected body may stay empty,
-    the other conditions, what an id is and how one is minted, its handle, where its file goes,
-    how a file is attached, its unique fields, and the vault's ``constitution`` sections scoped to
-    its fields. ``ontology.describe`` reads the same kind through the same helpers.
-    """
     schemas = ontology.schemas
     inline = ontology.inline_kinds
     if kind not in schemas and kind in inline:
@@ -198,7 +181,7 @@ def kind_structure(
         scoped = [body for body in scoped if body not in sent]
         sent.update(scoped)
     attach = ATTACH_RULE
-    if sent is not None:  # the attach shape is the same for every kind: said once per call
+    if sent is not None:
         attach = None if ATTACH_RULE in sent else attach
         sent.add(ATTACH_RULE)
     return KindStructure(
@@ -233,7 +216,6 @@ def kind_structure(
 
 
 def share_kind_fields(kinds: list[KindStructure]) -> list[KindField]:
-    """Share exact field variants, retaining every condition and each kind's applicability."""
     declarations: dict[str, list[KindField]] = {}
     for kind in kinds:
         for field in kind.fields:

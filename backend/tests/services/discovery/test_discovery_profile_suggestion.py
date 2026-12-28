@@ -1,10 +1,3 @@
-"""discovery.profile_suggestion — the non-mutating kernel-edit proposal packet (ADR 0037).
-
-Deterministic assembly: the full kernel body + identity signals (backlinks,
-recency, type counts, staleness) + guidance pointing at update. Reads only;
-mutates nothing. Degrades cleanly when no kernel exists.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -19,18 +12,17 @@ if TYPE_CHECKING:
 
 def test_packet_returns_full_kernel_and_signals(vault: Vault) -> None:
     layout, ontology, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    long_body = "I am Robin. " + ("Lots of identity prose. " * 80)  # > intro truncation
+    long_body = "I am Robin. " + ("Lots of identity prose. " * 80)
     run(entity.create(type_="profile", id_="me", title="Robin", body=long_body))
-    # A project that links to the profile projects identity onto it.
     run(entity.create(type_="project", id_="1", title="P", body="Owner [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph, ontology.schemas, visibility=FULL)
 
     assert out.has_kernel is True
     assert out.current_kernel is not None
-    assert out.current_kernel.strip() == long_body.strip()  # FULL, not truncated
+    assert out.current_kernel.strip() == long_body.strip()
     assert len(out.current_kernel) > 600
-    assert out.recent  # recently-touched entities present
+    assert out.recent
     assert any(kc.type == "project" for kc in out.type_counts)
     assert 'update(ref="profile/me"' in out.guidance
 

@@ -1,5 +1,3 @@
-"""Runs grouped and set out as tables."""
-
 from __future__ import annotations
 
 from collections import Counter
@@ -22,7 +20,6 @@ def _med(values: list[float]) -> str:
 
 
 def group_table(reports: list[RunReport]) -> str:
-    """The per-group numbers table: one column per (task, cohort, index) group, medians with ranges."""
     groups: dict[tuple[str, str, str], list[RunReport]] = {}
     for r in reports:
         groups.setdefault((r.task, r.cohort, r.index), []).append(r)
@@ -84,7 +81,6 @@ def _yes(flags: list[bool | None]) -> str:
 
 
 def unit_table(reports: list[RunReport], *, show_pairs: bool = False) -> str:
-    """Per task, per unit: the kind each run filed it as, how many runs filed it, kind agreement, agreement with the key."""
     out: list[str] = []
     by_task: dict[tuple[str, str, str], list[RunReport]] = {}
     for r in reports:

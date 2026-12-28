@@ -1,9 +1,3 @@
-"""A deployment's deploy key and the empty-folder test (ADR 0066 decision 3).
-
-The clone itself is the use-case scenarios' (tests/usecases/owner/serve_a_vault_cloned_from_its_remote.feature),
-against a local bare remote; SSH never runs in the gate, so the key's file and command are checked here.
-"""
-
 from __future__ import annotations
 
 import shlex

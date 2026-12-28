@@ -1,11 +1,3 @@
-"""Call a verb on the server that owns the vault (cli-through-the-server).
-
-While a server owns the vault, the CLI does not open it: it sends the verb to the server's CLI
-endpoint, whose URL the server writes to ``cli.url`` once bound, reached with no token (Host/Origin protection guards it). The
-server runs the verb as principal ``cli`` and commits what it wrote, so a write never needs the
-server stopped (ADR 0044).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -24,26 +16,16 @@ if TYPE_CHECKING:
 
     from a2kay.core.vault.layout import VaultLayout
 
-#: How long a CLI waits for a server that holds the vault but has not opened its CLI endpoint:
-#: one starting up indexes the vault first.
 WAIT_FOR_ENDPOINT = 60.0
 CALL_TIMEOUT = timedelta(seconds=CALL_TIMEOUT_SECONDS)
 _POLL = 0.5
 
 
 class ServerStartingError(RuntimeError):
-    """The server holds the vault but did not open its CLI endpoint in time."""
+    pass
 
 
 async def call_server(layout: VaultLayout, name: str, arguments: dict[str, object], *, wait: float = WAIT_FOR_ENDPOINT) -> CallToolResult:
-    """Call verb ``name`` (``<router>_<verb>``) on the server that owns ``layout``'s vault.
-
-    Waits up to ``wait`` seconds for the endpoint to answer; a ``cli.url`` left by a server
-    that stopped is read again until the new one replaces it. Raises
-    :class:`~a2kay.transport.version.ServerVersionSkewError` when this CLI is newer than the
-    server, and :class:`ServerStartingError` when no endpoint answered. A verb's own failure
-    comes back as an error result, never raised.
-    """
     deadline = time.monotonic() + wait
     while True:
         url = _endpoint_url(layout)
@@ -52,8 +34,6 @@ async def call_server(layout: VaultLayout, name: str, arguments: dict[str, objec
             try:
                 await client.__aenter__()
             except Exception as exc:
-                # A refused connection is a server still starting, or a `cli.url` left by
-                # one that stopped; anything else is a real failure.
                 if not refused(exc):
                     raise
             else:

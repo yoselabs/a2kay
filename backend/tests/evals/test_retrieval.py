@@ -1,10 +1,3 @@
-"""The retrieval eval stays runnable: its corpus, its judgments, its baseline, and its runner on 5 queries.
-
-The eval itself (`src/evals/retrieval/`, `just eval retrieval`) loads the embedding model and is
-never part of `just check` (ADR 0067). This runs cold — keyword ranking, no model — so it costs
-seconds.
-"""
-
 from __future__ import annotations
 
 import json
@@ -41,25 +34,23 @@ _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 def test_corpus_is_seeded_sized_and_fictional_in_shape(tmp_path: Path) -> None:
     first = build_eval_vault(tmp_path / "a")
     build_eval_vault(tmp_path / "b")
-    assert tree_hash(tmp_path / "a") == tree_hash(tmp_path / "b")  # judgments name refs: same seed, same tree
+    assert tree_hash(tmp_path / "a") == tree_hash(tmp_path / "b")
     assert 300 <= len(first.entities) <= 600
     assert {e.type for e in first.entities.values()} == _KINDS
     dated = [str(e.fields.get(k))[:10] for e in first.filler for k in ("date", "started_at", "arrived_at") if k in e.fields]
     assert dated
     assert max(dated) <= LAST_DAY.isoformat(), "the last days belong to the anchors (recency queries)"
-    cyrillic = sum(1 for e in first.anchors if re.search("[Ѐ-ӿ]", e.body))
+    cyrillic = sum(1 for e in first.anchors if re.search(r"[Ѐ-ӿ]", e.body))
     assert cyrillic >= 20, "the corpus must be bilingual"
 
 
 @pytest.mark.parametrize("length", LENGTHS)
 def test_filler_never_holds_an_anchor_topic(tmp_path: Path, length: str) -> None:
-    """An unjudged entity counts as irrelevant, so filler (and the long corpus's padding) must not be an answer."""
     short = build_eval_vault(tmp_path / "short")
     corpus = build_eval_vault(tmp_path / length, length=length)
     for key, entity in corpus.entities.items():
         if length == "short" and entity.anchor:
             continue
-        # An anchor's own text is its answer; what the long corpus added to it must hold no anchor topic.
         own = _answer_text(short.entities[key].body) if entity.anchor else ""
         text = _answer_text(entity.body.replace(own, "")) if own else f"{entity.title} {entity.body}"
         for token in _TOKEN.findall(text.lower()):
@@ -68,16 +59,14 @@ def test_filler_never_holds_an_anchor_topic(tmp_path: Path, length: str) -> None
 
 
 def _answer_text(body: str) -> str:
-    """The body without its ``# Title`` line: the text the long corpus keeps whole."""
     return (body.partition("\n")[2] if body.startswith("# ") else body).strip()
 
 
 def test_long_corpus_is_the_same_entities_with_real_note_length_bodies(tmp_path: Path) -> None:
-    """`long` keeps every key, ref and answer text of `short`, and pads it to real chunk sizes."""
     short = build_eval_vault(tmp_path / "short")
     first = build_eval_vault(tmp_path / "a", length="long")
     build_eval_vault(tmp_path / "b", length="long")
-    assert tree_hash(tmp_path / "a") == tree_hash(tmp_path / "b")  # seeded
+    assert tree_hash(tmp_path / "a") == tree_hash(tmp_path / "b")
     assert first.entities.keys() == short.entities.keys()
     assert {e.ref for e in first.entities.values()} == {e.ref for e in short.entities.values()}
     sizes = sorted(len(e.body) for e in first.entities.values())
@@ -85,7 +74,7 @@ def test_long_corpus_is_the_same_entities_with_real_note_length_bodies(tmp_path:
     assert max(sizes) <= 7500
     assert sum(len(e.body) for e in first.entities.values()) > 5 * sum(len(e.body) for e in short.entities.values())
     texts = "".join(e.body for e in first.entities.values())
-    assert 0.2 <= len(re.findall("[Ѐ-ӿ]", texts)) / len(texts) <= 0.4, "about 30% Cyrillic"
+    assert 0.2 <= len(re.findall(r"[Ѐ-ӿ]", texts)) / len(texts) <= 0.4, "about 30% Cyrillic"
     assert "\n| " in texts and "\n- " in texts, "tables and lists"
     starts = Counter()
     for key, entity in short.entities.items():
@@ -118,7 +107,6 @@ def test_judgments_are_complete_and_resolve(tmp_path: Path) -> None:
 
 
 def test_multihop_answers_follow_the_links(tmp_path: Path) -> None:
-    """A `derive` query's grade-3 set is exactly the link walk it names."""
     corpus = build_eval_vault(tmp_path)
     derived = [q for q in load_queries() if q.derive]
     assert derived
@@ -148,7 +136,7 @@ def test_metrics() -> None:
     assert ndcg_at(["a", "b", "c"], grades) == 1.0
     assert ndcg_at(["x", "y"], grades) == 0.0
     assert 0 < ndcg_at(["c", "b", "a"], grades) < 1
-    assert recall_at(["x", "b"], grades) == 0.5  # the answer set is grade >= 2
+    assert recall_at(["x", "b"], grades) == 0.5
     assert reciprocal_rank(["c", "x", "b"], grades) == 1 / 3
 
 
@@ -172,7 +160,6 @@ def _report(n: int, *, warm: bool = True, ndcg10: float = 0.9) -> Report:
 
 
 def test_each_corpus_has_its_own_recorded_baseline() -> None:
-    """A long-corpus run is compared with the long baseline, never with the short one's scores."""
     assert BASELINES["short"] == BASELINE
     for length, path in BASELINES.items():
         recorded = json.loads(path.read_text(encoding="utf-8"))
@@ -181,7 +168,8 @@ def test_each_corpus_has_its_own_recorded_baseline() -> None:
     longer = Report({"warm": True, "corpus": "long"}, Summary(108, 0.8, 0.9, 0.85, 1.0, 2.0), {}, [])
     line = against_baseline(longer)
     assert line is not None
-    assert line.startswith("vs baseline (") and "-> 0.800" in line
+    assert line.startswith("vs baseline (")
+    assert "-> 0.800" in line
 
 
 @pytest.mark.parametrize(
@@ -189,8 +177,8 @@ def test_each_corpus_has_its_own_recorded_baseline() -> None:
     [
         (_report(108, ndcg10=0.9), "nDCG@10 0.880 -> 0.900 (+0.020)"),
         (_report(108, ndcg10=0.85), "nDCG@10 0.880 -> 0.850 (-0.030)"),
-        (_report(5), None),  # a subset of the queries is another experiment
-        (_report(108, warm=False), None),  # so is a cold run against a warm baseline
+        (_report(5), None),
+        (_report(108, warm=False), None),
     ],
 )
 def test_a_run_is_compared_with_its_baseline(tmp_path: Path, report: Report, expected: str | None) -> None:
@@ -217,8 +205,8 @@ def test_the_floor_eval_labels_related_rows_and_picks_a_floor() -> None:
 
     rows = [floor.Scored("q", f"r/{i}", 2 if i < 3 else 1, 0.6 + i / 100) for i in range(10)]
     rows += [floor.Scored("q", f"n/{i}", 0, s) for i, s in enumerate((0.0004, 0.001, 0.004, 0.03, 0.2))]
-    assert floor.pick(rows) == 0.5  # drops all five noise rows, no true one
-    assert floor.pick([*rows, floor.Scored("q", "a/1", 3, 0.003)]) == 0.002  # an answer at 0.003 caps the floor under it
+    assert floor.pick(rows) == 0.5
+    assert floor.pick([*rows, floor.Scored("q", "a/1", 3, 0.003)]) == 0.002
     text = floor.render(rows)
     assert "noise dropped" in text
     assert "pick: 0.5" in text
@@ -230,4 +218,4 @@ def test_the_floor_eval_runs_end_to_end_on_a_few_queries() -> None:
     queries = [q for q in load_queries() if q.category in {"paraphrase", "fuzzy_decision"}][:5]
     rows = floor.collect(queries, warm=False)
     assert rows
-    assert {r.score for r in rows} == {0.5}  # the suite's stub reranker rates every passage alike
+    assert {r.score for r in rows} == {0.5}

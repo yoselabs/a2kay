@@ -1,20 +1,3 @@
-"""profile-regen — the first real triggered job (ADR 0016 layer 2, ADR 0024).
-
-Regenerates the emergent identity overlay ``Profile/me.distilled.md`` from the
-hand-written kernel ``Profile/me.md`` plus the entities that link to it (which
-project the user's identity through their work) plus recent activity, distilled
-by the LLM. It writes ONLY the overlay through ``ctx.write_distilled`` — it never
-touches the kernel (kernel edits stay a human action / future ``profile.suggest``).
-
-Fires on a clock (``schedule``) to catch accreted backlink/activity drift, AND on
-``profile.updated`` so a kernel edit is reflected promptly. Both routes share the
-folded dispatcher's one in-flight set (ADR 0024), so it is never double-fired.
-
-Under ``serve`` this runs as a LoopbackCtx job: every ``ctx`` call funnels back
-through the one single-writer core over the spoke, so the subprocess opens no
-store and writes no vault file directly. ``ctx.llm`` stays local to the subprocess.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -36,10 +19,7 @@ _PROFILE_ID = "me"
 
 
 def run(ctx: JobCtx) -> dict[str, Any]:
-    # No kernel → nothing to distill. A vault may not have a profile yet; that is
-    # a clean no-op, not an error. Presence is answered by ``read`` (the lean
-    # surface folded ``exists`` away): a missing kernel raises NotFoundError.
-    from a2kay.core.typed_errors import NotFoundError  # noqa: PLC0415 — kept local to the job
+    from a2kay.core.typed_errors import NotFoundError  # noqa: PLC0415
 
     try:
         kernel = ctx.read(type_=_PROFILE_TYPE, id_=_PROFILE_ID)
@@ -47,12 +27,9 @@ def run(ctx: JobCtx) -> dict[str, Any]:
         return {"distilled": False, "reason": "no_kernel"}
     kernel_body = kernel.body or ""
 
-    # Backlinks project identity (Masui's user-page intent): the entities that
-    # reference the profile reveal what the user works on.
     backlinks = ctx.graph.backlinks(type_=_PROFILE_TYPE, id_=_PROFILE_ID)
     links_summary = "\n".join(f"- {b['source_uri']} ({b['edge_type']})" for b in backlinks) or "(none yet)"
 
-    # Recent activity: a light sample of the highest-volume type for freshness.
     recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(type_="note", limit=10).items) if t]
     recent_summary = "\n".join(f"- {t}" for t in recent_titles) or "(none yet)"
 

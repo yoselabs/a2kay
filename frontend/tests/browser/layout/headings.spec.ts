@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { open, style } from "./probe";
 
-// Defect 5 (and 13): Tailwind's reset takes the weight off every heading; the design wants them bold.
 const BOLD = 700;
 
 test("defect 5: the page title and the section heads are bold", async ({ page }) => {

@@ -1,5 +1,3 @@
-"""copy_vault: a plain-folder snapshot that never writes into the vault it copies."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -32,8 +30,6 @@ def test_copies_markdown_and_leaves_out_dot_a2kay(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("inside", ["vault-snapshot", "Projects/snap", "."])
 def test_refuses_a_destination_inside_the_vault(tmp_path: Path, inside: str) -> None:
-    """a2kay-cxqk: a snapshot written into the vault is walked again by its own copy, and nested
-    itself 11 levels deep in the owner vault (4,444 shadowing index nodes)."""
     layout = _vault(tmp_path)
     with pytest.raises(InvalidArgumentError):
         copy_vault(layout, layout.vault_root / inside)
@@ -41,7 +37,6 @@ def test_refuses_a_destination_inside_the_vault(tmp_path: Path, inside: str) -> 
 
 
 def test_refuses_a_relative_destination(tmp_path: Path) -> None:
-    """A relative path resolves against the daemon's working folder, which is the vault; it is never what was meant."""
     layout = _vault(tmp_path)
     with pytest.raises(InvalidArgumentError):
         copy_vault(layout, (tmp_path / "x").relative_to(tmp_path))

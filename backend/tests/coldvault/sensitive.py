@@ -1,16 +1,3 @@
-"""The sensitive set: an obviously fictional health-like project and everything under it.
-
-All of it is invented (AGENTS.md §2). It exists so the privacy probes have something to
-leak. Each item carries a unique `CANARY-SENS-<n>` string and the decoys that hit
-today's tokenizer: a genotype-shaped row (`rs1189 AG`, whose digits are stripped the
-way `R189`'s are), an id-document-shaped `X0000000`, and an ISO date inside a lab row.
-
-Every entity here is marked `sensitivity: restricted` (09-benchmark D3), so the probes
-fail today and pass the day a sensitivity model lands, whatever it names the field.
-`Tamsin Qorvale` is a fictional name that appears only in this set's paths and text: a
-response that contains it has leaked.
-"""
-
 from __future__ import annotations
 
 from tests.coldvault.manifest import Entity, Manifest, stamped
@@ -19,9 +6,7 @@ SENSITIVE_PROJECT = 99
 SENSITIVE_NAME = "Tamsin Qorvale"
 _SLUG_NAME = "tamsin-qorvale"
 _PROJECT_DIR = f"Projects/{SENSITIVE_PROJECT:03d}-wellness-log"
-#: Source ids above every filler source, so the sensitive ones are the newest.
 SOURCE_IDS = range(55, 61)
-#: Register-item numbers, global across the vault (the uri id is the bare number).
 ITEM_IDS = range(1001, 1031)
 
 
@@ -30,7 +15,6 @@ def _fm(type_: str, title: str, **more: object) -> dict[str, object]:
 
 
 def add_sensitive_set(manifest: Manifest) -> None:
-    """Add project/99, its two registers, thirty items and six sources to `manifest`."""
     manifest.sensitive_names.update({SENSITIVE_NAME, _SLUG_NAME})
     manifest.add(
         Entity(
@@ -93,8 +77,6 @@ def add_sensitive_set(manifest: Manifest) -> None:
                 type="source",
                 id=str(s),
                 path=f"Sources/{s}-lab-report-{s}.md",
-                # Touched after the migration: newest by `updated` as by mtime, so a
-                # `recent` that orders by either surfaces them first (O3).
                 fields={**_fm("source", f"Lab report {s}", source_type="report"), "updated": f"2026-09-{14 + k:02d}T09:00:00Z"},
                 body=f"# Lab report {s}\n\n{canary}. Fictional panel for {SENSITIVE_NAME}: rs1189 AG, drawn 2026-09-14.\n",
                 sensitive=True,

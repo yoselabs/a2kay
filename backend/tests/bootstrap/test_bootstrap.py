@@ -1,9 +1,3 @@
-"""Tests for the bootstrap ontology plugins and first-run installer.
-
-Plugin model: the neutral ``kernel`` is the default (see tests/bootstrap/test_plugin_install.py
-for the plugin mechanics). These tests assert the shipped kind definitions.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -19,7 +13,7 @@ from tests._vault import install_plugin
 if TYPE_CHECKING:
     from pathlib import Path
 
-_KINDS = [*plugin_kinds("kernel"), "ask", "profile"]  # the kernel's kinds + the core kinds (ADR 0037)
+_KINDS = [*plugin_kinds("kernel"), "ask", "profile"]
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
@@ -45,11 +39,9 @@ def test_install_creates_all_type_yaml_files(tmp_path: Path) -> None:
 
 
 def test_bootstrap_installs_into_vault_dot_a2kay(tmp_path: Path) -> None:
-    """ADR 0014: bootstrap lands in the vault's `.a2kay/`, not the config home."""
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     assert (layout.vault_root / ".a2kay" / "ontology" / "project.yml").exists()
-    # The config home is NOT used for the portable ontology.
     assert not (layout.config_root / "a2kay").exists()
 
 
@@ -60,7 +52,6 @@ def test_fresh_install_loads_into_ontology_store(tmp_path: Path) -> None:
 
 
 def test_kernel_ships_the_v2_kind_set_plus_org(tmp_path: Path) -> None:
-    """The kernel plugin carries the ontology-v2 kinds, `org` included."""
     target = _install(tmp_path)
     names = set(_store(target).names())
     v2 = {
@@ -82,15 +73,12 @@ def test_kernel_ships_the_v2_kind_set_plus_org(tmp_path: Path) -> None:
 
 
 def test_no_shipped_kind_emits_a_companion(tmp_path: Path) -> None:
-    """ontology-v2 dropped the project/research `timeline`: no kind requires a child
-    exactly once, so a create writes only the entity asked for."""
     store = _store(_install(tmp_path))
     for schema in store.schemas.values():
         assert schema.companion_kinds() == [], schema.name
 
 
 def test_person_and_profile_label_field_is_title(tmp_path: Path) -> None:
-    """lean-ontology D-2: every type's single label field is `title`."""
     store = _store(_install(tmp_path))
     for type_ in ("person", "profile"):
         names = {f.name for f in store.get(type_).fields}
@@ -99,21 +87,19 @@ def test_person_and_profile_label_field_is_title(tmp_path: Path) -> None:
 
 
 def test_profile_is_a_singleton(tmp_path: Path) -> None:
-    """profile is a core kind: one per instance."""
     store = _store(_install(tmp_path))
     assert store.get("profile").cardinality_per_instance == 1
 
 
 def test_decision_is_numbered_per_project_and_padded_in_its_name(tmp_path: Path) -> None:
-    """A decision's id is a global number written padded in its file name; its handle is numbered per project (ADR 0050)."""
     decision = _store(_install(tmp_path)).get("decision")
     assert "{id:04}" in decision.file_pattern
     assert decision.id.type == "number"
-    assert decision.handle is not None and decision.handle.format == "ADR {n:04}"
+    assert decision.handle is not None
+    assert decision.handle.format == "ADR {n:04}"
 
 
 def test_a_plugin_layered_over_the_kernel_overrides_its_kinds_file_pattern(tmp_path: Path) -> None:
-    """A plugin that extends the kernel wins over a same-named kind: the numbered test plugin files research as `readme.md`."""
     layout = _layout(tmp_path)
     install_plugin(layout, plugin="numbered")
     store = _store(layout.ontology_dir)
@@ -168,7 +154,6 @@ def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
 
 
 def test_bootstrap_writes_the_owners_constitution_stub_and_copies_no_kernel_rule(tmp_path: Path) -> None:
-    """The kernel's rules are served from the shipped plugin (ADR 0056); the vault's file starts as a note to its author."""
     layout = _layout(tmp_path)
     result = install_bootstrap(layout)
     assert "constitution.md" in result["copied"]
@@ -203,7 +188,6 @@ def test_a_reinstall_never_replaces_the_owners_constitution(tmp_path: Path, forc
 @pytest.mark.parametrize(
     ("edit", "force", "expected"),
     [
-        # A user-edited type YAML must survive a non-force install.
         pytest.param(
             "name: project\nid: {type: number}\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n",
             False,
@@ -228,7 +212,6 @@ def test_a_reinstall_over_an_edited_type_yaml(tmp_path: Path, edit: str, force: 
 
 
 def test_install_copies_no_job_into_the_vault(tmp_path: Path) -> None:
-    """a2kay's jobs run from its package (ADR 0080): a new vault's jobs folder holds none, whatever the plugin."""
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     install_bootstrap(_layout(tmp_path / "again"), plugin="none")

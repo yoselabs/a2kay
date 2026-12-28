@@ -1,5 +1,3 @@
-"""Explicit discovery views, with bounded complete asks/skills pages (ADR 0068)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -20,8 +18,6 @@ if TYPE_CHECKING:
 
 
 class DiscoveryViews:
-    """Owner-requested operational views; no view expands the overview implicitly."""
-
     def __init__(
         self,
         layout: VaultLayout,

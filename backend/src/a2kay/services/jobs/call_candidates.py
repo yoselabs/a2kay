@@ -1,9 +1,3 @@
-"""What a job needs to find and score the projects, companies and people a call may be about (a2kay-cc0s.5, .7).
-
-Shared by ``attribute-calls`` (writes the links the scores settle) and ``write-call-minutes`` (shows the model the ones
-they leave tied). The scoring itself is ``core.calls.call_attribution`` and ``core.calls.call_evidence``; this reads the store.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
@@ -22,8 +16,6 @@ class _Graph(Protocol):
 
 
 class CandidateContext(Protocol):
-    """Only the job surface used to find and score a call's candidates."""
-
     @property
     def graph(self) -> _Graph: ...
     def read(self, *, ref: str, section: str | None = None) -> EntityRead: ...
@@ -77,7 +69,6 @@ def _search(ctx: CandidateContext, per_kind: int) -> Callable[[str, str], list[s
 
 
 def score_call(ctx: CandidateContext, held: EntityRead, known: list[Known], skip: Collection[str] = ()) -> list[Evidence]:
-    """The evidence for every candidate of one call (title hits first), leaving out the refs in ``skip``."""
     turns = call_turns(ctx, held)
     titled = held.fields.get("event_title")
     event_title = titled if isinstance(titled, str) else None

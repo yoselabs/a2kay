@@ -1,10 +1,3 @@
-"""A CLI verb runs through the server that owns the vault (cli-through-the-server).
-
-The owner here is a real `a2kay serve` process. The CLI finds its endpoint in `cli.url`,
-calls the verb there (Host/Origin-protected, no token), and prints what the server returned: reads and
-writes alike, attributed to principal `cli`, committed by the server.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -39,8 +32,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-#: One `a2kay serve` for the module (a child costs seconds to start): its tests run on one worker,
-#: and none of them depends on what another did. Only `project/8` is ever created, by one test.
 pytestmark = [pytest.mark.net, pytest.mark.xdist_group("cli-through-server")]
 
 
@@ -59,16 +50,11 @@ class Served:
 
     @property
     def flags(self) -> list[str]:
-        """The CLI's global flags that name this vault."""
         return ["--vault", str(self.vault), "--config", str(self.config)]
 
 
 @pytest.fixture(scope="module")
 def server(tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> Iterator[Served]:
-    """A vault holding project "Acme Rollout" (project/7), owned by a running `a2kay serve`.
-
-    Module-scoped, so it sets the suite's hermetic environment itself (`hermetic_env`): no test's
-    own fixtures have run yet when it starts the child."""
     root = tmp_path_factory.mktemp("served")
     vault, config = root / "vault", root / "config"
     with pytest.MonkeyPatch.context() as env:
@@ -101,7 +87,7 @@ def server(tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> Ite
         assert child.stdin is not None
         child.stdin.close()
         try:
-            child.wait(timeout=90)  # a host under load (2026-11-10) took over 30 s to stop a server
+            child.wait(timeout=90)
         finally:
             kill_group(child)
     assert not url.exists(), "a stopped server leaves no cli.url"
@@ -109,23 +95,19 @@ def server(tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> Ite
 
 @pytest.fixture
 def served(server: Served) -> list[str]:
-    """The CLI's global flags for the served vault."""
     return server.flags
 
 
 def test_a_cli_write_goes_through_the_server(server: Served) -> None:
-    """serve-single-owner "A CLI write goes through the server"."""
     flags = server.flags
     assert verbs.main([*flags, "entity", "create", "--type", "project", "--id", "8", "--title", "Zephyr Pilot", "--body", "Notes."]) == 0
     assert any("Zephyr Pilot" in f.read_text(encoding="utf-8") for f in server.vault.rglob("*.md"))
     log = subprocess.run(["git", "log", "--format=%B"], cwd=server.vault, capture_output=True, text=True, check=True).stdout
     assert "A2kay-Entity: kay://entity/project/8" in log
-    # The first line is the fixture's own create of project/7, made in process.
     assert [row["principal"] for row in _audit(server.config, "entity.create")] == ["cli", "cli"]
 
 
 def test_doctor_and_locate_read_the_graph_while_a_server_runs(served: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    """serve-single-owner "Doctor reads the graph while a server runs"."""
     verbs.main([*served, "graph", "doctor"])
     assert json.loads(capsys.readouterr().out)["summary"]
 
@@ -134,7 +116,6 @@ def test_doctor_and_locate_read_the_graph_while_a_server_runs(served: list[str],
 
 
 def test_a_read_beside_a_server_leaves_no_line(server: Served) -> None:
-    """audit-log "A read beside a server leaves no line": one line, by the server, as `cli`."""
     before = len(_audit(server.config, "admin.locate"))
     assert verbs.main([*server.flags, "admin", "locate", "--ref", "project/7"]) == 0
     assert [row["principal"] for row in _audit(server.config, "admin.locate")[before:]] == ["cli"]
@@ -171,7 +152,6 @@ def test_a_server_that_has_not_opened_its_endpoint_says_retry(tmp_path: Path) ->
 
 
 def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
-    """serve-single-owner "An agent cannot claim the CLI principal"."""
     c = init_and_build("default", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport="http", enable_spoke=False)
 
@@ -188,14 +168,12 @@ def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
 
 @pytest.fixture
 def table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """This build's verb table in a cache folder of its own, written by one full CLI parse."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     asyncio.run(grammar.write_verb_table())
 
 
 @pytest.mark.usefixtures("table")
 def test_a_read_beside_a_server_loads_neither_the_app_nor_the_mcp_stack(served: list[str], tmp_path: Path) -> None:
-    """serve-single-owner "A fast read beside a server": the child imports no app, no router, no MCP SDK."""
     probe = (
         "import sys, json\n"
         "from a2kay.__main__ import main\n"
@@ -233,7 +211,6 @@ def test_a_newer_cli_refuses_on_the_fast_path_too(served: list[str], monkeypatch
 
 @pytest.mark.usefixtures("table")
 def test_a_cli_url_left_by_a_stopped_server_runs_the_verb_here(tmp_path: Path) -> None:
-    """serve-single-owner "A stale endpoint file is passed over"."""
     c = init_and_build("default", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
     layout = c.layout

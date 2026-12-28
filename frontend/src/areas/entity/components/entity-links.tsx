@@ -14,13 +14,10 @@ import { Empty, EmptyDescription } from "@/shared/ui/empty";
 import { humanise } from "../lib/entity-fields";
 import { incomingGroups, kindOf, type LinkGroup, MENTION, type RefRow } from "../lib/entity-links";
 
-/** Rows a "Linked from" group shows before "All N". */
 const HEAD = 5;
-/** Rows each "All N" page adds. */
 const PAGE = 20;
 const COUNT = new Intl.NumberFormat("en-US");
 
-/** One entity of a group: its kind stamp and title as a link; a private one is a word, not a link. */
 function Item({ row: { ref, title, withheld, note } }: { row: RefRow }) {
   return (
     <li className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2.5 py-1.5">
@@ -59,7 +56,6 @@ function Items({ rows }: { rows: RefRow[] }) {
   );
 }
 
-/** The line over a group: its name, and what the group is. */
 function GroupHead({ heading, sub, children }: { heading: string; sub: string; children?: React.ReactNode }) {
   return (
     <div data-slot="group-head" className="mb-1.5 flex items-baseline gap-2.5 text-sm">
@@ -70,7 +66,6 @@ function GroupHead({ heading, sub, children }: { heading: string; sub: string; c
   );
 }
 
-/** A quiet line of fact inside a tile. */
 function Note({ children }: { children: React.ReactNode }) {
   return (
     <Alert role="note" className="mt-3 rounded-xl border-0 bg-muted px-3.5 py-2 text-soft text-sm shadow-(--press-s)">
@@ -79,7 +74,6 @@ function Note({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** What this entity points to: one group per link field it holds, any other outgoing edge, and the entities its body mentions. */
 export function LinksOut({ groups, cut }: { groups: LinkGroup[]; cut: number }) {
   return (
     <section aria-labelledby="h-out">
@@ -103,7 +97,6 @@ export function LinksOut({ groups, cut }: { groups: LinkGroup[]; cut: number }) 
   );
 }
 
-/** Every row of one group, a page at a time: what "All N" opens. */
 function AllRows({ args, total }: { args: Parameters<typeof useFindPages>[0]; total: number }) {
   const pages = useFindPages(args);
   return (
@@ -133,7 +126,6 @@ function AllRows({ args, total }: { args: Parameters<typeof useFindPages>[0]; to
 
 const totalOf = (page: FindPage) => page.total ?? page.items?.length ?? 0;
 
-/** One group of "Linked from": its first rows and exact total from the head read; "All N" opens the paged list inline. */
 function InGroup({
   heading,
   sub,
@@ -179,10 +171,6 @@ function InGroup({
   );
 }
 
-/**
- * Who points here: one group per field of another kind that links to this kind (the ontology's `incoming`), each its own
- * read, then the weaker tier of entities that only mention this one in their text. A group with no entity is not drawn.
- */
 export function LinkedFrom({ entity, kind, kinds }: { entity: EntityRead; kind: UiKind | undefined; kinds: UiKind[] }) {
   const groups = incomingGroups(kind, kinds);
   const heads = [

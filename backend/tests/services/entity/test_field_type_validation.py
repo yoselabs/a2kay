@@ -1,5 +1,3 @@
-"""Field-value validation wired into validate_entity (Change 2, group 4)."""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -58,22 +56,15 @@ def test_valid_frontmatter_passes() -> None:
 
 
 def test_bare_date_object_is_normalized_not_flagged() -> None:
-    # ruamel parses `created: 2026-04-27` into a datetime.date; on disk it is a
-    # string, so it must not be flagged as a type error (Change 2 task 6.1/6.2).
     r = _svc().validate_entity(Entity(type="project", fields={"title": "X", "created": dt.date(2026, 4, 27)}, body=""))
     assert "type_coerce" not in _checks(r)
 
 
 def test_missing_required_field_still_warns_required_field_only() -> None:
-    # Presence stays owned by required_field; the type pass must not double-report.
     r = _svc().validate_entity(Entity(type="project", fields={"created": "2026-04-27"}, body=""))
     assert "required_field" in _checks(r)
     assert _reasons(r, "required_field") == ["missing:title"]
-    # No spurious type_coerce for the absent field.
     assert "type_coerce" not in _checks(r)
-
-
-# --- nested objects (nested-field-validation) ---------------------------------
 
 
 def _svc_statements() -> ValidationService:
@@ -111,7 +102,6 @@ def test_nested_wellformed_value_is_clean() -> None:
 
 
 def _svc_nested_date() -> ValidationService:
-    """A ``datetime`` sub-field inside an ``object`` — where the normalizer stopped."""
     schema = EntityType(
         id=IdSpec(type="number"),
         name="org",
@@ -136,9 +126,6 @@ def _svc_nested_date() -> ValidationService:
 @pytest.mark.parametrize(
     "fm",
     [
-        # ruamel parses `on: 2026-04-27` into a datetime.date wherever it appears, but
-        # _normalize_for_jsonschema recursed into `list` and not into `dict` — so a date
-        # one level down reached jsonschema as a raw date and false-failed `type: string`.
         pytest.param({"founding": {"on": dt.date(2026, 4, 27), "where": "Almaty"}}, id="inside-an-object-field"),
         pytest.param(
             {"rounds": [{"closed": dt.date(2026, 4, 27)}, {"closed": dt.datetime(2026, 5, 1, 9, 30, tzinfo=dt.UTC)}]},
@@ -152,13 +139,6 @@ def test_a_nested_date_is_normalized_not_flagged(fm: dict[str, object]) -> None:
 
 
 def test_every_spelling_ruamel_produces_survives_a_real_round_trip() -> None:
-    """The four Python types a ``datetime`` sub-field can actually arrive as.
-
-    Parsed by the project's own loader, not hand-built, because which type ruamel
-    hands back depends on how the author spelled the value: a bare date is a
-    ``datetime.date``, a timestamp is ruamel's ``TimeStamp``, and a quoted one is a
-    ``DoubleQuotedScalarString``. All of them appear in a real vault.
-    """
     doc = frontmatter_io.parse(
         "---\n"
         "founding:\n"
@@ -175,15 +155,9 @@ def test_every_spelling_ruamel_produces_survives_a_real_round_trip() -> None:
 
 
 def test_a_date_two_levels_down_is_normalized() -> None:
-    """The recursion has to be general, not one extra level of special case."""
     fm = {"rounds": [{"closed": [dt.date(2026, 4, 27)]}]}
     r = _svc_nested_date().validate_entity(Entity(type="org", fields=fm, body=""))
-    # `closed` is declared a datetime, not a list, so the LIST is the violation —
-    # but never the date inside it.
     assert not any("date(" in reason or "datetime.date" in reason for reason in _reasons(r, "type_coerce"))
-
-
-# --- statements, the core inline kind (ADR 0038) --------------------------------
 
 
 def _svc_supports_statements() -> ValidationService:

@@ -1453,7 +1453,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof graphQuery>>, QueryKey, GraphQueryArgs['cursor']> = ({ signal, pageParam }) => graphQuery({...graphQueryArgs, 'cursor': pageParam ?? graphQueryArgs?.['cursor']}, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof graphQuery>>, QueryKey, GraphQueryArgs['cursor']> = ({ signal, pageParam }) => graphQuery({...graphQueryArgs, ...(pageParam != null ? { 'cursor': pageParam } : {})}, { signal, ...requestOptions });
 
 
 

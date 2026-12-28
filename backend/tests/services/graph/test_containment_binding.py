@@ -1,19 +1,3 @@
-"""``contained_in`` names the container that owns the directory — and nothing else.
-
-``find_node_under_path`` resolved a child's ``{parent_path}`` with
-``path LIKE '<prefix>/%' LIMIT 1``. Two wrong answers come out of that:
-
-- The child's OWN path matches its own parent prefix, so a child indexed before its
-  parent got ``contained_in`` pointing at ITSELF — and it was never corrected, since
-  the child's content hash does not change and no later pass re-derives it.
-- Every entity directly inside the directory is a candidate, including the leaf
-  companions the kernel auto-emits (``{parent_path}/timeline.md`` for every project).
-  ``README.md`` won on ASCII order, not by rule, and ``LIMIT 1`` has no ``ORDER BY``.
-
-The parent is the node DIRECTLY inside the directory whose type is a container.
-Shape is declared, so it is asked rather than inferred from a filename.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -67,14 +51,10 @@ def test_a_leaf_companion_in_the_same_directory_is_not_the_parent(tmp_path: Path
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _SCHEMAS, store)
         assert _containment(store, _CHILD) == [_PARENT]
-        # The timeline is itself contained in the project, not in a sibling.
         assert _containment(store, "kay://entity/timeline/alpha") == [_PARENT]
 
 
 def test_the_parse_and_the_graph_name_the_same_parent(tmp_path: Path) -> None:
-    """Two derivations of one fact — the file parse reads the folder, the graph binds
-    after the walk — so they are pinned to agree, including when the container
-    appears after its child (entity-is-fields-and-meta D4)."""
     from a2kay.core.files import frontmatter_io  # noqa: PLC0415
     from a2kay.vaultfiles.parse import parse  # noqa: PLC0415
 

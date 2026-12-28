@@ -1,14 +1,3 @@
-"""Where a vault lives and how it is stored (ADR 0046 section 5).
-
-``storage`` in ``.a2kay/config.yml`` says how a vault keeps its history: ``git`` (the default), ``repo`` (a vault
-folder in a project repository: the repository's git is the history), or a synced folder with no git
-(``icloud``, ``dropbox``, ``syncthing``). git's own FAQ says never to sync a repository with a cloud service, so a
-git vault inside a synced folder is refused, and so is git history inside a vault that says it is synced.
-
-The folder is judged by its path alone (and a ``.stfolder`` marker for Syncthing): a service this cannot see is not
-refused. Once a vault records its storage, the record wins; a contradiction refuses the start with the reason.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -16,19 +5,14 @@ from typing import Final
 
 from a2kay.core.typed_errors import StorageModeError
 
-#: The values of ``storage``.
 STORAGE_MODES: Final = ("git", "repo", "icloud", "dropbox", "syncthing")
 
-#: The modes whose vault is a synced folder with no git.
 SYNCED_MODES: Final = frozenset({"icloud", "dropbox", "syncthing"})
 
-#: A service name Claude-visible in ``~/Library/CloudStorage/<Service>-<account>``, by folder-name prefix.
 _CLOUD_STORAGE: Final = (("Dropbox", "dropbox"), ("GoogleDrive", "google-drive"), ("OneDrive", "onedrive"), ("Box", "box"))
 
 
 def sync_service(path: Path, home: Path) -> str | None:
-    """The synced-folder service ``path`` is inside, or ``None``: ``icloud``, ``dropbox``, ``syncthing``,
-    ``google-drive``, ``onedrive``, ``box``, or ``cloud-storage`` for another File Provider folder."""
     where = path.expanduser().absolute()
     home = home.absolute()
     try:
@@ -53,7 +37,6 @@ def sync_service(path: Path, home: Path) -> str | None:
 
 
 def storage_problem(vault_root: Path, storage: str, home: Path) -> str | None:
-    """Why ``storage`` contradicts where ``vault_root`` is, or ``None`` when it does not."""
     service = sync_service(vault_root, home)
     has_git = (vault_root / ".git").exists()
     if storage == "git" and service is not None:
@@ -71,7 +54,6 @@ def storage_problem(vault_root: Path, storage: str, home: Path) -> str | None:
 
 
 def require_storage(vault_root: Path, storage: str, home: Path | None = None) -> None:
-    """Raise :class:`StorageModeError` when the vault's recorded storage contradicts its folder."""
     problem = storage_problem(vault_root, storage, home if home is not None else Path.home())
     if problem is not None:
         raise StorageModeError(

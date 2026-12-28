@@ -1,28 +1,3 @@
-"""``MemoryEntityStore`` — the same interface, with no filesystem under it.
-
-Most of a2kay's test files build a real vault on disk, because for a long time there was
-no other way to reach a verb: a test about cardinality had to write markdown. This is the
-second adapter, and having two is what makes the seam real rather than hypothetical.
-
-**It holds entities, not documents** (entity-is-fields-and-meta D6): fields, body, parent
-and meta, the domain model and nothing shaped like a file. A second storage that kept a
-parsed markdown document would be a copy of the first one's file shape, and a test passing
-against it would say little about any storage that is not a file.
-
-**What it is faithful about**, because these are the store's own contract: key-level
-patching and the keyed merge of inline items, version tokens and the ``if_version``
-precondition, idempotent no-op detection, server-owned keys refused, ``created``/``updated``
-stamped, attachment upsert-by-name, projection state, and the write
-scope's mutual exclusion.
-
-**What it deliberately is not.** It derives no index. The graph and search sidecars are
-built by walking files, so an in-memory vault has nothing for them to walk — and faking
-that would mean a second indexer that could disagree with the real one. A test that needs
-backlinks, containment, ``graph.query`` or parent resolution still wants a real vault.
-Comment preservation and file layout are the file storage's own behaviour and are tested
-there.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -80,7 +55,6 @@ class _Held:
     updated: datetime
     attachments: list[AttachmentEntry] = field(default_factory=list)
     blobs: dict[str, bytes] = field(default_factory=dict)
-    #: Each attachment's projection text, by the attachment's name.
     projections: dict[str, str] = field(default_factory=dict)
     aspects: list[str] = field(default_factory=list)
 
@@ -102,8 +76,6 @@ class _Held:
 
 
 class MemoryEntityStore:
-    """:class:`~a2kay.services.entity.store.EntityStore` over a dict."""
-
     def __init__(
         self,
         *,
@@ -111,7 +83,7 @@ class MemoryEntityStore:
         validation: ValidationService,
         instance: str = "memory",
     ) -> None:
-        import asyncio as _asyncio  # noqa: PLC0415 — a lock is only needed once there is a loop
+        import asyncio as _asyncio  # noqa: PLC0415
 
         self._ontology = ontology
         self._validation = validation
@@ -121,8 +93,6 @@ class MemoryEntityStore:
         self._lock: asyncio.Lock = _asyncio.Lock()
         self._minted: dict[str, int] = {}
 
-    # --- the critical section ---------------------------------------------
-
     def write(self) -> AbstractAsyncContextManager[None]:
         return self._write_scope()
 
@@ -130,8 +100,6 @@ class MemoryEntityStore:
     async def _write_scope(self) -> AsyncGenerator[None]:
         async with self._lock:
             yield
-
-    # --- reads ------------------------------------------------------------
 
     def _schema(self, type_: str) -> EntityType:
         return require_type(self._ontology.schemas, type_)
@@ -150,12 +118,10 @@ class MemoryEntityStore:
         return str(ref) in self._held
 
     def recover_entities(self, type_: str) -> list[Entity]:
-        """The authoritative objects; this adapter has no derived index to repair."""
         self._schema(type_)
         return [held.entity() for held in self._held.values() if held.type == type_]
 
     def locate(self, ref: EntityURI) -> str:
-        """The location the entity WOULD have, by the real pattern engine."""
         held = self._require(ref)
         schema = self._schema(ref.type)
         title = held.fields.get("title")
@@ -169,8 +135,6 @@ class MemoryEntityStore:
             return schema.placement.path_for(args)
         except (KeyError, ValueError):
             return f"{schema.name}/{held.id}.md"
-
-    # --- writes -----------------------------------------------------------
 
     def create(
         self,
@@ -191,7 +155,7 @@ class MemoryEntityStore:
             if schema.id.type == "number":
                 self._minted[type_] = self._minted.get(type_, 0) + 1
                 resolved_id = str(self._minted[type_])
-            elif schema.id.type == "slug" and title is not None and str(title).strip():  # a blank title names nothing
+            elif schema.id.type == "slug" and title is not None and str(title).strip():
                 resolved_id = slugify(str(title))
             elif schema.id.type in {"date", "instant"} and (derived := dated_id(schema, fields)) is not None:
                 resolved_id = derived
@@ -263,7 +227,6 @@ class MemoryEntityStore:
         )
 
     def _links(self, type_: str, fields: Mapping[str, object]) -> dict[str, object]:
-        """``fields`` with link field values as ``Link`` — what the file storage's parse gives."""
         return parse_link_fields(self._schema(type_).fields, fields, self._ontology.schemas.keys())
 
     def record_projection(
@@ -328,7 +291,7 @@ class MemoryEntityStore:
             err.current = current
             raise err
         if also:
-            candidate.fields = {**candidate.fields, **also}  # anchoring rides on a real change only
+            candidate.fields = {**candidate.fields, **also}
         candidate.updated = datetime.now(UTC)
         warnings = self._validate_or_raise(candidate, before=current)
         if not dry_run:
@@ -349,7 +312,7 @@ class MemoryEntityStore:
         self._check_version(ref, if_version, force=force)
         if parent is not None and parent != held.parent:
             held.parent = parent
-            held.updated = moved_stamp(held.updated)  # a move is a change: a writer holding the old version must re-read
+            held.updated = moved_stamp(held.updated)
         return MoveOutcome(entity=held.entity())
 
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None:
@@ -364,13 +327,11 @@ class MemoryEntityStore:
         self._overlays[str(ref)] = (dict(fields), body)
         return OverlayOutcome(version=version.version_of(fields, body), location=f"{stem}{suffix}")
 
-    # --- attachments ------------------------------------------------------
-
     def attach(
         self,
         ref: EntityURI,
         *,
-        file_path: str | None = None,  # noqa: ARG002 — part of the interface; this adapter reads no files
+        file_path: str | None = None,  # noqa: ARG002
         data: bytes | None = None,
         name: str | None = None,
         media_type: str | None = None,
@@ -406,8 +367,6 @@ class MemoryEntityStore:
         return AttachmentBytes(
             name=located.name, media_type=located.media_type, uri=located.uri, filename=located.filename, size=len(data), data=data
         )
-
-    # --- internals --------------------------------------------------------
 
     def _pick(self, ref: EntityURI, name: str | None) -> tuple[str, bytes]:
         held = self._require(ref)

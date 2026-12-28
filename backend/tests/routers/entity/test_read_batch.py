@@ -1,5 +1,3 @@
-"""``read(refs=…)`` (ADR 0074): the plan of its refs, and that a ref reads as a single read of its own."""
-
 from __future__ import annotations
 
 import asyncio
@@ -77,8 +75,6 @@ def test_a_plain_string_is_an_object_with_the_ref_and_an_items_own_values_win_wh
 
 
 def test_the_verb_and_the_item_name_the_same_arguments() -> None:
-    """The verb's signature, an item's fields and the defaults the verb sends beside `refs` stay in step."""
-    # `full` is the owner API's whole-body read of one ref: a verb argument no item (and no agent) takes.
     verb = {n for n in inspect.signature(EntityRouter.read).parameters if n not in {"self", "refs", "full"}}
     assert verb == set(_ReadItem.model_fields)
 
@@ -94,7 +90,6 @@ def test_the_defaults_the_verb_sends_are_the_ones_an_item_takes(tmp_path: Path, 
     monkeypatch.setattr(read_batch, "plan", capture)
     run(c.entity_router.read(refs=["a/1"], section="s", aspect="x", outline=True, sensitive=Sensitive(level="private", reason="r")))
     assert set(sent) == set(_ReadItem.model_fields) - {"ref"}
-    # The empty ones (and an outline left at its default) are no defaults; a `ref` that is empty is none.
     sent.clear()
     run(c.entity_router.read(refs=["a/1"], ref="", section="", aspect="", outline=False))
     assert sent == {}
@@ -135,7 +130,6 @@ def test_reads_stop_at_the_reply_budget_and_the_rest_are_not_read(tmp_path: Path
     for n in range(1, 5):
         run(c.entity_router.create(type_="project", id_=str(n), title=f"Project {n}", body="## Plan\n" + "word " * 400))
     one = len(wire_json(run(c.entity_router.read(ref="project/1")).model_dump(mode="json")).encode())
-    # Room for one read and a little: the second is read (the total was under), the third is not.
     monkeypatch.setattr(read_batch, "REPLY_BYTES", one + 1)
     reads: list[str] = []
     real = c.entity_router.read
@@ -161,13 +155,12 @@ def test_reads_stop_at_the_reply_budget_and_the_rest_are_not_read(tmp_path: Path
 
 
 def test_the_loop_gets_a_turn_between_refs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Event-staged: a ticker counts its turns; a read that never awaits must still be followed by one."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     turns = 0
     seen: list[int] = []
 
     async def read_one(**_: object) -> EntityRead:
-        seen.append(turns)  # no await in here: a store read runs inline on the loop
+        seen.append(turns)
         return EntityRead(ref="project/1")
 
     async def ticker() -> None:
@@ -190,7 +183,6 @@ def test_the_loop_gets_a_turn_between_refs(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_a_refused_item_names_its_own_place_in_the_call(tmp_path: Path) -> None:
-    """a2kay-6cwt readability run 2: ``aspect`` for the third ref could not be told from the first's; it is ``refs[2].aspect``."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     run(c.entity_router.create(type_="project", id_="1", title="Harbor", body="Notes.\n"))
     refs: list[str | dict[str, object]] = ["project/1", {"ref": "project/1", "digets": True}, {"ref": "project/1", "aspect": "nope"}]

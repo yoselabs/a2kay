@@ -1,9 +1,3 @@
-"""The policy layer of :class:`~a2kay.routers.entity.EntityRouter`: what a write may do before the store sees it.
-
-Addressing (a ref or a name to an address that exists), the sensitivity and name-clash refusals, link
-admission against the fields, and the refusal a write carries its kind in. The verbs themselves are the layers above.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -60,9 +54,6 @@ if TYPE_CHECKING:
 
 
 class EntityPolicy(EntityHelpers, verb.Router):
-    """What a write may do: address it, admit its values, refuse what clashes or lowers."""
-
-    # Set by EntityRouter.__init__ (declared here for the layers' type checks).
     _store: EntityStore
     _events: ChangeEventBus | None
     _links: LinkResolver
@@ -78,11 +69,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
         return addressing.resolve(self._graph, ref, kinds=self._kinds(), argument="ref", visibility=visibility)
 
     def _under_root(self, type_: str, supplied_id: str | None, parent: EntityURI | None) -> EntityURI | None:
-        """Where a create goes in a vault that names a root project (``root:`` in its config).
-
-        The vault holds that one project, so another is refused; a kind that can only live under
-        a project, and was given no parent, goes under the root. A vault with no root is as it was.
-        """
         root_id = read_vault_config(self._vault).root_id
         if root_id is None:
             return parent
@@ -105,28 +91,19 @@ class EntityPolicy(EntityHelpers, verb.Router):
         return parent
 
     def _parent(self, parent: str | None, visibility: Visibility) -> EntityURI | None:
-        """The wire's ``parent`` (a ref or a name) as an address that exists."""
         if is_empty(parent) or parent is None:
             return None
         return addressing.resolve_existing(self._graph, parent, kinds=self._kinds(), argument="parent", visibility=visibility)
 
     def _writing_scope(self, parent: EntityURI | None) -> str | None:
-        """Where the names in a create are read from: under its parent, else from the vault root."""
         return parent.anchor if parent is not None else None
 
     def _list_above(self, kind: str, parent: EntityURI | None) -> Entity | None:
-        """The list a ``list_item`` sits in: its item fields are fields of the item."""
         if kind != ITEM_KIND or parent is None or not self._store.exists(parent):
             return None
         return self._store.get(parent)
 
     def _refuse_lowering(self, current: Entity, sent: Mapping[str, object], new_parent: EntityURI | None) -> None:
-        """Refuse an agent's write that would lower ``current``'s sensitivity (design D11).
-
-        Unmarking and marking lower are the owner's, from the CLI; so is a move to a parent
-        that would leave the entity less sensitive than it is, unless its own mark keeps it
-        as high. Raising is always allowed: without this, unmarking would be the way out.
-        """
         ref = current.ref.anchor
         if current.fields.get("trust") == "low" and "trust" in sent and sent["trust"] != "low":
             msg = f"trust_raise: {ref} is low-trust; an agent cannot take the mark off"
@@ -158,13 +135,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
         under: Entity | None = None,
         scope: str | None = None,
     ) -> Resolution:
-        """``sent`` with its link values resolved, refused when the values it sends do not fit
-        their fields, with every finding at once: a wrong type, and a link naming nothing that
-        can be found (write-values-fit-their-field), in a field or in the body (``mentions``).
-
-        ``checked`` is what is checked, ``sent`` by default: an update checks only the values
-        it changes. The store still validates the whole entity after merging, at the
-        severities a file is held to."""
         resolution = self._links.resolve_input(kind, sent, visibility=visibility, held=held, scope=scope)
         findings = [
             *self._validation.removed_plugin_fields(kind, sent),
@@ -178,10 +148,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
 
     @contextlib.asynccontextmanager
     async def _refusal_carries_kind(self, kind: str) -> AsyncGenerator[None]:
-        """A write refused for its fields leaves lean (self-correcting-errors, a2kay-6x01.6): each
-        finding about a declared field carries that field's ``spec``, ``details.kind`` names the
-        kind, and ``details.contract`` is the call that returns all of it. Never the whole kind: a refusal is
-        read on every retry, and the kind's structure is ``intro(kinds=[…])``'s, read once."""
         try:
             yield
         except (ValidationFailedError, LinkTargetKindError) as exc:
@@ -212,11 +178,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
         parent: EntityURI | None,
         visibility: Visibility,
     ) -> None:
-        """Refuse a write that makes a name stop meaning one thing in its scope (ADR 0050, 0052), before
-        anything is written: a create titled like another of its kind under the same parent
-        (``duplicate_entity``), and an alias or handle the write adds that another entity under that
-        parent already answers to (``duplicate_alias``). ``current`` is the entity an update changes;
-        an alias it already held is not added, unless it moves to another parent."""
         scope = parent.anchor if parent is not None else ""
         mine = current.ref.anchor if current is not None else None
         moved = current is not None and current.parent != parent
@@ -242,23 +203,19 @@ class EntityPolicy(EntityHelpers, verb.Router):
             refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
 
     def _answering(self, name: str, scope: str, mine: str | None, visibility: Visibility) -> set[str]:
-        """The entities in ``scope`` other than ``mine`` that answer to ``name``."""
         found = self._graph.nodes_named(name, visibility=visibility)
         return {n.anchor for n in found if n.anchor != mine and self._scope_of(n.uri) == scope}
 
     def _outer_scopes(self, parent: EntityURI | None, visibility: Visibility) -> set[str]:
-        """The scopes around the one ``parent`` makes: the scopes of its ancestors, up to the vault root (``""``)."""
         if parent is None:
             return set()
         return {"", *(n.anchor for n in self._graph.ancestors(str(parent), visibility=visibility) if n.anchor != parent.anchor)}
 
     def _answering_around(self, name: str, outer: set[str], mine: str | None, visibility: Visibility) -> set[str]:
-        """The entities in a scope of ``outer`` other than ``mine`` that answer to ``name``: the ones it would hide."""
         if not outer:
             return set()
         key = resolution_key(name).casefold()
         found = [n for n in self._graph.nodes_named(name, visibility=visibility) if n.anchor != mine and self._scope_of(n.uri) in outer]
-        # The doctor's notion: a title, alias or handle; a bare id that spells the name is not a name it answers to.
         return {
             n.anchor
             for n in found
@@ -267,7 +224,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
         }
 
     def _scope_of(self, uri: str) -> str:
-        """The scope an entity's names sit in: its parent's ref, ``""`` at the vault root."""
         parents = [e.target_uri for e in self._graph.outgoing(uri) if e.edge_type == CONTAINED_IN and e.target_uri is not None]
         return addressing.ref_of(parents[0]) if parents else ""
 
@@ -281,7 +237,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
         new_parent: EntityURI | None,
         visibility: Visibility,
     ) -> None:
-        """Refuse an update whose aliases (or new parent) make a name clash, or strand a link's label."""
         if "aliases" in sent or "aliases" in patch.adding or new_parent is not None:
             held = sent.get("aliases", current.fields.get("aliases"))
             aliases = [*alias_list(held), *alias_list(patch.adding.get("aliases"))]
@@ -293,8 +248,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
         self._refuse_stranded_labels(address, current, sent, patch)
 
     def _refuse_stranded_labels(self, address: EntityURI, current: Entity, sent: Mapping[str, object], patch: Patch) -> None:
-        """Refuse an update that drops an alias a ``[[link]]`` elsewhere is labelled with: the link would be a
-        ``link_label_mismatch`` the moment it lands (a2kay-6x01.29)."""
         if not ({"aliases"} & {*sent, *patch.adding, *patch.removing}):
             return
         held = alias_list(current.fields.get("aliases"))
@@ -306,8 +259,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
         if not dropped:
             return
         after = current.model_copy(update={"fields": {**current.fields, "aliases": kept}})
-        # A link written in a field row (a call's speaker track) comes from the row's own node; the row lives
-        # in the file of the entity that holds it, so that entity is the one to read (a2kay-p8er).
         holders = dict.fromkeys(self._holder_of(e.source_uri) for e in self._graph.backlinks(str(address)) if e.origin == "wikilink")
         sources = [self._store.get(parse_uri(uri)) for uri in holders]
         found = stranded_labels(after, dropped, sources, self._ontology.schemas)
@@ -315,13 +266,10 @@ class EntityPolicy(EntityHelpers, verb.Router):
             refuse_blocked(ValidationResult(severity="block", errors=tuple(found)))
 
     def _holder_of(self, uri: str) -> str:
-        """The entity whose file holds the node at ``uri``: a field row's node is derived from it and has no file of its own."""
         node = self._graph.get_node(uri)
         return node.derived_from if node is not None and node.derived_from is not None and not node.path else uri
 
     def _linked_names(self, address: EntityURI, fields: Mapping[str, object]) -> frozenset[str]:
-        """The resolution keys the ``[[links]]`` to ``address`` are written with, when the
-        update sends a title (a rename keeps the old one as an alias while a link binds by it)."""
         if "title" not in fields:
             return frozenset()
         return frozenset(resolution_key(e.text) for e in self._graph.backlinks(str(address)) if e.origin == "wikilink")
@@ -329,7 +277,6 @@ class EntityPolicy(EntityHelpers, verb.Router):
     def _refuse_new_broken_links(
         self, address: EntityURI, current: Entity, sent: Mapping[str, object], body: str, visibility: Visibility
     ) -> None:
-        """Refuse an update whose body adds a ``[[…]]`` that binds to nothing (zero broken refs)."""
         own = own_keys(address.type, address.id, {**current.fields, **sent})
         found = self._links.mention_findings(body, held=current.body, own=own, visibility=visibility, scope=address.anchor)
         if found:

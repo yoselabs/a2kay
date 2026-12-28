@@ -1,4 +1,4 @@
-# ruff: noqa: INP001, T201 — a tool folder; the report goes to stdout
+# ruff: noqa: INP001, T201
 """The owner's a2kay install: a2kay as a uv tool with exactly the versions uv.lock pins (a2kay-spf5).
 
     python3 tools/owner_install/owner_install.py install [--dry-run]
@@ -21,12 +21,10 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 ROOT = Path(__file__).resolve().parents[2]
-#: The Python project (pyproject.toml, uv.lock, .python-version, src/) inside the checkout.
 BACKEND = "backend"
 
 
 def export_pins(output: Path, *extra: str) -> list[str]:
-    """The export of uv.lock's pins (--frozen: the lock as it is, never re-locked; no hashes, no dev group, no project itself)."""
     return [
         "uv",
         "export",
@@ -44,12 +42,10 @@ def export_pins(output: Path, *extra: str) -> list[str]:
 
 
 def python_pin(root: Path) -> str:
-    """The interpreter the gate tests (.python-version): without it uv picks the newest one installed (3.14 on the Mac)."""
     return (root / BACKEND / ".python-version").read_text(encoding="utf-8").strip()
 
 
 def install_commands(constraints: Path) -> tuple[list[str], list[str]]:
-    """The export of the lock's pins, then the uv tool install that takes them as constraints."""
     install = [
         "uv",
         "tool",

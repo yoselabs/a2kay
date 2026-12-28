@@ -1,9 +1,3 @@
-"""The entity writes' arguments, checked off the wire before any entity is read (`routers/entity_args.py`).
-
-Each row is one call: what an agent sent, and the refusal or the plain values it becomes.
-The verbs that compose these are checked by the scenarios in `tests/usecases/entities/`.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -20,7 +14,6 @@ from tests._helpers import as_sent
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-#: A double-escaped body: escape sequences and no real line break.
 _CORRUPT = r"# Notes\n\nThe clause says \"retention\" applies.\n\nSee the appendix.\n"
 
 _SPECS = (
@@ -34,9 +27,6 @@ def _refusal(call: Callable[..., object], **kwargs: object) -> A2KayError:
     with pytest.raises(A2KayError) as caught:
         call(**kwargs)
     return caught.value
-
-
-# --- create --------------------------------------------------------------------------
 
 
 def _create(**over: object) -> dict[str, object]:
@@ -83,9 +73,6 @@ def test_create_args(over: dict[str, object], supplied_id: str | None, fields: d
     assert (args.supplied_id, args.fields, args.attach) == (supplied_id, fields, attach)
 
 
-# --- update: the body ------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("body", "edits", "version", "code", "details"),
     [
@@ -128,9 +115,6 @@ def test_body_change_refuses(body: str | None, edits: list[object] | None, versi
 def test_body_change(body: str | None, edits: list[object] | None, version: str, expected_edits: list[object] | None, part: bool) -> None:
     change = as_sent(body_change, body=body, edits=edits, version=version)
     assert (change.edits, change.part) == (expected_edits, part)
-
-
-# --- update: the fields ----------------------------------------------------------------
 
 
 def _patch(**over: object) -> dict[str, object]:

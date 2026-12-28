@@ -1,15 +1,3 @@
-"""One import run: a conversation entity for each human-started session that is already archived.
-
-A session a person started (an ``entrypoint`` of ``cli``, ``claude-desktop``, ``vscode`` or ``jetbrains``, with a typed turn)
-becomes one ``conversation``: medium chat, thread = the session id, id = the instant of its first typed turn, body = the
-readable projection, ``records`` = one entry per archived snapshot (``stored: false``, a ``locator`` and the snapshot's sha256).
-A session a program drove (``sdk-py``, ``sdk-cli``) becomes nothing: the archive keeps it, and a rule can promote it later.
-A session that grew is the same conversation updated with a span that contains the old one, never a second one.
-
-The ledger is the archive's ``any-work`` table, rows ``import:<session id>@<fingerprint>``; only a session whose archive row is
-done is queued, so the locator it files always names an object that exists.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -43,8 +31,6 @@ class _HeldMeta(Protocol):
 
 
 class Held(Protocol):
-    """The slice of a read conversation the importer uses."""
-
     @property
     def ref(self) -> str: ...
     @property
@@ -56,8 +42,6 @@ class Held(Protocol):
 
 
 class ImportCtx(PackCtx, Protocol):
-    """The slice of a job's ``ctx`` the import writes through (the pack names it rather than import the runtime's ``JobCtx``)."""
-
     def read(self, *, ref: str, section: str | None = ...) -> Held: ...
     def create(self, **kwargs: object) -> object: ...
     def update(self, **kwargs: object) -> object: ...
@@ -66,25 +50,25 @@ class ImportCtx(PackCtx, Protocol):
 _KIND = "conversation"
 _MAX_CONSECUTIVE_FAILURES = 5
 _RECORD_BY = "archive-agent-sessions"
-_SUFFIXES = 20  # two sessions that start in the same second: the id takes `-2`, `-3`, ...
+_SUFFIXES = 20
 
 
 class ImportAbortedError(RuntimeError):
-    """The vault refused several sessions in a row."""
+    pass
 
 
 @dataclass
 class ImportReport:
     scanned: int = 0
-    waiting: int = 0  # not archived yet; they are queued by a later run
+    waiting: int = 0
     already_imported: int = 0
-    rewritten: int = 0  # filed by an older projection: body replaced, records untouched
+    rewritten: int = 0
     imported: int = 0
     updated: int = 0
-    machine: int = 0  # driven by a program: archived, no conversation
+    machine: int = 0
     failed: int = 0
     remaining: int = 0
-    unmapped: dict[str, int] = field(default_factory=dict[str, int])  # working folder -> sessions of a human start no project claims
+    unmapped: dict[str, int] = field(default_factory=dict[str, int])
 
     def count(self, outcome: str) -> None:
         match outcome:
@@ -101,16 +85,11 @@ class ImportReport:
 
 
 def import_key(session: Session) -> str:
-    """The ledger row of one session state under the current projection: a new projection makes every row pending again.
-
-    Only a session's latest state is ever queued, so one updated twice between runs is still one row of work.
-    """
     return f"import:{archive_key(session)}~{PROJECTION_VERSION}"
 
 
 def run_import(sessions: list[Session], *, ctx: ImportCtx, store: ObjectStore, config: ArchiveConfig, state_dir: Path) -> ImportReport:
-    """Import up to ``config.import_batch`` sessions, newest first. Safe to repeat and to kill."""
-    assert config.store is not None  # noqa: S101 - the job returns "skipped" before this when no store is configured
+    assert config.store is not None  # noqa: S101
     state_dir.mkdir(parents=True, exist_ok=True)
     work = Work(state_dir / "work.db", state_dir / "leases")
     by_key: dict[str, Session] = {}
@@ -133,7 +112,7 @@ def run_import(sessions: list[Session], *, ctx: ImportCtx, store: ObjectStore, c
         with claimed:
             try:
                 outcome = _import_one(ctx, store, config, session, report)
-            except Exception as exc:  # one session's refusal is its row's failure; the streak guard stops a dead vault
+            except Exception as exc:
                 claimed.finish(Failure(Kind.TRANSIENT, f"{type(exc).__name__}: {exc}"))
                 report.failed += 1
                 streak += 1
@@ -149,7 +128,6 @@ def run_import(sessions: list[Session], *, ctx: ImportCtx, store: ObjectStore, c
 
 
 def _import_one(ctx: ImportCtx, store: ObjectStore, config: ArchiveConfig, session: Session, report: ImportReport) -> str:
-    """Make or update this session's conversation; returns the report counter it adds to."""
     transcript_file = session.files[0]
     peek, read = (peek_originator, read_codex) if session.source == "codex" else (peek_entrypoint, read_transcript)
     if peek(transcript_file.path) not in HUMAN_ENTRYPOINTS:
@@ -216,12 +194,11 @@ def _channel(session: Session, transcript: Transcript) -> str:
 
 
 def _update(ctx: ImportCtx, held: Held, record: dict[str, object], ended: str, body: str) -> str:
-    """The same conversation, fuller: its span contains the old one, its records keep every earlier snapshot."""
     records = [dict(r) for r in cast("list[dict[str, object]]", held.fields.get("records") or [])]
     if any(r.get("sha256") == record["sha256"] for r in records):
         if held.body.strip() == body.strip():
             return "already_imported"
-        ctx.update(ref=held.ref, version=held.meta.version, body=body)  # an older projection's body; the records are right
+        ctx.update(ref=held.ref, version=held.meta.version, body=body)
         return "rewritten"
     kept_end = str(held.fields.get("ended_at") or "")
     fields = {
@@ -235,7 +212,6 @@ def _update(ctx: ImportCtx, held: Held, record: dict[str, object], ended: str, b
 
 def _read(ctx: ImportCtx, ref: str) -> Held | None:
     try:
-        # A body past 12 KB reads as a lead and an outline; its `~part` version would refuse the whole new body.
         return ctx.read(ref=ref, section="*")
     except Exception as exc:
         if getattr(exc, "code", None) == "not_found":
@@ -244,10 +220,9 @@ def _read(ctx: ImportCtx, ref: str) -> Held | None:
 
 
 def _title(session: Session, transcript: Transcript, stem: str) -> str:
-    """The person's first typed words (not injected hook text), plus the start time: the vault refuses two equal titles."""
     turn = first_typed(transcript)
     first = turn.text if turn else session.id
-    line = quote_links(" ".join(first.split())).replace("|", "/")  # a title is plain text
+    line = quote_links(" ".join(first.split())).replace("|", "/")
     line = line if len(line) <= 80 else line[:77].rstrip() + "..."
     return f"{line} ({stem})"
 

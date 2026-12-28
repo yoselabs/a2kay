@@ -1,9 +1,3 @@
-"""Deterministic plugin/group navigation over registered definitions (ADR 0068).
-
-Only authored ontology and installed metadata participate. The catalog never reads entity
-bodies, calls a model, or treats a directory card as proof that personal data is present.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
@@ -27,8 +21,6 @@ PAGE_CHARS = 1400
 
 
 class DiscoveryCatalog:
-    """The installed ontology's navigation choices and deterministic revision."""
-
     def __init__(self, ontology: OntologyStore, layout: VaultLayout) -> None:
         self.kinds = {**ontology.inline_kinds, **ontology.schemas}
         self.aspects = ontology.aspects
@@ -51,7 +43,6 @@ class DiscoveryCatalog:
         )
 
     def page(self, *, plugin: str | None, group: str | None, purpose: Purpose, cursor: str | None, visibility: Visibility) -> CatalogPage:
-        """One complete directory page; a cursor cannot cross branch, purpose, revision or visibility."""
         args = {"view": "overview"} if plugin is None else {"plugin": plugin, "purpose": purpose}
         if group is not None:
             args["group"] = group
@@ -113,7 +104,6 @@ class DiscoveryCatalog:
         return self._entries(kinds, plugin, group, purpose)
 
     def _entries(self, kinds: list[str], plugin: str, group: str, purpose: Purpose) -> list[CatalogCard]:
-        """The kinds and applicable aspects at one selected plugin/group leaf."""
         aspects = [aspect for aspect in self.aspects.values() if aspect.plugin == plugin]
         cards = [self._kind(name, purpose) for name in kinds if self._group(name) == group]
         if group == "other":

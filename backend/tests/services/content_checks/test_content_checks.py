@@ -1,7 +1,3 @@
-"""Content rules of ADR 0055 (``services/content_checks.py``): a title that leans on its context, and two
-entities of a ``novelty`` kind that say one thing. The write path is the scenarios of
-``tests/usecases/entities/log_an_observation.feature``; these pin the rules' edges."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, override
@@ -134,7 +130,6 @@ def test_plain_quotes_drops_the_backslash_before_a_double_quote_outside_code_and
 
 
 def test_plain_quotes_leaves_an_odd_run_of_three_backslashes_alone_because_an_even_run_is_a_real_escaped_backslash() -> None:
-    # Intended (ADR 0072): `\\"` is a backslash then a quote; telling it from a double-escaped `\"` is a guess.
     assert plain_quotes('a \\\\\\"b\\\\\\" c') == 'a \\\\\\"b\\\\\\" c'
 
 
@@ -174,8 +169,6 @@ _CALL = EntityType(
 
 
 class _Recorded(EntityNames):
-    """Names over ``entities`` whose every record reads as ``text`` (``None``: no record)."""
-
     def __init__(self, entities: list[Entity], text: str | None) -> None:
         super().__init__(entities, {"call": _CALL})
         self._text = text

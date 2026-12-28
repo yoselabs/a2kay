@@ -4,22 +4,18 @@ import { parseMarkdown, type Wikilink, wikilinksIn } from "@/shared/lib/markdown
 import { humanise, orderedFields } from "./entity-fields";
 import { kindOf, refsOf } from "./entity-links";
 
-/** What a body's `[[...]]` stands for: the entity it names (`ref` null: the link waits for its target), how to call it, and why it is here. */
 interface Mention {
   ref: string | null;
   title: string;
-  /** The field that also holds the entity ("part of"), else "mentioned". */
   label: string;
   withheld: boolean;
 }
 
 export interface MarginRow extends Mention {
-  /** The ref, or the text as written when there is none: one row per distinct key in a block. */
   key: string;
   kind: string | null;
 }
 
-/** A top-level block of the body and the entities it mentions, each once. */
 export interface BodyBlock {
   key: string;
   token: Token;
@@ -30,12 +26,6 @@ export type MentionResolver = (link: Wikilink) => Mention | null;
 
 const MENTIONED = "mentioned";
 
-/**
- * How a body's wikilinks are told apart (design section 2, "Body and margin"). A link is the entity read's outgoing `links[]`
- * row whose `text` is what was written between the brackets; a row with no `ref` is a link that waits for its target. The
- * entity read leaves out a link a field already holds and caps the list, so a link with no row is looked up among the link
- * fields by the ref it wrote; with no row and no field it is no mention at all (nothing is claimed about it).
- */
 export function mentionResolver(
   kind: UiKind | undefined,
   values: Record<string, unknown>,
@@ -67,7 +57,6 @@ export function mentionResolver(
   };
 }
 
-/** The body's top-level blocks, each with the margin rows of the entities it mentions (one per distinct entity, in the order written). */
 export function bodyBlocks(body: string, resolve: MentionResolver): BodyBlock[] {
   let offset = 0;
   return parseMarkdown(body).map((token) => {

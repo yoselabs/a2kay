@@ -1,14 +1,3 @@
-"""Lease-token gate on the internal spoke (sunset Phase 5).
-
-a2kit's internal spoke authenticated first-party callers with ``TokenAuth`` over
-a2kay's :class:`LeaseRegistry`; this re-homes that policy as a plain ASGI
-middleware wrapping the internal FastMCP app. The registry is unchanged — the
-runner still mints on spawn and revokes on exit — so the pinned behavior is:
-live lease → pass through, revoked lease → 401, under a2kay's header. Missing and
-unknown tokens are the shelf's `asgi-gate` tests. Driven in-memory via
-``httpx.ASGITransport`` against a trivial inner app.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -24,7 +13,6 @@ if TYPE_CHECKING:
 
 
 async def _ok_app(scope: Scope, receive: Receive, send: Send) -> None:
-    """Trivial inner ASGI app: 200 for any http request."""
     del receive
     assert scope["type"] == "http"
     await send({"type": "http.response.start", "status": 200, "headers": []})

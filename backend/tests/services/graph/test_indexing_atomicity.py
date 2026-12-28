@@ -1,15 +1,3 @@
-"""A crash mid-derivation leaves the prior derived state, not half of it.
-
-The indexer re-derives an entity by deleting what it derived last time and
-emitting it again — ``delete_edges_from`` then ``_index_edges_for`` in pass 2, and
-``delete_derived_from`` then the statement upserts in pass 1. On autocommit the
-DELETE lands on its own, so a failure between the two left the entity with ZERO
-edges and nothing ever noticed: the next ``changed_only`` run reads an unchanged
-content hash and skips the file forever.
-
-``GraphStore.transaction()` already existed; its only caller was a test.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -31,7 +19,7 @@ if TYPE_CHECKING:
 
 
 class _CrashError(RuntimeError):
-    """The crash — anything that can happen between the delete and the re-emit."""
+    pass
 
 
 def _schemas() -> dict[str, EntityType]:
@@ -53,7 +41,6 @@ def test_a_crash_between_delete_and_re_emit_keeps_the_prior_edges(tmp_path: Path
         before = store.outgoing("kay://entity/note/a")
         assert before, "precondition: note/a has an edge to index"
 
-        # Touch the file so `changed_only` re-derives it, then fail the re-emit.
         _write(tmp_path, "a", "links to [[note/b]] and says more\n")
         monkeypatch.setattr(graph_indexer, "_index_edges_for", lambda *a, **k: (_ for _ in ()).throw(_CrashError()))
         with pytest.raises(_CrashError):
@@ -68,8 +55,6 @@ def test_a_crash_between_delete_and_re_emit_keeps_the_prior_edges(tmp_path: Path
 def test_a_scoped_call_that_fails_midway_leaves_none_of_its_files_and_the_next_call_makes_them_all(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A call that names its files is one unit: nodes, stamps and edges of every file go in together or not at all. Half
-    # of it would leave a node with its new content hash and the old edges, and `changed_only` never revisits that.
     schemas = _schemas()
     _write(tmp_path, "a", "links to [[note/b]]\n")
     _write(tmp_path, "b", "the target\n")
@@ -97,7 +82,6 @@ def test_a_scoped_call_that_fails_midway_leaves_none_of_its_files_and_the_next_c
 
         assert (store.get_node("kay://entity/note/a"), store.outgoing("kay://entity/note/a"), store.all_nodes(visibility=FULL)) == before
         monkeypatch.setattr(graph_indexer, "_index_edges_for", real)
-        # What the failed call noted (nodes it upserted and rolled back) must not trip a pass over other files.
         index_vault(tmp_path, schemas, store, changed_only=True, paths=["Notes/b.md"])
         assert store.get_node("kay://entity/note/c") is None
         index_vault(tmp_path, schemas, store, changed_only=True, paths=paths)

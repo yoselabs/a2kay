@@ -1,15 +1,3 @@
-"""Score filed tasks against the gold: recall and precision per field.
-
-The output contract is the task fields of the task kind plus `derived_from` and `excerpts`; one prediction is a dict:
-`assignee` (ref or None), `owed_to` (list of refs), `firmness`, `due` (ISO day or None), `due_approximate` (bool),
-`project` (ref, or None/"root"/"" for the root), `derived_from` (list of call ids), `excerpts` (list of passages).
-
-Matching: a predicted task belongs to the gold task one of whose excerpts it overlaps (either contains the other,
-case and spacing folded); the first predicted task matches first, the rest of the same gold task are duplicates.
-Per field a row counts only values that are *set*: recall over gold tasks that have a value, precision over predicted tasks
-that have one. A spurious task's values are wrong values. `dedupe` is the exact `derived_from` set on exactly one task.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -42,8 +30,8 @@ FIELDS = ("assignee", "owed_to", "firmness", "due", "due_approximate", "project"
 @dataclass(frozen=True)
 class Row:
     field: str
-    recall: float | None  # None: nothing in the gold to find
-    precision: float | None  # None: nothing predicted to judge
+    recall: float | None
+    precision: float | None
     found: int
     gold: int
     right: int
@@ -56,7 +44,6 @@ def _overlap(a: str, b: str) -> bool:
 
 
 def _match(gold: Gold, predicted: list[FiledTask]) -> dict[int, GoldTask | None]:
-    """Predicted index -> its gold task, None when spurious."""
     out: dict[int, GoldTask | None] = {}
     for i, task in enumerate(predicted):
         out[i] = next((g for g in gold.tasks if any(_overlap(p, e) for p in task.get("excerpts") or [] for e in g.excerpts)), None)
@@ -69,7 +56,6 @@ def _due_ok(gold_task: GoldTask, value: str | None) -> bool:
     return value[:7] == gold_task.due[:7] if gold_task.due_approximate else value == gold_task.due
 
 
-# per field: (gold value is set, predicted value is set, predicted value is right for this gold task)
 _Spec = tuple[
     "Callable[[GoldTask], bool]",
     "Callable[[FiledTask], bool]",
@@ -98,7 +84,6 @@ def _ratio(num: int, den: int) -> float | None:
 
 
 def score(gold: Gold, predicted: list[FiledTask]) -> list[Row]:
-    """One row per field, `task` first: did the job find the commitments at all."""
     match = _match(gold, predicted)
     by_gold: dict[str, list[int]] = {}
     for i, g in match.items():

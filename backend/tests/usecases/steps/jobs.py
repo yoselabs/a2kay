@@ -1,12 +1,3 @@
-"""The scheduler, jobs and the clock (STEPS.md).
-
-`the vault is served with its job runtime` serves the vault with the internal spoke bound,
-as `serve` does, and one scheduler over it, as the job-trigger service builds it, with the
-scenario's clock and no poll loop: the scenario ticks it. Jobs run as real child processes
-through the spoke. `the job "<name>" runs with:` runs one in this process over the routers
-instead (`JobContext`), for the scenarios about what a job does rather than how it is run.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -46,8 +37,7 @@ _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
 
 
 def job_runs(agent: Agent, name: str) -> list[JsonObject]:
-    """Every recorded run of job `name`, oldest first: `status`, `result`, `error`."""
-    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
+    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415
 
     db = VaultLayout.resolve(INSTANCE, agent.vault).runs_db
     if not db.exists():
@@ -58,8 +48,6 @@ def job_runs(agent: Agent, name: str) -> list[JsonObject]:
 
 
 def _scheduler_service(agent: Agent) -> Callable[[SimpleNamespace], Awaitable[None]]:
-    """The job-trigger service as serve builds it (`make_job_trigger_service`), minus its
-    poll loop: the scheduler is kept in the world, and the scenario ticks it."""
 
     async def service(ctx: SimpleNamespace) -> None:
         c = agent.c
@@ -86,7 +74,6 @@ def _scheduler_service(agent: Agent) -> Callable[[SimpleNamespace], Awaitable[No
 
 
 async def wait_until(predicate: Callable[[], object], within: float = 30.0, step: float = 0.01) -> None:
-    """Poll `predicate` on the running loop until it holds, or fail after `within` seconds."""
     deadline = asyncio.get_running_loop().time() + within
     while not predicate():
         assert asyncio.get_running_loop().time() < deadline, f"not within {within}s: {predicate}"
@@ -130,8 +117,6 @@ def duration(text: str) -> timedelta:
 
 
 class _ShiftedDatetime(datetime):
-    """`datetime` whose `now` is the scenario's clock."""
-
     offset = timedelta(0)
 
     @override
@@ -144,16 +129,13 @@ class _ShiftedDatetime(datetime):
 @given(parsers.parse('the clock moves on "{amount}"'))
 @when(parsers.parse('the clock moves on "{amount}"'))
 def _clock_moves(agent: Agent, amount: str) -> None:
-    import a2kay.routers.entity_create as entity_router  # noqa: PLC0415 — its timestamps follow the clock
-    import a2kay.services.files.store as file_store  # noqa: PLC0415 — and so does the `updated` stamp of every write
+    import a2kay.routers.entity_create as entity_router  # noqa: PLC0415
+    import a2kay.services.files.store as file_store  # noqa: PLC0415
 
     agent.clock.offset += duration(amount)
     shifted = type("ShiftedDatetime", (_ShiftedDatetime,), {"offset": agent.clock.offset})
     agent.monkeypatch.setattr(entity_router, "datetime", shifted)
     agent.monkeypatch.setattr(file_store, "datetime", shifted)
-
-
-# --- a job run by hand, in this process -------------------------------------------------
 
 
 def _load_job(agent: Agent, name: str) -> ModuleType:
@@ -171,7 +153,6 @@ def _load_job(agent: Agent, name: str) -> ModuleType:
 
 @given(parsers.parse('only the bundled jobs "{names}" run'))
 def _only_bundled(agent: Agent, names: str) -> None:
-    """The package's own jobs the scheduler sees from here on are these, so a scenario about one job is not run over by the others."""
     real = bundled_jobs_dir()
     only = agent.root / "bundled-jobs-held-to"
     only.mkdir(exist_ok=True)
@@ -179,13 +160,13 @@ def _only_bundled(agent: Agent, names: str) -> None:
         stem = name.replace("-", "_")
         (only / f"{stem}.py").write_bytes((real / f"{stem}.py").read_bytes())
     agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: only)
-    agent.monkeypatch.setattr(job_manifest, "pack_jobs_dirs", list)  # a pack's job is not one of "the package's own jobs"
+    agent.monkeypatch.setattr(job_manifest, "pack_jobs_dirs", list)
 
 
 @given(parsers.parse('the job "{name}" runs with:'))
 @when(parsers.parse('the job "{name}" runs with:'))
 def _job_runs(agent: Agent, name: str, docstring: str) -> None:
-    agent.session()  # the server is up, as it is whenever a job runs
+    agent.session()
     agent.monkeypatch.setenv("A2KAY_VAULT", str(agent.vault))
     c = agent.c
     module = _load_job(agent, name)
@@ -202,14 +183,11 @@ def _job_runs(agent: Agent, name: str, docstring: str) -> None:
             llm=llm,
         )
         out = module.run(ctx, args) if takes_args else module.run(ctx)
-    except A2KayError as exc:  # what a run records as the job's error: the refusal the owner reads
+    except A2KayError as exc:
         agent.last = None
         agent.error = {"code": exc.code, "message": str(exc)}
         return
     agent.last, agent.error = out, None
-
-
-# --- the spoke ----------------------------------------------------------------------------
 
 
 @when(parsers.re(r'a caller reaches the spoke with (?:lease "(?P<token>[^"]+)"|the lease the last run of "(?P<job>[^"]+)" returned)'))
@@ -254,7 +232,6 @@ def _inbox(agent: Agent, inbox: str, which: str) -> None:
 
 @when(parsers.parse('the owner answers the ask "{title}" with "{answer}"'))
 def _answer(agent: Agent, title: str, answer: str) -> None:
-    # The owner answers where asks are shown to them: their own session on the server.
     found = agent.ok("find", {"type": "ask"}, actor="the owner")
     refs = [row["ref"] for row in maps(found["items"]) if row.get("title") == title]
     assert len(refs) == 1, f"no single ask {title!r}: {found['items']}"

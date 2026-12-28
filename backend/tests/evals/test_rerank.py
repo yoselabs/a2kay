@@ -1,9 +1,3 @@
-"""The rerank eval stays runnable: its baseline, its candidates, and its bare run without score files.
-
-The eval itself (`src/evals/rerank/`) loads real rerankers in their own venvs and is never part of
-`just check` (ADR 0067). Nothing here loads a model.
-"""
-
 from __future__ import annotations
 
 import json

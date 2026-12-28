@@ -1,11 +1,3 @@
-"""Every verb a bundled job calls on its ctx has a scenario that runs it over the spoke (ADR 0080).
-
-Bundled jobs run as loopback children: each ctx call crosses the spoke and comes back rehydrated. A fake
-ctx in a unit test never crosses it, so `match-evidence` read `hit.ref` on a search hit and got a dict
-(2026-11-10) with every unit test green. The scenarios are in
-`tests/usecases/jobs/a_job_reads_and_writes_through_the_spoke.feature`; they name a verb as `ctx.<verb>(`.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -14,7 +6,6 @@ from pathlib import Path
 from a2kay.services.jobs.manifest import bundled_jobs_dir
 
 SPOKE_FEATURE = Path(__file__).resolve().parents[2] / "usecases" / "jobs" / "a_job_reads_and_writes_through_the_spoke.feature"
-#: Local to the job's own process: no spoke is crossed.
 LOCAL = {"llm"}
 
 
@@ -27,7 +18,6 @@ def _chain(node: ast.expr) -> list[str]:
 
 
 def ctx_verbs(source: str) -> set[str]:
-    """`ctx.read` and `ctx.graph.query` for each call on a name `ctx` in `source`."""
     verbs: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Call):

@@ -1,5 +1,3 @@
-"""The batch forms of ``create``, ``update``, ``delete``, ``find`` and ``read``: one entry per item."""
-
 from __future__ import annotations
 
 from pydantic import BaseModel
@@ -15,14 +13,14 @@ class CreateBatchResult(Lean, BaseModel):
     :class:`CreateResult`, or its :class:`ItemRefusal`.
 
     ``warnings`` are those every written item earned (two or more were written), said once here and
-    left out of each item's own (a2kay-rded): a cold index warns each observation the same way."""
+    left out of each item's own (a2kay-rded): a cold index warns each observation the same way.
+    """
 
     results: list[CreateResult | ItemRefusal]
     warnings: list[str] = []
 
     @classmethod
     def hoisting(cls, results: list[CreateResult | ItemRefusal]) -> CreateBatchResult:
-        """The batch of ``results`` with the warnings every written item carries moved to the call."""
         written = [r for r in results if isinstance(r, CreateResult)]
         shared: list[str] = []
         if len(written) > 1:
@@ -38,20 +36,23 @@ class CreateBatchResult(Lean, BaseModel):
 
 class ChangeBatchResult(Lean, BaseModel):
     """What ``update(items=…)`` and ``delete(items=…)`` return: one entry per item, in the order sent: the
-    item's :class:`WriteResult` or :class:`DeleteResult`, or its :class:`ItemRefusal`."""
+    item's :class:`WriteResult` or :class:`DeleteResult`, or its :class:`ItemRefusal`.
+    """
 
     results: list[WriteResult | DeleteResult | ItemRefusal]
 
 
 class FindBatchResult(BaseModel):
     """What ``find(queries=…)`` returns: one entry per question, in the order sent: the question's
-    :class:`FindPage`, or its :class:`ItemRefusal`."""
+    :class:`FindPage`, or its :class:`ItemRefusal`.
+    """
 
     results: list[FindPage | ItemRefusal]
 
 
 class ReadBatchResult(BaseModel):
     """What ``read(refs=…)`` returns: one entry per ref, in the order sent: the ref's
-    :class:`EntityRead`, or its :class:`ItemRefusal`."""
+    :class:`EntityRead`, or its :class:`ItemRefusal`.
+    """
 
     results: list[EntityRead | ItemRefusal]

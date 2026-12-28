@@ -1,5 +1,3 @@
-"""``read``: one entity as it comes back, its links, attachments and meta."""
-
 from __future__ import annotations
 
 from typing import ClassVar, Literal, override
@@ -11,10 +9,9 @@ from a2kay.wire.models.lean import Lean, Sensitivity, drop_none, kind_and_id, st
 
 
 class OutlineEntry(BaseModel):
-    # One section a budgeted read left out: its `id` goes back as `section`.
     id: str
     heading: str
-    level: int  # 1-6 for a heading; 0 for a ``lines:A-B`` part
+    level: int
     chars: int
 
 
@@ -36,7 +33,6 @@ class LinkRow(Lean, BaseModel):
     dir: Literal["in", "out"]
     text: str | None = None
     children: int | None = None
-    #: Set when the other end is private or restricted; withheld, the row is a stub.
     sensitivity: Sensitivity | None = None
 
     @override
@@ -47,7 +43,8 @@ class LinkRow(Lean, BaseModel):
 
 class ProjectionInfo(Lean, BaseModel):
     """One attachment's projection (ADR 0054): ``pending``, ``done`` (``file`` is its Markdown,
-    read with ``attachment(format="text")``), ``failed``, or ``none`` (no converter reads it)."""
+    read with ``attachment(format="text")``), ``failed``, or ``none`` (no converter reads it).
+    """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("file", "engine", "fidelity", "reason")
 
@@ -61,7 +58,8 @@ class ProjectionInfo(Lean, BaseModel):
 class AttachmentInfo(Lean, BaseModel):
     """One attachment of an entity, as a read shows it; ``attachment`` gets its bytes.
     ``sha256`` is the recorded hash of its bytes, absent for an entry recorded before hashes.
-    ``projection`` is absent for a text file, which reads as itself."""
+    ``projection`` is absent for a text file, which reads as itself.
+    """
 
     _OMIT: ClassVar[tuple[str, ...]] = ("sha256", "projection")
 
@@ -85,17 +83,15 @@ class EntityMeta(Lean, BaseModel):
     updated: str | None = None
     version: str = ""
     attachments: list[AttachmentInfo] = []
-    #: The aspects the entity's fields attach (``crm.contact``), names only; ``read(aspect=…)`` has their fields.
     aspects: list[str] | None = None
     truncated: bool | None = None
-    #: ``low`` when the claim cites, directly or through its evidence, a record marked ``trust: low``;
-    #: derived on every read and never written, absent for a normal claim (``services/effective_trust.py``).
     effective_trust: Literal["low"] | None = None
 
 
 class BodySize(BaseModel):
     """What ``read(ref, outline=true)`` says of a body's size instead of sending it (a2kay-6x01.5):
-    its line count and its length in characters."""
+    its line count and its length in characters.
+    """
 
     lines: int
     chars: int
@@ -128,37 +124,26 @@ class EntityRead(Lean, BaseModel):
         "omitted_fields",
         "source_line_gone",
     )
-    #: What a read of one section leaves out: the plain read carried them (read-fits-a-client D5).
     _SECTION_OMITS: ClassVar[tuple[str, ...]] = ("ancestors", "fields", "links")
 
     ref: str = Field(min_length=1)
-    #: The kind and id of ``ref``, taken from it when not given; never on the wire.
     type: str = ""
     id: str = ""
-    #: The number people use for it under its parent, formatted (``ADR 0007``), when its kind keeps one.
     handle: str | None = None
     title: str | None = None
-    #: The section this read returns, when it is one; it then carries no fields, ancestors or links.
     section: str | None = None
-    #: The aspect this read returns the fields of, when it is one: no body, ancestors or links.
     aspect: str | None = None
-    #: The entity's effective level, when it is private or restricted (the call opted in).
     sensitivity: Sensitivity | None = None
-    #: Fields declared sensitive above what the call may see, left out of ``fields``.
     withheld_fields: list[str] | None = None
-    #: Fields a plain read leaves out for size (``extra``: what a migration kept and no kind
-    #: declares; the fields of a plugin no longer installed); ``section="*"`` returns them.
     omitted_fields: list[str] | None = None
     ancestors: list[RefTitle] = []
-    fields: dict[str, object] = {}  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
+    fields: dict[str, object] = {}
     body: str = ""
-    #: In place of the body, on an outline read: its lines and characters.
     size: BodySize | None = None
     meta: EntityMeta = EntityMeta()
     outline: list[OutlineEntry] | None = None
     links: list[LinkRow] = []
     link_counts: dict[str, int] | None = None
-    #: How many link rows past the cap ``links`` leaves out; absent when none were (a child is in ``link_counts``, not here).
     links_cut: int | None = None
 
     source_line_gone: bool | None = None
@@ -196,7 +181,6 @@ class LinkRead(BaseModel):
 
     ref: str | None
     title: str | None = None
-    #: Set when the target is private or restricted; withheld, the title is left out.
     sensitivity: Sensitivity | None = None
 
     @model_serializer(mode="wrap")

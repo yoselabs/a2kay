@@ -1,9 +1,3 @@
-"""Every vault write is one commit of what it touched (server-owned-history D1, D4, D6).
-
-Driven through the real verbs over a vault that is a git repository — the wiring
-``build_components`` gives serve and the CLI.
-"""
-
 from __future__ import annotations
 
 from pathlib import PurePosixPath
@@ -28,7 +22,6 @@ def _components(tmp_path: Path, name: str) -> Components:
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
     c = init_and_build(name, vault_root=vault, config_root=tmp_path / "config")
-    # Bootstrap scaffolding is the owner's to commit; start each test from a clean tree.
     _git(vault, "add", "-A")
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap")
     return c
@@ -126,7 +119,6 @@ def test_a_move_records_both_paths_and_the_relocation(tmp_path: Path) -> None:
 
 def test_a_container_move_carries_its_children_in_one_commit(tmp_path: Path) -> None:
     c = _components(tmp_path, "hist-move-container")
-    # A slug-named kind under the kernel plugin: its id is its name.
     run(c.entity_router.create(type_="project", id_="acme", title="Acme", body="Notes.\n"))
     run(c.entity_router.create(type_="project", id_="fabrikam", title="Fabrikam", body="Notes.\n"))
     brief = tmp_path / "brief.txt"
@@ -143,7 +135,8 @@ def test_a_container_move_carries_its_children_in_one_commit(tmp_path: Path) -> 
     assert _git(c.layout.vault_root, "rev-list", "--count", f"{before}..HEAD").strip() == "1"
     assert _clean(c)
     staged = [f for f in _git(c.layout.vault_root, "ls-files").split() if "/lists/" in f]
-    assert staged and all("fabrikam" in f for f in staged)
+    assert staged
+    assert all("fabrikam" in f for f in staged)
     assert any(f.endswith("brief.txt") for f in staged)
 
 
@@ -166,7 +159,6 @@ def test_feedback_is_committed(tmp_path: Path) -> None:
 
     result = run(c.meta_router.feedback(situation="reading Acme", friction="slow", kind="ux"))
 
-    # The record's file is named by the id the result carries (no path on the wire).
     assert [PurePosixPath(f).stem for f in _files(c)] == [result.id]
     assert _trailers(c).startswith("meta.feedback")
 
@@ -218,7 +210,7 @@ def test_a_batch_failing_at_write_2_still_commits_write_1(tmp_path: Path) -> Non
     c = _components(tmp_path, "hist-batch-fail")
     before = _head(c)
 
-    with pytest.raises(Exception):  # noqa: B017 — any refusal of write 2 will do
+    with pytest.raises(Exception):  # noqa: B017
         _batch(c, ["acme", "broken", "robin"], broken="broken")
 
     assert _git(c.layout.vault_root, "rev-list", "--count", f"{before}..HEAD").strip() == "1"

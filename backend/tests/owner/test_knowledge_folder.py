@@ -1,5 +1,3 @@
-"""The knowledge folder's file rules that a scenario cannot reach cheaply: a clone, a broken `.mcp.json`, a CLAUDE.md the owner has."""
-
 from __future__ import annotations
 
 import json
@@ -58,7 +56,8 @@ def test_a_claude_md_the_owner_has_gets_the_region_and_stays_a_file(tmp_path: Pa
     (root / "CLAUDE.md").write_text("Mine.\n", encoding="utf-8")
     assert "CLAUDE.md: updated" in _set_up(root)
     text = (root / "CLAUDE.md").read_text(encoding="utf-8")
-    assert text.startswith("Mine.") and "Vault/" in text
+    assert text.startswith("Mine.")
+    assert "Vault/" in text
     assert not (root / "CLAUDE.md").is_symlink()
 
 

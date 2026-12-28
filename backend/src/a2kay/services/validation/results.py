@@ -1,5 +1,3 @@
-"""What validation returns: results, broken refs, the vault report, and the two protocols the service reads through."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -14,7 +12,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ValidationResult:
-    severity: Severity | None  # None means "ok"
+    severity: Severity | None
     warnings: tuple[Finding, ...] = ()
     errors: tuple[Finding, ...] = ()
 
@@ -27,7 +25,7 @@ class ValidationResult:
         return self.severity == "block"
 
 
-BrokenRefReason = str  # "not_found" | "scope_denied" | "wrong_type"
+BrokenRefReason = str
 
 
 @dataclass(frozen=True)
@@ -40,13 +38,6 @@ class BrokenRef:
 
 
 class RefResolver(Protocol):
-    """Implemented by GraphStore in Group 4.
-
-    ``resolve(link_text, source_type)`` returns ``(uri, candidates)``:
-    - ``uri``: exact-id match's URI if unambiguous, else ``None``.
-    - ``candidates``: list of (uri, score) for ambiguous / fuzzy matches.
-    """
-
     def resolve(
         self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None, scope: str | None = None
     ) -> tuple[str | None, list[tuple[str, float]]]: ...
@@ -72,8 +63,6 @@ class SchemaFinding:
 
 
 class SchemaSource(Protocol):
-    """Where the kinds come from: the ontology store, read live."""
-
     @property
     def schemas(self) -> dict[str, EntityType]: ...
 

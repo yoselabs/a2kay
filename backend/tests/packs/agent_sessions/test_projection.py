@@ -1,5 +1,3 @@
-"""The conversation body: a stub (first words, first reply, last reply) that points at the archive for the rest."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -73,7 +71,7 @@ def test_an_agent_that_only_ran_tools_has_no_reply_to_show() -> None:
 
     assert "go" in body
     assert "**Agent**" not in body
-    assert "2 turns are in the archive" not in body  # the gap note counts every turn
+    assert "2 turns are in the archive" not in body
     assert "3 turns are in the archive" in body
 
 

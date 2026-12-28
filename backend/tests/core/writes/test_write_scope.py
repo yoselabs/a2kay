@@ -1,5 +1,3 @@
-"""The write scope: one outermost scope is one commit of exactly what it touched (D1, D3, D4, D17)."""
-
 from __future__ import annotations
 
 import asyncio

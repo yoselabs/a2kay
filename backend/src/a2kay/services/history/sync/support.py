@@ -1,5 +1,3 @@
-"""What the sync keeps between its steps and the small helpers around git's remote operations."""
-
 from __future__ import annotations
 
 import threading
@@ -31,20 +29,17 @@ REMOTE_LOCKS_GUARD = threading.Lock()
 
 
 def remote_lock(vault: Path) -> threading.Lock:
-    """One lock per vault around every remote operation: a long LFS upload must not run
-    beside a fetch and merge (D6)."""
     with REMOTE_LOCKS_GUARD:
         return REMOTE_LOCKS.setdefault(vault.resolve(), threading.Lock())
 
 
 def split_upstream(upstream: str | None) -> tuple[str, str | None]:
-    """``origin/main`` → ``("origin", "main")``; no upstream reads as ``origin``."""
     remote, _, branch = (upstream or "origin/").partition("/")
     return remote, branch or None
 
 
 class FormatRefusedError(Exception):
-    """The fetched upstream is in a newer vault format than this a2kay reads (ADR 0051)."""
+    pass
 
 
 def sync_identity() -> git.Identity:

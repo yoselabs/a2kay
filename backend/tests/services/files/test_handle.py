@@ -1,5 +1,3 @@
-"""A handle is the number people use for a kind under its parent: ``ADR 0007``, never an id (ADR 0050)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

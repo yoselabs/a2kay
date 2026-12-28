@@ -1,9 +1,3 @@
-"""MetaRouter.suggest_profile — the non-mutating kernel-edit proposal verb (ADR 0037).
-
-Agent-facing read verb: delegates to the deterministic assembler, returns the full
-kernel + identity signals + guidance, mutates nothing, and is on the MCP surface.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -44,7 +38,6 @@ def test_suggest_profile_returns_packet_and_mutates_nothing(tmp_path: Path) -> N
     assert out.has_kernel is True
     assert out.current_kernel is not None
     assert 'update(ref="profile/me"' in out.guidance
-    # Mutates nothing.
     assert kernel.read_text(encoding="utf-8") == before
     assert len(graph.all_nodes(visibility=FULL)) == nodes_before
 
@@ -58,8 +51,6 @@ def test_suggest_profile_degrades_without_a_kernel(tmp_path: Path) -> None:
 
 
 def test_suggest_profile_is_cli_only(tmp_path: Path) -> None:
-    # lean-mcp-surface D-4: suggest_profile is a specialized operator verb, demoted
-    # to CLI-only. It still EXISTS (method + behavior intact); it just leaves MCP.
     c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
     meta_tools = {d.name: d for d in verbs_of(c, c.meta_router)}
     assert "meta_suggest_profile" in meta_tools

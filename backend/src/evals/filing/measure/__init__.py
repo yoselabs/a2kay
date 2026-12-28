@@ -1,18 +1,3 @@
-"""Measure a filing-eval run from what it left: the vault, `calls.log` and `out.log`.
-
-The numbers are the ones `filing-eval-2.md` counted by hand, counted here by code from files, never
-from an agent's own account of itself. Two halves:
-
-- parsers of the two logs the wrapper (or the MCP tap) writes: `parse_calls_log`, `parse_out_log`,
-  `classify_error`, `classify_find`, `normalize_verb`, `recoveries`. Pure, tested in the gate;
-- `measure_run`, which adds the vault: new and changed entities against the baseline written at
-  `prepare`, kinds against the answer key, provenance, duplicates.
-
-`out.log` holds one block per call: `=== rc=<code> args=<arguments>` then the output. `calls.log`
-holds one line per call: the arguments, each followed by a NUL byte (so an argument with a newline
-in it survives), then a newline.
-"""
-
 from __future__ import annotations
 
 from evals.filing.measure.logs import (

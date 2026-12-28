@@ -7,7 +7,6 @@ import { relativeTime } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
 import { Table, TableBody, TableHeader, TableRow } from "@/shared/ui/table";
 
-/** A change is a filled dot when the row is new and an open one when it was changed; the word stays beside the shape. */
 function Change({ change }: { change: string }) {
   return (
     <span data-slot="change" className="inline-flex items-center gap-1.5 font-semibold text-soft text-xs">
@@ -23,7 +22,6 @@ function Change({ change }: { change: string }) {
   );
 }
 
-/** The newest writes, one row each: title with its kind stamp, the kind, whether it is new or changed (a filled or an open dot, and the word), and when. */
 export function RecentTable({ items, now }: { items: RecentRow[]; now: Date }) {
   if (!items.length) return <Sheet className="px-5.5 py-5 text-sm">No writes yet.</Sheet>;
   return (

@@ -1,5 +1,3 @@
-"""The shortlist the minutes call picks from, and the answer it must give."""
-
 from __future__ import annotations
 
 import pytest

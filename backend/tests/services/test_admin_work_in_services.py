@@ -1,9 +1,3 @@
-"""Operator work runs in services; the admin router only translates (architecture review 8).
-
-Each test calls the service directly, with no router, which is what a job or a second
-surface would do.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -58,7 +52,7 @@ def test_the_baseline_scan_holds_no_write_lock(tmp_path: Path, monkeypatch: pyte
     run(validation.seed_baseline(vault, v.layout.validation_baseline, scope))
 
     assert len(locked) >= 3
-    assert not any(locked)  # a write waits for nothing the scan does
+    assert not any(locked)
     assert not scope.guard._lock.locked()
 
 

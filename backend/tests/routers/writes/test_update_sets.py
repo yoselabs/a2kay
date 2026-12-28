@@ -1,10 +1,3 @@
-"""A set changes by add and remove, never by resending it (fields-sets).
-
-`fields={"evidence": [x]}` used to replace the list: an agent adding one link deleted the
-others. A set field now takes `add` and `remove`, member by member, and `fields` on it is
-refused. Inline items are a set keyed by `id`, else their key.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -36,7 +29,6 @@ def _statements(entity: EntityRouter) -> list[dict[str, object]]:
 
 
 def _assessments(tmp_path: Path) -> tuple[EntityRouter, str]:
-    """Three assessments, the third depending on the first two."""
     entity = build_vault(tmp_path).entity_router()
     one = run(entity.create(type_="assessment", fields={"source_lost": "fixture"}, title="Small teams ship faster", body="Notes.\n")).ref
     two = run(entity.create(type_="assessment", fields={"source_lost": "fixture"}, title="Agents need lint", body="Notes.\n")).ref

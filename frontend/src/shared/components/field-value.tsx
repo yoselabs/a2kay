@@ -5,13 +5,11 @@ import { Anchor, FOCUS_RING } from "./link";
 import { Status } from "./status";
 import { Tag } from "./tag";
 
-/** What a status shape needs beyond the field: the queue's waiting class and the item's due date (both read from the ontology and the item). */
 export interface StatusContext {
   waiting?: string | null;
   due?: string | null;
 }
 
-/** Absent, by the one notion the backend uses (AGENTS.md): null, "", [] and {} are absent; 0 and false are values. */
 export function isEmptyValue(value: unknown): boolean {
   if (value === null || value === undefined || value === "") return true;
   if (Array.isArray(value)) return value.length === 0;
@@ -21,7 +19,6 @@ export function isEmptyValue(value: unknown): boolean {
 const toText = (value: unknown): string =>
   typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
 
-/** Keys for a list of values that may repeat: the value, and how many equal ones came before. */
 function keysOf(values: unknown[]): string[] {
   const seen = new Map<string, number>();
   return values.map((value) => {
@@ -47,7 +44,6 @@ function asRef(value: unknown): Ref | null {
 function Link({ value }: { value: unknown }) {
   const ref = asRef(value);
   if (!ref) return toText(value);
-  // A withheld entity comes back without its title: a ring and one word, no link (the UI reads at normal visibility).
   if (ref.sensitivity && !ref.title) return <Status shape="idle" label="private" />;
   return <Anchor href={`/ui/e/${ref.ref}`}>{ref.title ?? ref.ref}</Anchor>;
 }
@@ -112,8 +108,6 @@ function One({ field, value, now, context }: { field: UiField; value: unknown; n
   }
 }
 
-/** One field's value, drawn by what the ontology says its type is (ADR 0082): the UI knows types, never which field is which.
- * Text only: a string is a text node. `now` is the clock for relative days (a test injects it). */
 export function FieldValue({
   field,
   value,

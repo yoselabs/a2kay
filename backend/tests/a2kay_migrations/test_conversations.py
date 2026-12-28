@@ -1,9 +1,3 @@
-"""The conversation step of ``a2kay migrate`` (``a2kay_migrations/recordings/conversations.py``, ADR 0063).
-
-The scenario in ``migrate_an_older_vault.feature`` drives the main path through the CLI. What is left here
-are the edges it does not reach.
-"""
-
 from __future__ import annotations
 
 import json
@@ -26,18 +20,16 @@ _CONVERSATION = "Conversations/2026/10/2026-10-06_10-00-00Z.md"
 
 
 def _old_kind(layout: VaultLayout) -> str:
-    """The shipped conversation kind as the vault held it when it was `call`."""
     shipped = (layout.ontology_dir / "conversation.yml").read_text(encoding="utf-8")
     return shipped.replace("name: conversation", "name: call").replace("Conversations/", "Calls/").replace("started_at", "recorded_at")
 
 
 def _vault(tmp_path: Path, *, edited: bool = False) -> VaultLayout:
-    """A kernel vault as format 5 left it: `call.yml` (unedited unless ``edited``) and a call in `Calls/`."""
     layout = init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     old = layout.ontology_dir / "call.yml"
     old.write_text(_old_kind(layout), encoding="utf-8")
     (layout.ontology_dir / "conversation.yml").unlink()
-    record_shipped(layout, {"call.yml": old})  # the ledger notes the copy as unedited
+    record_shipped(layout, {"call.yml": old})
     if edited:
         old.write_text(
             "name: call\nid: {type: instant}\nfile_pattern: Calls/{yyyy}/{mm}/{id}.md\nwhen_to_use: A call we had.\n"

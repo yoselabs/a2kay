@@ -1,11 +1,3 @@
-"""Read one Codex rollout (``rollout-<time>-<id>.jsonl``, or its archived ``.jsonl.zst``) into the same turns as a Claude transcript.
-
-What counts: what the person typed (the ``UserMessage`` items, never the context Codex injects as user text), the agent's own
-messages, and one line per tool call. Reasoning, tool output and token accounting stay in the archive. A turn's offset is the byte
-offset of its line in the rollout (in the decompressed stream, for an archived one). Who started it is the ``originator`` in the
-first line: ``codex_exec`` is a program (a script, another agent) running Codex, so it is archived and never imported.
-"""
-
 from __future__ import annotations
 
 import io
@@ -27,20 +19,18 @@ def _open(path: Path) -> Generator[IO[bytes]]:
     with path.open("rb") as raw:
         if path.suffix == ".zst":
             with zstandard.ZstdDecompressor().stream_reader(raw) as stream:
-                yield io.BufferedReader(cast("io.RawIOBase", stream))  # a zstd stream has no lines of its own
+                yield io.BufferedReader(cast("io.RawIOBase", stream))
         else:
             yield raw
 
 
 def peek_originator(path: Path) -> str | None:
-    """The ``originator`` of the rollout's first line (``session_meta``); reads one line."""
     with _open(path) as fh:
         meta = json_line(fh.readline()).get("payload")
     return text_or_none(meta.get("originator")) if isinstance(meta, dict) else None
 
 
 def read_codex(path: Path) -> Transcript:
-    """Parse the whole rollout. A line that is not JSON is skipped: a rollout being written may end mid-line."""
     sid, originator, cwd, branch, first_human, last_at = (
         path.name.removesuffix(".zst").removesuffix(".jsonl")[-36:],
         None,
@@ -94,7 +84,6 @@ def _turns(kind: object, payload: dict[str, object]) -> list[tuple[Role, str]]:
 
 
 def _texts(content: object) -> list[str]:
-    """The text blocks of a message: ``text`` (what a person typed), ``input_text`` and ``output_text``."""
     if isinstance(content, str):
         return [content]
     if not isinstance(content, list):
@@ -110,7 +99,6 @@ def _texts(content: object) -> list[str]:
 
 
 def _arguments(raw: object) -> dict[str, object]:
-    """A function call's arguments arrive as a JSON string; a command given as a list reads as one line."""
     try:
         value = json.loads(raw) if isinstance(raw, str) else raw
     except ValueError:

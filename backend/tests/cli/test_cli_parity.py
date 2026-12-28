@@ -1,18 +1,3 @@
-"""CLI parity — every router verb is a CLI peer; admin stays CLI-only (ADR 0010).
-
-Over the one `verbs.App` every surface is built from (`tests/_verbs.py`). The native CLI
-mounts every runtime verb across all routers regardless of `surfaces=` (the CLI is a
-separate projection); these tests pin:
-
-  * every expected verb is registered under its canonical name;
-  * admin verbs are CLI-only (`expose == ()`) except `sync`;
-  * the frozen data verbs stay on the MCP agent surface;
-  * canonical names are globally unique (the backstop against an
-    entity.update / ontology.update collision silently shadowing on MCP);
-  * typed errors carry the a2effect `kind` the CLI maps to an exit code (ADR 0004);
-  * the MCP, API and CLI list the same verbs with the same hints, and one refusal has one code on each.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -39,9 +24,6 @@ if TYPE_CHECKING:
 
     from a2kay.app import Components
 
-# Every verb still EXISTS after the lean-surface freeze (it demotes, it does not
-# delete, except exists/next_id). The CLI mounts every runtime verb regardless of
-# surfaces=; per-surface MCP visibility is asserted below via `expose`.
 _EXPECTED: dict[str, set[str]] = {
     "ontology": {"list_types", "ui", "describe", "register", "update", "delete_type", "validate_type"},
     "entity": {"read", "create", "update", "delete", "write_distilled", "attachment"},
@@ -56,14 +38,11 @@ def _components(tmp_path: Path) -> Components:
 
 
 def _registry(tmp_path: Path) -> list[tuple[str, Verb]]:
-    """Every CLI-mounted verb as (router-slug, descriptor) — a2kay's own registry."""
     c = _components(tmp_path)
     return [(d.group or "", d) for d in verbs_of(c)]
 
 
 def test_every_expected_verb_is_registered(tmp_path: Path) -> None:
-    # Canonical names are slug-qualified (`ontology_describe`); strip the `<slug>_`
-    # prefix to compare leaves against the per-router expectation.
     by_router: dict[str, set[str]] = {}
     for slug, d in _registry(tmp_path):
         by_router.setdefault(slug, set()).add(d.name.removeprefix(f"{slug}_"))
@@ -72,20 +51,12 @@ def test_every_expected_verb_is_registered(tmp_path: Path) -> None:
 
 
 def test_removed_verbs_are_gone(tmp_path: Path) -> None:
-    # exists + next_id are the only true deletions (lean-mcp-surface D-2/D-4).
     names = {d.name for _, d in _registry(tmp_path)}
     assert not any(n.endswith("exists") for n in names)
     assert not any(n.endswith("next_id") for n in names)
 
 
 def test_admin_verbs_are_cli_only(tmp_path: Path) -> None:
-    # surfaces=("cli",) mounts a verb on the CLI ONLY — off MCP AND off the API.
-    # `expose` is the derived mounted *remote* surfaces (mcp/api); the CLI mounts
-    # every runtime verb regardless, so surfaces=("cli",) reads as expose==() here.
-    # History is the server's own business (server-owned-history D13): no admin verb,
-    # git or otherwise, is agent-callable.
-    # The exception: five reads of the instance's own state are on the `api` surface for the owner's
-    # web UI (ADR 0078), read-only and never on MCP.
     owner_reads = {"admin_health", "admin_history_status", "admin_instance_info", "admin_list_jobs", "admin_job_status", "admin_problems"}
     for slug, d in _registry(tmp_path):
         if slug == "admin":
@@ -94,14 +65,11 @@ def test_admin_verbs_are_cli_only(tmp_path: Path) -> None:
 
 
 def test_reconcile_is_cli_only(tmp_path: Path) -> None:
-    # Lean surface: `reconcile` is CLI-only (the fs watcher drives it under serve). The reactive-reconcile spoke calls the method DIRECTLY
-    # (not via MCP), so demotion is surface-only and does not break it.
     reconcile = next(d for _, d in _registry(tmp_path) if d.name == "admin_reconcile")
     assert reconcile.expose == (), f"reconcile should be CLI-only, got {reconcile.expose}"
 
 
 def test_frozen_data_verbs_are_on_mcp(tmp_path: Path) -> None:
-    # The frozen MCP data/read verbs stay agent-facing.
     frozen = {
         "entity_read",
         "entity_create",
@@ -117,23 +85,18 @@ def test_frozen_data_verbs_are_on_mcp(tmp_path: Path) -> None:
 
 
 def test_canonical_names_are_globally_unique(tmp_path: Path) -> None:
-    # The backstop the old `a2kit.runtime.build` ran (_assert_unique_canonical_names):
-    # a duplicate canonical name (e.g. two `update`s colliding) would silently shadow
-    # on MCP. The native CLI enforces this itself.
     names = [d.name for _, d in _registry(tmp_path)]
     dupes = {n for n in names if names.count(n) > 1}
     assert not dupes, f"canonical-name collision: {dupes}"
 
 
 def test_typed_errors_carry_a2effect_kind() -> None:
-    # Exit-code mapping (ADR 0004) keys off the a2effect `kind` class attr.
     assert NotFoundError.kind == "input"
     assert ValidationFailedError.kind == "input"
     assert VersionConflictError.kind == "policy"
 
 
 def test_the_cached_verb_table_equals_a_fresh_walk_of_the_routers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The fast path rebuilds a verb's flags from the table, so the table must say what the routers say."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     asyncio.run(grammar.write_verb_table())
     dispatch, _ = asyncio.run(grammar.table())
@@ -157,8 +120,6 @@ def _hints(annotations: object) -> tuple[object, ...]:
 
 
 def test_the_three_surfaces_list_the_same_verbs_with_the_same_hints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """One declaration, three projections: what the agent's MCP lists is on the CLI under its group, and what the owner's API
-    lists is the MCP's reads; each with the hints it was declared with."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     c = _components(tmp_path)
     app = build_app(c)
@@ -188,7 +149,6 @@ def test_the_three_surfaces_list_the_same_verbs_with_the_same_hints(tmp_path: Pa
 
 
 def test_one_refusal_has_one_code_on_mcp_api_and_cli(tmp_path: Path) -> None:
-    """Reading an entity that is not there: `not_found` over MCP, over the owner API, and as the CLI's error text and exit code."""
     c = _components(tmp_path)
 
     async def over_mcp_and_api() -> tuple[str, str]:

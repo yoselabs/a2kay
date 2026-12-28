@@ -1,10 +1,3 @@
-"""The text half of a ``find``: the exact tiers, the question's head, and the old ``search`` verb's reads.
-
-Split from :mod:`a2kay.services.search.retrieval`. :class:`TextRanker` holds the graph and the search store, and answers
-what a text asks of them: which entities its name and words reach (:meth:`~TextRanker.exact`), which hold most of its
-words (:meth:`~TextRanker.partial`), and the question's ranked head (:meth:`~TextRanker.head`).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -30,32 +23,23 @@ if TYPE_CHECKING:
     from a2kay.services.search.retrieval.plan import Scope
     from a2kay.wire.models import SearchMode
 
-#: A person or an organization whose title or alias is the text is the answer to a name lookup: it ranks before
-#: any other entity of that name (a2kay-ba8o.43). The bonus keeps the exact-over-prefix order of the name scores.
 _PEOPLE_KINDS = frozenset({"person", "org"})
 _PEOPLE_BONUS = 0.5
-#: The most withheld private entities one find offers by name.
 _NAMED_WITHHELD = 5
-#: Most entities a related tier offers.
 _RELATED_POOL = 50
-#: The `text` rows a question's own-order leg reads (qmd caps its every-word list alike).
 _TEXT_LEG = 20
-#: Shortest text whose prefix is a name hit: two letters would name half the vault.
 _PREFIX_MIN = 3
 
 
 class TextRanker:
-    """What a text asks of the graph and the search index, over the entities a ``visibility`` admits."""
-
     def __init__(self, graph: GraphReads, search: SearchStore | None) -> None:
         self._graph = graph
         self._search = search
 
     def word_counts(self, text: str, allowed: set[str] | None, visibility: Visibility) -> dict[str, int]:
-        """Per word of ``text`` that constrains a search, how many entities hold it (0: not known here)."""
-        from a2kay.services.search.match import parse  # noqa: PLC0415 — pulls the search stack; not every Retrieval wants it
+        from a2kay.services.search.match import parse  # noqa: PLC0415
 
-        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        assert self._search is not None  # noqa: S101
         out: dict[str, int] = {}
         for word in self._search.constraining(parse(text).words):
             found = self._search.matches([word], [], visibility=visibility)
@@ -65,7 +49,6 @@ class TextRanker:
         return out
 
     def names_near(self, text: str, visibility: Visibility) -> list[NameGuess]:
-        """The titles and aliases closest to ``text``, one per entity, best first (``services.suggest``)."""
         labels: dict[str, str] = {}
         for node in self._graph.all_nodes(visibility=visibility):
             if node.derived_from is not None or node.type in UNSEARCHED:
@@ -79,16 +62,9 @@ class TextRanker:
         return list(out.values())
 
     def exact(self, text: str, scope: Scope, vector: list[float] | None) -> tuple[Ranked, set[str] | None, Tiers]:
-        """The name and text tiers of ``text`` over ``scope``, ranked; the uris the filters
-        admit; and the tiers as the search store found them.
+        from a2kay.services.search import query as tiered  # noqa: PLC0415
 
-        The exact tiers are uncapped, so below private they are matched up to private as
-        well: the private matches are counted, never shown. Restricted is cut in SQL and
-        never counted (entity-sensitivity D7). Every filter runs before any order or count.
-        """
-        from a2kay.services.search import query as tiered  # noqa: PLC0415 — pulls the search stack; not every Retrieval wants it
-
-        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        assert self._search is not None  # noqa: S101
         vis = scope.visibility
         wide = vis if vis.admits("private") else PRIVATE
         allowed = scope.counting(wide).matching(self._graph) if scope.narrows() else None
@@ -100,8 +76,6 @@ class TextRanker:
             if n.derived_from is None and n.type not in UNSEARCHED
         ]
         if len(text) >= _PREFIX_MIN:
-            # A title or alias that starts with the text is a name too, after the exact ones.
-            # Every one: the tier is counted, so no cap may cut it before the filters run.
             names += [(n, 1.0) for n in self._graph.nodes_prefixed(text, visibility=wide, limit=None) if n.type not in UNSEARCHED]
         owners = self.owners([m.key for m in found.text], wide)
         withheld: set[str] = set()
@@ -126,8 +100,6 @@ class TextRanker:
             uri = owners[m.key][0]
             if uri not in matches:
                 matches[uri] = Match(uri, "text", m.score, "", m.top or (m.best_cid,), m.hits)
-        # A private entity found by its name is offered by ref and title, so the agent links it instead of filing a twin
-        # (a2kay-ba8o.44); restricted never reaches here (`wide` stops at private), and its text matches stay counted only.
         offered = {
             n.uri: (ref_of(n.uri), n.title or n.id)
             for n, _ in names
@@ -143,12 +115,10 @@ class TextRanker:
         return ranked_names, allowed, found
 
     def partial(self, text: str, allowed: set[str] | None, visibility: Visibility) -> tuple[Match, ...]:
-        """The entities holding most of a question's words, for when none holds them all:
-        fewest missing first, each naming the words it lacks."""
-        from a2kay.services.search import fuzzy  # noqa: PLC0415 — pulls the search stack; not every Retrieval wants it
-        from a2kay.services.search.match import parse  # noqa: PLC0415 — pulls the search stack; not every Retrieval wants it
+        from a2kay.services.search import fuzzy  # noqa: PLC0415
+        from a2kay.services.search.match import parse  # noqa: PLC0415
 
-        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        assert self._search is not None  # noqa: S101
         parsed = parse(text)
         found = self._search.partial_matches(parsed.words, parsed.exact, visibility=visibility)
         owners = self.owners([m.key for m, _ in found], visibility)
@@ -173,12 +143,9 @@ class TextRanker:
         allowed: set[str] | None,
         visibility: Visibility,
     ) -> tuple[Match, ...]:
-        """A question's head: the top entities after the name rows, `text` and `related`
-        alike, best first — fused from the keyword, dense, every-word-in-one-chunk, text-tier
-        and graph legs, then reranked; each over what ``visibility`` and the filters admit."""
-        from a2kay.services.search import fuzzy, stages  # noqa: PLC0415 — pulls the search stack; not every Retrieval wants it
+        from a2kay.services.search import fuzzy, stages  # noqa: PLC0415
 
-        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        assert self._search is not None  # noqa: S101
         store = self._search
         with stages.stage("graph"):
             leg = (
@@ -212,7 +179,6 @@ class TextRanker:
             exact = taken.get(owner)
             if exact is not None and exact.tier == "name":
                 continue
-            # A related row the reranker rated under the floor stays and is flagged; a text match is never flagged (a2kay-ba8o.61).
             out[owner] = exact if exact is not None else Match(owner, "related", cids=r.cids, weak=r.weak)
             if len(out) >= fuzzy.SETTINGS.rerank_depth:
                 break
@@ -228,9 +194,7 @@ class TextRanker:
         *,
         weak: frozenset[str] = frozenset(),
     ) -> tuple[Match, ...]:
-        """The head a cursor carried, as the vault is now: a row the caller may no longer see
-        or the filters no longer admit is gone; a `related` row shows its chunk nearest the text."""
-        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        assert self._search is not None  # noqa: S101
         uris = [u for u in (ref_to_uri(r) for r in refs) if u is not None and (allowed is None or u in allowed)]
         visible = {n.uri for n in self._graph.nodes_at_uris(uris, visibility=visibility)}
         taken = base.by_uri()
@@ -246,9 +210,6 @@ class TextRanker:
         return tuple(out)
 
     def owners(self, keys: Sequence[str], visibility: Visibility) -> dict[str, tuple[str, int]]:
-        """Each search key's entity and its effective rank: itself, or the entity an inline
-        item belongs to (which shares its level). A key that is no entity (a markdown file
-        no kind places), or that ``visibility`` does not admit, has none."""
         uris = [k for k in keys if k.startswith(ENTITY_PREFIX)]
         return {n.uri: (n.derived_from or n.uri, n.sensitivity_eff) for n in self._graph.nodes_at_uris(uris, visibility=visibility)}
 
@@ -262,12 +223,7 @@ class TextRanker:
         query_vector: list[float] | None = None,
         visibility: Visibility,
     ) -> Results:
-        """Name, text and related hits, one per entity, over an index :meth:`Retrieval.ensure_search` built.
-
-        The name tier lives here because it reads the graph's ``node_key``; the search
-        store holds only text.
-        """
-        from a2kay.services.search import search as run_search  # noqa: PLC0415 — pulls the embedding stack; not every Retrieval wants it
+        from a2kay.services.search import search as run_search  # noqa: PLC0415
 
         if self._search is None:
             msg = "search is not configured for this instance"
@@ -281,16 +237,11 @@ class TextRanker:
             mode=mode,
             named=named,
             query_vector=query_vector,
-            # The keys :meth:`hits` can name: an entity the caller sees, never a loose file.
             entities=lambda keys: self.owners(keys, visibility).keys(),
             visibility=visibility,
         )
 
     def hits(self, found: Sequence[Hit], *, visibility: Visibility) -> list[SearchHit]:
-        """Search hits on the spoke's wire: one per entity, named by ``ref`` with its title.
-
-        A hit on markdown no kind places has no entity to name and is left out.
-        """
         nodes = {n.uri: n for n in self._graph.nodes_at_uris([h.node_uri for h in found if h.node_uri], visibility=visibility)}
         return [
             SearchHit(
@@ -307,7 +258,7 @@ class TextRanker:
         ]
 
     def _named(self, query: str, kinds: Collection[str] | None, visibility: Visibility) -> list[Hit]:
-        from a2kay.services.search.query import Hit  # noqa: PLC0415 — pulls the embedding stack; not every Retrieval wants it
+        from a2kay.services.search.query import Hit  # noqa: PLC0415
 
         nodes = self._graph.nodes_named(query.strip(), visibility=visibility)
         return [

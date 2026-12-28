@@ -1,5 +1,3 @@
-"""A body read from a local file: what it returns, and every file it refuses before the write (a2kay-6x01.1)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

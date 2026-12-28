@@ -1,5 +1,3 @@
-"""Deterministic discovery, focused owner-requested views, and friction reports (ADR 0068)."""
-
 from __future__ import annotations
 
 from pathlib import PurePosixPath
@@ -25,8 +23,6 @@ if TYPE_CHECKING:
     from a2kay.services.graph.store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
-# CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays
-# off the agent MCP surface.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
 
 
@@ -47,12 +43,8 @@ class MetaRouter(verb.Router):
         self._layout = layout
         self._lock = MergeLock(layout.vault_root, layout.history_status_path)
         self._ontology = ontology
-        self._graph: GraphReads = graph  # reads only (architecture review 4)
-        # The shared write scope (one per serve process, also held by the entity store) so
-        # the feedback write serializes with entity writes and is committed.
+        self._graph: GraphReads = graph
         self._write_scope = write_scope or WriteScope()
-        # The friction sink (feedback-loop). Optional so unit tests that don't
-        # exercise feedback can omit it; app wiring always injects it.
         self._feedback = feedback
 
     @verb.read(name="meta_intro")
@@ -157,7 +149,7 @@ class MetaRouter(verb.Router):
         """Report friction: a tool or reply that was unhandy, confusing or missing. `situation`: what you were doing;
         `friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap, confusion.
         """
-        if self._feedback is None:  # unwired unit context — nothing to persist
+        if self._feedback is None:
             msg = "feedback store is not wired on this MetaRouter"
             raise RuntimeError(msg)
         async with self._write_scope():

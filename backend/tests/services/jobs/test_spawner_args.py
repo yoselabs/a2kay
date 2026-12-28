@@ -1,10 +1,3 @@
-"""JobSpawner threads args to the loopback job over stdin (jobs-on-demand-args).
-
-``JobSpawner.run(name, args=...)`` forwards the arguments into
-``execute_job_subprocess`` unchanged, so the job receives them over stdin. Lease
-mint-before / revoke-on-exit is untouched.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,8 +21,6 @@ def _trust(layout: VaultLayout) -> None:
 
 
 def test_spawner_delivers_args_to_the_job_over_stdin(tmp_path: Path) -> None:
-    # The job reads its args and echoes them; no ctx call, so the lazy spoke
-    # client never connects (mirrors the other spawner tests).
     layout = _layout(tmp_path)
     write_job(
         layout,
@@ -65,5 +56,5 @@ def test_lease_still_revoked_on_exit_with_args(tmp_path: Path) -> None:
 
     assert result.status == "success", result.error
     handed = sentinel.read_text().strip()
-    assert handed  # the lease reached the child
-    assert leases.resolve(handed) is None  # revoked on exit
+    assert handed
+    assert leases.resolve(handed) is None

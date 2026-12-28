@@ -1,11 +1,3 @@
-"""A reply carries no empty value (a2kay-wl94.22): an absent key means empty.
-
-Every tool is driven once over the in-memory MCP client on a throwaway vault, plus a batch
-create, and the CLI's verbs run in this process; nowhere in any reply, nested items and rows
-included, may a key hold ``None``, ``""``, ``[]`` or ``{}`` (``lean_wire.is_empty``). ``0`` and
-``False`` are values and stay.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -31,7 +23,6 @@ if TYPE_CHECKING:
 
 
 def empties(value: object, path: str = "") -> list[str]:
-    """The paths of every key in ``value`` (at any depth) that holds an empty value."""
     found: list[str] = []
     if isinstance(value, dict):
         for key, item in value.items():
@@ -47,15 +38,12 @@ def empties(value: object, path: str = "") -> list[str]:
 
 
 def _text(result: CallToolResult) -> str:
-    """The reply's first text block."""
     block = result.content[0]
     assert isinstance(block, TextContent), block
     return block.text
 
 
 def test_an_agent_row_list_is_sent_as_tsv_and_the_cli_endpoint_keeps_objects(tmp_path: Path) -> None:
-    """a2kay-6cwt.9: ``items`` is one TSV string (header line, a row a line) on the agent surface, in a find and in each
-    question of a batch find; the CLI endpoint keeps its rows as objects. A nested value stays JSON in its cell."""
 
     async def _call() -> dict[str, CallToolResult]:
         c = components(tmp_path)
@@ -79,7 +67,7 @@ def test_an_agent_row_list_is_sent_as_tsv_and_the_cli_endpoint_keeps_objects(tmp
     assert [r.split("\t")[0] for r in rows] == ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
     batch = json.loads(_text(calls["batch"]))["results"]
     assert [q["_items_format"] for q in batch] == ["tsv", "tsv"]
-    assert len(batch[1]["items"].rstrip("\n").split("\n")) == 3  # a header and two rows
+    assert len(batch[1]["items"].rstrip("\n").split("\n")) == 3
     assert "items" not in json.loads(_text(calls["empty"]))
     harbor = ["project/harbor-0", "project/harbor-1", "project/harbor-2"]
     assert [as_map(r)["ref"] for r in as_list(dig(calls["cli"].structured_content, "items"))] == harbor
@@ -87,8 +75,6 @@ def test_an_agent_row_list_is_sent_as_tsv_and_the_cli_endpoint_keeps_objects(tmp
 
 
 def test_every_batch_verb_says_a_shared_refusal_hint_once(tmp_path: Path) -> None:
-    """a2kay-6cwt.13: items refused the same way share one ``hint`` beside ``results`` on the agent surface, in every batch verb
-    (read, find, update, delete, create); results stay one per item, and no message repeats its code."""
 
     async def _call() -> dict[str, CallToolResult]:
         c = components(tmp_path)
@@ -118,12 +104,6 @@ def test_every_tool_replies_without_an_empty_value(tmp_path: Path) -> None:
 
 
 def test_an_agent_reply_is_sent_once_as_lean_text(tmp_path: Path) -> None:
-    """a2kay-6cwt.17: the agent surface sends the data in the text block alone; a copy in
-    ``structured_content`` is the same bytes again (4-13% more, measured on the live vault).
-
-    The CLI endpoint keeps its structured copy (the CLI prints from it), and an error keeps both: its
-    text drops ``retryable`` and cuts long details, which the structured envelope holds whole.
-    """
 
     async def _call() -> dict[str, CallToolResult]:
         c = components(tmp_path)

@@ -2,7 +2,6 @@ import type * as React from "react";
 import { cn } from "@/shared/lib/utils";
 import { TableCell, TableHead, TableRow } from "@/shared/ui/table";
 
-/** A table's head cell on a sheet: small caps, a hairline under it; `numeric` aligns right. */
 export function DataHead({
   numeric,
   className,
@@ -21,12 +20,10 @@ export function DataHead({
   );
 }
 
-/** A table's body row on a sheet: 36 px of cell and 1 px of rule make the 37 px the list's virtualiser counts on. */
 export function DataRow({ className, ...props }: React.ComponentProps<typeof TableRow>) {
   return <TableRow className={cn("h-[37px] border-rule hover:bg-card", className)} {...props} />;
 }
 
-/** A table's body cell: `name` is the row's own title, `soft` a quiet value, `numeric` right-aligned figures. */
 export function DataCell({
   tone,
   numeric,

@@ -1,24 +1,3 @@
-"""First-run bootstrap installer (plugin-aware).
-
-On instance init we copy a selected **ontology plugin** into the vault's portable
-``.a2kay/ontology/`` (ADR 0014) so the config travels with the vault.
-A plugin is a self-contained bundle under ``bootstrap/plugins/<name>/`` with a
-``plugin.yml`` manifest (``name``, ``description``, optional ``extends``, ``requires``, ``kinds``,
-``aspects``), an ``ontology/`` dir of one ``*.yml`` per kind and an ``aspects/`` dir of one ``*.yml`` per
-aspect (fields it adds to other kinds, ADR 0042 item 11). Plugins
-layer: a plugin that ``extends: kernel`` overrides the kernel's same-named kind and adds its own.
-
-Plugin selection:
-- ``kernel`` (default) — the neutral, universal starter ontology.
-- ``none`` — clean-slate: install zero kinds; the user builds ontology via
-  ``ontology`` verbs.
-
-The installer is idempotent: files that existed **before** this install run are
-NOT overwritten by default (a synced ``.a2kay/`` is authoritative). Within a
-single run, a later plugin in the chain overrides an earlier one. Use ``force=True``
-to refresh the plugin.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -40,18 +19,15 @@ if TYPE_CHECKING:
 
     from a2kay.core.vault.layout import VaultLayout
 
-# The clean-slate sentinel: install no kinds.
 NONE_PLUGIN = "none"
 DEFAULT_PLUGIN = "kernel"
 
-# Marker schema version (bump if the marker layout changes).
 _MARKER_VERSION = 1
 
 _yaml = YAML(typ="safe")
 
 
 def _bootstrap_root() -> Path:
-    """Return the package's bootstrap directory as a Path."""
     return Path(str(files("a2kay.bootstrap")))
 
 
@@ -78,10 +54,6 @@ def _load_manifest(plugin: str) -> _Manifest:
 
 
 def _refuse_duplicate_names() -> None:
-    """Two plugins with one name are refused: a manifest's ``name`` is its folder's name.
-
-    A folder declaring another's name would make ``crm.stage`` mean two things.
-    """
     seen: dict[str, str] = {}
     for manifest_path in sorted((_bootstrap_root() / "plugins").glob("*/plugin.yml")):
         folder = manifest_path.parent.name
@@ -93,7 +65,6 @@ def _refuse_duplicate_names() -> None:
 
 
 def _refuse_missing_requires(chain: list[str]) -> None:
-    """Every plugin the chain installs finds the plugins it ``requires`` in the chain, or none installs."""
     for name in chain:
         missing = [r for r in _load_manifest(name).get("requires") or () if r not in chain]
         if missing:
@@ -102,11 +73,6 @@ def _refuse_missing_requires(chain: list[str]) -> None:
 
 
 def resolve_plugin_chain(plugin: str) -> list[str]:
-    """Resolve a plugin's ``extends`` chain, base-first, ending with ``plugin``.
-
-    Cycles and missing plugins raise. ``none`` is not a real plugin and must be
-    handled by the caller before calling this.
-    """
     chain: list[str] = []
     seen: set[str] = set()
     current: str | None = plugin
@@ -118,12 +84,11 @@ def resolve_plugin_chain(plugin: str) -> list[str]:
         manifest = _load_manifest(current)
         chain.append(current)
         current = manifest.get("extends")
-    chain.reverse()  # base-first so later plugins override earlier ones
+    chain.reverse()
     return chain
 
 
 def resolve_plugins(plugins: str | Sequence[str]) -> list[str]:
-    """The chains of every named plugin, merged base-first without repeats."""
     chain: list[str] = []
     for root in [plugins] if isinstance(plugins, str) else plugins:
         chain.extend(name for name in resolve_plugin_chain(root) if name not in chain)
@@ -131,7 +96,6 @@ def resolve_plugins(plugins: str | Sequence[str]) -> list[str]:
 
 
 def plugin_kinds(plugin: str) -> list[str]:
-    """The resolved kind names a plugin installs (bases merged, later wins)."""
     if plugin == NONE_PLUGIN:
         return []
     names: list[str] = []
@@ -143,32 +107,16 @@ def plugin_kinds(plugin: str) -> list[str]:
 
 
 def _write_marker(layout: VaultLayout, installed: list[str]) -> None:
-    """Record which kinds this vault has, through the emitter rather than by hand.
-
-    This used to build the YAML by string concatenation, which is fine until a name
-    is not a plain word: a kind containing ``:`` or starting with ``-`` produced a
-    file that is not YAML, and the marker is read back with ``YAML(typ="safe")``.
-    Kind names come from a plugin manifest, which a vault can supply.
-    """
     buf = io.StringIO()
     _yaml.dump({"version": _MARKER_VERSION, "installed": list(installed)}, buf)
     layout.plugin_marker.write_text(buf.getvalue(), encoding="utf-8")
 
 
 def _aspect_files(plugin: str, plugin_dir: Path) -> dict[str, Path]:
-    """A plugin's ``aspects/*.yml`` as the plan entries that install them: ``aspects/<plugin>.<aspect>.yml``.
-
-    The prefix is the plugin's name, so a file cannot declare fields for another plugin (ADR 0042 item 11).
-    """
     return {f"aspects/{plugin}.{yml.name}": yml for yml in sorted((plugin_dir / "aspects").glob("*.yml"))}
 
 
 def install_aspects(layout: VaultLayout, plugin: str, plugin_dir: Path) -> list[str]:
-    """Copy the aspects a plugin folder declares into the vault's ``.a2kay/aspects/``; the files written.
-
-    For a plugin that is not bundled (an owner's own, a test's): a bundled one is installed by
-    :func:`install_bootstrap`. An aspect already there is replaced: this is the plugin installing.
-    """
     layout.aspects_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     for rel, src in _aspect_files(plugin, plugin_dir).items():
@@ -178,9 +126,6 @@ def install_aspects(layout: VaultLayout, plugin: str, plugin_dir: Path) -> list[
 
 
 def _dest_path(rel: str, dest_dirs: dict[str, Path], layout: VaultLayout) -> Path:
-    """Resolve a plan entry to its destination path. A ``subdir/name`` entry lands in
-    the matching `.a2kay/` subtree; a slash-less entry is a vault-root artifact
-    (none today; the constitution stub is written by :func:`install_bootstrap` itself)."""
     if "/" in rel:
         subdir, filename = rel.split("/", 1)
         return dest_dirs[subdir] / filename
@@ -193,28 +138,17 @@ def install_bootstrap(
     plugin: str | Sequence[str] = DEFAULT_PLUGIN,
     force: bool = False,
 ) -> dict[str, list[str]]:
-    """Copy the selected ontology plugin into the vault's ``.a2kay/`` (ADR 0014).
-
-    Returns ``{"copied": [...], "skipped": [...]}`` of relative paths under
-    ``.a2kay/``. A synced ``.a2kay/`` is authoritative: files present before this
-    run are skipped unless ``force=True``. ``plugin="none"`` installs only the core kinds
-    (still writes the marker). No job is copied: a2kay's jobs run from its package (ADR 0080).
-    """
     chain: list[str] = [] if plugin in (NONE_PLUGIN, [NONE_PLUGIN]) else resolve_plugins(plugin)
     _refuse_duplicate_names()
     _refuse_missing_requires(chain)
     target_ontology = layout.ontology_dir
     target_ontology.mkdir(parents=True, exist_ok=True)
 
-    # Build dest->src plan across the chain; later plugins override earlier ones. Core
-    # kinds come first, for every plugin including `none` (ADR 0037): the vault is then
-    # self-describing to a reader that is not a2kay, and a plugin may still override one.
     plan: dict[str, Path] = {}
     for name, plugin_dir in [("core", _bootstrap_root() / "core"), *((name, _plugin_dir(name)) for name in chain)]:
         for yml in sorted((plugin_dir / "ontology").glob("*.yml")):
             plan[f"ontology/{yml.name}"] = yml
         plan.update(_aspect_files(name, plugin_dir))
-        # A plugin's `constitution.md` is NOT copied: a2kay serves it from here, always current (ADR 0056).
 
     dest_dirs = {"ontology": target_ontology, "aspects": layout.aspects_dir}
     if any(rel.startswith("aspects/") for rel in plan):
@@ -229,7 +163,6 @@ def install_bootstrap(
             shutil.copyfile(src, dst)
             copied.append(rel)
 
-    # The vault's own rules start as a note to their author; never replaced, even under `force`: they are the owner's.
     if layout.constitution_path.exists():
         skipped.append("constitution.md")
     else:
@@ -241,16 +174,7 @@ def install_bootstrap(
     return {"copied": copied, "skipped": skipped}
 
 
-# --- the shipped-kind ledger ---------------------------------------------------------------
-#
-# ``init`` refreshes a vault's copy of a shipped kind file only when the vault has not edited it.
-# The ledger is how that is told: it holds, per kind file, the digest of the shipped file the vault's
-# copy last equalled. A copy whose digest is still the ledger's is a stale shipped file; any other
-# differing copy is the owner's edit (or predates the ledger) and is left unless asked for.
-
-
 def shipped_ontology(chain: Sequence[str]) -> dict[str, Path]:
-    """The kind files a plugin chain ships (core first, later plugins override), by file name."""
     shipped: dict[str, Path] = {}
     for plugin_dir in (_bootstrap_root() / "core", *(_plugin_dir(name) for name in chain)):
         shipped.update({yml.name: yml for yml in sorted((plugin_dir / "ontology").glob("*.yml"))})
@@ -258,45 +182,35 @@ def shipped_ontology(chain: Sequence[str]) -> dict[str, Path]:
 
 
 def kind_digest(path: Path) -> str | None:
-    """A digest of a kind file's parsed YAML (comments, key order and flow style do not count); ``None`` if unreadable."""
     try:
         text = path.read_text(encoding="utf-8")
-    except Exception:  # noqa: BLE001 — a file that cannot be read is an edit, not a crash
+    except Exception:  # noqa: BLE001
         return None
     return _text_digest(text)
 
 
 @functools.lru_cache(maxsize=1024)
 def _text_digest(text: str) -> str | None:
-    """`kind_digest` of a file's text, kept per text: one migration digests each shipped kind file
-    up to five times (the ledger, the rename and the refresh steps), and parsing is the whole cost."""
     try:
         doc = _yaml.load(text)
-    except Exception:  # noqa: BLE001 — a file that does not parse is an edit, not a crash
+    except Exception:  # noqa: BLE001
         return None
     return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def shipped_seeds() -> dict[str, str]:
-    """The owner-authored seed files every vault starts with, by file name under ``.a2kay/``: two stubs.
-
-    Neither carries a rule a2kay or a plugin ships: those are served from the installed code (ADR 0056).
-    """
     return {"prompt.md": PROMPT_STUB, "constitution.md": CONSTITUTION_STUB}
 
 
 def seed_path(layout: VaultLayout, name: str) -> Path:
-    """Where the vault keeps the seed file ``name``."""
     return layout.dot_a2kay / name
 
 
 def seed_digest(text: str) -> str:
-    """A digest of a seed's text, trailing whitespace and line endings ignored."""
     return hashlib.sha256("\n".join(line.rstrip() for line in text.splitlines()).strip().encode()).hexdigest()
 
 
 def read_ledger(layout: VaultLayout) -> dict[str, str]:
-    """The ledger: kind file name to the digest of the shipped file the vault's copy last equalled."""
     try:
         raw = _yaml.load(layout.shipped_ledger.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -305,7 +219,6 @@ def read_ledger(layout: VaultLayout) -> dict[str, str]:
 
 
 def record_shipped(layout: VaultLayout, shipped: dict[str, Path]) -> None:
-    """Note every vault kind file that equals its shipped file, so a later shipped change can tell it from an edit."""
     _extend_ledger(
         layout,
         {
@@ -317,7 +230,6 @@ def record_shipped(layout: VaultLayout, shipped: dict[str, Path]) -> None:
 
 
 def record_shipped_seeds(layout: VaultLayout, seeds: dict[str, str]) -> None:
-    """Note every seed file (``constitution.md``, ``prompt.md``) that still equals the shipped text, in the same ledger."""
     _extend_ledger(
         layout,
         {

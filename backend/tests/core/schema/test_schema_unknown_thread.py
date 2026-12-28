@@ -1,5 +1,3 @@
-"""``is_unknown_thread``: the one spelling of the reserved ``unknown`` thread (ADR 0072)."""
-
 from __future__ import annotations
 
 import pytest

@@ -1,18 +1,3 @@
-"""Replay the call-attribution engine on the key's calls, through a running a2kay server, read only (a2kay-cc0s.1).
-
-``predict`` is the engine on one call, fed exactly as the attribute-calls job feeds it
-(``bundled_jobs/attribute_calls.py``): the calendar ``event_title`` (never the call's own title, which the bad tags
-rebuilt), the last transcript attachment's turns joined as the opening, every project, company and person with its
-aliases, the hybrid search cut to 500 characters and 5 hits per kind, and every person as a first-name rival. Unlike
-the job it skips nothing the call already links: the key's tags are already linked, and skipping them would score
-them as misses. It keeps every candidate's raw evidence, so the tier is computed at scoring time.
-
-``capture`` asks the server that owns the vault, at the CLI endpoint it publishes (``cli.url`` in the instance's
-config folder), and calls read verbs only: ``graph_query``, ``entity_read``, ``entity_attachment`` and
-``search_search``. With no server up it refuses; it never opens the vault's files. No model is called: the search
-uses the embeddings the server already holds.
-"""
-
 from __future__ import annotations
 
 import json
@@ -31,7 +16,6 @@ if TYPE_CHECKING:
 
     from evals.attribution.score import Candidate, Prediction
 
-#: The job's search: 5 hits per kind, the query cut to 500 characters (``attribute_calls._search``).
 PER_KIND: Final = 5
 SEARCH_CHARS: Final = 500
 _PAGE = 200
@@ -41,7 +25,6 @@ _TIMEOUT = 300.0
 def predict(
     *, call: str, event_title: str | None, transcript: str | None, known: Sequence[Known], search: Callable[[str, str], Sequence[str]]
 ) -> Prediction:
-    """One call's candidates with their raw evidence, as the job would find and score them."""
     turns: list[Turn] = parse_turns(transcript) if transcript else []
     opening = " ".join(turn.text for turn in turns)
     by_ref = {k.ref: k for k in known}
@@ -75,8 +58,6 @@ class _Held(TypedDict):
 
 
 class Server:
-    """The read verbs ``capture`` needs, on the server that owns the vault."""
-
     def __init__(self, endpoint: McpEndpoint) -> None:
         self._endpoint = endpoint
 
@@ -89,7 +70,6 @@ class Server:
         return result.structured
 
     def known(self) -> list[Known]:
-        """Every project, company and person, as the job lists them."""
         found: list[Known] = []
         for kind in KINDS:
             cursor: str | None = None
@@ -107,14 +87,13 @@ class Server:
         return found
 
     def call(self, ref: str) -> tuple[str | None, str | None, list[str]]:
-        """A call's event title, its last transcript's text (``None`` without one) and its linked projects."""
         held = cast("_Held", self._call("entity_read", ref=ref, section="*"))
         fields = held.get("fields") or {}
         transcripts = [a for a in held["meta"].get("attachments", []) if a.get("role") == "transcript"]
         text: str | None = None
         if transcripts:
             data = self._call("entity_attachment", ref=ref, name=transcripts[-1]["name"])
-            held_bytes = AttachmentResult.model_validate_json(json.dumps(data)).bytes or b""  # the wire model is the codec
+            held_bytes = AttachmentResult.model_validate_json(json.dumps(data)).bytes or b""
             text = held_bytes.decode("utf-8", errors="replace")
         linked = cast("list[dict[str, str] | str]", fields.get("projects") or [])
         projects = [link["ref"] if isinstance(link, dict) else link for link in linked]
@@ -126,7 +105,6 @@ class Server:
 
 
 def endpoint_url(instance: str = "default", config_root: Path | None = None) -> str:
-    """The CLI endpoint of the running server for ``instance``; refuses when none is up."""
     path = VaultLayout.resolve(instance, None, config_root).cli_url_path
     try:
         url = path.read_text(encoding="utf-8").strip()
@@ -139,9 +117,6 @@ def endpoint_url(instance: str = "default", config_root: Path | None = None) -> 
 
 
 def capture(calls: Iterable[str], *, url: str, out: Path, live_tags: Path | None = None) -> int:
-    """Write one prediction per call to ``out`` (JSON lines); return how many calls it captured.
-
-    ``live_tags``, when given, gets each call's projects as the vault holds them now, to compare with the key."""
     tags: list[dict[str, object]] = []
     count = 0
     with McpEndpoint(url, timeout=_TIMEOUT, client_name="a2kay-eval-attribution") as endpoint, out.open("w", encoding="utf-8") as sink:

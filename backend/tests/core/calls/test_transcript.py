@@ -1,5 +1,3 @@
-"""``core/calls/transcript.py``: a transcript's name, the text it accepts, the bytes it is kept as."""
-
 from __future__ import annotations
 
 import pytest

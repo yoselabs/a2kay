@@ -1,5 +1,3 @@
-"""The names an entity answers to and how a link finds them: the vocabulary the content rules share."""
-
 from __future__ import annotations
 
 import re
@@ -23,8 +21,6 @@ _WORD = re.compile(r"\w+")
 
 
 class EntityNames:
-    """A :class:`NameIndex` over entities already read: the doctor's, over the files it walked."""
-
     def __init__(
         self,
         entities: Sequence[Entity],
@@ -55,7 +51,6 @@ class EntityNames:
         }
 
     def record_text(self, ref: str) -> RecordText | None:
-        """The text of a walked record's transcript or written projection; ``folders`` maps a ref to its attachments folder."""
         entity, folder = self._by_ref.get(ref), self._folders.get(ref)
         if entity is None or entity.meta is None or folder is None:
             return None
@@ -63,21 +58,17 @@ class EntityNames:
 
 
 def normalized_title(title: str | None) -> str:
-    """The title two entities are compared by: case-folded, whitespace collapsed."""
     return " ".join((title or "").split()).casefold()
 
 
 def short_ref(entity: Entity) -> str:
-    """The qualified ref, canonical — how a finding and a link anchor name an entity."""
     return entity.ref.anchor
 
 
 def words(text: str) -> set[str]:
-    """The words of ``text``, case-folded; a number is its canonical form, so ``0007`` and ``7`` are one word."""
     return {canonical_id(word.casefold()) for word in cast("list[str]", _WORD.findall(text))}
 
 
-#: Words that join a name to nothing: a label sharing only these with a target does not name it.
 _STOPWORDS = frozenset(
     [
         "a",
@@ -116,13 +107,10 @@ _STOPWORDS = frozenset(
 
 
 def _is_code(word: str) -> bool:
-    """A model number or SKU (``GQ800A``): letters and digits together."""
     return len(word) >= 4 and any(c.isdigit() for c in word) and any(c.isalpha() for c in word)
 
 
 def shares_a_name_word(label: str, names: Iterable[str]) -> bool:
-    """Whether ``label`` has a word, other than a stopword, that is a word of one of ``names``, or a code written
-    inside a longer code of theirs (``GQ800A`` in ``65GQ800A``: a part number carries its series and size)."""
     mine = words(label) - _STOPWORDS
     theirs = set().union(*(words(n) for n in names)) - _STOPWORDS
     return bool(mine & theirs) or any(_is_code(w) and any(w in t for t in theirs) for w in mine)
@@ -134,22 +122,18 @@ def aliases_of(entity: Entity) -> list[str]:
 
 
 def names_of(entity: Entity, schema: EntityType | None) -> list[str]:
-    """Every name an entity answers to as people write it: title, aliases, handle (``ADR 0007``)."""
     return [n for n in (entity.title, *aliases_of(entity), handle_label(entity, schema)) if n]
 
 
 def name_keys(entity: Entity, schema: EntityType | None) -> set[str]:
-    """Every key a link to the entity may be written with: its names, its id and its ``type/id``."""
     return {resolution_key(n) for n in (*names_of(entity, schema), entity.id, short_ref(entity))}
 
 
 def handle_label(entity: Entity, schema: EntityType | None) -> str | None:
-    """The handle an entity is numbered by under its parent as people write it (``ADR 0007``), else ``None``."""
     return schema.handle_label(entity.fields.get("handle")) if schema is not None else None
 
 
 def anchored_links(entity: Entity, schema: EntityType | None) -> Iterable[tuple[str, str, str]]:
-    """``(type/id, label, where)`` for every anchored link with a label: body, then link fields."""
     for link in Markdown(entity.body).wikilinks:
         if link.name and "/" in link.anchor:
             yield resolution_key(link.anchor), link.name, "body"
@@ -167,7 +151,6 @@ ANCHOR = re.compile(r"\[\[([^|\]]+)")
 
 
 def link_anchors(raw: object) -> set[str]:
-    """The ``type/id`` (or text, while it waits) each link of a field's value names, read or still stored."""
     values = cast("list[object]", raw) if isinstance(raw, list) else [raw]
     out: set[str] = set()
     for value in values:

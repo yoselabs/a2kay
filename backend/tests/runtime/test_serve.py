@@ -1,18 +1,3 @@
-"""Phase 4 (sunset-a2kit-dependency): a2kay's own FastMCP serve path.
-
-`build_serve_server(c)` is the serve-side strangler seam — the SAME wired
-`Components` the App path serves, but on a plain `fastmcp.FastMCP`, with a2kay's
-on-serve services + entity resources re-homed off a2kit. These tests pin the
-serve-time behavior end-to-end through an in-memory `fastmcp.Client` (which runs
-the server lifespan on connect/disconnect):
-
-  * tools + entity resources are both served (the App path registered resources
-    on `app.mcp`; here they land on the plain server);
-  * the lifespan tears down the on-serve services BEFORE closing the DuckDB
-    sidecars, and closes them in the frozen graph→audit→search order (Invariant D);
-  * the connect-time instructions honor the env override (ADR 0022 parity).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -43,7 +28,6 @@ if TYPE_CHECKING:
 
     from a2kay.app import Components
 
-# mcp-surface (mcp-wire-v2): exactly these eight, with no router prefix.
 _FROZEN_MCP_TOOLS = {"read", "find", "create", "update", "delete", "attachment", "intro", "feedback"}
 
 
@@ -66,16 +50,11 @@ def test_serve_server_serves_tools_and_entity_resources(tmp_path: Path) -> None:
 
     tools, resources, index_text = asyncio.run(_drive())
     assert tools == _FROZEN_MCP_TOOLS
-    # The entity index + browse resources are served (the template is a resource
-    # template, so it surfaces via read, not the static list).
     assert {"kay://entity", "kay://intro"} <= resources
     assert "# a2kay entities" in index_text
 
 
 def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Invariant D: on shutdown, on-serve services stop, THEN the DuckDB sidecars
-    close — in graph→audit→search order — so no service races a closed handle.
-    """
     events: list[str] = []
 
     async def _forever(_ctx: object) -> None:
@@ -85,8 +64,6 @@ def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypat
             events.append("service-stopped")
             raise
 
-    # Replace both on-serve services with a never-returning probe that records its
-    # own cancellation, so the ordering against store-close is observable.
     monkeypatch.setattr("a2kay.serve.make_job_trigger_service", lambda _c: _forever)
     monkeypatch.setattr("a2kay.serve.make_fs_watcher_service", lambda _c: _forever)
 
@@ -104,12 +81,10 @@ def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypat
 
     async def _session() -> None:
         async with Client(server):
-            pass  # connect then disconnect → lifespan startup + shutdown
+            pass
 
     asyncio.run(_session())
 
-    # Both probe services were cancelled before any store closed; stores then
-    # closed graph→audit→search.
     assert events == ["service-stopped", "service-stopped", "close-graph", "close-audit", "close-search"]
 
 
@@ -122,7 +97,6 @@ def test_instructions_env_wins_over_default(tmp_path: Path, monkeypatch: pytest.
 
 
 def _sse_record(msg: str, exc: BaseException | None) -> logging.LogRecord:
-    """A LogRecord as mcp's streamable-HTTP logger would emit it."""
     return logging.LogRecord(
         name="mcp.server.streamable_http",
         level=logging.ERROR,
@@ -135,24 +109,21 @@ def _sse_record(msg: str, exc: BaseException | None) -> logging.LogRecord:
 
 
 def test_sse_writer_noise_filter_drops_only_the_benign_close_race() -> None:
-    # mcp logs a full ERROR traceback every time a client's SSE stream closes cleanly
-    # (the owner-daemon health probe opens+closes a session each poll). The filter drops
-    # exactly that one benign record and lets every other error through.
     f = _SseWriterNoiseFilter()
 
     try:
         raise ClosedResourceError
     except ClosedResourceError as exc:
         benign = _sse_record("Error in standalone SSE writer", exc)
-    assert f.filter(benign) is False  # the benign close race is suppressed
+    assert f.filter(benign) is False
 
     try:
         msg = "boom"
         raise RuntimeError(msg)
     except RuntimeError as exc:
-        real = _sse_record("Error in standalone SSE writer", exc)  # same msg, real cause
-    assert f.filter(real) is True  # a non-benign cause is never hidden
-    assert f.filter(_sse_record("some other failure", None)) is True  # unrelated record survives
+        real = _sse_record("Error in standalone SSE writer", exc)
+    assert f.filter(real) is True
+    assert f.filter(_sse_record("some other failure", None)) is True
 
 
 def test_install_attaches_the_filter_once_to_the_mcp_logger() -> None:
@@ -161,10 +132,10 @@ def test_install_attaches_the_filter_once_to_the_mcp_logger() -> None:
     try:
         logger.filters = []
         _install_sse_writer_noise_filter()
-        _install_sse_writer_noise_filter()  # idempotent: re-running serve must not stack filters
+        _install_sse_writer_noise_filter()
         assert sum(isinstance(fl, _SseWriterNoiseFilter) for fl in logger.filters) == 1
     finally:
-        logger.filters = saved  # restore global logging state for other tests
+        logger.filters = saved
 
 
 _JSON_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
@@ -179,11 +150,7 @@ _INITIALIZE = {
 @pytest.mark.net
 @pytest.mark.parametrize("close_how", ["stream-closed-mid-request", "session-terminated"])
 def test_a_post_to_a_session_that_just_ended_logs_no_traceback(close_how: str, caplog: pytest.LogCaptureFixture) -> None:
-    """a2kay-cy4v: the owner daemon's probe opens a session, sends ``initialized`` and closes it
-    at once; the SDK answers the notification 202, then fails to hand it to the closed session
-    and sends a 500 on top, so every poll logged an ASGI "response already completed" traceback.
-    Asserted for both ways a session can be gone: a clean answer and an empty error log."""
-    import httpx  # noqa: PLC0415 — test-only transport
+    import httpx  # noqa: PLC0415
     from fastmcp.server.http import StreamableHTTPASGIApp  # noqa: PLC0415
     from starlette.applications import Starlette  # noqa: PLC0415
     from starlette.routing import Route  # noqa: PLC0415
@@ -211,7 +178,7 @@ def test_a_post_to_a_session_that_just_ended_logs_no_traceback(close_how: str, c
                 assert transport._read_stream_writer is not None
                 await transport._read_stream_writer.aclose()
             else:
-                await transport.terminate()  # the SDK's own 404: "Session has been terminated"
+                await transport.terminate()
             late = await http.post(url, headers={**headers, **session}, json=initialized)
             again = await http.post(url, headers={**headers, **session}, json={**initialized, "id": 2, "method": "tools/list"})
             return late.status_code, again.status_code
@@ -251,6 +218,5 @@ def test_response_once_drops_a_second_response_and_the_closed_stream_error_after
     async def early_failure(scope: Scope, receive: Receive, send: Send) -> None:
         raise ClosedResourceError
 
-    # no response went out yet: the error is the caller's to see
     with pytest.raises(ClosedResourceError):
         asyncio.run(ResponseOnceMiddleware(early_failure)({"type": "http"}, never, record))

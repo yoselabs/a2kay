@@ -1,5 +1,3 @@
-"""The two logs a run writes: `calls.log` and `out.log`, parsed, and the calls classified."""
-
 from __future__ import annotations
 
 import re
@@ -57,12 +55,10 @@ class Call:
 
 
 def parse_calls_log(text: str) -> list[list[str]]:
-    """`calls.log` -> the argument list of each call. A line is NUL-terminated arguments, then a newline."""
     return [chunk.split("\0") for chunk in text.split("\0\n") if chunk]
 
 
 def parse_out_log(text: str) -> list[Call]:
-    """`out.log` -> one `Call` per `=== rc=N args=...` block. The args sit on one line (newlines escaped), the output follows."""
     heads = list(_BLOCK.finditer(text))
     calls: list[Call] = []
     for i, head in enumerate(heads):
@@ -73,7 +69,6 @@ def parse_out_log(text: str) -> list[Call]:
 
 
 def load_calls(out_log: str, calls_log: str) -> list[Call]:
-    """The calls of a run: rc and output from `out.log`, exact arguments from `calls.log` when both logs agree on the count."""
     calls = parse_out_log(out_log)
     argv = parse_calls_log(calls_log)
     if len(argv) != len(calls):
@@ -82,7 +77,6 @@ def load_calls(out_log: str, calls_log: str) -> list[Call]:
 
 
 def normalize_verb(args: list[str]) -> str:
-    """The verb a call used, whichever way it was spelled: `intro`, `find`, `read`, `create`, `update`, `delete`, ..., `help`."""
     words = [a for a in args if not a.startswith("--") or a == "--help"]
     if "--help" in args or "-h" in args:
         return "help"
@@ -96,7 +90,6 @@ def normalize_verb(args: list[str]) -> str:
 
 
 def classify_find(args: list[str]) -> str:
-    """`text` (a search by words), `recents` (newest first, no words) or `listing` (by kind or filter) for a find call."""
     joined = " ".join(args)
     has_text = (
         bool(re.search(r"(?:^|[\s-])text(?:=|\s)\s*\S|\"text\"\s*:\s*\"\S", joined)) or "search lex" in joined or "search hybrid" in joined
@@ -113,7 +106,6 @@ def _usage_class(out: str) -> str:
 
 
 def classify_error(call: Call) -> tuple[str, str] | None:
-    """`("usage", class)`, `("refusal", code)` or `("crash", "traceback")` for a failed call; None for a good one."""
     out = call.output
     if "Traceback (most recent call last)" in out:
         return ("crash", "traceback")
@@ -128,7 +120,6 @@ def classify_error(call: Call) -> tuple[str, str] | None:
 
 
 def recoveries(calls: list[Call]) -> tuple[int, int]:
-    """(failed calls, failed calls followed by a later success of the same verb): a refusal the agent got past."""
     failed = recovered = 0
     for i, call in enumerate(calls):
         if classify_error(call) is None:

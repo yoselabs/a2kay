@@ -1,11 +1,3 @@
-"""No storage word on the MCP wire, in any schema or any result (mcp-wire-v2 D12.1).
-
-mcp-surface: "The MCP wire carries no storage vocabulary" and "No result carries a kay://
-URI". Walked over the live ``list_tools()`` input schemas, nested definitions included, and
-over one seeded call of each of the eight tools, so a field added to any nested model is
-caught where an agent would meet it.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -18,14 +10,12 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-#: The eleven storage words (design D12.1).
 FORBIDDEN = frozenset(
     {"path", "frontmatter", "file", "file_path", "old_path", "new_path", "args", "slug", "conflict_path", "node_uri", "score"}
 )
 
 
 def _schema_names(node: object, where: str = "") -> Iterator[tuple[str, str]]:
-    """Every property name at any depth of a JSON schema, with where it sits."""
     if isinstance(node, dict):
         for key, value in node.items():
             if key == "properties" and isinstance(value, dict):
@@ -40,10 +30,8 @@ def _schema_names(node: object, where: str = "") -> Iterator[tuple[str, str]]:
 
 
 def _result_names(node: object, where: str = "") -> Iterator[tuple[str, str]]:
-    """Every key at any depth of a result, with where it sits."""
     if isinstance(node, dict):
         for key, value in node.items():
-            # A typed continuation call exposes tool arguments, not internal router storage.
             call_arguments = key == "args" and set(node) == {"tool", "args"} and node.get("tool") == "intro"
             if not call_arguments:
                 yield f"{where}.{key}", key
@@ -94,7 +82,6 @@ def test_no_result_carries_a_kay_uri(results: dict[str, dict[str, object]]) -> N
 
 
 def test_a_reintroduced_path_field_fails_the_check() -> None:
-    """The check itself: a nested `path` is found wherever it sits."""
     assert ("read", ".links.path") in [("read", where) for where, name in _result_names({"links": [{"path": "x"}]}) if name in FORBIDDEN]
     call = {"tool": "intro", "args": {"path": "x"}}
     assert [name for _where, name in _result_names(call) if name in FORBIDDEN] == ["path"]

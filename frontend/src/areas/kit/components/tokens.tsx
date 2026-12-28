@@ -42,7 +42,6 @@ const TYPE = [
   ["font-mono text-sm", "kind-a/robin-vale"],
 ] as const;
 
-/** Every colour token in a panel pinned to one theme, so both themes sit on the page at once. */
 function Palette({ theme }: { theme: "light" | "dark" }) {
   return (
     <div data-slot="palette" className={cn(theme, "rounded-tile bg-background p-4 text-foreground")}>
@@ -59,7 +58,6 @@ function Palette({ theme }: { theme: "light" | "dark" }) {
   );
 }
 
-/** The theme's tokens: colour in both themes, radius, depth and type. `theme.css` is where they are defined. */
 export function Tokens() {
   return (
     <Section

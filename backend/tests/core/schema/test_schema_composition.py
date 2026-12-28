@@ -1,5 +1,3 @@
-"""`parents:` declares where a kind may live; children are read off it (ADR 0042 item 14)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

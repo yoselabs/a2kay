@@ -1,16 +1,3 @@
-"""A comment a human wrote in their own frontmatter survives every write.
-
-``core/files/frontmatter_io.py:92-97`` returns ruamel's ``CommentedMap`` un-copied for
-exactly this reason: it is the only thing carrying the user's comments through to
-``dump``. Five write paths then spread it into a plain dict, which drops the
-leading document comment and every per-key trailing comment before the write.
-
-The fix routes each site's final ``Document`` through ``yaml_merge.merge_into``,
-the same call ``services/ontology_store.py:196`` already uses to keep comments in
-the ontology ``.yml`` files. The payload stays the COMPLETE mapping each site
-already builds — ``existing`` donates comments and nothing else.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -27,7 +14,6 @@ TRAILING = "# the client's own spelling"
 
 
 def _annotate(path: Path) -> None:
-    """Put a leading comment and a per-key trailing comment into the file's frontmatter."""
     text = path.read_text(encoding="utf-8")
     open_fence, rest = text.split("\n", 1)
     body_fm, body = rest.split("\n---\n", 1)

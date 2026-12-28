@@ -9,10 +9,6 @@ import { type BoardKind, linkField } from "../lib/board";
 import { cardMeta } from "../lib/card";
 import { SelectToggle } from "./select-toggle";
 
-/**
- * One entity on the board: flat reading-sheet material (a hairline, no raised shadow, nothing to pick up), the title as a link, and a
- * meta line made from the ontology (design section 3). A withheld row is a ring and one word. Selection is a button laid over the card.
- */
 export function WorkCard({
   row,
   board,
@@ -23,7 +19,6 @@ export function WorkCard({
 }: {
   row: EntityRow;
   board: BoardKind;
-  /** The card sits in an open lane: only then does its due date turn into a shape that asks for attention. */
   live: boolean;
   today: Date;
   selected: boolean;

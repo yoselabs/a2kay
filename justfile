@@ -1,3 +1,5 @@
+import '.config/blueprint/shell.just'
+
 import '.config/blueprint/dev.just'
 
 import '.config/blueprint/guards.just'

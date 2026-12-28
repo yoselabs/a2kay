@@ -1,24 +1,3 @@
-"""Rename kinds across a vault: the mechanism the kind-rename steps of ``a2kay migrate`` share.
-
-A step names what moved in a :class:`KindRenames` (old kind -> new kind, the folders their patterns named, the fields
-a renamed kind renamed with it) and :func:`rename_kinds` converts the vault in one idempotent pass, returning a
-:class:`RenameTally` the step turns into its own sentences:
-
-- **Kind files.** ``.a2kay/ontology/<old>.yml`` becomes ``<new>.yml``. A copy the vault never edited (the shipped-kind
-  ledger says so) is replaced by the shipped file; an edited one is renamed and retargeted (its ``name``, its patterns'
-  folders, ``parents``, ``aspect_of``, every ``link[...]`` and the renamed fields, with ``time`` and ``summary``), and
-  the shipped-kind step after this one reports where it still differs. Every other kind file and aspect the vault
-  edited has its mentions of the old kinds retargeted; an unedited one is refreshed by that later step.
-- **Folders.** Each folder an old pattern named moves with everything in it (attachments included) to the new
-  pattern's folder. Only a folder that holds an entity of the kind moves.
-- **Entities.** Each note's ``type:``, every link anchor (``[[old/x|...]]`` -> ``[[new/x|...]]``,
-  ``kay://entity/old/x``) in its frontmatter and body, a bare ``old/x`` ref that is a whole value in its frontmatter,
-  and the renamed fields of a note of a renamed kind. Labels and aliases are left as written. Attachments are records
-  as they were made and are not edited.
-- **The vault's own records.** The retired-ids ledger's keys (merged when both names are there), the validation
-  baseline's paths and the refs in ``.a2kay/config.yml``.
-"""
-
 from __future__ import annotations
 
 import io
@@ -49,25 +28,18 @@ _ANY_TYPE = re.compile(r"^type:[ \t]*['\"]?(?P<kind>[\w.]+)['\"]?[ \t]*$", re.MU
 class KindRenames:
     """What one rename step moves: kinds, the folders their patterns named, and fields a renamed kind renamed."""
 
-    #: Old kind -> new kind.
     kinds: dict[str, str]
-    #: A folder an old pattern named under a parent: the kind it held and its new name.
     nested_folders: dict[str, tuple[str, str]] = field(default_factory=dict)
-    #: A folder an old pattern named at the vault's top: the kind it held and its new name.
     root_folders: dict[str, tuple[str, str]] = field(default_factory=dict)
-    #: New kind -> {old field name: new field name}.
     fields: dict[str, dict[str, str]] = field(default_factory=dict)
-    #: A key of an ``ask``'s payload named after an old kind -> its new name.
     ask_payload: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         old = "|".join(self.kinds)
         object.__setattr__(self, "type_line", re.compile(rf"^(type:[ \t]*['\"]?)({old})(['\"]?[ \t]*)$", re.MULTILINE))
         object.__setattr__(self, "anchor", re.compile(rf"(\[\[|kay://entity/)({old})/"))
-        # A ref that is a whole frontmatter value (``key: old/x``, ``- old/x``, ``[old/x, old/y]``), never a word in prose.
         object.__setattr__(self, "bare_ref", re.compile(rf"((?:^|[:,\[]|^[ \t]*-)[ \t]*['\"]?)({old})/(?=[\w-])", re.MULTILINE))
         object.__setattr__(self, "kind_word", re.compile(rf"\b({old})\b"))
-        # Any ref inside a scalar that opens with one (``source_lost: old/x and old/y``, wrapped or not).
         object.__setattr__(self, "led_head", re.compile(rf"['\"\[]?(?:{old}|{'|'.join(self.kinds.values())})/[\w-]"))
         object.__setattr__(self, "led_ref", re.compile(rf"(?<=[\s'\"\[,(])({old})/(?=[\w-])"))
 
@@ -82,7 +54,6 @@ class KindRenames:
         return self.kinds[match.group(group)]
 
     def relink(self, text: str, *, bare: bool) -> str:
-        """``text`` with every anchor (and, in frontmatter, every bare ref) pointing at the new kinds."""
         linked = self.anchor.sub(lambda m: f"{m.group(1)}{self.kinds[m.group(2)]}/", text)
         if not bare:
             return linked
@@ -90,11 +61,6 @@ class KindRenames:
         return self._relink_led_scalars(linked)
 
     def _relink_led_scalars(self, front: str) -> str:
-        """Rewrite every ref in a frontmatter scalar whose own text opens with one, however it wraps over lines.
-
-        ``bare_ref`` sees a ref only at the start of a value or of a line; a scalar naming two refs on one line, or
-        wrapped so the second sits mid-line, kept it. A scalar that does not open with a ref is prose and is left.
-        """
         lines = front.split("\n")
         key = re.compile(r"^([ \t]*)(?:-[ \t]+)?[^\s:#\-][^:]*:(?:[ \t]+(.*))?$")
         out: list[str] = []
@@ -142,7 +108,6 @@ class RenameTally:
 
 
 def rename_kinds(layout: VaultLayout, renames: KindRenames) -> RenameTally:
-    """Convert the vault at ``layout`` to ``renames``; a second run changes nothing."""
     tally = RenameTally()
     _rename_kind_files(layout, renames, tally)
     _move_folders(layout.vault_root, renames, tally)
@@ -150,9 +115,6 @@ def rename_kinds(layout: VaultLayout, renames: KindRenames) -> RenameTally:
         _rewrite_note(path, renames, tally)
     _rewrite_records(layout, renames, tally)
     return tally
-
-
-# --- the kind files ------------------------------------------------------------------------
 
 
 def _rename_kind_files(layout: VaultLayout, renames: KindRenames, tally: RenameTally) -> None:
@@ -188,7 +150,7 @@ def _rename_kind_files(layout: VaultLayout, renames: KindRenames, tally: RenameT
                 and (digest := kind_digest(path)) is not None
                 and ledger.get(path.name) == digest
             ):
-                continue  # unedited: the shipped-kind step refreshes it whole
+                continue
             doc = load(path)
             if doc is not None and _retarget(doc, renames):
                 dump(path, doc)
@@ -196,14 +158,12 @@ def _rename_kind_files(layout: VaultLayout, renames: KindRenames, tally: RenameT
 
 
 def installed(layout: VaultLayout) -> list[str]:
-    """The plugins the vault's marker says are installed."""
     doc = load(layout.plugin_marker) if layout.plugin_marker.is_file() else None
     held = doc.get("installed") if doc else None
     return [str(name) for name in cast("list[object]", held)] if isinstance(held, list) else []
 
 
 def _drop_ledger_keys(layout: VaultLayout, renames: KindRenames) -> None:
-    """Forget the old kind files in the shipped-kind ledger: nothing of that name is shipped or held any more."""
     path = layout.shipped_ledger
     if not path.is_file():
         return
@@ -219,23 +179,20 @@ def _drop_ledger_keys(layout: VaultLayout, renames: KindRenames) -> None:
 
 
 def load(path: Path) -> dict[str, object] | None:
-    """A YAML document as a round-trip map, or ``None`` when it cannot be read as one."""
     try:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
+    except Exception:  # noqa: BLE001
         return None
     return cast("dict[str, object]", raw) if isinstance(raw, dict) else None
 
 
 def dump(path: Path, doc: dict[str, object]) -> None:
-    """Write a round-trip map back, comments and order kept."""
     buf = io.StringIO()
     _YAML.dump(doc, buf)
     atomic_write_text(path, buf.getvalue())
 
 
 def _retarget(doc: dict[str, object], renames: KindRenames) -> bool:
-    """Point every mention of an old kind in one kind or aspect document at the new name; whether anything moved."""
     changed = False
     if doc.get("name") in renames.kinds:
         doc["name"] = renames.kinds[doc["name"]]
@@ -266,7 +223,6 @@ def _new_pattern(pattern: str, renames: KindRenames) -> str:
 
 
 def _rename_declared_fields(doc: dict[str, object], renamed: dict[str, str]) -> bool:
-    """Rename the fields a kind declares, and the ``time`` and ``summary`` entries that name them."""
     changed = False
     for spec in cast("list[object]", doc.get("fields")) if isinstance(doc.get("fields"), list) else ():
         if isinstance(spec, dict) and (name := cast("dict[str, object]", spec).get("name")) in renamed:
@@ -300,11 +256,7 @@ def _retarget_fields(fields: object, renames: KindRenames) -> bool:
     return changed
 
 
-# --- the folders ---------------------------------------------------------------------------
-
-
 def _move_folders(root: Path, renames: KindRenames, tally: RenameTally) -> None:
-    """Move each folder an old pattern named to its new name, deepest first, so a nested move never loses its path."""
     found: list[tuple[Path, str]] = []
     for here, dirs, _files in os.walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
@@ -330,7 +282,6 @@ def _move_folders(root: Path, renames: KindRenames, tally: RenameTally) -> None:
 
 
 def _holds(folder: Path, kinds: set[str]) -> bool:
-    """Whether ``folder`` holds a note of one of ``kinds``."""
     for path in folder.rglob("*.md"):
         match = _FRONT.match(read(path) or "")
         held = _ANY_TYPE.search(match.group(2)) if match else None
@@ -340,7 +291,6 @@ def _holds(folder: Path, kinds: set[str]) -> bool:
 
 
 def _merge(folder: Path, target: Path) -> bool:
-    """Move ``folder``'s children into an existing ``target`` when no name collides; whether it did."""
     if any((target / child.name).exists() for child in folder.iterdir()):
         return False
     for child in folder.iterdir():
@@ -349,22 +299,16 @@ def _merge(folder: Path, target: Path) -> bool:
     return True
 
 
-# --- the notes -----------------------------------------------------------------------------
-
-
 def notes(root: Path) -> list[Path]:
-    """Every note of the vault: its Markdown files outside dot folders and attachments folders."""
     rels = {p: p.relative_to(root) for p in root.rglob("*.md")}
     return sorted(p for p, rel in rels.items() if not any(part.startswith(".") for part in rel.parts) and not is_attachment(rel))
 
 
 def listed(root: Path, paths: list[Path]) -> str:
-    """The vault-relative names of ``paths``, sorted and comma-joined: what a step's summary names, so a dry run and an apply agree."""
     return ", ".join(sorted(p.relative_to(root).as_posix() for p in paths))
 
 
 def read(path: Path) -> str | None:
-    """A file's text, or ``None`` when it cannot be read as UTF-8."""
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -396,7 +340,6 @@ def _rewrite_note(path: Path, renames: KindRenames, tally: RenameTally) -> None:
 
 
 def _rename_note_fields(path: Path, front: str, renamed: dict[str, str], tally: RenameTally) -> str:
-    """Rename a note's top-level frontmatter keys; a key whose new name is already there is left, and named."""
     for old, new in renamed.items():
         line = re.compile(rf"^{re.escape(old)}(?=[ \t]*:)", re.MULTILINE)
         if not line.search(front):
@@ -407,9 +350,6 @@ def _rename_note_fields(path: Path, front: str, renamed: dict[str, str], tally: 
         front = line.sub(new, front, count=1)
         tally.fields_renamed[old] = tally.fields_renamed.get(old, 0) + 1
     return front
-
-
-# --- the vault's own records ---------------------------------------------------------------
 
 
 def _rewrite_records(layout: VaultLayout, renames: KindRenames, tally: RenameTally) -> None:
@@ -423,7 +363,6 @@ def _rewrite_records(layout: VaultLayout, renames: KindRenames, tally: RenameTal
 
 
 def _rewrite_retired(path: Path, renames: KindRenames, tally: RenameTally) -> None:
-    """Move the retired ids filed under an old kind to the new one, merging with ids the new name already holds."""
     text = read(path) if path.is_file() else None
     if text is None:
         return
@@ -445,7 +384,6 @@ def _rewrite_retired(path: Path, renames: KindRenames, tally: RenameTally) -> No
 
 
 def _rewrite_baseline(path: Path, tally: RenameTally) -> None:
-    """Point the validation baseline's paths at the moved folders."""
     if not tally.moved or not path.is_file():
         return
     raw = _YAML.load(path.read_text(encoding="utf-8"))

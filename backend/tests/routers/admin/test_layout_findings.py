@@ -1,12 +1,3 @@
-"""The validator lints the file layout ADR 0036 fixes (layout-is-linted).
-
-Two findings make a layout migration "validate, fix every finding, validate again":
-
-* ``id_written_twice`` — a frontmatter ``id`` beside a name that already carries one;
-* ``unplaced_file`` — a file declaring a kind whose name fits none of that kind's
-  patterns, which is otherwise silently not an entity.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -37,9 +28,6 @@ def _vault(tmp_path: Path, files: dict[str, str]) -> tuple[Vault, GraphRouter]:
 
 def _findings(router: GraphRouter, check: str) -> list[SchemaFindingRow]:
     return [f for f in run(router.validate_vault()).schema_findings if f.check == check]
-
-
-# --- id_written_twice ----------------------------------------------------------
 
 
 def test_a_matching_copy_of_the_id_is_reported(tmp_path: Path) -> None:
@@ -73,9 +61,6 @@ def test_an_id_written_only_in_frontmatter_is_not_reported(tmp_path: Path) -> No
     )
 
     assert _findings(router, "id_written_twice") == []
-
-
-# --- unplaced_file -------------------------------------------------------------
 
 
 def test_an_unpadded_folder_is_reported(tmp_path: Path) -> None:

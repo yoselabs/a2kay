@@ -1,6 +1,3 @@
-"""The ranking of a create's near matches (``services/search/novelty.py``, ADR 0055). The candidates a create
-returns, and the warnings, are the scenarios of ``tests/usecases/entities/log_an_observation.feature``."""
-
 from __future__ import annotations
 
 from a2kay.services.search.novelty import MAX_CANDIDATES, rank

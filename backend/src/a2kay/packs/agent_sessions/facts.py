@@ -1,13 +1,3 @@
-"""What a later analysis needs from one session, read in one pass: harness and models, tokens used, how long, which commands.
-
-The archive keeps every byte; this is the small, queryable copy beside it (``facts/<session id>/<snapshot sha256>.json``), written for
-every session a snapshot is built for, whoever started it. Cost is tokens, never dollars: a price changes, a token count does not, so a
-dated price table turns one into the other when someone asks. Reasoning text stays in the archive; the facts count its blocks and sizes.
-
-Claude Code writes a message's ``usage`` again on every line the message is split into, so usage is counted once per message id.
-Each transcript is read at the size recorded when the session was found, so the facts describe exactly the snapshot they sit beside.
-"""
-
 from __future__ import annotations
 
 import io
@@ -32,24 +22,18 @@ _DESKTOP_KEYS = ("model", "effort", "permissionMode", "title", "branch", "create
 
 
 def extract_facts(session: Session) -> dict[str, object]:
-    """The facts of ``session`` as the snapshot of it holds them (a plain JSON-able dict, key order fixed by ``put_facts``)."""
     acc = _Codex() if session.source == "codex" else _Claude()
     for file in session.files:
         acc.feed(file)
     facts = acc.facts(session)
     cwd = facts.get("cwd")
-    # another machine's folder is not on this disk
     facts["remote"] = remote_of(cwd if isinstance(cwd, str) else None) if session.machine is None else None
     if session.machine is not None:
         facts["machine"] = session.machine
     return facts
 
 
-# --- shared helpers ------------------------------------------------------------------------------------------------
-
-
 def _lines(file: SessionFile) -> Iterator[dict[str, object]]:
-    """The file's JSON lines, up to its recorded size; a line that is not JSON (a cut write) is skipped."""
     with file.path.open("rb") as raw:
         stream: IO[bytes]
         if file.path.suffix == ".zst":
@@ -84,8 +68,6 @@ def _dict(value: object) -> dict[str, object]:
 
 
 class _Acc:
-    """What both harnesses add up."""
-
     def __init__(self) -> None:
         self.entrypoint: str | None = None
         self.versions: set[str] = set()
@@ -137,13 +119,10 @@ class _Acc:
         }
 
 
-# --- Claude Code / Claude Desktop ----------------------------------------------------------------------------------
-
-
 class _Claude(_Acc):
     def __init__(self) -> None:
         super().__init__()
-        self.usage: dict[str, tuple[str, dict[str, int]]] = {}  # message id -> (model, usage): the last line of a message wins
+        self.usage: dict[str, tuple[str, dict[str, int]]] = {}
         self.compactions = 0
         self.api_errors = 0
         self.subagents = 0
@@ -244,13 +223,10 @@ def _claude_usage(usage: dict[str, object]) -> dict[str, int]:
     }
 
 
-# --- Codex ---------------------------------------------------------------------------------------------------------
-
-
 class _Codex(_Acc):
     def __init__(self) -> None:
         super().__init__()
-        self.model = "unknown"  # the model of the turn in progress: Codex states it in each ``turn_context``
+        self.model = "unknown"
         self.turns = 0
 
     def feed(self, file: SessionFile) -> None:
@@ -311,5 +287,4 @@ def _codex_usage(usage: dict[str, object]) -> dict[str, int]:
 
 
 def facts_json(facts: dict[str, object]) -> bytes:
-    """The bytes put in the store: the same facts always make the same bytes."""
     return json.dumps(facts, sort_keys=True, ensure_ascii=False).encode()

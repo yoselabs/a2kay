@@ -1,28 +1,3 @@
-"""``Entity`` — the unit a2kay reads, validates and writes, however it arrived.
-
-ADR 0036: an entity is ``type · id · parent · fields · body``, plus the ``meta`` the
-server keeps about it. How it looks on disk — a markdown file, a frontmatter mapping, a
-file name — is the file storage's business (``a2kay.services.files``), not this model's.
-
-**Two strata, and only one of them is typed.** ``type``, ``id``, ``parent`` and ``meta``
-are values a2kay constructs itself: a caller never supplies them raw. ``fields`` is the
-author's data, title included, and stays an open mapping.
-
-That asymmetry is the point. Reads must be TOTAL. One job file carrying
-``timeout_seconds: "5m"`` once made every job in its directory undiscoverable, because
-the read path raised on the one bad row and the caller was listing a folder. A model that
-validated fields would put that failure back. Fields are coerced where they are USED
-(``core/schema/coerce.py``), never at the read edge; a ``created`` that does not parse becomes
-``None`` in meta.
-
-``title`` is a property, not an attribute: the title is a field, and an attribute would
-be the same value stored twice with nothing keeping the copies equal.
-
-**Server-owned values are not fields** (:data:`SERVER_OWNED`). The store stamps
-``created``/``updated``, records attachments and their projections, and decides
-type, id and parent; a write naming one of them as a field is refused.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
@@ -32,20 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field, PlainValidator, ValidationErr
 
 from a2kay.core.uri import EntityURI
 
-#: An entity's fields as handed in, passed through pydantic untouched.
-#:
-#: Arbitrary author data — the ``dict[str, object]`` looseness is the contract. The
-#: :class:`~pydantic.PlainValidator` keeps whatever mapping arrived (a ruamel
-#: ``CommentedMap`` included) instead of rebuilding it; nothing about the value is trusted
-#: or checked, which is the point — see the module docstring on why reads stay total.
 Fields = Annotated[dict[str, object], PlainValidator(lambda v: v)]
 
-#: The keys the system owns. Never an entity's field; a store refuses a write naming one.
 SERVER_OWNED: frozenset[str] = frozenset({"type", "id", "parent", "created", "updated", "attachments", "aspects", "effective_trust"})
 
 
-#: Where an attachment's projection stands: waiting for the job, written, the converter
-#: gave up, or no converter reads this kind of file.
 ProjectionStatus = Literal["pending", "done", "failed", "none"]
 
 
@@ -84,7 +50,6 @@ class AttachmentEntry(BaseModel):
     projection: AttachmentProjection | None = None
 
     def stored(self) -> dict[str, object]:
-        """The entry as the manifest holds it: no key for a value that is absent."""
         return self.model_dump(exclude_none=True)
 
 
@@ -95,15 +60,13 @@ class Meta(BaseModel):
 
     uri: str
     version: str
-    created: datetime | None = None  # None when the stored value is absent or unreadable
+    created: datetime | None = None
     updated: datetime | None = None
     attachments: list[AttachmentEntry] = []
-    #: The aspects the entity's fields attach (``crm.contact``): kept by the server on every write.
     aspects: list[str] = []
 
 
 def parse_timestamp(value: object) -> datetime | None:
-    """A stored ``created``/``updated`` as a datetime, or ``None`` when it is not one."""
     if isinstance(value, datetime):
         return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
     if isinstance(value, date):
@@ -118,27 +81,21 @@ def parse_timestamp(value: object) -> datetime | None:
 
 
 def moved_stamp(previous: datetime | None) -> datetime:
-    """The ``updated`` a move writes: now, or a second past ``previous`` when now would spell
-    the same second. A stamp is written to the second, and a move within the second of the
-    last write would otherwise keep the version, letting a stale writer pass its check."""
     now = datetime.now(UTC).replace(microsecond=0)
     return now if previous is None or now > previous else previous.replace(microsecond=0) + timedelta(seconds=1)
 
 
 def format_timestamp(value: datetime) -> str:
-    """The one spelling a2kay writes a timestamp in."""
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def attachment_entries(value: object) -> list[AttachmentEntry]:
-    """The well-formed entries of a stored ``attachments`` list; a malformed one is skipped."""
     out: list[AttachmentEntry] = []
     items: list[object] = list(cast("list[object]", value)) if isinstance(value, list) else []
     for item in items:
         try:
             out.append(AttachmentEntry.model_validate(item))
         except (ValidationError, TypeError, ValueError):
-            # A projection block nobody can read leaves the file it describes listed.
             bare = {k: v for k, v in cast("dict[str, object]", item).items() if k != "projection"} if isinstance(item, dict) else None
             try:
                 out.append(AttachmentEntry.model_validate(bare))
@@ -160,29 +117,22 @@ class Entity(BaseModel):
 
     type: str
     id: str = ""
-    parent: EntityURI | None = None  # where it is placed; None for a top-level entity
+    parent: EntityURI | None = None
     fields: Fields = Field(default_factory=dict)
     body: str = ""
-    meta: Meta | None = None  # None only before the entity is written
+    meta: Meta | None = None
 
     @property
     def title(self) -> str | None:
-        """The entity's title, read from its fields — never a second copy of it."""
         value = self.fields.get("title")
         return None if value is None else str(value)
 
     @property
     def ref(self) -> EntityURI:
-        """This entity's ``(type, id)`` address, canonical per ADR 0032."""
         return EntityURI(type=self.type, id=self.id)
 
 
 def server_owned_frontmatter(entity: Entity) -> dict[str, object]:
-    """The server-owned keys an entity's file carries, as the wire still shows them.
-
-    ``type`` always; ``created``/``updated`` when known; ``attachments`` when there are
-    any; ``aspects`` when it attaches any.
-    """
     out: dict[str, object] = {"type": entity.type}
     meta = entity.meta
     if meta is None:

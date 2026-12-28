@@ -1,17 +1,3 @@
-"""The stage step of ``a2kay migrate`` (ADR 0083, vault format 11).
-
-``stage`` is a kind now and ``project.stages`` (a list of names) is gone. For each project holding the list, each name
-becomes a stage entity under it, in the list's order (its handle is the order), the pages that said ``stage: <name>`` link the
-entity, and the list is dropped from the project. A page belongs to the project it sits under, or names it in
-``projects``. Only the lines a step names are edited.
-
-What the step cannot decide it asks (ADR 0084, ``questions.py``) and leaves as it is until answered: a list kept in
-alphabetical order may have lost its order (``stage-order``), a stage name of a page that no stage of its project has
-(``stage-name``: create it, map it to a stage, or drop the link) and a stage that carries no dates (``stage-dates``). The step
-reads the stage entities on disk, so a rerun with answers finishes what the first run left; it asks only while the vault is
-before format 11, so a finished migration never asks again.
-"""
-
 from __future__ import annotations
 
 import re
@@ -78,7 +64,6 @@ def _unquote(value: str) -> str:
 
 
 def migrate_stages(layout: VaultLayout, say: Callable[[str], None], inquiry: Inquiry) -> None:
-    """Make stage entities from each project's ``stages`` list, link the pages that name one, and ask what it cannot decide."""
     if not inquiry.active:
         return
     root = layout.vault_root
@@ -110,7 +95,6 @@ def migrate_stages(layout: VaultLayout, say: Callable[[str], None], inquiry: Inq
 
 
 def _order(slug: str, names: list[str], inquiry: Inquiry) -> list[str] | None:
-    """The order to make the stages in: the list's own unless it is alphabetical (a list that was sorted lost its order), then asked."""
     if len(names) < 2 or names != sorted(names, key=str.casefold):
         return names
     question = Question(
@@ -134,7 +118,6 @@ def _make_stage(root: Path, slug: str, stage_id: int, name: str, handle: int) ->
 
 
 def _stages_on_disk(root: Path) -> dict[str, dict[str, tuple[int, str, Path]]]:
-    """Each project's stages by title: ``{slug: {title: (id, title, file)}}``."""
     found: dict[str, dict[str, tuple[int, str, Path]]] = {}
     for file in sorted(root.glob("Projects/*/stages/*.md")):
         front = _front(read(file))
@@ -163,7 +146,6 @@ def _link(stage_id: int, title: str) -> str:
 
 
 def _set_stage_line(path: Path, text: str, front: re.Match[str], line: re.Match[str], value: str | None) -> None:
-    """Write the page with its ``stage:`` line holding ``value``, or without the line when ``value`` is ``None``."""
     if value is None:
         after = front.group(2)[line.end() :]
         head = front.group(2)[: line.start()] + after.removeprefix("\n") if after else front.group(2)[: line.start()].removesuffix("\n")
@@ -213,7 +195,6 @@ def _resolve_name(
     stages: dict[str, dict[str, tuple[int, str, Path]]],
     inquiry: Inquiry,
 ) -> str | None:
-    """Ask what to do with a stage name no stage has, apply the answer to ``paths``, and return the sentence saying so."""
     slug, value = key
     titles = list(stages[slug])
     shown = ", ".join(str(p.relative_to(root)) for p in paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
@@ -266,7 +247,7 @@ def _ask_dates(root: Path, stages: dict[str, dict[str, tuple[int, str, Path]]], 
             answer = inquiry.ask(question, _valid_range)
             if answer in (None, "unknown"):
                 continue
-            starts, ends = _RANGE.match(str(answer)).groups()  # type: ignore[union-attr]  # _valid_range matched it
+            starts, ends = _RANGE.match(str(answer)).groups()  # type: ignore[union-attr]
             lines = (f"starts_on: {starts}\n" if starts else "") + (f"ends_on: {ends}\n" if ends else "")
             atomic_write_text(file, front.group(1) + front.group(2) + "\n" + lines.rstrip("\n") + text[front.end(2) :])
             dated.append(file)

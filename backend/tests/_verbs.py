@@ -1,5 +1,3 @@
-"""The verbs of a composition as plain records, read from the one `verbs.App` the servers are built from."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -31,7 +29,6 @@ class Verb:
 
 
 def verbs_of(source: Components | Router | type[Router], router: Router | None = None) -> list[Verb]:
-    """Every verb of ``source`` (a composition, or one router alone), or of ``router`` in it, with its network surfaces."""
     if isinstance(source, Router) or (isinstance(source, type) and issubclass(source, Router)):
         app = verbs.App("t", version="0")
         app.include(source, group=source.slug)
@@ -63,5 +60,4 @@ def verbs_of(source: Components | Router | type[Router], router: Router | None =
 
 
 def cli_verbs(router: type[Router]) -> list[tuple[str, Callable[..., object]]]:
-    """``(leaf, fn)`` of every verb of ``router``: what the CLI lists under its slug."""
     return [(v.name.removeprefix(f"{router.slug}_"), v.fn) for v in verbs_of(router)]

@@ -1,15 +1,3 @@
-"""macOS menu-bar shell over the owner-daemon supervisor (serve-owner-bridge §3).
-
-A thin `rumps.App`: it owns an :class:`~a2kay.owner.daemon.OwnerDaemon`, maps the
-daemon's state to the menu-bar icon via :func:`~a2kay.menubar.state_view.menu_model`,
-and routes menu clicks to supervisor calls. No lifecycle or recipe logic lives here —
-that is the supervisor's job (and its tests). rumps/PyObjC is a **desktop-only extra**
-(`pip install 'a2kay[desktop]'`); nothing in the serve spine imports this module, so
-`a2kay serve` runs with no GUI toolkit present.
-
-Run it with ``python -m a2kay.menubar.app`` (or the packaged `.app`, Task 4).
-"""
-
 from __future__ import annotations
 
 import os
@@ -29,7 +17,6 @@ from a2kay.owner.daemon import OwnerDaemon
 
 
 def _pbcopy(text: str) -> None:
-    """Put ``text`` on the macOS clipboard (the menu's Copy actions)."""
     subprocess.run(["pbcopy"], input=text.encode(), check=False)
 
 
@@ -42,7 +29,6 @@ def _launchctl(cmd: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _show(item: rumps.MenuItem, line: str | None) -> None:
-    """A line that exists only sometimes: hidden when there is nothing to say."""
     item.title = line or ""
     if line is None:
         item.hide()
@@ -51,13 +37,11 @@ def _show(item: rumps.MenuItem, line: str | None) -> None:
 
 
 def _inbox_dir() -> Path | None:
-    """The inbox folder this process runs with, so toggling start-at-login keeps it."""
     folder = os.environ.get("A2KAY_INBOX_DIR")
     return Path(folder) if folder else None
 
 
 def _storage_mode(vault: Path | None) -> str:
-    """How the vault keeps its history, for the menu line; a vault whose config cannot be read shows the default."""
     if vault is None:
         return "git"
     try:
@@ -67,8 +51,6 @@ def _storage_mode(vault: Path | None) -> str:
 
 
 class MenuBarApp(rumps.App):
-    """The status-bar face: daemon state → icon, menu clicks → supervisor calls."""
-
     def __init__(self, daemon: OwnerDaemon | None = None) -> None:
         super().__init__("a2kay", quit_button=None)
         self._daemon = daemon or OwnerDaemon()
@@ -100,25 +82,16 @@ class MenuBarApp(rumps.App):
             None,
             rumps.MenuItem("Quit a2kay", callback=self._on_quit),
         ]
-        # Starting blocks until the child is up (minutes on a cold index): off the main
-        # thread, or the menu has no icon and no Quit until it returns.
         self._worker = Worker()
         self._worker.submit(self._daemon.start)
         self._refresh()
 
     @rumps.timer(3)
     def _tick(self, _sender: object) -> None:
-        """Supervise the daemon every few seconds and repaint the menu from its state.
-
-        ``supervise()`` (not a bare poll) so a crashed child is auto-respawned
-        backoff-capped; owner-conflict/skew stay terminal and wait for a human. It runs
-        on the worker; while a start or restart is still running, this tick only paints.
-        """
         self._worker.submit(self._daemon.supervise)
         self._refresh()
 
     def _refresh(self) -> None:
-        """Copy the current :func:`menu_model` onto the widgets — the only UI logic."""
         model = menu_model(
             self._daemon.state,
             instance=self._daemon.instance,
@@ -149,8 +122,6 @@ class MenuBarApp(rumps.App):
     def _login_item_status(self) -> owner_login_item.LoginItemStatus:
         return owner_login_item.status(instance=self._daemon.instance, agents_dir=_launchagents_dir(), run_launchctl=_launchctl)
 
-    # -- menu actions: pure delegation to the supervisor --------------------
-
     def _on_restart(self, _sender: object) -> None:
         self._worker.submit(self._daemon.restart)
         self._refresh()
@@ -159,7 +130,6 @@ class MenuBarApp(rumps.App):
         self._worker.submit(self._daemon.sync_now)
 
     def _on_toggle_login_item(self, _sender: object) -> None:
-        """Install/remove the LaunchAgent so the owner (re)starts at login + on death."""
         if self._login_item_status().installed:
             owner_login_item.uninstall(instance=self._daemon.instance, agents_dir=_launchagents_dir(), run_launchctl=_launchctl)
         else:
@@ -172,8 +142,6 @@ class MenuBarApp(rumps.App):
                     inbox_dir=_inbox_dir(),
                 )
             except owner_login_item.LoginItemError as exc:
-                # launchd refused. Say so — the menu item would otherwise flip back to
-                # "Start at login" with no explanation.
                 rumps.alert("Start at login failed", str(exc))
         self._refresh()
 
@@ -198,26 +166,15 @@ class MenuBarApp(rumps.App):
             subprocess.run(["open", str(log)], check=False)
 
     def _on_quit(self, _sender: object) -> None:
-        # Stopping the child ends a start still polling it; then no worker thread is
-        # mid-call when the interpreter shuts down.
         self._daemon.stop()
         self._worker.close(timeout=15.0)
         rumps.quit_application()
 
 
 def main() -> None:
-    """Launch the menu-bar app (desktop entry point).
-
-    A macOS `.app` launches with cwd `/`, so the vault it should serve is read from
-    ``A2KAY_VAULT`` (the packaged launcher bakes it). Falls back to cwd when unset,
-    for running from a vault directory during development.
-    """
     import os  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
-    # A generous startup budget: a large vault's cold index (build_components runs
-    # before uvicorn binds) can take well over the 30s default — a live, indexing
-    # child must not be killed as if it were stuck.
     vault = os.environ.get("A2KAY_VAULT")
     daemon = OwnerDaemon(vault_root=Path(vault), startup_timeout=300.0) if vault else OwnerDaemon(startup_timeout=300.0)
     hide_dock_icon()

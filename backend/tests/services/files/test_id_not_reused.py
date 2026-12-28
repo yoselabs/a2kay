@@ -1,10 +1,3 @@
-"""A deleted entity's number is never minted again (ids-never-reused).
-
-``mint_id`` was the graph's highest id + 1, so deleting the newest inbox item freed its number:
-``inbox/386`` was created, deleted and created again, and git history showed two unrelated
-entities under one ref.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -47,9 +40,6 @@ def test_the_retired_number_survives_a_restart(c: Components, tmp_path: Path) ->
     assert _inbox(reopened, "Two") != newest
 
 
-# --- a slug id is not reused either (a2kay-p0h0.86) ------------------------------------------
-
-
 def _observation(c: Components, title: str, *, no_project: bool = False, id_: str | None = None) -> str:
     if not no_project:
         run(c.entity_router.create(type_="project", id_="1", title="P", body="Notes.\n"))
@@ -75,11 +65,7 @@ def test_an_explicit_id_that_was_deleted_is_refused(c: Components) -> None:
     assert "deleted entity" in str(err.value)
 
 
-# --- a number whose file exists is not minted (a2kay-ptj9.4) ----------------------------------
-
-
 def test_a_number_held_by_a_file_of_another_kind_is_skipped(tmp_path: Path) -> None:
-    """``Tasks/0001-x.md`` typed ``list_item`` is ``list_item/1``, so the graph holds no task 1; the file still holds the number."""
     vault = tmp_path / "vault"
     c = init_and_build("kay-demo", vault_root=vault, config_root=tmp_path / "config", plugin="kernel")
     (vault / "Tasks").mkdir(exist_ok=True)

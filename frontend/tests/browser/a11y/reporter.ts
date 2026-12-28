@@ -2,9 +2,6 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "no
 import type { FullConfig, FullResult, Reporter, Suite } from "@playwright/test/reporter";
 import { type Finding, OUT, STATES, type StateResult } from "./states";
 
-// Reads what the spec left in test-results/a11y, writes report.md and report.json beside it, and fails the run on a critical or serious
-// finding (the exit code is the agent's signal; nothing else reads it). axe `impact` maps to the browser-pass scale: critical P1,
-// serious P2, moderate and minor P3; `incomplete` (axe cannot decide) is `check`, for the manual list, never counted as a pass.
 const SEVERITY: Record<string, string> = { critical: "P1", serious: "P2", moderate: "P3", minor: "P3" };
 const LEVELS = ["P1", "P2", "P3", "check"] as const;
 
@@ -68,7 +65,6 @@ function markdown(results: StateResult[]): string {
 }
 
 export default class A11yReporter implements Reporter {
-  // Another lane (`just ui-browser`) runs through the same config: it neither erases nor writes the a11y report.
   private active = false;
 
   onBegin(_config: FullConfig, suite: Suite): void {
@@ -77,7 +73,7 @@ export default class A11yReporter implements Reporter {
   }
 
   async onEnd(result: FullResult): Promise<{ status: FullResult["status"] } | undefined> {
-    if (!this.active || !existsSync(OUT)) return undefined;
+    if (!(this.active && existsSync(OUT))) return undefined;
     const raw = readdirSync(OUT).filter((name) => name.endsWith(".raw.json"));
     const results: StateResult[] = raw.map((name) => JSON.parse(readFileSync(`${OUT}/${name}`, "utf8")));
     const order = STATES.map((s) => s.name);

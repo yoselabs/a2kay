@@ -1,5 +1,3 @@
-"""Runner: trust-gated subprocess execution, end-to-end (job-runtime)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -40,11 +38,11 @@ def test_untrusted_vault_is_refused_without_exec(tmp_path: Path) -> None:
     )
     with pytest.raises(TrustRequiredError):
         run_job(layout, "mkproj")
-    assert not sentinel.exists()  # never executed
+    assert not sentinel.exists()
 
 
 def test_trusted_job_creates_validated_entity(tmp_path: Path) -> None:
-    layout = _layout(tmp_path, plugin="numbered")  # id-based project path → numbered plugin
+    layout = _layout(tmp_path, plugin="numbered")
     write_job(
         layout,
         "mkproj",
@@ -57,10 +55,7 @@ def test_trusted_job_creates_validated_entity(tmp_path: Path) -> None:
     result = run_job(layout, "mkproj")
     assert result.status == "success", result.error
     assert as_map(result.result)["ref"] == "project/42"
-    # The entity file was actually written through the validated path.
     assert (layout.vault_root / "Projects" / "042-from-job" / "README.md").exists()
-    # The run was recorded durably: a fresh store handle (a later serve process)
-    # over the same file still sees the outcome.
     store = RunHistoryStore.open(layout.runs_db)
     row = store.last("mkproj")
     assert row is not None
@@ -95,7 +90,6 @@ def test_raising_job_reports_failure(tmp_path: Path) -> None:
 
 
 def test_a_run_never_inherits_a_model_call_bound_from_the_servers_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Only `admin run_job --max-model-calls` sets the bound, for that child; a server started with it set must not pass it to every run."""
     monkeypatch.setenv(MAX_MODEL_CALLS_ENV, "500")
     layout = _layout(tmp_path)
     assert MAX_MODEL_CALLS_ENV not in _child_env(layout, None)

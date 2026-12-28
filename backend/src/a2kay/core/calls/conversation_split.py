@@ -1,12 +1,3 @@
-"""Cutting one recording's transcript into the transcripts of several calls (a2kay-ba8o.65).
-
-Pure rules, no store. A recorder transcript is ``[MM:SS] speaker: text`` turns (``[H:MM:SS]`` past the first hour), the
-time counted from the start of the recording, after an optional ``---`` front matter block. A cut point is such a time.
-A line belongs to the part that holds its time; a line with no time (a continuation) stays with the line before it, and
-the front matter and anything before the first timed line stay with the first part. A later part's lines are
-re-timed to its own start, so each part reads as a recording of its own.
-"""
-
 from __future__ import annotations
 
 import re
@@ -21,9 +12,7 @@ from a2kay.core.typed_errors import InvalidArgumentError
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-#: The asker of the question a split answers (``write-call-minutes`` files it, the split closes it).
 SPLIT_ASKER = "write-call-minutes:split"
-#: The owner's durable answers kept on the conversation: the recording is one call, or it was split.
 ONE_CALL = "one_call"
 SPLIT = "split"
 
@@ -33,7 +22,6 @@ _OFFSET = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})")
 
 
 def parse_offset(text: object, *, argument: str = "at") -> int:
-    """``HH:MM:SS``, ``H:MM:SS`` or ``MM:SS`` as seconds from the start of the recording."""
     match = _OFFSET.fullmatch(text.strip()) if isinstance(text, str) else None
     if match is None:
         msg = f"invalid_argument: {argument} {text!r} is not a time in the recording (HH:MM:SS or MM:SS)"
@@ -42,7 +30,6 @@ def parse_offset(text: object, *, argument: str = "at") -> int:
 
 
 def format_offset(seconds: int) -> str:
-    """Seconds as a transcript spells them: ``MM:SS``, ``H:MM:SS`` from the first hour."""
     hours, rest = divmod(seconds, 3600)
     minutes, secs = divmod(rest, 60)
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
@@ -59,7 +46,6 @@ def _time_of(line: str) -> int | None:
 
 
 def _header(lines: list[str]) -> int:
-    """How many lines the ``---`` front matter takes (0 when there is none)."""
     if not lines or lines[0].strip() != "---":
         return 0
     for i in range(1, len(lines)):
@@ -69,15 +55,11 @@ def _header(lines: list[str]) -> int:
 
 
 def last_time(text: str) -> int | None:
-    """The time of the last timed line, ``None`` when no line has one."""
     times = [t for line in text.splitlines() if (t := _time_of(line)) is not None]
     return max(times) if times else None
 
 
 def cut(text: str, offsets: list[int]) -> list[str]:
-    """``text`` as ``len(offsets) + 1`` transcripts, cut at ``offsets`` (seconds, strictly increasing, above zero).
-
-    A part with no timed line is refused, so a cut beyond the last turn, or between two turns of one second, fails."""
     if any(b <= a for a, b in zip([0, *offsets], offsets, strict=False)):
         msg = f"invalid_argument: the cut points must be above zero and strictly increasing, got {[format_offset(o) for o in offsets]}"
         raise InvalidArgumentError(msg, details={"argument": "parts"})
@@ -105,16 +87,12 @@ def cut(text: str, offsets: list[int]) -> list[str]:
 
 
 def speakers_in(text: str) -> set[str]:
-    """The labels that speak in ``text`` (``me`` of ``[00:04] me: …``)."""
     return {m.group(1).strip() for line in text.splitlines() if (m := _SPEAKER.match(line))}
 
-
-# --- the plan of a split ----------------------------------------------------------------------------------------------
 
 _INHERITED = ("medium", "channel", "tz", "time_approximate", "trust")
 _LINKS = ("projects", "people", "companies", "thread")
 _ID = "%Y-%m-%d_%H-%M-%SZ"
-#: The link fields call attribution writes (`attribute-calls`): a project, a company, a person mentioned.
 _ATTRIBUTED = ("projects", "companies", "mentions")
 _WIKILINK = re.compile(r"\[\[([^\]|]+)")
 
@@ -127,7 +105,6 @@ class Later:
     title: str
     started_at: str
     fields: dict[str, object]
-    #: Its transcript attachments by name: the cut of each of the original's.
     texts: dict[str, str]
 
 
@@ -137,7 +114,6 @@ class Plan:
 
     title: str | None
     first_fields: dict[str, object]
-    #: The original's transcript attachments by name, now cut to the first part.
     first_texts: dict[str, str]
     later: list[Later]
 
@@ -147,7 +123,6 @@ def _clean(part: Mapping[str, object]) -> dict[str, object]:
 
 
 def _specs(parts: Sequence[Mapping[str, object]]) -> tuple[list[dict[str, object]], list[int]]:
-    """The parts without their empty members, and the cut points of the ones after the first."""
     specs = [_clean(p) for p in parts]
     if len(specs) < 2:
         msg = "invalid_argument: a split names at least two parts: the first, and one that starts at a cut point"
@@ -166,7 +141,6 @@ def _specs(parts: Sequence[Mapping[str, object]]) -> tuple[list[dict[str, object
 
 
 def _first_records(records: list[dict[str, object]], hashes: Mapping[str, str], cut_at: int) -> list[dict[str, object]]:
-    """The original's records after the cut: the audio's range, and the hash each cut transcript was filed with."""
     out: list[dict[str, object]] = []
     for record in records:
         if record.get("kind") == "audio":
@@ -179,8 +153,6 @@ def _first_records(records: list[dict[str, object]], hashes: Mapping[str, str], 
 
 
 def _later_records(records: list[dict[str, object]], renamed: Mapping[str, str], span: tuple[int, int | None]) -> list[dict[str, object]]:
-    """A later part's records: the first part's audio at this part's range (``stored: false``: the file stays whole
-    there), and its own transcripts."""
     begin, end = span
     out: list[dict[str, object]] = [
         {"file": r["file"], "kind": "audio", "stored": False, "from_sec": begin, **({} if end is None else {"to_sec": end})}
@@ -194,8 +166,6 @@ def _later_records(records: list[dict[str, object]], renamed: Mapping[str, str],
 
 
 def _target(value: object) -> str:
-    """The ref of a link as a stored field or an attribution row gives it: a parsed link, a ref, a ``{ref, title}``
-    or a ``[[ref|title]]``."""
     if isinstance(value, Link):
         return value.anchor
     raw = value.get("ref") if isinstance(value, dict) else value
@@ -205,13 +175,10 @@ def _target(value: object) -> str:
 
 
 def _rows(value: object) -> list[dict[str, object]]:
-    """The mapping members of a stored list field; an absent or non-list field holds none."""
     return [dict(r) for r in cast("list[object]", value) if isinstance(r, dict)] if isinstance(value, list) else []
 
 
 def _unattributed(fields: Mapping[str, object]) -> dict[str, object]:
-    """What the first part drops of the merged recording's attribution: the machine's guesses (``auto`` links and
-    ``proposed`` rows), which described both calls. The owner's own decisions (``confirmed``, ``rejected``) stay."""
     rows = _rows(fields.get("attributions"))
     machine = {_target(r.get("target")) for r in rows if r.get("status") == "auto"}
     kept = [r for r in rows if r.get("status") in {"confirmed", "rejected"}]
@@ -233,8 +200,6 @@ def plan(
     hashes: Mapping[str, str],
     parts: Sequence[Mapping[str, object]],
 ) -> Plan:
-    """The split of the conversation ``entity_id`` (its ``fields``, its transcript ``texts`` by attachment name and the
-    sha256 of each as filed) into ``parts``: the first keeps the original, each next one starts at its ``at``."""
     specs, offsets = _specs(parts)
     started = parse_timestamp(fields.get("started_at"))
     if started is None:
@@ -254,7 +219,6 @@ def plan(
     speakers = _rows(fields.get("speakers"))
 
     def shared(index: int) -> dict[str, object]:
-        """What every part carries: its speakers, its length, pending minutes and attribution, the record that it was split."""
         used = set().union(*(speakers_in(pieces[index]) for pieces in cuts.values()))
         out: dict[str, object] = {"speakers": [s for s in speakers if s.get("label") in used] or speakers}
         out |= {
@@ -284,7 +248,6 @@ def plan(
 
 
 def starts_of(fields: Mapping[str, object], parts: Sequence[Mapping[str, object]]) -> list[tuple[str, str]]:
-    """``(id, started_at)`` of each part after the first, as a split at these cuts would make them."""
     _, offsets = _specs(parts)
     started = parse_timestamp(fields.get("started_at"))
     if started is None:

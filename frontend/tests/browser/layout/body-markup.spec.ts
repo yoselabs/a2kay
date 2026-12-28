@@ -1,9 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { body, open, PROJECT, style } from "./probe";
 
-// Defect 4: the Markdown body keeps its markup (headings, list markers, a code block that scrolls inside the sheet) and the block
-// that scrolls can be reached from the keyboard (a11y report P2, axe `scrollable-region-focusable`).
-
 test("defect 4: a body heading differs from body text in weight or size", async ({ page }) => {
   await open(page, PROJECT);
   const sheet = body(page);
@@ -25,7 +22,7 @@ test("defect 4: a body list shows its markers", async ({ page }) => {
   await expect(list).toBeVisible();
   expect(await style(list, "list-style-type")).not.toBe("none");
   expect(await style(list.getByRole("listitem").first(), "display")).toBe("list-item");
-  expect(parseFloat(await style(list, "padding-left"))).toBeGreaterThan(0);
+  expect(Number.parseFloat(await style(list, "padding-left"))).toBeGreaterThan(0);
 });
 
 test("defect 4: a code block scrolls inside the sheet", async ({ page }) => {

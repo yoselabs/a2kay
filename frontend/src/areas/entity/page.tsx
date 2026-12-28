@@ -17,7 +17,6 @@ import { EntityFooter, EntityHeader, Lede } from "./components/entity-header";
 import { LinkedFrom, LinksOut } from "./components/entity-links";
 import { outGroups } from "./lib/entity-links";
 
-/** `kind / ancestors, root first / this one`: the kind is a link to its list, each ancestor to its page. */
 function Crumbs({ kind, ancestors, current }: { kind: string; ancestors: RefTitle[]; current: string }) {
   return (
     <Trail
@@ -46,7 +45,6 @@ function Crumbs({ kind, ancestors, current }: { kind: string; ancestors: RefTitl
   );
 }
 
-/** A tile that stands where the header would: the entity as far as the address says it (kind, ref), and a line of why not more. */
 function Stand({ kind, id, title = id, children }: { kind: string; id: string; title?: string; children: ReactNode }) {
   return (
     <>
@@ -90,7 +88,6 @@ function Loaded({ entity, kinds, now }: { entity: EntityRead; kinds: UiKind[]; n
   );
 }
 
-/** `/ui/e/<kind>/<id>`: one entity as a reader wants it (design section 2). The entity read feeds the header, panel, body and out links; the "Linked from" groups and "Contains" read for themselves. */
 export function EntityPage() {
   const { kind = "", id = "" } = useParams({ strict: false });
   const entity = useEntityRead({ ref: `${kind}/${id}`, full: true });
@@ -130,7 +127,7 @@ export function EntityPage() {
       />
     );
   }
-  if (!entity.data || !ontology.data) {
+  if (!(entity.data && ontology.data)) {
     return (
       <Stand kind={kind} id={id}>
         <LoadingLines lines={4} />

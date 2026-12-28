@@ -1,11 +1,3 @@
-"""Asks — a question from the system to the owner (asks).
-
-One mechanism for every decision only the owner can make. An ask is a vault file, so it
-syncs to every device; answering it is an ordinary update; the asker applies the answer
-and deletes the ask. `intro` shows the open ones, and a tool result says when a new one
-appeared — once, and the open count once a session.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -39,16 +31,12 @@ def _entity(v: Vault) -> EntityRouter:
 
 
 def _ask(entity: EntityRouter, title: str, **fields: object) -> str:
-    """The new ask's ref."""
     return run(entity.create(type_=ASK_KIND, title=title, fields={"asked_by": "test", **fields})).ref
 
 
 def _answer(entity: EntityRouter, ref: str, answer: str) -> None:
     version = run(entity.read(ref=ref)).meta.version
     run(entity.update(ref=ref, version=version, fields={"answer": answer}))
-
-
-# --- the kind ------------------------------------------------------------------
 
 
 def test_an_answer_is_an_ordinary_update_limited_to_the_options(tmp_path: Path) -> None:
@@ -79,7 +67,6 @@ def test_an_ask_is_stored_under_asks(tmp_path: Path) -> None:
     ref = _ask(entity, "What is scan.pdf?")
     id_ = ref.rpartition("/")[2]
 
-    # Where it is stored is the operator's question (`admin locate`), never the wire's.
     assert entity._store.locate(entity_ref(ASK_KIND, id_)) == f"Asks/{int(id_):03}-what-is-scan-pdf.md"
 
 
@@ -97,9 +84,6 @@ def test_asks_are_not_knowledge(tmp_path: Path) -> None:
     store.close()
 
 
-# --- intro ---------------------------------------------------------------------
-
-
 def _meta(v: Vault) -> MetaRouter:
     return MetaRouter(layout=v.layout, ontology=v.ontology, graph=v.graph, write_scope=WriteScope())
 
@@ -107,7 +91,6 @@ def _meta(v: Vault) -> MetaRouter:
 def test_intro_counts_open_asks_at_l0_and_lists_them_at_l1(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
-    # A link names an entity that exists (write-values-fit-their-field).
     run(entity.create(type_="project", id_="7", title="Acme Rollout", body="Notes.\n"))
     for q in ("First?", "Second?", "Third?"):
         _ask(entity, q, about=["[[project/7]]"])
@@ -130,17 +113,15 @@ def test_intro_says_nothing_when_nothing_is_asked(tmp_path: Path) -> None:
 
     assert run(_meta(v).intro()).asks is None
     empty = run(_meta(v).intro(view="asks")).asks
-    assert empty is not None and empty.total == 0
-
-
-# --- notices -------------------------------------------------------------------
+    assert empty is not None
+    assert empty.total == 0
 
 
 def test_a_new_ask_is_announced_once(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
     notices = AskNotices(graph=v.graph)
-    assert notices.line("s1") is None  # nothing open: no reminder
+    assert notices.line("s1") is None
 
     _ask(entity, "What is scan.pdf?")
 

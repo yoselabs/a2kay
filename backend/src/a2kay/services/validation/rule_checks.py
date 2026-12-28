@@ -1,5 +1,3 @@
-"""The rules a kind declares across fields and body: conditions, exactly_one, any_of, at_most_one, and the body policy."""
-
 from __future__ import annotations
 
 import re
@@ -15,7 +13,6 @@ if TYPE_CHECKING:
 
 
 def _has_content(value: object) -> bool:
-    """Present with content: what a required field needs (required-means-content)."""
     if value is None:
         return False
     if isinstance(value, str):
@@ -32,10 +29,8 @@ def _has_section(body: str, heading: str) -> bool:
 
 
 def check_conditions(schema: EntityType, frontmatter: Mapping[str, object], body: str | None) -> list[Finding]:
-    """What a kind requires while a field has a value (ontology-v2 D9)."""
     out: list[Finding] = []
     held = {f.name: f.default for f in schema.fields if f.default is not None} | dict(frontmatter)
-    # An absent field a holding rule already requires is a block: the advice counts only what the block lets through.
     blocked = {name for rule in schema.conditions if rule.holds(held) for name in rule.require}
     for rule in schema.conditions:
         if not rule.holds(held):
@@ -68,7 +63,6 @@ def check_conditions(schema: EntityType, frontmatter: Mapping[str, object], body
 
 
 def check_exactly_one(schema: EntityType, frontmatter: Mapping[str, object]) -> list[Finding]:
-    """An ``exactly_one`` rule: one of its fields has content, not none and not both (ADR 0062)."""
     out: list[Finding] = []
     for rule in schema.exactly_one:
         held = [name for name in rule.fields if _has_content(frontmatter.get(name))]
@@ -85,7 +79,6 @@ def check_exactly_one(schema: EntityType, frontmatter: Mapping[str, object]) -> 
 
 
 def check_any_of(schema: EntityType, frontmatter: Mapping[str, object]) -> list[Finding]:
-    """An ``any_of`` rule: at least one of its fields has content (ADR 0065)."""
     out: list[Finding] = []
     for rule in schema.any_of_rules:
         if any(_has_content(frontmatter.get(name)) for name in rule.fields):
@@ -96,7 +89,6 @@ def check_any_of(schema: EntityType, frontmatter: Mapping[str, object]) -> list[
 
 
 def check_at_most_one(schema: EntityType, frontmatter: Mapping[str, object]) -> list[Finding]:
-    """An ``at_most_one`` rule: not more than one of its fields has content (ADR 0065)."""
     out: list[Finding] = []
     for rule in schema.at_most_one_rules:
         held = [name for name in rule.fields if _has_content(frontmatter.get(name))]
@@ -107,18 +99,10 @@ def check_at_most_one(schema: EntityType, frontmatter: Mapping[str, object]) -> 
 
 
 def basis_findings(schema: EntityType, frontmatter: Mapping[str, object]) -> list[Finding]:
-    """What the ``exactly_one``, ``any_of`` and ``at_most_one`` rules of ``schema`` find in ``frontmatter``:
-    the provenance rules, checked alone so a delete can ask what its cascade would break before it writes."""
     return [*check_exactly_one(schema, frontmatter), *check_any_of(schema, frontmatter), *check_at_most_one(schema, frontmatter)]
 
 
 def check_body_policy(schema: EntityType, frontmatter: Mapping[str, object], body: str) -> Iterable[Finding]:
-    """Whether the body agrees with what the kind says its body is for.
-
-    Only the two policies that assert something are checked; ``optional`` asserts
-    nothing by definition. An ``expected`` body may stay empty while a condition
-    declaring ``body: optional`` holds.
-    """
     policy = schema.body_policy
     written = bool(body.strip())
     if policy == "none" and written:
@@ -128,7 +112,6 @@ def check_body_policy(schema: EntityType, frontmatter: Mapping[str, object], bod
 
 
 def body_expected(schema: EntityType) -> str:
-    """The refusal of an empty body: what the body is for, and the states in which it may stay empty."""
     sections = body_sections(schema.guidance)
     shown = f" ({sections})" if sections else ""
     reason = f"body: {schema.name} content belongs in the body{shown}, which is empty (body: expected); write one"
@@ -139,6 +122,5 @@ def body_expected(schema: EntityType) -> str:
 
 
 def body_sections(guidance: str) -> str | None:
-    """The sections a kind's guidance names for its body (``Body sections: A, B, C.``), else ``None``."""
     match = re.search(r"Body sections:\s*(.+?)\.(?:\s|$)", " ".join(guidance.split()))
     return match.group(1).strip() if match else None

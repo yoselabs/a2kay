@@ -1,5 +1,3 @@
-"""ValidationService: one validator over the ontology it is given, the verbs' single source of validation truth."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -70,14 +68,6 @@ from a2kay.services.validation.severity import blocks_at_write, is_condition_one
 
 
 class ValidationService:
-    """Single-instance validator over the ontology it is given.
-
-    ``schemas`` is either the ontology store — read on every call, so a kind registered,
-    changed, reloaded or deleted after construction is validated as it is now — or a
-    fixed mapping, for a caller that validates against a set it built itself. There is
-    no second copy to keep in step: a copy is what a `register` call forgot to update.
-    """
-
     def __init__(
         self,
         schemas: SchemaSource | Mapping[str, EntityType] | None = None,
@@ -86,14 +76,8 @@ class ValidationService:
     ) -> None:
         self._source: SchemaSource | Mapping[str, EntityType] = schemas if schemas is not None else {}
         self._ref_resolver: RefResolver | None = ref_resolver
-        # Per-type compiled field validators, each held with the schema it was compiled
-        # from: a kind that changed since compiles again.
         self._validator_cache: dict[str, tuple[EntityType, Validator]] = {}
-        # Ratchet baseline path (D-2): read-only during gating; the seed verb (D-3)
-        # is the only writer. ``None`` disables grandfathering (everything is new).
         self._baseline_path = baseline_path
-
-    # --- the ontology --------------------------------------------------------
 
     @property
     def _schemas(self) -> Mapping[str, EntityType]:
@@ -101,17 +85,14 @@ class ValidationService:
         return source if isinstance(source, Mapping) else source.schemas
 
     def aspects(self) -> Mapping[str, Aspect]:
-        """The aspects the installed plugins declare; none for a fixed mapping of kinds."""
         source = self._source
         return {} if isinstance(source, Mapping) else source.aspects
 
     def installed_plugins(self) -> frozenset[str] | None:
-        """The plugins the vault has, or ``None`` when the schemas are a fixed mapping that does not say."""
         source = self._source
         return None if isinstance(source, Mapping) else source.installed_plugins()
 
     def _field_validator(self, schema: EntityType) -> Validator:
-        """Cached JSON Schema validator compiled from ``schema.fields`` (with format checker)."""
         cached = self._validator_cache.get(schema.name)
         if cached is not None and (cached[0] is schema or cached[0].fields == schema.fields):
             return cached[1]
@@ -123,54 +104,26 @@ class ValidationService:
         return self._schemas.get(type_)
 
     def schemas(self) -> dict[str, EntityType]:
-        """The current kinds, keyed by type name.
-
-        Used by whole-vault checks that need pure path→type inference across the
-        full ontology (e.g. the ``type_mismatch`` sweep), not a single lookup.
-        """
         return dict(self._schemas)
 
     def set_ref_resolver(self, resolver: RefResolver) -> None:
-        """Group 4 wires the graph-backed resolver via this hook."""
         self._ref_resolver = resolver
 
     def severity_for(self, check: CheckName, type_: str) -> Severity:
-        """Resolved severity for ``check`` on ``type_`` (per-type override else default).
-
-        Public wrapper over the internal policy so vault-level findings (e.g. the
-        id-mismatch surfaced by ``validate_vault``, which is computed from graph
-        nodes, not ``validate_entity``) still honor a type's ``validation_overrides``.
-        """
         return severity_for(check, self._schemas.get(type_))
 
     def schema_consistency_findings(self) -> list[SchemaFinding]:
-        """Whole-ontology composition/pattern findings over the registered schemas
-        (ADR 0027 D-5/D-6). Reported as warnings by ``graph.validate_vault``."""
         return schema_findings(dict(self._schemas))
 
-    # --- ratchet baseline + sync-gate (two-gate-validation) ----------------
-
     def _baseline(self) -> Baseline:
-        """The current on-disk baseline, loaded read-only (empty when unwired)."""
         if self._baseline_path is None:
             return {}
         return load_baseline(self._baseline_path)
 
     def is_grandfathered(self, path: str, check: str) -> bool:
-        """True iff ``(path, check)`` is in the ratchet baseline (D-2).
-
-        Read-only: never mutates the baseline file.
-        """
         return check in self._baseline().get(path, ())
 
     def _resolve_type(self, rel_path: str, frontmatter: dict[str, object]) -> str | None:
-        """Resolve a vault-relative path + frontmatter to a type name.
-
-        Uses the file storage's rule (:func:`type_of` — the one the indexer and search
-        index also use, so the gate can never drift from them). When no pattern matches, fall back to a declared frontmatter
-        ``type`` so the gate can still validate an off-pattern file that names a
-        known type.
-        """
         identified = type_of(rel_path, frontmatter, self._schemas)
         if identified is not None:
             return identified
@@ -178,24 +131,9 @@ class ValidationService:
         return declared if isinstance(declared, str) else None
 
     def block_checks(self, rel_path: str, vault_root: Path) -> list[str]:
-        """Block-severity check names for a single on-disk node, NO baseline filter.
-
-        Public seed primitive (D-3): :meth:`seed_baseline` maps every vault path
-        to this, recording the *current* block violations. The gate (D-2) subtracts
-        the baseline on top; this returns the raw set.
-        """
         return self._block_checks_for_path(rel_path, vault_root)
 
     async def seed_baseline(self, vault_root: Path, path: Path, scope: WriteScope) -> dict[str, list[str]]:
-        """Seed or re-tighten the ratchet (D-3): every current block violation, written to ``path``.
-
-        Overwrites the file, so a re-run after a cleanup drops entries that no longer apply.
-        Returns the ``path -> checks`` map written.
-
-        Reading the whole vault is slices that hold nothing: each file is checked from disk, so a
-        write that lands meanwhile is seen or not as a whole, and no writer waits for the scan. Only
-        writing the baseline file takes the write scope.
-        """
         mapping: dict[str, list[str]] = {}
 
         def check(file: Path) -> None:
@@ -211,12 +149,6 @@ class ValidationService:
         return mapping
 
     def _block_checks_for_path(self, rel_path: str, vault_root: Path) -> list[str]:
-        """Block-severity check names for a single on-disk node (no baseline filter).
-
-        Reads the file FROM DISK so an out-of-band edit is seen. An unparseable
-        frontmatter is a ``frontmatter_parse`` block (ALWAYS_BLOCK). A type that
-        cannot be resolved falls through to ``validate_entity``'s unknown-type path.
-        """
         try:
             doc = documents.read(vault_root / rel_path)
         except documents.DocumentError:
@@ -228,17 +160,9 @@ class ValidationService:
             return []
         result = self.validate_entity(unwritten(type_, doc, self._schemas))
         checks: list[str] = [e.check for e in result.errors]
-        # GATE_BLOCK is empty: no check blocks at the gate that does not already
-        # block at write time. Kept as the seam a future gate-only check would use.
         return checks
 
     def gate(self, paths: list[str], *, vault_root: Path) -> list[GateViolation]:
-        """Evaluate ``paths`` for NEW block-severity violations (D-1/D-2).
-
-        For each vault-relative path: read from disk, resolve type, run
-        ``validate_entity``, keep only block-severity results, and drop any pair
-        already grandfathered by the baseline. Warn-severity is never returned.
-        """
         baseline = self._baseline()
         out: list[GateViolation] = []
         for rel in paths:
@@ -248,15 +172,7 @@ class ValidationService:
             )
         return out
 
-    # --- validate_input ----------------------------------------------------
-
     def validate_input(self, type_: str, fields: Mapping[str, object], *, parent: Entity | None = None) -> list[Finding]:
-        """``wrong_type`` findings for the values a verb write sends (write-values-fit-their-field).
-
-        Over ``fields`` only — the keys the write names — never the file they land in, so a
-        value the file already held does not refuse an update of another field. An unknown
-        kind or an undeclared key is ``validate_entity``'s to report.
-        """
         schema = self._schemas.get(type_)
         if schema is None:
             return []
@@ -268,11 +184,6 @@ class ValidationService:
         return [*check_input(validator_for, schema, fields), *check_decider(schema.name, fields)]
 
     def removed_plugin_fields(self, type_: str, fields: Mapping[str, object]) -> list[Finding]:
-        """``plugin_not_installed`` for each prefixed key a write names whose plugin is not installed.
-
-        Such a field is kept as written and refused as a write until the plugin is back (ADR 0042 item 11).
-        A null is a write too: it would remove what the plugin's owner expects to find again.
-        """
         schema = self._schemas.get(type_)
         installed = self.installed_plugins()
         if schema is None or installed is None:
@@ -284,8 +195,6 @@ class ValidationService:
             out.append(Finding("plugin_not_installed", reason, field=key, facts={"plugin": plugin, "allowed": valid_names(schema, key)}))
         return out
 
-    # --- validate_entity ---------------------------------------------------
-
     def validate_entity(
         self,
         entity: Entity,
@@ -295,28 +204,15 @@ class ValidationService:
         held: Entity | None = None,
         writing: bool = False,
     ) -> ValidationResult:
-        """The findings for ``entity`` against its kind and the content rules; a list item is also held to its
-        list's ``item_fields``.
-
-        ``parent`` is the entity it sits under, which only a ``list_item`` reads: the fields
-        its list declares are fields of the item. ``names`` is where the label rule reads the
-        names of the entities a link points at — the store's index at write, the walked files in
-        the doctor; without it that one rule is skipped. ``held`` is the entity as stored before an
-        update: a label it already held is not judged again. ``writing`` is a write asking: a finding the doctor
-        only counts (an old gap) refuses the write when the write brings it (:func:`blocks_at_write`, ADR 0072).
-        """
         type_, body = entity.type, entity.body
         schema = self._schemas.get(type_)
         if schema is not None:
             schema = with_item_fields(schema, parent)
-        # A caller may hand an entity it built itself; reading its link fields here makes
-        # validation take `Link` whichever way the entity arrived. Idempotent on links.
         frontmatter = parse_link_fields(schema.fields, entity.fields, self._schemas.keys()) if schema is not None else entity.fields
         warnings: list[Finding] = []
         errors: list[Finding] = []
 
         if schema is None:
-            # Unknown type: accept-and-flag (spec: validation-service requirement #8).
             sev = severity_for("schema_drift", None)
             reason = f"unknown_type:{type_}"
             if sev == "block":
@@ -371,9 +267,6 @@ class ValidationService:
         parent: Entity | None,
         names: NameIndex | None,
     ) -> tuple[list[Finding], list[Finding]]:
-        """``findings`` split into the ones that refuse and the ones that are told. A write also refuses what the doctor
-        only counts when it brings it (:func:`blocks_at_write`), and tells what an update leaves alone of a gap the
-        stored entity already had (a ``require_one_of`` rule, :func:`is_condition_one_of`)."""
         errors: list[Finding] = []
         warnings: list[Finding] = []
         brought: set[str] | None = None
@@ -395,7 +288,6 @@ class ValidationService:
         return errors, warnings
 
     def _held_reasons(self, held: Entity | None, schema: EntityType, parent: Entity | None, names: NameIndex | None) -> set[str]:
-        """The reasons of the write-refused findings the entity already had before the write: not the write's to answer for."""
         if held is None:
             return set()
         fields = parse_link_fields(schema.fields, held.fields, self._schemas.keys())
@@ -403,8 +295,6 @@ class ValidationService:
             held.model_copy(update={"fields": fields}), schema, self._schemas, names, held=held, item_list=item_list(schema, parent)
         )
         return {f.reason for f in found if blocks_at_write(f, held.type)}
-
-    # --- validate_refs -----------------------------------------------------
 
     def validate_refs(self, entity: Entity) -> list[BrokenRef]:
         if not entity.id:
@@ -429,18 +319,7 @@ class ValidationService:
             )
         return broken
 
-    # --- validate_vault ----------------------------------------------------
-
     def validate_vault(self, entities: Iterable[Entity]) -> VaultReport:
-        """Aggregate schema and ref checks over ``entities``.
-
-        One iterable, not two. It used to take `(type, frontmatter, body)` triples
-        for the schema checks plus a parallel `refs` list for the link checks,
-        because no single shape carried both frontmatter and a uri. `Entity` does,
-        so a caller walks the vault once and builds one list. An entity with no
-        uri is skipped by the ref pass rather than refused — it has no address to
-        report a broken link against.
-        """
         report = VaultReport()
         entities = list(entities)
         sits_in = {str(e.ref): e for e in entities if e.id}
@@ -465,7 +344,5 @@ class ValidationService:
 
 
 def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:
-    """Yield ``(position, link_text)`` for each wikilink in ``body`` (shared grammar,
-    skipping code-span examples via ``any_markdown``)."""
     for link in Markdown(body).wikilinks:
         yield link.span[0], link.anchor

@@ -1,5 +1,3 @@
-"""Decisions name a person: ``decided_by: owner`` linked to the owner's person."""
-
 from __future__ import annotations
 
 import re
@@ -30,12 +28,6 @@ _PERSON_TYPE = re.compile(r"^type:[ \t]*['\"]?person['\"]?[ \t]*$", re.MULTILINE
 
 
 def link_owner_decisions(layout: VaultLayout, tally: Tally, say: Callable[[str], None]) -> None:
-    """Point ``decided_by: owner`` at the owner's person, and report the decisions that still name no one.
-
-    The owner is the person ``owner:`` names in ``.a2kay/config.yml``; failing that, the one person
-    whose title is the profile's title or legal name. A session's decision, and one that names no
-    one, stay as they are: they need a person, or to become an option, and only the owner can say which.
-    """
     if tally.owner_decisions:
         found = _owner_of(layout)
         if found is None:
@@ -59,7 +51,6 @@ def link_owner_decisions(layout: VaultLayout, tally: Tally, say: Callable[[str],
 
 
 def _configured_owner(layout: VaultLayout) -> str | None:
-    """The ``owner:`` setting of ``.a2kay/config.yml`` (``person/<slug>``), if it holds a usable one."""
     path = config_path(layout.vault_root)
     if not path.is_file():
         return None
@@ -72,7 +63,6 @@ def _configured_owner(layout: VaultLayout) -> str | None:
 
 
 def _owner_of(layout: VaultLayout) -> tuple[str, str] | None:
-    """The owner's person as a link and as a label for the report, or ``None`` when it cannot be told."""
     named = _configured_owner(layout)
     if named is not None:
         return f"[[{named}]]", named

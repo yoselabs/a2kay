@@ -1,11 +1,3 @@
-"""The image's build identity counts what a checkout's identity counts (a2kay-ok31).
-
-An image carries no ``.git``: ``image.yml`` stamps ``A2KAY_BUILD_COUNT`` and ``A2KAY_BUILD_COMMIT`` from
-``git rev-list``. The attach-time skew check compares that count with a client's, which
-``build_identity`` takes from the checkout, so the two must name the same paths. Moving the code to
-``backend/`` left the workflow on ``src/a2kay``: the count froze at 815 while main moved on.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path

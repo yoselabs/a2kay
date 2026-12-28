@@ -1,5 +1,3 @@
-"""The edge rows of the graph store: written, listed, and read from either end."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -27,15 +25,8 @@ if TYPE_CHECKING:
 
 
 class EdgeStore(NodeStore):
-    """Edges: one row per reference as written, the lists of those still waiting, and a node's links and ancestors."""
-
     @whole
     def link_ends(self, uri: str, *, visibility: Visibility) -> list[LinkEnd]:
-        """Every edge into and out of ``uri`` with the node at its other end — one query,
-        titles joined from the nodes, so a read lists its links without a read per row.
-
-        An end ``visibility`` does not admit keeps its ref and level and loses its title: the
-        caller shows it as a stub (entity-sensitivity D9)."""
         rows = self._all(
             tuple[str, str, str, str, str, str | None, str | None, str | None, int, int],
             """
@@ -67,11 +58,6 @@ class EdgeStore(NodeStore):
 
     @whole
     def ancestors(self, uri: str, *, visibility: Visibility) -> list[Node]:
-        """The containment chain of ``uri``, root first, its parent last.
-
-        A cycle or a chain past the containment depth bound ends the walk; it never fails. An
-        ancestor ``visibility`` does not admit comes back with no title (a stub).
-        """
         chain: list[Node] = []
         seen = {uri}
         current = uri
@@ -93,20 +79,13 @@ class EdgeStore(NodeStore):
         return list(reversed(chain))
 
     def upsert_edge(self, edge: Edge) -> None:
-        """Insert ``edge``, or keep the row that already has its identity.
-
-        Identity is ``(source_uri, edge_type, key)``, every part set, so ``ON CONFLICT``
-        finds it exactly (edge-lifecycle). The same name written twice in one body is one
-        row, and the first place it was written stays its span; a target already bound
-        is kept unless this emit carries one.
-        """
         self._exec(
             f"""
             INSERT INTO edge ({EDGE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (source_uri, edge_type, key) DO UPDATE SET
                 target_uri = COALESCE(excluded.target_uri, target_uri),
                 source_span = COALESCE(source_span, excluded.source_span)
-            """,  # noqa: S608 — a fixed column list; every value binds
+            """,  # noqa: S608
             [edge.source_uri, edge.edge_type, edge.key, edge.text, edge.origin, edge.target_uri, edge.source_span],
         )
         self._written.add(edge.source_uri)
@@ -114,13 +93,10 @@ class EdgeStore(NodeStore):
             self._moved.add(edge.source_uri)
 
     def edge_count(self) -> int:
-        """How many edges the graph holds."""
         row = self._one(tuple[int], "SELECT count(*) FROM edge")
         return row[0] if row else 0
 
     def delete_edges_from(self, source_uri: str) -> None:
-        """Remove every edge originating from ``source_uri`` — used before
-        re-indexing a single entity to drop stale links."""
         if self._one(tuple[int], "SELECT 1 FROM edge WHERE source_uri = ? AND edge_type = 'contained_in'", [source_uri]):
             self._moved.add(source_uri)
         self._exec("DELETE FROM edge WHERE source_uri = ?", [source_uri])
@@ -128,7 +104,7 @@ class EdgeStore(NodeStore):
     def _edges(self, where: str, params: Sequence[object] = ()) -> list[Edge]:
         rows = self._all(
             EdgeRow,
-            f"SELECT {EDGE_COLUMNS} FROM edge WHERE {where} ORDER BY source_uri, edge_type, key",  # noqa: S608 — callers pass fixed predicates; values bind
+            f"SELECT {EDGE_COLUMNS} FROM edge WHERE {where} ORDER BY source_uri, edge_type, key",  # noqa: S608
             list(params),
         )
         return [row_to_edge(r) for r in rows]
@@ -148,13 +124,6 @@ class EdgeStore(NodeStore):
         after: tuple[str, str] | None = None,
         visibility: Visibility,
     ) -> list[Edge]:
-        """One keyset page of edges of ``edge_type``, ordered by ``(source_uri, key)``.
-
-        ``source_type`` keeps only edges whose source node is of that kind. ``after`` is
-        the ``(source_uri, key)`` of the last edge of the previous page. An edge with an end
-        ``visibility`` does not admit is left out before ``limit`` cuts, so a page and its
-        cursor come from the same rows.
-        """
         where = [
             "e.edge_type = ?",
             "coalesce((SELECT s.sensitivity_eff FROM node s WHERE s.uri = e.source_uri), 0) <= ?",
@@ -170,34 +139,21 @@ class EdgeStore(NodeStore):
         cols = ", ".join(f"e.{c.strip()}" for c in EDGE_COLUMNS.split(","))
         rows = self._all(
             EdgeRow,
-            f"SELECT {cols} FROM edge e WHERE {' AND '.join(where)} ORDER BY e.source_uri, e.key LIMIT ?",  # noqa: S608 — fixed predicates; values bind
+            f"SELECT {cols} FROM edge e WHERE {' AND '.join(where)} ORDER BY e.source_uri, e.key LIMIT ?",  # noqa: S608
             [*params, limit],
         )
         return [row_to_edge(r) for r in rows]
 
     def pending_edges(self) -> list[Edge]:
-        """Every written reference still waiting for a target, however it was spelled.
-
-        A bare name in a declared field waits here too — it binds when its target is
-        created — though it is never reported as broken; :meth:`broken_refs` is the
-        reportable subset.
-        """
         return self._edges(f"target_uri IS NULL AND origin IN {AUTHORED_SQL}")
 
     def broken_refs(self) -> list[Edge]:
-        """Waiting references written as ``[[wikilinks]]`` (generic-edge-extraction,
-        MODIFIED "Broken refs"). A bare name waiting for its target is a forward
-        reference, not a broken link, so it is left out."""
         return self._edges("target_uri IS NULL AND origin = 'wikilink'")
 
     def waiting_refs(self) -> list[Edge]:
-        """Link fields naming no entity yet: kept as text at write, bound when one appears
-        (a2kay-p0h0.70). Not broken by design, but reported, or they wait unseen forever."""
         return self._edges("target_uri IS NULL AND origin = 'frontmatter_ref'")
 
     def broken_refs_seen(self, *, visibility: Visibility) -> list[Edge]:
-        """:meth:`broken_refs` written by entities ``visibility`` admits — what an agent may
-        list and count (entity-sensitivity D7). The listing and the ``intro`` count share it."""
         return self._edges(
             "target_uri IS NULL AND origin = 'wikilink' AND source_uri IN (SELECT uri FROM node WHERE sensitivity_eff <= ?)",
             [visibility.ceiling],

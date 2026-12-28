@@ -1,5 +1,3 @@
-"""The Problems digest's cache and counts (a2kay-lsdg.16): a reply never waits on the whole-vault work after the first one."""
-
 from __future__ import annotations
 
 import asyncio
@@ -64,12 +62,11 @@ def test_a_stale_digest_is_answered_at_once_while_one_refresh_runs_in_the_backgr
         async def compute() -> ProblemsDigest:
             calls.append(1)
             if len(calls) > 1:
-                await release.wait()  # the refresh is slow: a read must not wait on it
+                await release.wait()
             return _digest(len(calls))
 
         cache = DigestCache(compute, max_age=0)
         assert (await cache.read()).broken_refs.count == 1
-        # Several reads while the refresh is in flight all get the old digest and start no second refresh.
         answers = [(await cache.read()).broken_refs.count for _ in range(3)]
         assert answers == [1, 1, 1]
         await asyncio.sleep(0)
@@ -100,7 +97,7 @@ def test_a_refresh_that_fails_keeps_answering_the_last_digest_and_a_first_one_th
             message = "the first failure must reach the caller"
             raise AssertionError(message)
         assert (await cache.read()).broken_refs.count == 1
-        assert (await cache.read()).broken_refs.count == 1  # starts the failing refresh
+        assert (await cache.read()).broken_refs.count == 1
         await asyncio.sleep(0.01)
         assert (await cache.read()).broken_refs.count == 1
 

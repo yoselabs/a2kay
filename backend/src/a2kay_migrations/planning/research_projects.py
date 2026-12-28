@@ -1,12 +1,3 @@
-"""The research step of ``a2kay migrate`` (ADR 0085, vault format 12).
-
-``research.projects`` links the projects a research serves and ``project.research`` (the parent-side list) is gone. For each
-project holding the list, each entry is copied onto its research's ``projects`` (once; a research already naming the project is
-left as it is) and the list is dropped from the project. An entry whose research does not exist is asked (ADR 0084,
-``research-missing``: ``drop`` it or ``create`` the research), never skipped; the project keeps its list until every entry is
-resolved. The step reads the files on disk, so a rerun finishes what the first left. Only the lines a step names are edited.
-"""
-
 from __future__ import annotations
 
 import re
@@ -55,7 +46,6 @@ def _quote(value: str) -> str:
 
 
 def _entries(front: str) -> list[tuple[str, str | None]]:
-    """``(research id, label)`` of each entry the project's ``research`` list names, once, in order."""
     found: dict[str, str | None] = {}
     for item in _list(front, "research"):
         if hit := _SLUG.search(item):
@@ -64,7 +54,6 @@ def _entries(front: str) -> list[tuple[str, str | None]]:
 
 
 def migrate_research_projects(layout: VaultLayout, say: Callable[[str], None], inquiry: Inquiry) -> None:
-    """Copy each project's ``research`` entries onto the researches, drop the list, and ask about an entry with no research."""
     if not inquiry.active:
         return
     root = layout.vault_root
@@ -113,7 +102,6 @@ def migrate_research_projects(layout: VaultLayout, say: Callable[[str], None], i
 
 
 def _report(say: Callable[[str], None], slug: str, moved: int, *, settled: bool) -> None:
-    """One sentence for a project: the links written onto its researches, and whether its list is dropped or waits for an answer."""
     if settled and moved:
         say(f"{slug}: {moved} research(es) now name it in `projects`; the project's research list is dropped")
     elif settled:
@@ -131,7 +119,6 @@ def _make_research(target: Path, research: str, label: str | None, link: str) ->
 
 
 def _add_project(target: Path, slug: str, link: str) -> int:
-    """Add ``link`` to the research file's ``projects`` unless it names the project already; ``1`` when it wrote."""
     text = read(target)
     front = _front(text)
     if text is None or front is None:

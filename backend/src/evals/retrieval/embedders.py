@@ -1,14 +1,3 @@
-"""Embedding candidates for the retrieval eval's embedder step (find-fuzzy-tier E4).
-
-``python -m evals.retrieval --embedder NAME`` embeds with one of these instead of the
-shipped model. ``anyembed`` pools the CLS token on the CPU only; a candidate here pools CLS
-or the last token (Qwen3-Embedding) and runs on the GPU when there is one, so a ladder run
-takes seconds of embedding, not minutes. The shipped model stays ``embed.MODEL_NAME``.
-
-A candidate runs on torch and transformers, which a2kay does not depend on (a2kay-d7za): add
-them for the run, ``uv run --with torch --with transformers python -m evals.retrieval --embedder NAME``.
-"""
-
 from __future__ import annotations
 
 import os
@@ -48,8 +37,6 @@ _Number = float
 
 
 class _Tensor(Protocol):
-    """The slice of a torch tensor the pooling reads."""
-
     def to(self, device: str, /) -> _Tensor: ...
     def __getitem__(self, key: object, /) -> _Tensor: ...
     def float(self) -> _Tensor: ...
@@ -75,8 +62,6 @@ class _Network(Protocol):
 
 
 class _Candidate:
-    """A transformers embedder with CLS or last-token pooling, on MPS when available."""
-
     def __init__(self, spec: Candidate, *, batch: int = 16, max_tokens: int = 512) -> None:
         self.spec = spec
         self._batch = batch
@@ -86,8 +71,8 @@ class _Candidate:
     def _ensure(self) -> tuple[_Tokenizer, _Network, str]:
         if self._loaded is None:
             os.environ.setdefault("HF_HUB_OFFLINE", "1")
-            import torch  # noqa: PLC0415 — heavy, lazy
-            from transformers import AutoModel, AutoTokenizer  # noqa: PLC0415 — heavy, lazy
+            import torch  # noqa: PLC0415
+            from transformers import AutoModel, AutoTokenizer  # noqa: PLC0415
 
             device = "mps" if torch.backends.mps.is_available() else "cpu"
             dtype = torch.float16 if device == "mps" else torch.float32
@@ -98,7 +83,7 @@ class _Candidate:
         return self._loaded
 
     def _encode(self, texts: list[str]) -> list[list[float]]:
-        import torch  # noqa: PLC0415 — heavy, lazy
+        import torch  # noqa: PLC0415
 
         tok, net, device = self._ensure()
         out: list[list[float]] = []
@@ -118,14 +103,10 @@ class _Candidate:
         return self._encode([self.spec.query_prefix + text])[0]
 
 
-_SLOT = "_embedder"  # `embed`'s private module-level embedder
+_SLOT = "_embedder"
 
 
 def select(name: str) -> None:
-    """Embed with candidate ``name`` (a key of :data:`CANDIDATES`) for this process.
-
-    Called before any index opens: the built marker and the stored vectors follow it.
-    """
     spec = CANDIDATES[name]
     embed.MODEL_NAME, embed.EMBED_DIM = spec.name, spec.dim
-    setattr(embed, _SLOT, _Candidate(spec))  # the eval swaps the process's embedder on purpose: a candidate with the same methods
+    setattr(embed, _SLOT, _Candidate(spec))

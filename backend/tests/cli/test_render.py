@@ -1,5 +1,3 @@
-"""The doctor's exit code (ADR 0072): which findings never fail it."""
-
 from __future__ import annotations
 
 import json
@@ -18,7 +16,6 @@ _DOCTOR = ("graph", "doctor")
 
 
 def _decided_work_down() -> set[str]:
-    """The codes ADR 0072's table decides as work-down, normalize or removed."""
     codes: set[str] = set()
     for raw in _ADR.read_text().splitlines():
         line = raw.strip()
@@ -84,7 +81,6 @@ _PAGE = {"items": [{"ref": "project/7", "title": "Harbor"}, {"ref": "project/8",
 
 
 def test_render_sends_a_row_list_as_tsv_and_json_pins_the_objects() -> None:
-    """a2kay-6cwt.16: the command line prints what an agent's MCP reply carries; ``--json`` keeps the objects."""
     tsv = json.loads(render(_PAGE, tsv=True))
     assert tsv["_items_format"] == "tsv"
     assert tsv["items"] == "ref\ttitle\nproject/7\tHarbor\nproject/8\tQuay\n"

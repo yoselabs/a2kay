@@ -1,10 +1,3 @@
-"""Scenarios of mcp-wire-v2's deltas that no other test owns (tasks.md 1.7).
-
-Name addressing (mcp-surface), the create dedupe (entity-crud), `unset` and its refusal,
-`find`'s edge, facet, summary, `@class`, `path` refusal and cursor binding (graph-index),
-field refusals carrying the kind (self-correcting-errors).
-"""
-
 from __future__ import annotations
 
 import json
@@ -42,9 +35,6 @@ def _refs(page: FindPage) -> list[str]:
     return [row.ref for row in page.items]
 
 
-# --- name addressing ---------------------------------------------------------------------
-
-
 def test_a_name_several_entities_answer_to_is_ambiguous(c: Components) -> None:
     run(c.entity_router.create(type_="person", id_="1", title="Northwind"))
     run(c.entity_router.create(type_="org", id_="2", title="Northwind"))
@@ -57,12 +47,9 @@ def test_a_name_several_entities_answer_to_is_ambiguous(c: Components) -> None:
 
 
 def test_a_ref_that_names_nothing_is_not_retried_as_a_name(c: Components) -> None:
-    run(c.entity_router.create(type_="project", id_="1", title="project/9", body="Notes.\n"))  # a title that looks like a ref
+    run(c.entity_router.create(type_="project", id_="1", title="project/9", body="Notes.\n"))
     with pytest.raises(NotFoundError):
         run(c.entity_router.read(ref="project/9"))
-
-
-# --- the create dedupe --------------------------------------------------------------------
 
 
 def _inbox(c: Components, body: str = "Notes.\n") -> CreateResult:
@@ -82,7 +69,6 @@ def test_a_retry_after_a_timeout_makes_no_twin(c: Components) -> None:
 
 
 def test_different_content_under_the_same_title_is_refused_as_a_twin(c: Components) -> None:
-    """One kind, one parent, one title (ADR 0052): the refusal names the first and says to update it."""
     first = _inbox(c, body="One.")
     with pytest.raises(ValidationFailedError) as caught:
         _inbox(c, body="Two.")
@@ -99,9 +85,6 @@ def test_an_explicit_id_retry_is_the_same_no_op_and_other_content_collides(c: Co
         run(c.entity_router.create(type_="project", id_="7", title="Fabrikam", body="Notes.\n"))
 
 
-# --- a null removes ---------------------------------------------------------------------------
-
-
 def test_a_null_removes_a_field_and_add_on_a_plain_field_is_refused(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="136", title="X", fields={"status": "open", "horizon": "ongoing"}, body="Notes.\n"))
     version = run(c.entity_router.read(ref="project/136")).meta.version
@@ -113,10 +96,7 @@ def test_a_null_removes_a_field_and_add_on_a_plain_field_is_refused(c: Component
     read = run(c.entity_router.read(ref="project/136"))
     assert read.title == "X"
     assert read.fields["horizon"] == "ongoing"
-    assert read.fields["status"] == "scoping"  # gone from the file; the default shows
-
-
-# --- find ------------------------------------------------------------------------------------
+    assert read.fields["status"] == "scoping"
 
 
 def _people_and_projects(c: Components) -> None:
@@ -180,7 +160,7 @@ def test_a_row_carries_its_kinds_summary_without_defaults_and_with_link_refs(c: 
     )
     rows = {row.ref: row for row in run(c.graph_router.query(type_="project")).items}
     assert rows["project/13"].summary == "status=active · part_of=project/12"
-    assert rows["project/12"].summary is None  # every field it summarizes is at its default
+    assert rows["project/12"].summary is None
 
 
 def test_summaries_need_no_file_read(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -197,7 +177,7 @@ def test_summaries_need_no_file_read(c: Components, monkeypatch: pytest.MonkeyPa
 
 def test_a_lifecycle_class_matches_its_values(c: Components) -> None:
     inbox = c.ontology.get("inbox") if "inbox" in c.ontology.schemas else None
-    if inbox is None:  # a vault without it: install the kernel's inbox shape for this test
+    if inbox is None:
         c.ontology.upsert(
             EntityType(
                 id=IdSpec(type="number"),
@@ -252,11 +232,7 @@ def test_path_is_not_a_filter_nor_an_order(c: Components) -> None:
             run(c.graph_router.query(type_="project", order=order))
 
 
-# --- a field refusal carries the kind -----------------------------------------------------------
-
-
 def test_a_field_refusal_is_lean_and_names_where_the_whole_contract_is(c: Components) -> None:
-    """a2kay-6x01.6: the cause, the fields it allows, and the one field's spec; never the kind's whole schema."""
     with pytest.raises(ValidationFailedError) as caught:
         run(c.entity_router.create(type_="project", title="Call Robin", fields={"mood": "good", "horizon": "someday"}, body="Notes.\n"))
     details = caught.value.details
@@ -276,9 +252,6 @@ def test_an_id_collision_does_not_carry_the_kind(c: Components) -> None:
     assert "kind" not in caught.value.details
 
 
-# --- find says what it left out (reads-fill-the-budget) ----------------------------------
-
-
 def test_a_link_facet_value_carries_its_title(c: Components) -> None:
     _people_and_projects(c)
     page = run(c.graph_router.query(type_="project", counts=["origin_party"]))
@@ -291,7 +264,6 @@ def test_a_link_facet_value_carries_its_title(c: Components) -> None:
 
 
 def test_a_row_names_only_the_linked_entities_that_are_hits_too(c: Components) -> None:
-    """a2kay-6cwt.18: a neighbour the query did not find is one ``read`` or ``find(backlinks_of=…)`` away, not a title paid per row."""
     for n in range(2, 8):
         run(c.entity_router.create(type_="project", id_=str(n), title=f"Partner {n}", body="Notes.\n"))
     body = "Quillback rollout. " + " ".join(f"[[project/{n}]]" for n in range(2, 8))
@@ -302,7 +274,6 @@ def test_a_row_names_only_the_linked_entities_that_are_hits_too(c: Components) -
 
 
 def test_a_linked_result_is_a_related_neighbour_before_a_child(c: Components) -> None:
-    """project/1's related were its own children; the project it is confused with was not shown."""
     run(c.entity_router.create(type_="project", id_="1", title="Quillback factory", body="Notes.\n"))
     for k in range(3):
         run(
@@ -317,7 +288,6 @@ def test_a_linked_result_is_a_related_neighbour_before_a_child(c: Components) ->
 
 
 def test_a_summary_leaves_out_the_field_the_rows_when_already_says(c: Components) -> None:
-    """a2kay-6cwt readability run 2: ``when`` 2026-07-27 beside ``summary`` "date=2026-07-27 · ..." said the date twice."""
     run(c.entity_router.create(type_="person", id_="1", title="Robin Vale", body="Notes.\n"))
     run(c.entity_router.create(type_="project", id_="12", title="Harbor", body="Notes.\n"))
     run(
@@ -336,8 +306,7 @@ def test_a_summary_leaves_out_the_field_the_rows_when_already_says(c: Components
 
 
 def _related_before_the_match(monkeypatch: pytest.MonkeyPatch, owners: list[str]) -> None:
-    """The reranker rates every related row above the one text match: the head a question's ranking produced in a2kay-e20a."""
-    from a2kay.services.search import retrieval  # noqa: PLC0415 — only this test reaches the head
+    from a2kay.services.search import retrieval  # noqa: PLC0415
     from a2kay.services.search.retrieval.plan import ref_to_uri  # noqa: PLC0415
     from a2kay.services.search.retrieval.rank import Match, Ranked  # noqa: PLC0415
 
@@ -359,7 +328,6 @@ def _related_before_the_match(monkeypatch: pytest.MonkeyPatch, owners: list[str]
 
 
 def test_a_small_page_carries_the_one_match_the_total_counts(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
-    """a2kay-e20a: total 1 beside a page of related rows only read as a miss; the match takes the last slot, in a find and a batch."""
     run(c.entity_router.create(type_="doc", id_="1", title="Quay works", body="A pilot boat and a tide gauge for the harbor.\n"))
     for n in range(2, 8):
         run(c.entity_router.create(type_="doc", id_=str(n), title=f"Harbor notes {n}", body="Moorings.\n"))

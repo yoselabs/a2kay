@@ -1,5 +1,3 @@
-"""Tests for AdminRouter — operational verbs (audit-log spec + ADR 0022)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -41,8 +39,6 @@ def test_health_reports_state(tmp_path: Path) -> None:
     admin, _, _ = _setup(tmp_path)
     health = run(admin.health())
     assert health.dot_a2kay_present is True
-    # kernel's 14 kinds (10 original + list/list_item/journal/stage)
-    # + k's 3 additions (scoping_doc, profile, org) = 17.
     assert health.types_registered == 23
     assert health.vault_format == health.code_format == VAULT_FORMAT
 
@@ -115,11 +111,11 @@ def test_reconcile_publishes_change_events_for_divergences(tmp_path: Path) -> No
 
 
 def test_reconcile_without_a_bus_still_works(tmp_path: Path) -> None:
-    admin, _, layout = _setup(tmp_path)  # no events bus
+    admin, _, layout = _setup(tmp_path)
     note = layout.vault_root / "Notes" / "idea.md"
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text("---\nid: idea\ntype: note\n---\nbody\n", encoding="utf-8")
-    out = run(admin.reconcile())  # publishing is a no-op, reconcile still reports
+    out = run(admin.reconcile())
     assert "Notes/idea.md" in out.created
 
 
@@ -145,7 +141,6 @@ def test_audit_log_readback(tmp_path: Path) -> None:
 
 
 def test_audit_log_lists_a_time_window(tmp_path: Path) -> None:
-    """audit-log "CLI lists a time window"; a naive instant is UTC."""
     admin, _, layout = _setup(tmp_path)
     store = AuditStore.open(layout.audit_log)
     day = datetime(2026, 7, 1, tzinfo=UTC)
@@ -172,12 +167,10 @@ def test_profile_get_set(tmp_path: Path) -> None:
 
 
 def test_an_export_leaves_the_event_loop_free_to_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """a2kay-v115: the copy takes as long as the vault is big (6 GB took the server down for 18 minutes); while it runs,
-    the loop that answers health probes and requests must keep turning."""
     admin, _, _ = _setup(tmp_path)
 
     def slow_copy(_layout: VaultLayout, _dest: Path) -> int:
-        threading.Event().wait(0.3)  # blocks the calling thread for 0.3 s, like a long copy
+        threading.Event().wait(0.3)
         return 7
 
     monkeypatch.setattr("a2kay.routers.admin.copy_vault", slow_copy)
@@ -193,7 +186,7 @@ def test_an_export_leaves_the_event_loop_free_to_answer(tmp_path: Path, monkeypa
                 ticks += 1
 
         watcher = asyncio.create_task(ticker())
-        await asyncio.sleep(0)  # the ticker is running before the export starts
+        await asyncio.sleep(0)
         result = await admin.export_vault(dest=str(tmp_path / "snapshot"))
         done = True
         await watcher
@@ -201,7 +194,7 @@ def test_an_export_leaves_the_event_loop_free_to_answer(tmp_path: Path, monkeypa
 
     ticks, copied = run(export_while_ticking())
     assert copied == 7
-    assert ticks >= 10  # a blocked loop ticks about once; a free one about 30 times in 0.3 s
+    assert ticks >= 10
 
 
 def test_export_vault_snapshots_files(tmp_path: Path) -> None:
@@ -210,5 +203,4 @@ def test_export_vault_snapshots_files(tmp_path: Path) -> None:
     out = run(admin.export_vault(dest=str(tmp_path / "snapshot")))
     assert out.files_copied >= 1
     assert (tmp_path / "snapshot" / "Projects" / "001-p" / "README.md").exists()
-    # `.a2kay/` config is excluded from the export.
     assert not (tmp_path / "snapshot" / ".a2kay").exists()

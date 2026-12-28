@@ -1,5 +1,3 @@
-"""The effective level on graph nodes and search chunks, and its re-derivation (entity-sensitivity D3, D4)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -33,7 +31,6 @@ def test_chunks_carry_the_effective_level_and_follow_a_re_mark(tmp_path: Path) -
     normal = rig.refs["normal"]
     current = asyncio.run(e.read(ref=normal))
     asyncio.run(e.update(ref=normal, version=current.meta.version, fields={"sensitivity": "restricted"}))
-    # The decision's file did not change; its chunks moved with its container.
     assert _chunk_levels(rig, rig.refs["decision"]) == {2}
 
 

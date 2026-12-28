@@ -1,16 +1,3 @@
-"""One named unit for the thing being validated, however it arrived.
-
-a2kay carried three spellings of "an entity being validated": `validate_entity`
-took a loose `(type, frontmatter, body)` triple, `validate_refs` took an
-`Entity(uri, type, id, body)` with no frontmatter, and `frontmatter_io`
-produced a `Document(frontmatter, body)` with no type. None of them was the
-whole thing, and `resolve_pending` was handed an `Entity(type="")` — an
-empty string standing in for "unknown", which is the absence spelling AGENTS.md
-section 2 forbids.
-
-`Entity` is the one unit. The MCP payload and the parsed file both become one.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -24,11 +11,7 @@ def _type(name: str = "note", **kw: object) -> EntityType:
     return EntityType(id=IdSpec(type="slug"), name=name, file_pattern="Notes/{slug}.md", shape="leaf", **kw)  # type: ignore[arg-type]
 
 
-# --- the unit ----------------------------------------------------------------
-
-
 def test_an_entity_from_a_payload_has_no_meta() -> None:
-    # The create path validates BEFORE the first write, so there is no address yet.
     e = Entity(type="note", fields={"title": "X"}, body="hi")
     assert e.meta is None
 
@@ -44,9 +27,6 @@ def test_an_old_keyword_is_refused() -> None:
         Entity.model_validate({"type": "note", "frontmatter": {"title": "X"}})
 
 
-# --- both checks take it -----------------------------------------------------
-
-
 def test_validate_entity_takes_the_unit() -> None:
     svc = ValidationService(schemas={"note": _type(body="expected")})
     result = svc.validate_entity(Entity(type="note", fields={"title": "X"}, body=""))
@@ -60,13 +40,9 @@ def test_validate_refs_takes_the_same_unit() -> None:
 
 
 def test_validate_refs_refuses_an_entity_that_was_never_written() -> None:
-    # A broken-ref finding names its source; an entity with no uri has no source.
     svc = ValidationService(schemas={"note": _type()}, ref_resolver=_NoResolver())
     with pytest.raises(ValueError, match="uri"):
         svc.validate_refs(Entity(type="note", body="see [[nobody]]"))
-
-
-# --- the fake empty type is gone ---------------------------------------------
 
 
 def test_entity_ref_is_gone() -> None:

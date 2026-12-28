@@ -4,7 +4,7 @@ import { expect } from "vitest";
 import "../../steps/theme";
 import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/areas/kit/kit.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/kit/kit.feature");
 
 const nameOf = (kind: string): HTMLElement => {
   const name = screen.getAllByText(kind).find((el) => el.getAttribute("data-slot") === "kind-pill");
@@ -30,7 +30,6 @@ const section = (id: string): HTMLElement => {
 };
 
 describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScenario }) => {
-  // The Background runs in its own describe BEFORE the scenario's hooks: build the world first, reset it after each scenario.
   const world = new World();
   freshBrowser();
   AfterEachScenario(() => {
@@ -42,7 +41,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   Background(({ Given }) => {
     Given("the owner opens the kit", reopen);
   });
-  Scenario("The theme toggle flips the page", () => {}); // every step is a shared step from steps/theme.tsx
+  Scenario("The theme toggle flips the page", () => {});
   Scenario("The theme choice is remembered when the page is opened again", ({ And }) => {
     And("the owner opens the kit again", reopen);
   });
@@ -62,7 +61,6 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       expect(hueOf(stampOf(kind))).toBe(world.hues.get(kind));
     });
   });
-  // An outline's phrases are written out in it: a shared `Step` does not match there (the library compares keywords).
   const shapeOf = (label: string, shape: string) => {
     const status = within(section("status")).getByText(label);
     expect(status.getAttribute("data-shape")).toBe(shape);

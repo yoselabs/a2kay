@@ -1,10 +1,3 @@
-"""The served MCP surface, as an agent meets it: the tool list and one seeded call per tool.
-
-Shared by the wire-v2 contract tests (mcp-wire-v2 D12). Everything goes through an
-in-memory ``fastmcp.Client``, so what is checked is what a client receives — the live
-``list_tools()`` and the serialized results — never the router objects.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +15,6 @@ if TYPE_CHECKING:
 
     from a2kay.app import Components
 
-#: The eight agent-facing tools (mcp-surface).
 TOOLS = frozenset({"intro", "find", "read", "create", "update", "delete", "attachment", "feedback"})
 
 
@@ -31,7 +23,6 @@ def components(tmp_path: Path) -> Components:
 
 
 def tool_list(c: Components, *, same_host: bool = True) -> list[dict[str, object]]:
-    """``list_tools()`` as JSON-ready dicts, unset members left out (as a client sees them)."""
 
     async def _list() -> list[dict[str, object]]:
         async with Client(fastmcp_server_from_components(c, same_host=same_host)) as client:
@@ -45,7 +36,6 @@ def compact(data: object) -> str:
 
 
 def seeded_calls(c: Components, tmp_path: Path) -> dict[str, dict[str, object]]:
-    """One successful call of each tool on a seeded vault, by tool: its structured result."""
     attached = tmp_path / "notes.txt"
     attached.write_text("Robin Vale's notes on the Acme rollout.\n", encoding="utf-8")
 

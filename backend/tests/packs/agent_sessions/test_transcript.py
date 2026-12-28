@@ -1,5 +1,3 @@
-"""Reading a Claude Code transcript into the turns a person would call the conversation."""
-
 from __future__ import annotations
 
 import json

@@ -7,16 +7,10 @@ import { Button } from "@/shared/ui/button";
 import { type BoardKind, laneArgs } from "../lib/board";
 import { WorkCard } from "./work-card";
 
-/** An open lane pages 20 at a time (the server's default); a folded one shows its latest two until the owner asks for more. */
 const PAGE = 20;
 const LATEST = 2;
 const COUNT = new Intl.NumberFormat("en-US");
 
-/**
- * One lane of the board: an open column with a 3 px top rule and no well (a filled slot reads as a drop target), its name and exact
- * total, then its cards. A lane that is folded (a done class) shows its latest two; "More" opens it and pages on by the cursor.
- * It reads for itself, so one that fails shows its own error and Retry and leaves the other lanes alone.
- */
 export function Lane({
   board,
   value,
@@ -29,7 +23,6 @@ export function Lane({
   board: BoardKind;
   value: string;
   open: boolean;
-  /** The exact count of the lane from the board's one `counts` call; `null` while that read is not back. */
   total: number | null;
   today: Date;
   selected: string | null;

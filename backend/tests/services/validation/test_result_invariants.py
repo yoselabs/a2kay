@@ -1,9 +1,3 @@
-"""Relations between the fields of one response (docs/research/result-aggregation-audit.md).
-
-Each test asserts a relation, not a value: a count agrees with the rows it describes, under
-the principal that asked. The CLI sees everything; ``mcp:test`` is an agent's view.
-"""
-
 from __future__ import annotations
 
 from contextlib import nullcontext
@@ -36,12 +30,8 @@ def _children_counted(link_counts: dict[str, int] | None) -> int:
     return sum(n for key, n in (link_counts or {}).items() if key.startswith("in:") and key.endswith(":contained_in"))
 
 
-# --- read: child counts (R7) ---------------------------------------------------------------
-
-
 @pytest.mark.parametrize("level", ["restricted", "private"])
 def test_read_counts_the_children_find_lists(tmp_path: Path, level: str) -> None:
-    """``read.link_counts``, ``find(parent)`` and the row's ``children`` count one set (D7)."""
     rig = build_rig(tmp_path)
     e, g = rig.c.entity_router, rig.c.graph_router
     normal = rig.refs["normal"]
@@ -63,11 +53,7 @@ def test_the_cli_counts_every_child(tmp_path: Path) -> None:
     assert _children_counted(read.link_counts) == listed.total == 3
 
 
-# --- intro: stats (R6, R8) -----------------------------------------------------------------
-
-
 def test_intro_stats_partition_the_entities(c: Components) -> None:
-    """What the agent is shown plus what it is told is withheld is what the CLI counts."""
     run(c.entity_router.create(type_="org", id_="12", title="Acme"))
     run(
         c.entity_router.create(
@@ -86,11 +72,9 @@ def test_intro_stats_partition_the_entities(c: Components) -> None:
 
 
 def test_intro_broken_refs_count_the_listing(tmp_path: Path) -> None:
-    """A broken link written by an entity the caller cannot see is not counted (D7)."""
     rig = build_rig(tmp_path)
     secret = run(rig.c.entity_router.create(type_="note", title="Secret", fields={"sensitivity": "restricted"})).ref
     open_ = run(rig.c.entity_router.create(type_="note", title="Open")).ref
-    # a2kay refuses a write that adds a broken link; a file edited outside it is where one comes from.
     for ref, link in ((secret, "Nowhere Inc"), (open_, "Elsewhere Ltd")):
         path = rig.c.layout.vault_root / rig.c.entity_store.locate(parse_uri(f"kay://entity/{ref}"))
         path.write_text(path.read_text(encoding="utf-8") + f"See [[{link}]].\n", encoding="utf-8")
@@ -106,12 +90,8 @@ def test_intro_broken_refs_count_the_listing(tmp_path: Path) -> None:
     assert counted == {"cli": 2, "mcp": 1}
 
 
-# --- find: one page's fields over one result (R1-R3, R9, R10) --------------------------------
-
-
 @pytest.fixture(scope="module")
 def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
-    """One vault for the read-only matrix: every tier, a container, sensitive matches, a wide facet."""
     root = tmp_path_factory.mktemp("invariants")
     c = init_and_build("kay-demo", vault_root=root / "vault", config_root=root / "config", plugin="numbered")
     e = c.entity_router
@@ -150,7 +130,6 @@ def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
     return c
 
 
-#: text variants: name only, text only, related only, mixed (name, text and related).
 TEXTS = {"name": "Zephyrine", "text": "cleans Fridays", "related": "zzqx pool", "mixed": "connection pool"}
 FILTERS: dict[str, dict[str, str]] = {"none": {}, "type": {"type_": "inbox"}, "parent": {"parent": "project/1"}}
 FACETS = {"none": None, "column": "type", "wide": "subtype", "list": "about"}
@@ -161,8 +140,6 @@ def _scope(principal: Call | None) -> AbstractContextManager[object]:
     return entered(principal) if principal is not None else nullcontext()
 
 
-#: Every pair of axis values meets in at least one row: a pairwise cover of the 720-row
-#: product, which killed no mutant the suite with these 20 rows misses.
 PAIRWISE: list[tuple[str | None, str, str | None, str, str, int]] = [
     (None, "none", "title", "wide", "mcp", 20),
     (None, "parent", "title", "column", "mcp", 3),
@@ -215,7 +192,6 @@ def test_every_find_page_keeps_its_invariants(
 
 @pytest.mark.parametrize("text", list(TEXTS))
 def test_the_exact_rows_a_query_pages_through_do_not_depend_on_limit(shared: Components, text: str) -> None:
-    """R2: the fill decision never depends on the cursor's offset; ``limit`` only cuts."""
 
     def exact(limit: int) -> list[str]:
         rows = walk_pages(lambda cursor: run(shared.graph_router.query(text=TEXTS[text], limit=limit, cursor=cursor)), limit=limit)
@@ -226,8 +202,6 @@ def test_the_exact_rows_a_query_pages_through_do_not_depend_on_limit(shared: Com
 
 
 def test_related_rows_are_counted_beside_total_never_in_it(shared: Components) -> None:
-    """R1, R1b: no entity holds the words; the related rows are counted as ``related``, over
-    every page of the query, and the cursor leads to the rest of them."""
     page = run(shared.graph_router.query(text=TEXTS["related"], limit=3, counts=["type"]))
     assert page.total == 0
     assert {r.match for r in page.items} == {"related"}
@@ -239,8 +213,6 @@ def test_related_rows_are_counted_beside_total_never_in_it(shared: Components) -
 
 
 def test_every_page_of_a_question_carries_the_same_related_count(shared: Components) -> None:
-    """find-one-ranking: a question's related rows sit among its text rows; ``related`` says
-    how many the whole walk returns, on every page."""
     first = run(shared.graph_router.query(text=TEXTS["mixed"], limit=2))
     assert first.next_cursor is not None
     rows = walk_pages(lambda cursor: run(shared.graph_router.query(text=TEXTS["mixed"], limit=2, cursor=cursor)), limit=2)
@@ -248,7 +220,6 @@ def test_every_page_of_a_question_carries_the_same_related_count(shared: Compone
 
 
 def test_withheld_is_what_the_opt_in_adds(shared: Components) -> None:
-    """``total + withheld`` below private is the total a private opt-in sees (D7, D8)."""
     with entered(MCP):
         plain = run(shared.graph_router.query(text=TEXTS["mixed"]))
         opted = run(shared.graph_router.query(text=TEXTS["mixed"], sensitive=Sensitive(level="private", reason="test")))
@@ -258,7 +229,6 @@ def test_withheld_is_what_the_opt_in_adds(shared: Components) -> None:
 
 
 def test_a_wide_facet_says_it_was_cut(shared: Components) -> None:
-    """R3: more than 20 values; the counts cover less than ``total`` and say so."""
     page = run(shared.graph_router.query(type_="inbox", counts=["subtype"], limit=1))
     assert page.counts is not None
     assert len(page.counts[0].values) == 20
@@ -270,15 +240,11 @@ def test_a_wide_facet_says_it_was_cut(shared: Components) -> None:
 
 
 def test_the_name_tier_is_filtered_before_any_cut(shared: Components) -> None:
-    """R10: twenty-odd inbox items start with the text; the one person still answers."""
     page = run(shared.graph_router.query(text="Zephyr", type_="person"))
     assert [(r.ref, r.match) for r in page.items] == [("person/1", "name")]
     assert page.total == 1
     every = run(shared.graph_router.query(text="Zephyr", limit=100))
     assert every.total == sum(1 for r in every.items if r.match == "name") == 24
-
-
-# --- find: paging across a write (R9) --------------------------------------------------------
 
 
 def test_a_name_match_written_between_pages_repeats_nothing(c: Components) -> None:
@@ -288,8 +254,6 @@ def test_a_name_match_written_between_pages_repeats_nothing(c: Components) -> No
     run(c.entity_router.create(type_="inbox", id_="9", title="connection pool", body="Named exactly."))
     second = run(c.graph_router.query(text="connection pool", limit=2, cursor=first.next_cursor))
     a, b = [r.ref for r in first.items], [r.ref for r in second.items]
-    # The three inbox items tie on text; their order among themselves is unspecified, so the
-    # invariant is the set: nothing repeats, nothing is skipped, the late write stays out.
     assert not set(a) & set(b)
     assert set(a) | set(b) == {"inbox/1", "inbox/2", "inbox/3"}
 
@@ -303,9 +267,6 @@ def test_a_text_match_written_between_pages_repeats_nothing(c: Components) -> No
     second = run(c.graph_router.query(text="connection pool", limit=2, cursor=first.next_cursor))
     a, b = [r.ref for r in first.items], [r.ref for r in second.items]
     assert not set(a) & set(b), f"page 2 repeats {set(a) & set(b)}"
-
-
-# --- graph.edges and search (R4, R5) ---------------------------------------------------------
 
 
 def test_graph_edges_never_pages_an_empty_page_with_a_cursor(tmp_path: Path) -> None:
@@ -332,8 +293,6 @@ def test_search_total_counts_only_the_entities_it_can_return(c: Components) -> N
 
 
 def test_a_text_pages_cursor_stays_short_and_the_next_page_still_follows(c: Components) -> None:
-    """The cursor carried a question's ranked head, up to 30 refs: 600 to 900 characters an agent paid for on every
-    page. The head stays on the server; a cursor is a position (a2kay-ba8o.56)."""
     for i in range(1, 41):
         run(c.entity_router.create(type_="note", title=f"Sizing notes for the harbour pool {i}", body="The connection pool holds twenty."))
     run(c.retrieval.ensure_search(c.write_scope.guard))

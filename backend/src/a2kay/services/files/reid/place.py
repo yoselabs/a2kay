@@ -1,5 +1,3 @@
-"""Where the renamed files go: the new paths, the moves, the frontmatter edits."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -20,7 +18,6 @@ from a2kay.services.files.reid.model import Found, Move, ReidPlan, Vault
 
 
 def place(seen: Vault, plan: ReidPlan, problems: list[str]) -> None:
-    """The new path of every renamed entity, the moves to get there, and the frontmatter edits."""
     folder_moves: list[tuple[str, str]] = []
     new_paths: dict[str, str] = {}
     for old_key, new_key in sorted(plan.renames.items(), key=lambda pair: seen.found[pair[0]].rel.count("/")):
@@ -39,7 +36,6 @@ def place(seen: Vault, plan: ReidPlan, problems: list[str]) -> None:
 
 
 def _args_for(entity: Found, schema: EntityType, new_key: str, folder_moves: list[tuple[str, str]]) -> dict[str, object]:
-    """The placeholders the renamed entity's file name is built from (as a create would build them)."""
     parent = entity.captures.get("parent_path")
     args = EntityPlacement.fill_args(
         schema,
@@ -47,7 +43,6 @@ def _args_for(entity: Found, schema: EntityType, new_key: str, folder_moves: lis
         title=entity.title,
         parent_path=None if parent is None else substitute(folder_moves, parent),
     )
-    # A month folder fixed at create (ADR 0055) stays the one the file is in; a dated id names its own.
     for key in ("yyyy", "mm"):
         if key in entity.captures:
             args.setdefault(key, entity.captures[key])
@@ -61,7 +56,6 @@ def _record_moves(
     new_rel: str,
     folder_moves: list[tuple[str, str]],
 ) -> None:
-    """What moves for one rename: its folder (a container, children and all), or its file and attachments folder."""
     entity, schema = who
     old_dir, old_name = entity.rel.rsplit("/", 1)
     new_dir, new_name = new_rel.rsplit("/", 1)
@@ -80,7 +74,6 @@ def _record_moves(
 
 
 def substitute(moves: list[tuple[str, str]], path: str) -> str:
-    """``path`` with the longest moved folder it sits in replaced by where that folder went."""
     best = ""
     for old, _new in moves:
         if (path == old or path.startswith(old + "/")) and len(old) > len(best):
@@ -91,7 +84,6 @@ def substitute(moves: list[tuple[str, str]], path: str) -> str:
 
 
 def _check_paths(seen: Vault, folder_moves: list[tuple[str, str]], new_paths: Mapping[str, str], problems: list[str]) -> None:
-    """Refuse two notes ending at one path."""
     renamed_at = {seen.found[old].rel: rel for old, rel in new_paths.items()}
     finals: dict[str, str] = {}
     for rel in seen.texts:
@@ -102,7 +94,6 @@ def _check_paths(seen: Vault, folder_moves: list[tuple[str, str]], new_paths: Ma
 
 
 def _edit_entities(seen: Vault, plan: ReidPlan, new_paths: Mapping[str, str]) -> None:
-    """The frontmatter of each renamed entity: its ``id``, and the old id as an alias when a note links it bare."""
     for old_key, new_key in plan.renames.items():
         entity = seen.found[old_key]
         text = plan.texts.get(entity.rel, seen.texts[entity.rel])

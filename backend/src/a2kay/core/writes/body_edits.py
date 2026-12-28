@@ -1,11 +1,3 @@
-"""Exact-text edits to an entity's body (update-edits-body).
-
-The shape of Claude's own ``Edit`` tool: replace ``old_string`` with ``new_string``, refused when
-``old_string`` is not in the body or, without ``replace_all``, is in it more than once. Text an
-edit does not name is never touched, so an agent that saw only part of a body cannot delete the
-rest by editing it.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -15,12 +7,10 @@ from a2kay.core.typed_errors import InvalidArgumentError
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-#: One edit: ``(old_string, new_string, replace_all)``.
 type Edit = tuple[str, str, bool]
 
 
 def apply_edits(body: str, edits: Sequence[Edit]) -> str:
-    """``body`` with ``edits`` applied in order; all or none, since a refusal raises before any write."""
     if not edits:
         msg = "invalid_argument: edits is empty — send at least one {old_string, new_string}"
         raise InvalidArgumentError(msg, details={"argument": "edits"})

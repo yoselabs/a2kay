@@ -1,5 +1,3 @@
-"""One entity against the content rules (:func:`entity_findings`), and the ``extra`` rule it runs."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -32,14 +30,6 @@ def entity_findings(
     held: Entity | None = None,
     item_list: Entity | None = None,
 ) -> list[Finding]:
-    """The content rules one entity breaks, each with its fix: a title holding markup, a link to a file
-    path, a label naming something other than its target, a declared field's value in ``extra``. The
-    label rule needs ``names``; without one (a single file read off disk) it is skipped.
-
-    ``held`` is the entity as stored before a write: a label it already held is not the write's to
-    answer for (its target may have been renamed since; ``admin resync_link_names`` mends it), so only
-    the labels a write adds are judged. The doctor passes none and judges every one. ``item_list`` is the
-    list a ``list_item`` sits in, whose ``item_fields`` its fields come from."""
     out = title_findings(entity)
     out.extend(
         Finding(
@@ -71,7 +61,6 @@ def entity_findings(
 
 
 def extra_known_keys(entity: Entity, schema: EntityType) -> Iterable[tuple[str, str, str]]:
-    """``(where, key, "empty" | "different")`` for each key in ``extra`` that is a declared field of the kind holding something else."""
     declared = {f.name for f in schema.fields} - {"extra"}
     extra = entity.fields.get("extra")
     if not isinstance(extra, dict):
@@ -88,10 +77,6 @@ def extra_known_keys(entity: Entity, schema: EntityType) -> Iterable[tuple[str, 
 
 
 def extra_findings(entity: Entity, schema: EntityType, item_list: Entity | None = None) -> list[Finding]:
-    """``known_key_in_extra``: a declared field's value parked in ``extra``. When the field would not
-    take the value (an enum that does not list it), moving it is no fix: say so, and what it takes.
-    A field its list's ``item_fields`` declare is named so, with all of them: nothing else says
-    that an item's list gives it fields."""
     specs = {f.name: f for f in schema.fields}
     extra = cast("dict[str, object]", entity.fields.get("extra") or {})
     item_fields = [f.name for f in item_field_specs(item_list.fields)] if item_list is not None else []

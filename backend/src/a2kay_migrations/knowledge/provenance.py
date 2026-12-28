@@ -1,24 +1,3 @@
-"""A judgement names its record or says it is lost (ADR 0065 item 7, vault format 7): a step of ``a2kay migrate``.
-
-The kinds ``decision``, ``question``, ``assessment`` and ``option`` refuse a write that names no record
-(``derived_from``), gives no ``evidence`` where the kind has it, and says no ``source_lost``. A vault written before
-that rule holds such files, and each would be refused on its next write. This step stamps
-``source_lost: "predates provenance fields (format 7)"`` on each one the rule would refuse, so the doctor lists them
-as one count to work down (``provenance_predates``) and no old entity is refused.
-
-It touches nothing else: no observation (ADR 0062 names those, it does not stamp them), no entity that already
-passes. The stamp is one line added before the closing ``---``; every other byte of the file stays, so comments,
-key order, line endings and the body are the author's. One that already holds an empty ``source_lost`` key is
-reported, not given a second key.
-
-A second step runs first, for the links the kind files of format 7 no longer take (ADR 0065): a ``derived_from`` link
-whose target is no record (an observation, a project; the records are ``conversation``, ``source``, ``doc``,
-``inbox``, ``journal`` and ``experiment``) moves to ``related``, where the link is kept. When the target is an
-observation, the records that observation cites are followed in: they join the judgement's ``derived_from``. What
-still names no record is then stamped by the first step. Only the ``derived_from`` and ``related`` entries are
-rewritten (as flow lists), in place; every other line of the file stays.
-"""
-
 from __future__ import annotations
 
 import re
@@ -38,7 +17,6 @@ if TYPE_CHECKING:
 
     from a2kay.core.vault.layout import VaultLayout
 
-#: What each kind must hold one of; the rule is the kind's ``any_of`` in the kernel ontology.
 REQUIRES: dict[str, tuple[str, ...]] = {
     "decision": ("derived_from", "source_lost"),
     "question": ("derived_from", "source_lost"),
@@ -52,7 +30,6 @@ _LINK = re.compile(r"^(?:\[\[)?(?P<kind>[a-z_]+)/(?P<id>[^\s|\]]+)")
 
 
 def migrate_provenance(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Stamp ``source_lost`` on each judgement of the vault at ``layout`` that the provenance rule would refuse."""
     root = layout.vault_root
     _relink_all(root, say)
     stamped: dict[str, int] = {}
@@ -72,7 +49,6 @@ def migrate_provenance(layout: VaultLayout, say: Callable[[str], None]) -> None:
 
 
 def _stamp(path: Path, *, skipped_into: list[str], rel: str) -> str | None:
-    """Add the stamp to the note at ``path`` when its kind's rule would refuse it; the kind stamped, else ``None``."""
     try:
         text = path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
@@ -93,14 +69,13 @@ def _stamp(path: Path, *, skipped_into: list[str], rel: str) -> str | None:
 
 
 def _judgement(text: str, kinds: Collection[str] = tuple(REQUIRES)) -> tuple[re.Match[str], str, dict[str, object]] | None:
-    """The front matter match, kind and fields of a note that is a decision, question, assessment or option."""
     match = _FRONT.match(text)
     found = _TYPE.search(match["front"]) if match is not None else None
     if match is None or found is None or found["kind"] not in kinds:
         return None
     try:
         front = _YAML.load(match["front"])
-    except Exception:  # noqa: BLE001 — a note this cannot read is the doctor's finding, not this step's
+    except Exception:  # noqa: BLE001
         return None
     if not isinstance(front, dict) or front.get("type") != found["kind"]:
         return None
@@ -113,7 +88,6 @@ def _notes(root: Path) -> list[Path]:
 
 
 def _relink_all(root: Path, say: Callable[[str], None]) -> None:
-    """Move each ``derived_from`` link that is no record to ``related``, following an observation's records in."""
     notes = _notes(root)
     cited = _observation_records(notes)
     moved: dict[str, int] = {}
@@ -153,7 +127,6 @@ def _per_kind(counts: dict[str, int]) -> str:
 
 
 def _followed(strays: list[str], kept: list[str], cited: dict[str, list[str]]) -> list[str]:
-    """The records the observations among ``strays`` cite, that ``kept`` does not already hold."""
     out: list[str] = []
     for stray in strays:
         found = _LINK.match(stray.strip())
@@ -164,7 +137,6 @@ def _followed(strays: list[str], kept: list[str], cited: dict[str, list[str]]) -
 
 
 def _observation_records(notes: list[Path]) -> dict[str, list[str]]:
-    """Each observation's id (its file stem) to the record links its ``derived_from`` holds."""
     out: dict[str, list[str]] = {}
     for path in notes:
         try:
@@ -179,14 +151,12 @@ def _observation_records(notes: list[Path]) -> dict[str, list[str]]:
 
 
 def _values(held: object) -> list[str]:
-    """A stored set's string members; a single string as one."""
     if isinstance(held, list):
         return [v for v in cast("list[object]", held) if isinstance(v, str)]
     return [held] if isinstance(held, str) and held.strip() else []
 
 
 def _set_key(front: str, key: str, values: list[str]) -> str:
-    """``front`` with the entry ``key`` written as a flow list of ``values`` (removed when empty), in place or at the end."""
     newline = "\r\n" if "\r\n" in front else "\n"
     lines = front.split(newline)
     start = next((i for i, line in enumerate(lines) if line.startswith(f"{key}:")), None)

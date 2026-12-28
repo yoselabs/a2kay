@@ -1,5 +1,3 @@
-"""Validation reads the ontology it was given, live — no second copy to keep in sync."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

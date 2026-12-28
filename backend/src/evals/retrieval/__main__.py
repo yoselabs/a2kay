@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     _apply(args.set)
     _apply_tokens(args.tokens)
     if args.embedder:
-        from evals.retrieval.embedders import select  # noqa: PLC0415 — after argument parsing
+        from evals.retrieval.embedders import select  # noqa: PLC0415
 
         select(args.embedder)
     queries = load_queries()
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.phrasings:
         queries = [q if q.category in args.phrasings else replace(q, alt_phrasings=()) for q in queries]
     if args.floor:
-        from evals.retrieval.floor import run  # noqa: PLC0415 — only this mode
+        from evals.retrieval.floor import run  # noqa: PLC0415
 
         return run(queries, args.out_dir, length=args.corpus, base=args.base)
     report, corpus = evaluate(queries, warm=not args.cold, phrasings=args.phrasings is not None, length=args.corpus, base=args.base)
@@ -70,8 +70,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _apply_tokens(pairs: list[str]) -> None:
-    """Set a rerank model's ``max_tokens`` from ``model=N`` pairs."""
-    from a2kay.services.search import rerank  # noqa: PLC0415 — after argument parsing
+    from a2kay.services.search import rerank  # noqa: PLC0415
 
     for pair in pairs:
         name, _, raw = pair.partition("=")
@@ -79,8 +78,7 @@ def _apply_tokens(pairs: list[str]) -> None:
 
 
 def _apply(knobs: list[str]) -> None:
-    """Set ``fuzzy.SETTINGS`` fields from ``name=value`` pairs, typed by each field's default."""
-    from a2kay.services.search import fuzzy  # noqa: PLC0415 — after argument parsing
+    from a2kay.services.search import fuzzy  # noqa: PLC0415
 
     for knob in knobs:
         name, _, raw = knob.partition("=")

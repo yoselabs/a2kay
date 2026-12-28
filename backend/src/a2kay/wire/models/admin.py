@@ -1,5 +1,3 @@
-"""The admin verbs' returns: history, health, reindex, profile, jobs, trust."""
-
 from __future__ import annotations
 
 from pydantic import BaseModel
@@ -7,7 +5,8 @@ from pydantic import BaseModel
 
 class BaselineResult(BaseModel):
     """Outcome of `admin.baseline_validation` (two-gate-validation D-3): the
-    ratchet baseline was (re)written with the vault's current block violations."""
+    ratchet baseline was (re)written with the vault's current block violations.
+    """
 
     path: str
     nodes: int = 0
@@ -51,7 +50,8 @@ class HistoryReport(BaseModel):
 class PendingPaths(BaseModel):
     """What is in the vault but not yet in history, by why: ``tracked`` and ``untracked``
     wait for a commit (the watcher, the daily sweep); ``too_large`` and ``refused`` never
-    enter history on their own."""
+    enter history on their own.
+    """
 
     tracked: list[str] = []
     untracked: list[str] = []
@@ -82,7 +82,8 @@ class AttachmentProblem(BaseModel):
 class AttachmentVerifyReport(BaseModel):
     """What ``admin.verify_attachments`` found: problems only, with how many were ``ok``,
     the bytes held in git LFS (its storage only grows), and how many entries ``backfill``
-    recorded a hash for."""
+    recorded a hash for.
+    """
 
     ok: int = 0
     problems: list[AttachmentProblem] = []
@@ -92,7 +93,8 @@ class AttachmentVerifyReport(BaseModel):
 
 class DuplicateReport(BaseModel):
     """What ``check_duplicates`` did (ADR 0090): each exact copy dropped as ``dropped -> kept`` (its links moved to the one
-    that stays), each ask filed for entities that share a name but differ, and each copy it could not collapse."""
+    that stays), each ask filed for entities that share a name but differ, and each copy it could not collapse.
+    """
 
     collapsed: list[str] = []
     asked: list[str] = []
@@ -123,8 +125,8 @@ class HealthResult(BaseModel):
     config_readable: bool
     types_registered: int
     history: HistoryReport = HistoryReport()
-    vault_format: int | None = None  # the format the vault records (ADR 0051); None: it records none
-    code_format: int = 0  # the one format this a2kay reads
+    vault_format: int | None = None
+    code_format: int = 0
 
 
 class InstanceInfo(BaseModel):
@@ -152,7 +154,7 @@ class ReconcileResult(BaseModel):
 
 
 class ProfileResult(BaseModel):
-    frontmatter: dict[str, object]  # arbitrary profile YAML — A2K-NO-DICT-STR-ANY disabled by design
+    frontmatter: dict[str, object]
     body: str
 
 
@@ -169,8 +171,6 @@ class ExportResult(BaseModel):
 class ResyncNamesResult(BaseModel):
     links_updated: int
     files_changed: int
-    #: Markdown with stale link names that no kind places — left alone, because there is
-    #: no store to write it through (ADR 0037).
     skipped_non_entity: int = 0
 
 
@@ -181,8 +181,6 @@ class JobSummary(BaseModel):
     schedule: str | None = None
     triggers: list[str] = []
     needs: list[str] = []
-    #: Kinds the job declares that this vault does not register; the job will not run
-    #: until they are (ADR 0037).
     missing_kinds: list[str] = []
     llm_model: str | None = None
     llm_provider: str | None = None
@@ -207,7 +205,8 @@ class CountAt(BaseModel):
 
 class JobStates(BaseModel):
     """The jobs counted by the state of their last run: ``success``, ``failed``, ``timed-out`` (as the run history says),
-    ``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job)."""
+    ``never_run`` (valid, no run on record) or ``invalid`` (the file does not parse as a job).
+    """
 
     states: dict[str, int] = {}
     checked_at: str
@@ -226,7 +225,8 @@ class EmbeddingCoverage(BaseModel):
 
 class ProblemsDigest(BaseModel):
     """The owner's Problems at a glance: counts only, each with when it was taken. A reply is a cache of work done in the
-    background, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``."""
+    background, so ``checked_at`` can be minutes old; the lists behind the counts are ``graph_doctor`` and ``graph_validate_vault``.
+    """
 
     findings: SeverityCounts
     broken_refs: CountAt
@@ -237,7 +237,7 @@ class ProblemsDigest(BaseModel):
 
 class JobRunReport(BaseModel):
     name: str
-    status: str  # success | failed | timed-out
+    status: str
     duration_ms: int
     result: object = None
     error: str | None = None

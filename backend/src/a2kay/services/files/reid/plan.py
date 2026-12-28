@@ -1,5 +1,3 @@
-"""The plan: read the vault, decide each pair, refuse together, write nothing."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -18,16 +16,8 @@ from a2kay.services.files.reid.place import place
 from a2kay.services.files.reid.rewrite import rewrite
 from a2kay.services.files.reid.scan import scan
 
-# --- plan -------------------------------------------------------------------
-
 
 def plan_reid(vault: Path, schemas: Mapping[str, EntityType], pairs: Mapping[str, str]) -> ReidPlan:
-    """The rename of every ``type/old: type/new`` in ``pairs``, or an ``InvalidArgumentError`` naming every refusal.
-
-    Reads each note once and writes nothing. All refusals are raised together, before anything
-    could change: a bad id grammar, a type change, an unknown or missing entity, a new id that is
-    live or retired, two pairs to one id, two files at one path.
-    """
     problems: list[str] = []
     wanted = parse_pairs(pairs, schemas, problems)
     seen = scan(vault, schemas)
@@ -55,7 +45,6 @@ def decide(
     pair: tuple[EntityURI, EntityURI],
     problems: list[str],
 ) -> None:
-    """Sort one pair: to rename, already done by an earlier run, or refused."""
     old, new = pair
     old_key, new_key = f"{old.type}/{old.id}", f"{new.type}/{new.id}"
     if old_key == new_key:

@@ -13,7 +13,6 @@ import { type ProblemRow, pipelineRows, serverRows, severityShape, troubled, vau
 
 const SHOWN = 10;
 
-/** The first findings of the doctor, read only when the owner opens a row (the doctor lints every file: O(vault)). */
 function Findings() {
   const doctor = useGraphDoctor();
   return (
@@ -75,11 +74,10 @@ function Rows({ rows }: { rows: ProblemRow[] }) {
   );
 }
 
-/** One line over the page when the Problems block holds something that needs a look; absent while everything is well (or unread). */
 export function ProblemBanner() {
   const problems = useAdminProblems();
   const health = useAdminHealth();
-  if (!problems.data || !health.data) return null;
+  if (!(problems.data && health.data)) return null;
   const trouble = troubled([
     ...vaultRows(health.data, problems.data),
     ...serverRows(health.data),
@@ -102,7 +100,6 @@ export function ProblemBanner() {
   );
 }
 
-/** The Problems section: vault health, server and pipeline, each its own tile with its own read (`admin_problems`, `admin_health`). */
 export function ProblemsSection() {
   const problems = useAdminProblems();
   const health = useAdminHealth();

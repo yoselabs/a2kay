@@ -1,5 +1,3 @@
-"""The create verb of :class:`~a2kay.routers.entity.EntityRouter`: one create, a batch of them, and the plan each writes."""
-
 from __future__ import annotations
 
 import hashlib
@@ -70,13 +68,10 @@ if TYPE_CHECKING:
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.uri import EntityURI
 
-#: The refs the batch call in flight has written so far: its siblings, never near matches of one another (a2kay-ba8o.15).
 _SIBLINGS: ContextVar[frozenset[str]] = ContextVar("a2kay_batch_siblings", default=frozenset())
 
 
 class EntityCreates(EntityPolicy):
-    """Create entities, one or many, and stage what they attach."""
-
     @overload
     async def create(
         self,
@@ -153,16 +148,12 @@ class EntityCreates(EntityPolicy):
         refuse_retired_fields(self._ontology.schemas.get(type_), args.fields)
         transcripts.refuse_other_kind(type_, args.transcript, argument="transcript")
         body = self._read_body_file(args.body_file) if args.body_file is not None else body
-        # Once, here: the dedupe fingerprint, the mention check and the store all see the text that will be stored.
         body = plain_quotes(body) if body is not None else None
         visibility = base_visibility(current_call())
         sent = self._create_sent(type_, title, args)
-        # A parent that an earlier item of this validated batch would create does not exist yet: nothing to check it against.
         unwritten = validate_only and parent in _SIBLINGS.get()
         parent_ref = self._under_root(type_, args.supplied_id, None if unwritten else self._parent(parent, visibility))
         scope = self._writing_scope(parent_ref)
-        # Read and checked before anything is written: a refused attach used to leave the
-        # entity behind, and every retry another (attach-allowlist r6).
         staged = self._stage(args.attach, type_) if args.attach is not None else None
         async with self._store.write(), self._refusal_carries_kind(type_):
             self._check_composition_or_raise(child_type=type_, parent_ref=ref_text(parent_ref))
@@ -187,7 +178,6 @@ class EntityCreates(EntityPolicy):
             if validate_only:
                 return previewed_create(entity, [*resolution.waits, *earned], _SIBLINGS.get())
             mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
-            # After the write, never instead of it: the server does not merge (ADR 0055).
             near = near_matches(entity, self._schema(type_), self._graph, self._retrieval, visibility=visibility, skip=_SIBLINGS.get())
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return self._created(
@@ -203,7 +193,6 @@ class EntityCreates(EntityPolicy):
         )
 
     def _create_sent(self, type_: str, title: str, args: CreateArgs) -> dict[str, object]:
-        """The fields a create sends: the kind's own, the title, and what a job's trust or a conversation's time adds."""
         sent = task_trust.filed_by_job(
             current_call(), type_, create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC)), args.fields
         )
@@ -221,7 +210,6 @@ class EntityCreates(EntityPolicy):
         args: CreateArgs,
         staged: tuple[bytes, str] | None,
     ) -> str:
-        """The create's dedupe fingerprint: kind, parent, fields, body, and the hashes of what it attaches."""
         attach_sha = [hashlib.sha256(staged[0]).hexdigest()] if staged is not None else []
         if args.transcript is not None:
             attach_sha.append(hashlib.sha256(args.transcript.encode()).hexdigest())
@@ -240,7 +228,6 @@ class EntityCreates(EntityPolicy):
         visibility: Visibility,
         candidates: bool,
     ) -> CreateResult:
-        """What a written create returns: its ref and version, what it linked, and every warning the write earned."""
         return CreateResult(
             ref=entity.ref.anchor,
             version=version_of(entity),
@@ -264,9 +251,6 @@ class EntityCreates(EntityPolicy):
     async def _create_batch(
         self, items: Sequence[object], defaults: Mapping[str, object], *, single: Sequence[object], candidates: bool, validate_only: bool
     ) -> CreateBatchResult:
-        """``create(items=…)``: each item a create of its own, in an order where it follows the items
-        it names, all inside one write scope, so the batch is one commit (ADR 0061). A refused item
-        refuses the items that name it and nothing else."""
         if any(not is_empty(a) for a in single):
             msg = (
                 "invalid_argument: beside `items`, send only `type`, `parent`, `fields`, `attach` (every item's default), "
@@ -298,8 +282,6 @@ class EntityCreates(EntityPolicy):
     async def _create_step(
         self, step: entity_batch.Step, refs: Mapping[str, str], *, candidates: bool, validate_only: bool
     ) -> CreateResult | ItemRefusal:
-        """One batch item written, or why not: its own refusal, or the ``$name`` it needs that was
-        not written."""
         if step.refusal is not None:
             return refusal(step.refusal)
         missing = [n for n in step.needs if n not in refs]
@@ -315,8 +297,6 @@ class EntityCreates(EntityPolicy):
             return refusal(exc)
 
     def _own_findings(self, step: entity_batch.Step, missing: Sequence[str]) -> str:
-        """What is wrong with a blocked item itself, said beside the ``$name`` it waits on: the values that fit no field,
-        checked over the fields that name none of the ``missing`` (a2kay-ba8o.37). Empty when there is nothing."""
         kind = str(step.create["type_"])
         fields = step.create["fields"]
         given = entity_batch.without_names(fields if isinstance(fields, dict) else {}, missing)
@@ -325,7 +305,6 @@ class EntityCreates(EntityPolicy):
         return f"; its own: {'; '.join(f'{f.check}:{f.reason}' for f in findings)}" if findings else ""
 
     def _field_names(self, kind: str) -> frozenset[str] | None:
-        """The fields ``kind`` takes; ``None`` when there is no such kind."""
         schema = self._ontology.schemas.get(kind)
         return frozenset(f.name for f in schema.fields) if schema is not None else None
 
@@ -340,8 +319,6 @@ class EntityCreates(EntityPolicy):
         staged: tuple[bytes, str] | None,
         dry_run: bool = False,
     ) -> tuple[Entity, list[str], list[str]]:
-        """Write the planned entity and what it attaches: the entity as stored now, the companions
-        the create emitted, and the warnings the write earned."""
         outcome = self._store.create(type_, id_=args.supplied_id, parent=parent, fields=fields, body=body, dry_run=dry_run)
         entity = outcome.entity
         if dry_run:
@@ -353,14 +330,10 @@ class EntityCreates(EntityPolicy):
             )
             stored = True
         if stored:
-            # Re-read: the attachment changed the entity, so the version the caller
-            # is handed must be the one stored now, not before.
             entity = self._store.get(entity.ref)
         return entity, [c.ref.anchor for c in outcome.companions], outcome.warnings
 
     def _same_body(self, entity: Entity, visibility: Visibility) -> list[str]:
-        """``duplicate_body`` advice: other entities of the kind hold this long body. A template body is
-        no crime, so the write lands and is told (ADR 0052); the doctor lists the same pairs."""
         digest = body_digest(entity.body)
         if digest is None:
             return []
@@ -372,7 +345,6 @@ class EntityCreates(EntityPolicy):
         return [f"duplicate_body: {', '.join(sorted(shown)[:5])} holds the same body; if it is the same thing, keep one"]
 
     def _attach_staged(self, ref: EntityURI, attach: Attach | None, staged: tuple[bytes, str] | None) -> bool:
-        """Store what :meth:`_stage` read; ``False`` when there is nothing to attach."""
         if attach is None or staged is None:
             return False
         with attach_arguments():
@@ -380,12 +352,9 @@ class EntityCreates(EntityPolicy):
         return True
 
     def _read_body_file(self, body_file: BodyFile) -> str:
-        """The body ``body_file`` names, read under the attach folders' guard (ADR 0058)."""
         return read_body_file(body_file.local_file, self._vault, strip_front_matter=body_file.strip_front_matter)
 
     def _stage(self, attach: Attach, onto: Entity | str) -> tuple[bytes, str]:
-        """The bytes and name ``attach`` would store on ``onto`` (an entity, or the type of one
-        about to be created), read and checked against every rule; writes nothing."""
         if isinstance(onto, str):
             existing: list[dict[str, object]] = []
             ref = onto
@@ -399,11 +368,6 @@ class EntityCreates(EntityPolicy):
         return data, name
 
     def _first_create(self, type_: str, fingerprint: str, supplied_id: str | None) -> CreateResult | None:
-        """The entity this create is a retry of, as the create's result; ``None`` to proceed.
-
-        An explicit id that is taken by an entity with the same fingerprint is the same
-        no-op (whenever it was made); taken by different content it is ``id_exists``.
-        """
         if supplied_id is not None:
             existing = entity_ref(type_, supplied_id)
             node = self._graph.get_node(str(existing))
@@ -426,8 +390,6 @@ class EntityCreates(EntityPolicy):
         *,
         validate_only: bool = False,
     ) -> ChangeBatchResult:
-        """``update(items=…)`` or ``delete(items=…)``: each item an ordinary call of its own, all inside one
-        write scope, so the batch is one commit (ADR 0070). A refused item refuses only itself."""
         planned = entity_batch.plan_each(verb_, items, {k: v for k, v in defaults.items() if v is not None})
         outcomes: list[WriteResult | DeleteResult | ItemRefusal] = []
         async with self._store.write():

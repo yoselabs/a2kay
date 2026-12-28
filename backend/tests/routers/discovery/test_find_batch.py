@@ -1,5 +1,3 @@
-"""``find(queries=…)`` (ADR 0071): the plan of its questions, and that a question ranks as a find of its own."""
-
 from __future__ import annotations
 
 import asyncio
@@ -146,7 +144,6 @@ _QUESTIONS = ["tide tables", "quay budget", "which berth had loose planks", "cra
 
 
 def test_every_question_ranks_as_the_find_of_its_own(tmp_path: Path) -> None:
-    """Rows, total and semantic flag of question n are a single find's, whatever else the call asks."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     for title, body in _VAULT.items():
         run(c.entity_router.create(type_="project", title=title, body=f"## Notes\n{body}\n"))
@@ -174,13 +171,12 @@ def test_a_question_that_fails_in_the_pipeline_refuses_only_itself(tmp_path: Pat
 
 
 def test_the_loop_gets_a_turn_between_questions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Event-staged: a ticker task counts its turns; a question that never awaits must still be followed by one."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     turns = 0
     seen: list[int] = []
 
     async def question(**_: object) -> FindPage:
-        seen.append(turns)  # no await in here: a whole-word question runs inline on the loop
+        seen.append(turns)
         return FindPage(items=[], total=0)
 
     async def ticker() -> None:
@@ -203,7 +199,6 @@ def test_the_loop_gets_a_turn_between_questions(tmp_path: Path, monkeypatch: pyt
 
 
 def test_the_verb_the_plan_and_the_defaults_name_the_same_arguments(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The verb's signature, a question's fields and the defaults the verb sends beside `queries` stay in step."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     verb = {n for n in inspect.signature(GraphRouter.query).parameters if n not in {"self", "queries"}}
     assert verb == set(_Question.model_fields)
@@ -224,7 +219,6 @@ def test_the_verb_the_plan_and_the_defaults_name_the_same_arguments(tmp_path: Pa
 
 
 def test_a_refusal_from_the_search_itself_names_its_question(tmp_path: Path) -> None:
-    """The same rule as a read batch: a question's own refusal says ``queries[1].limit``, not ``limit``."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     batch = run(c.graph_router.query(queries=["harbor", {"text": "tide", "limit": -1}]))
     refused = batch.results[1]

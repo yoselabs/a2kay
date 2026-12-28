@@ -1,5 +1,3 @@
-"""Which entities are copies of one another, and which of a pair stays (ADR 0090)."""
-
 from __future__ import annotations
 
 import pytest

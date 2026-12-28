@@ -1,11 +1,3 @@
-"""Boot brings search up to the vault, not only the graph.
-
-A file edited or deleted while no server ran (a hand edit, a ``git pull``) used to get
-its graph node refreshed by the boot pass while its search chunks stayed as they were;
-every later reconcile compared against the refreshed graph, saw nothing to do, and the
-chunks stayed stale until a full rebuild.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

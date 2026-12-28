@@ -1,5 +1,3 @@
-"""The two narrow faces of the graph store a caller holds: only the reads, or only the writes extraction needs."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
@@ -14,20 +12,6 @@ if TYPE_CHECKING:
 
 
 class GraphReads(Protocol):
-    """What a caller that only reads the graph may ask (architecture review candidate 4).
-
-    The graph router, the meta and search routers, the discovery presenters, ``Retrieval``
-    and the evidence matcher hold the store as this. None of them writes, and holding
-    the narrower type makes a write from one of them a type error rather than a habit.
-    Maintenance verbs (``admin``) and the indexer hold the concrete store.
-
-    Every read that enumerates, ranks, counts or titles takes a ``visibility`` with no
-    default (entity-sensitivity D5): the type checker names each caller, and each chooses.
-    Point lookups (``get_node``, ``resolve``) and edge lists (``backlinks``, ``outgoing``)
-    do not; their nodes carry ``sensitivity`` and an agent-facing caller joins through a
-    read that filters.
-    """
-
     def get_node(self, uri: str) -> Node | None: ...
     def all_nodes(self, *, visibility: Visibility) -> list[Node]: ...
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]: ...
@@ -135,14 +119,6 @@ class GraphReads(Protocol):
 
 
 class GraphWrites(Protocol):
-    """What the extraction pass may do to the graph: emit rows, never read.
-
-    ``_index_edges_for`` and the edge rules it calls see one entity's file and emit its
-    edges pending; binding happens once after the walk (a2kay-i7v). Holding the store as
-    this makes a read during extraction a type error; the refusing-store test in
-    ``test_extraction_never_resolves.py`` still catches one reached some other way.
-    """
-
     def upsert_edge(self, edge: Edge) -> None: ...
     def set_prop(
         self, node_uri: str, key: str, value: str, *, num: float | None = None, t_lo: datetime | None = None, t_hi: datetime | None = None

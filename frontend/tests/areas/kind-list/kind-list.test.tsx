@@ -6,7 +6,7 @@ import { sample } from "../../contract";
 import { Server } from "../../steps/server";
 import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/areas/kind-list/kind-list.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/kind-list/kind-list.feature");
 
 const PAGE = 50;
 const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
@@ -25,7 +25,6 @@ const rowsOf = (held: number) => {
     return { ...row, ref: `${row.ref}-${n}`, title: `${row.title} ${n}` };
   });
 };
-/** The `graph_query` sample, grown to `held` rows and read by `limit` and `cursor` the way the verb reads them. */
 const holding = (held: number) => (body: unknown) => {
   const { limit = PAGE, cursor } = (body ?? {}) as { limit?: number; cursor?: string };
   const from = cursor ? Number(cursor) : 0;

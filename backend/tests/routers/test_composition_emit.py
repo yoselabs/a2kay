@@ -1,9 +1,3 @@
-"""Auto-emit from `on_create_emit` (ADR 0027 D-3, change 1 group 4).
-
-No shipped kind emits a child since ontology-v2, so these hang a test-only
-`timeline` on project and research.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -47,9 +41,7 @@ def test_research_emits_its_declared_timeline(tmp_path: Path) -> None:
 def test_no_transitive_emit_cascade(tmp_path: Path) -> None:
     router, layout, _ontology, _validation = _setup(tmp_path)
     asyncio.run(router.create(type_="project", id_="160", title="Ex", body="Notes.\n"))
-    # timeline has no companions of its own → nothing nested under the emitted timeline.
     timeline = layout.vault_root / "Projects" / "160-ex" / "timeline.md"
     assert timeline.exists()
-    # depth-1: no companion-of-companion files appeared beside it.
     siblings = {p.name for p in timeline.parent.iterdir()}
     assert siblings == {"README.md", "timeline.md"}

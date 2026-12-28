@@ -1,5 +1,3 @@
-"""The domain entity: type, id, parent, fields, body and a typed meta (entity-is-fields-and-meta)."""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime

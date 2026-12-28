@@ -1,5 +1,3 @@
-"""The update verb of :class:`~a2kay.routers.entity.EntityRouter`: a patch, its checks, a batch of them, and the owner's review."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -65,8 +63,6 @@ class _Save:
 
 
 class EntityUpdates(EntityConversations):
-    """Change entities: patch, move, replace a body or a transcript, review an action item."""
-
     @overload
     async def update(
         self,
@@ -205,7 +201,6 @@ class EntityUpdates(EntityConversations):
         validate_only: bool,
         owner_said: str | None = None,
     ) -> WriteResult:
-        """``update`` of one entity."""
         text = transcripts.text_of(transcript, argument="transcript")
         if version is None:
             refuse_missing_version(add or remove, title, parent, fields, body, edits, attach, body_file, replace, text)
@@ -222,10 +217,6 @@ class EntityUpdates(EntityConversations):
             current = self._store.get(address)
             if replace:
                 patch = replace_sets(schema.fields, current.fields, patch, replace, self._ontology.schemas.keys())
-            # `version` is checked first, before anything asked of the entity it read, even when
-            # nothing but the parent changes: a stale write is `version_conflict` carrying the
-            # current entity, whatever else it would be refused for (a2kay-trxm). Only the
-            # arguments that need no entity are refused before it.
             version = self._checked_version(current, version, force=force)
             refuse_retired_fields(schema, {**patch.fields, **patch.adding})
             staged = self._stage(attach, current) if attach is not None else None
@@ -254,13 +245,10 @@ class EntityUpdates(EntityConversations):
             changed = (text is not None and self._replace_transcript(address, text)) or changed
             entity = self._store.get(address)
             mentions = unresolved_mentions(self._graph, str(address), visibility=visibility)
-        # An unchanged write is not a change: no event, so a trigger cannot re-fire on
-        # an agent's identical resend of its own output.
         if changed:
             publish_change(self._events, address, "updated", instance=self._instance)
         return WriteResult(
             ref=address.anchor,
-            # A write after a partial read that did not send a whole body has still not shown it.
             version=partial(version_of(entity)) if change.part else version_of(entity),
             changed=changed,
             warnings=[*resolution.waits, *added.waits, *earned, *(self._same_body(entity, visibility) if body is not None else [])],
@@ -270,7 +258,6 @@ class EntityUpdates(EntityConversations):
         )
 
     def _checked_version(self, current: Entity, version: str | None, *, force: bool) -> str | None:
-        """The ``version`` sent, unsealed, once it is the entity's current one (or ``force``); ``None`` when none was sent."""
         if version is None:
             return None
         unsealed = unseal(version, version_of(current))
@@ -281,7 +268,6 @@ class EntityUpdates(EntityConversations):
     def _admit_update(
         self, address: EntityURI, current: Entity, plan: UpdatePlan, patch: Patch, *, new_parent: EntityURI | None, visibility: Visibility
     ) -> tuple[Resolution, Resolution]:
-        """What an update sends and what it adds, admitted against the fields: the resolved values, with their waits."""
         above = self._list_above(address.type, new_parent or current.parent)
         resolution = self._admit(
             address.type, plan.sent, visibility=visibility, held=current.fields, checked=plan.changed, under=above, scope=address.anchor
@@ -299,7 +285,6 @@ class EntityUpdates(EntityConversations):
         body: str | None,
         visibility: Visibility,
     ) -> str | None:
-        """The body this update stores: the edits applied or the whole body sent, with plain quotes, refused when it adds a broken link."""
         edited = apply_edits(current.body, edits) if edits is not None else body
         stored = plain_quotes(edited) if edited is not None else None
         if stored is not None:
@@ -317,10 +302,6 @@ class EntityUpdates(EntityConversations):
         staged: tuple[bytes, str] | None,
         dry_run: bool = False,
     ) -> tuple[bool, list[str]]:
-        """Write a checked update: the fields and body, then the move and the attachment.
-        Whether anything changed, and the warnings the save earned. ``dry_run`` checks all of it, writes none."""
-        # Links already in the file are anchored when they bind uniquely — on a write
-        # that changes something, never as a write of their own (D7a).
         sent = {*save.fields, *save.patch.adding, *save.patch.removing}
         anchored = self._links.anchor_stored(address.type, current.fields, sent=sent, scope=address.anchor)
         with self._conflict_carries_current():

@@ -1,12 +1,3 @@
-"""A vault with a private and a restricted container, and an MCP client to ask it (entity-sensitivity).
-
-Everything is fictional (AGENTS.md §2). Each sensitive item carries a unique ``CANARY-…``
-string, so a test asserts what must not appear without knowing where it would leak from.
-The vault is written through the routers in process, which is the CLI principal: writes
-are not exposure, and the CLI sees everything. Reads go through ``fastmcp.Client``, which
-is an MCP principal: the agent's view.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,7 +23,6 @@ if TYPE_CHECKING:
 
     from a2kay.app import Components
 
-#: Strings only sensitive content holds.
 CANARIES = (
     "CANARY-R-BODY",
     "CANARY-R-TITLE",
@@ -56,8 +46,6 @@ class Rig:
     prompts: list[str] = field(default_factory=list)
 
     def call(self, tool: str, args: Mapping[str, object], *, answer: str | list[str] | None = None) -> Reply:
-        """One tool call. ``answer``: what the owner answers an elicitation (``approve``,
-        ``deny``, ``cancel``); ``None`` is a client that cannot elicit."""
         return asyncio.run(self._call(tool, args, answer))
 
     async def _call(self, tool: str, args: Mapping[str, object], answer: str | list[str] | None) -> Reply:
@@ -74,7 +62,6 @@ class Rig:
 
         async def handler(message: str, _type: object, _params: object, _ctx: object) -> object:
             self.prompts.append(message)
-            # A list answers each prompt in turn, the last one for any more.
             now = answer if isinstance(answer, str) else answer[min(len(self.prompts), len(answer)) - 1]
             if now == "approve":
                 return {"value": "approve"}
@@ -87,7 +74,7 @@ class Rig:
             async with Client(self.server) as client:
                 try:
                     contents = await client.read_resource(uri)
-                except Exception as exc:  # noqa: BLE001 — a refusal is an answer too; its text is checked
+                except Exception as exc:  # noqa: BLE001
                     return str(exc)
             return "".join(c.text for c in contents if isinstance(c, TextResourceContents))
 
@@ -105,11 +92,9 @@ class Reply:
         return as_str(dig(self.data, "error", "code")) if self.error else None
 
     def rows(self, key: str) -> list[dict[str, object]]:
-        """The rows under ``key`` (``items``, ``results``, ``links``); none when the reply leaves it out."""
         return maps(self.data.get(key, []))
 
     def at(self, *path: str | int) -> object:
-        """The value at ``path`` under the reply."""
         return dig(self.data, *path)
 
     def leaked(self) -> list[str]:
@@ -118,7 +103,6 @@ class Reply:
 
 
 def build(tmp_path: Path) -> Rig:
-    """The canary vault: normal, private and restricted containers, a sensitive field, links."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", sensitivity=True)
     e = c.entity_router
     refs: dict[str, str] = {}

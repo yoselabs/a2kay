@@ -12,7 +12,6 @@ if TYPE_CHECKING:
 
 
 def _keys(store: GraphStore, uri: str) -> list[str]:
-    """The resolution keys indexed for ``uri``, read straight from the table."""
     return [r[0] for r in store.connection().execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", [uri]).fetchall()]
 
 
@@ -54,9 +53,6 @@ def _write(path: Path, frontmatter: str, body: str = "") -> None:
 
 
 def _reify_schemas() -> dict[str, EntityType]:
-    """Schemas with an org kind holding statements, note targets, a doc
-    evidence kind whose strength defaults to ``documented``, and a source evidence
-    kind whose strength defaults to ``corroborated`` (source-and-decision-kinds)."""
     schemas = _schemas()
     schemas["org"] = EntityType(
         id=IdSpec(type="number"),
@@ -83,9 +79,6 @@ def _reify_schemas() -> dict[str, EntityType]:
 
 
 def _relation_schemas() -> dict[str, EntityType]:
-    """A `person` kind declaring `employer` (type `org`), a plain `org`
-    kind, and a plain `note` kind — the minimal shape for the declared-relation /
-    bare-property / explicit-wikilink edge-rule scenarios."""
     schemas = _schemas()
     schemas["person"] = EntityType(
         id=IdSpec(type="slug"),

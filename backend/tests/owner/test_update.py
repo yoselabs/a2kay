@@ -1,9 +1,3 @@
-"""a2kay.owner.update: bring a checkout's install up to origin/main, restart the server, check the running build.
-
-Git is real (a throwaway origin and its clone). Everything else that would reach the machine (the install, launchctl,
-the server, the clock) is a fake: nothing here installs, restarts or waits.
-"""
-
 from __future__ import annotations
 
 import json
@@ -61,8 +55,6 @@ def _health(version: str, *, ready: bool = True, lock: str = "ok") -> upd.Health
 
 
 class FakeMachine:
-    """The machine an update runs on: what it was asked to run, and the answers it gets back."""
-
     def __init__(self, tmp_path: Path, checkout: Path) -> None:
         self.checkout = checkout
         self.agents_dir = tmp_path / "LaunchAgents"
@@ -73,7 +65,6 @@ class FakeMachine:
         self.now = 0.0
         self.install_code = 0
         self.launchctl_codes: dict[str, int] = {}
-        #: The server's answers in order, the last one repeating; None is no answer.
         self.answers: list[Callable[[], upd.Health | None]] = [lambda: _health(_identity(checkout))]
 
     def run(self, cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:

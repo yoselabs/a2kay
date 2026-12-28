@@ -1,11 +1,3 @@
-"""A reference through its whole life: written, bound, unbound, rebound (edge-lifecycle).
-
-What a link binds to is a function of the files, the ontology and the graph as it is
-now — never of the order things happened in. Each test changes a TARGET (deletes it,
-gives it a namesake, edits its aliases) and checks two things: the link says what a
-fresh rebuild would say, and no edge names a node that is gone.
-"""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -75,8 +67,6 @@ def _rebuilt(vault: Path) -> set[tuple[object, ...]]:
 
 
 class _Vault:
-    """A vault indexed incrementally, the way the write path and the watcher do it."""
-
     def __init__(self, root: Path, store: GraphStore) -> None:
         self.root = root
         self.store = store
@@ -91,7 +81,6 @@ class _Vault:
         self._index.apply(removed=[rel])
 
     def settled(self) -> None:
-        """Incremental state equals a rebuild, and nothing points at a missing node."""
         assert _dangling(self.store) == []
         assert _edges(self.store) == _rebuilt(self.root)
 
@@ -111,7 +100,6 @@ def test_deleting_the_target_makes_the_link_wait(tmp_path: Path) -> None:
 
 
 def test_a_namesake_makes_a_bound_mention_ambiguous(tmp_path: Path) -> None:
-    """ADR 0006: two candidates bind neither. The first binding must not survive the second."""
     with GraphStore.open(":memory:") as store:
         v = _Vault(tmp_path, store)
         v.write("Orgs/acme.md", "type: org\ntitle: Acme")
@@ -188,7 +176,7 @@ def test_a_link_field_only_looks_among_the_kinds_it_takes(tmp_path: Path) -> Non
 
         assert _targets(store, ROBIN, "employer") == ["kay://entity/org/acme"]
         assert _targets(store, ROBIN, "manager") == ["kay://entity/person/acme"]
-        assert _targets(store, ROBIN, "mention") == [None]  # prose is not scoped: two candidates
+        assert _targets(store, ROBIN, "mention") == [None]
         v.settled()
 
 

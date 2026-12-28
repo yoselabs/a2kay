@@ -1,9 +1,3 @@
-"""Keep-warm: an idle server touches what a find reads (a2kay-6x01.56), on a cadence a find within it defers.
-
-Every test replaces the embedder (the autouse ``no_model`` refuses it; ``fake_model`` stands in for it), so a touch that
-loaded the real model would fail here.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -40,12 +34,7 @@ def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(embed, "embed_query", fake_vector)
 
 
-# 9 keep-warm: an idle server touches what a find reads (a2kay-6x01.56) ---------
-
-
 class _Clock:
-    """A clock the test moves by hand."""
-
     def __init__(self) -> None:
         self.now = 1000.0
 
@@ -54,8 +43,6 @@ class _Clock:
 
 
 class _Touches:
-    """Every call a keep-warm touch makes: the embedder, each reranker, the vector scan, the keyword read."""
-
     def __init__(self, c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
         self.calls: list[object] = []
 
@@ -131,14 +118,14 @@ def test_an_idle_server_touches_its_models_and_index_once_the_cadence_has_passed
             touches.calls.clear()
             clock.now += 119
             await _ticks()
-            assert touches.calls == []  # not yet: the warm-up itself just did all of this
+            assert touches.calls == []
             clock.now += 2
             await _until(lambda: "lex" in touches.calls)
             await _ticks()
             assert touches.calls == ["embed", ("mmarco-mminilm", 1), (rerank.DEFAULT, 1), "vec", "lex"]
             clock.now += 10
             await _ticks()
-            assert touches.calls.count("embed") == 1  # one touch per cadence, not one per tick
+            assert touches.calls.count("embed") == 1
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -157,13 +144,13 @@ def test_a_find_within_the_cadence_defers_the_touch_and_one_running_blocks_it(tm
             touches.calls.clear()
             clock.now += 100
             with c.retrieval.finds.running():
-                clock.now += 30  # a find is running at the cadence
+                clock.now += 30
                 await _ticks()
             assert touches.calls == []
-            clock.now += 50  # the find ended 50 s ago
+            clock.now += 50
             await _ticks()
             assert touches.calls == []
-            clock.now += 80  # 130 s of quiet
+            clock.now += 80
             await _until(lambda: "lex" in touches.calls)
         finally:
             task.cancel()
@@ -201,7 +188,7 @@ def test_a_failed_touch_ends_nothing_and_is_tried_again_next_cadence(tmp_path: P
 
 async def _idle_for_a_cadence(c: Components, clock: _Clock, touches: _Touches, *, seconds: float = 130.0) -> None:
     await _until_warm(c)
-    touches.calls.clear()  # the warm-up's own calls
+    touches.calls.clear()
     clock.now += seconds
     await _ticks()
 
@@ -219,13 +206,12 @@ def _drive_one(service: Callable[[object], Coroutine[object, object, None]], sce
 
 
 def test_a_touch_waits_for_the_embedder_to_be_ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The autouse ``no_model`` makes the embedder fail, so the pass never calls it ready; the index reads as embedded."""
     c, clock, touches, service = _idle_server(tmp_path, monkeypatch, keep_warm=120.0)
     monkeypatch.setattr(c.search, "semantic", lambda: None)
 
     async def scenario() -> None:
         await _until(lambda: search_warm.status([])["embedder"] == "failed")
-        touches.calls.clear()  # the warm-up's own calls
+        touches.calls.clear()
         clock.now += 500
         await _ticks()
         assert touches.calls == []
@@ -287,9 +273,9 @@ def test_a_failing_touch_logs_once_per_streak_and_again_after_a_success(
         monkeypatch.setattr(embed, "warm_query", broken)
         await cadence(1)
         await cadence(2)
-        assert failures() == 1  # two in a row: one line
+        assert failures() == 1
         monkeypatch.setattr(embed, "warm_query", working)
-        await cadence(3)  # a success ends the streak (the spy records the embed)
+        await cadence(3)
         monkeypatch.setattr(embed, "warm_query", broken)
         await cadence(4)
         assert failures() == 2

@@ -1,6 +1,3 @@
-"""A link field value is readable as a link and points at a kind its field accepts
-(ADR 0038, links-as-values D5). A bare name or ``type/id`` is input, not an error."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -34,7 +31,6 @@ _KINDS = {
     for name in ("org", "conversation", "doc")
 }
 
-# What exists: an Acme org, an intro call, Sam Okoro and person 12.
 _KNOWN = {
     "acme": "kay://entity/org/acme",
     "intro-call": "kay://entity/conversation/intro-call",
@@ -114,7 +110,6 @@ def test_a_link_to_another_kind_is_refused(value: str, found: str) -> None:
 
 
 def test_an_anchor_is_judged_even_when_nothing_resolves_it() -> None:
-    # A file's explicit anchor names its kind: `validate_vault` judges it without the graph.
     svc = ValidationService(schemas={"person": _PERSON, **_KINDS})
     result = svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale", "employer": ["[[conversation/9|Intro]]"]}, body=""))
     assert [e.check for e in result.errors] == ["link_target"]

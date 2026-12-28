@@ -1,5 +1,3 @@
-"""The archive job file: found by the job runtime, off until configured, and it archives what its config points at."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -17,7 +15,7 @@ if TYPE_CHECKING:
 
 _JOB = "archive-agent-sessions"
 
-pytestmark = pytest.mark.bundled_jobs  # these tests look for the bundled job on purpose
+pytestmark = pytest.mark.bundled_jobs
 
 
 def _module(tmp_path: Path) -> ModuleType:

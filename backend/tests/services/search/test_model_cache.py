@@ -1,9 +1,3 @@
-"""The pinned model cache (services/search/model_cache.py): what counts as present, what a pull
-verifies, and which commit ``main`` names afterwards. The pull as an operator sees it, at serve
-start and as ``a2kay models pull``, is in ``tests/usecases/owner/check_vault_health.feature``;
-the real download from the Hub is the ``models`` eval (``src/evals/models/``, ``just eval models``).
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -46,7 +40,7 @@ def _writes(content: bytes) -> model_cache.Fetch:
     [
         (None, True),
         (_CONTENT, False),
-        (_CONTENT[:-1], True),  # cut short: a size other than the pin's
+        (_CONTENT[:-1], True),
     ],
     ids=["absent", "present", "short"],
 )
@@ -62,7 +56,7 @@ def test_a_file_is_missing_unless_its_pinned_snapshot_has_the_pinned_size(tmp_pa
     ("served", "verified"),
     [
         (_CONTENT, True),
-        (_CONTENT.upper(), False),  # the pinned size, other bytes
+        (_CONTENT.upper(), False),
         (_CONTENT + b"x", False),
     ],
     ids=["pinned bytes", "other bytes", "other size"],
@@ -77,7 +71,6 @@ def test_a_pulled_file_counts_only_when_its_bytes_hash_to_the_pin(tmp_path: Path
     else:
         with pytest.raises(SearchAssetMissingError, match="does not match its pin"):
             cache.pull()
-        # Removed, so the next pull fetches it again rather than trusting it.
         assert not snapshot_path(tmp_path, _FILE).exists()
 
 
@@ -118,8 +111,6 @@ def test_the_cache_is_the_one_the_loaders_read(monkeypatch: pytest.MonkeyPatch, 
 
 
 class _Hub:
-    """A Hub stand-in over HTTP: serves ``_CONTENT`` at the resolve path, honours ``Range``, can cut a body short."""
-
     def __init__(self, *, honour_range: bool = True) -> None:
         self.requests: list[str | None] = []
         self.cut_first_body_at: int | None = None
@@ -198,12 +189,12 @@ def test_a_server_that_ignores_range_restarts_the_file(tmp_path: Path, monkeypat
 def test_a_partial_that_fails_its_pin_is_not_kept(tmp_path: Path, hub: _Hub) -> None:
     _blobs(tmp_path).mkdir(parents=True)
     partial = _blobs(tmp_path) / f"{_FILE.sha256}.partial"
-    _ = partial.write_bytes(b"X" * 100)  # not the pinned bytes: the resumed file hashes wrong
+    _ = partial.write_bytes(b"X" * 100)
     with pytest.raises(SearchAssetMissingError, match="does not match its pin"):
         ModelCache(tmp_path, [_FILE], model_cache.fetch_from_hub).pull()
     assert not partial.exists()
     assert not snapshot_path(tmp_path, _FILE).exists()
-    ModelCache(tmp_path, [_FILE], model_cache.fetch_from_hub).pull()  # the next pull starts clean and verifies
+    ModelCache(tmp_path, [_FILE], model_cache.fetch_from_hub).pull()
     assert hub.requests[-1] is None
     assert ModelCache(tmp_path, [_FILE], model_cache.fetch_from_hub).missing() == []
 
@@ -218,11 +209,10 @@ def test_leftovers_of_huggingface_hub_go_once_stale(tmp_path: Path, hub: _Hub) -
     os.utime(old, (long_ago, long_ago))
     ModelCache(tmp_path, [_FILE], model_cache.fetch_from_hub).pull()
     assert not old.exists()
-    assert fresh.exists()  # maybe a live download's
+    assert fresh.exists()
 
 
 def test_both_first_stage_graphs_are_pinned_and_this_machine_pulls_only_its_own() -> None:
-    """The arm64 and x86 builds are each pinned (repository, commit, size, sha256); ``PINNED`` holds the one for this CPU."""
     from a2kay.services.search import rerank  # noqa: PLC0415
 
     assert set(model_cache.FIRST_GRAPHS) == set(rerank.ARCHS)

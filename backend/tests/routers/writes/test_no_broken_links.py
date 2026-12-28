@@ -1,9 +1,3 @@
-"""A write never leaves a broken `[[link]]` (no-broken-links-on-write).
-
-Three ways a link broke before, each accepted and only reported: a body that names nothing,
-a rename of the entity a `[[Old Title]]` named, and a delete of an entity linked to.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -44,9 +38,6 @@ def _broken(entity: EntityRouter) -> list[str]:
     return [e.text for e in entity._graph.broken_refs()]
 
 
-# --- a write may not add one ------------------------------------------------------------
-
-
 def test_a_create_naming_nothing_is_refused_with_near_names(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
 
@@ -56,7 +47,6 @@ def test_a_create_naming_nothing_is_refused_with_near_names(tmp_path: Path) -> N
     (finding,) = _findings(caught)
     assert finding["check"] == "link_not_found"
     assert finding["text"] == "Alpa"
-    # The refusal teaches the rule the first screen no longer states (ADR 0068): a body link binds now, a link field may wait.
     assert "a body link must name an entity that exists" in str(finding)
     assert "a link field may name one not yet created" in str(finding)
     assert [c["ref"] for c in maps(finding["candidates"])] == ["project/1"]
@@ -89,7 +79,6 @@ def test_a_link_already_broken_does_not_block_other_writes(tmp_path: Path) -> No
     v = build_vault(tmp_path)
     entity = v.entity_router()
     run(entity.create(type_="project", id_="2", title="Beta", body="More.\n"))
-    # a2kay refuses a write that adds one; a file edited outside it is where one comes from.
     (readme,) = (p for p in v.root.rglob("README.md") if "title: Beta" in p.read_text(encoding="utf-8"))
     readme.write_text(readme.read_text(encoding="utf-8") + "See [[Ghost]].\n", encoding="utf-8")
     v.reindex()
@@ -150,9 +139,6 @@ def test_a_near_name_of_a_private_entity_is_offered_by_ref_and_title_but_a_restr
     assert asyncio.run(_go("Lab Resalts")) == []
 
 
-# --- a rename keeps the old name ----------------------------------------------------------
-
-
 def test_a_rename_keeps_a_linked_old_title_as_an_alias(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
     run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))
@@ -162,9 +148,6 @@ def test_a_rename_keeps_a_linked_old_title_as_an_alias(tmp_path: Path) -> None:
     assert result.changed is True
     assert run(entity.read(ref="project/1", section="*")).fields.get("aliases") == ["Alpha"]
     assert _broken(entity) == []
-
-
-# --- a delete names every link to it ------------------------------------------------------
 
 
 def test_a_delete_of_a_linked_entity_is_refused_with_the_links(tmp_path: Path) -> None:

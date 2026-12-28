@@ -1,5 +1,3 @@
-"""``link_format`` and ``link_target``: whether a link field's values are links to a kind the field takes (ADR 0038)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -18,15 +16,6 @@ if TYPE_CHECKING:
 
 
 def check_links(schema: EntityType, fields: Mapping[str, object], resolver: RefResolver | None) -> list[Finding]:
-    """``link_format`` for a value that cannot be read as a link; ``link_target`` for a link
-    whose target is of a kind its field does not take (ADR 0038). A link to nothing is
-    neither: a forward reference is allowed.
-
-    The target is the link's own ``type/id`` when it names one. A name is judged by what it
-    matches: one match among the accepted kinds is fine, several are ``ambiguous_ref`` (the
-    write path's refusal, not this check's), and none there but exactly one outside them is
-    a link to the wrong kind.
-    """
     out: list[Finding] = []
     for where, spec, value in iter_links(schema.fields, fields):
         if not isinstance(value, Link):
@@ -44,7 +33,6 @@ def check_links(schema: EntityType, fields: Mapping[str, object], resolver: RefR
 
 
 def _only_match_outside(text: str, kinds: frozenset[str], source_type: str, resolver: RefResolver | None) -> EntityURI | None:
-    """The one entity ``text`` names, when nothing among ``kinds`` answers to it."""
     if resolver is None:
         return None
     inside, candidates = resolver.resolve(text, source_type, kinds=kinds)

@@ -1,13 +1,3 @@
-"""jobsdk dual-mode dispatch: Direct in-process vs Loopback over the spoke.
-
-The subprocess harness picks its ``ctx`` from the environment. Under a live
-serve the spawner sets ``A2KAY_SPOKE_URL`` / ``A2KAY_SPOKE_TOKEN`` and the
-harness MUST build a ``LoopbackCtx`` WITHOUT opening the stores (no
-``build_components``) — otherwise a second read-write DuckDB open lock-conflicts
-with the core. With those vars absent (standalone ``admin run_job``) it keeps the
-existing in-process ``DirectCtx``.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -35,7 +25,6 @@ def _write_job(tmp_path: Path) -> Path:
 def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     job = _write_job(tmp_path)
 
-    # Fail loudly if the harness ever opens the stores in loopback mode.
     def _boom(*_a: object, **_k: object) -> object:
         msg = "build_components must NOT be called in loopback mode"
         raise AssertionError(msg)
@@ -49,13 +38,11 @@ def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path,
             captured["url"] = url
             captured["token"] = token
 
-        def invoke(self, name: str, /, **kwargs: object) -> object:  # pragma: no cover - not exercised here
+        def invoke(self, name: str, /, **kwargs: object) -> object:  # pragma: no cover
             return {}
 
         def close(self) -> None: ...
 
-    # The loopback ctx now builds a SpokeClient (was a2kit.spoke.client); patch
-    # the symbol where jobsdk imports it (lazily, inside _build_loopback_ctx).
     monkeypatch.setattr(spoke_client_mod, "SpokeClient", _FakeSpokeClient)
 
     monkeypatch.setenv("A2KAY_VAULT", str(tmp_path / "vault"))
@@ -65,7 +52,7 @@ def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path,
     payload = jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=None)
 
     assert payload["status"] == "success", payload
-    assert payload["result"] == "LoopbackCtx"  # the ctx was LoopbackCtx, not DirectCtx
+    assert payload["result"] == "LoopbackCtx"
     assert captured == {"url": "http://spoke/mcp/", "token": "lease-xyz"}
 
 
@@ -83,20 +70,15 @@ def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch
 
 
 def test_loopbackctx_and_jobcontext_share_the_entity_surface() -> None:
-    # Cheap guard: both ctx types expose the same class-level job-facing methods
-    # (``graph`` is an instance attr, set in __init__, so it is checked separately).
     methods = {"read", "list", "create", "update", "delete", "attachment", "write_distilled", "search", "llm"}
     assert methods <= set(dir(LoopbackCtx))
     assert methods <= set(dir(JobContext))
-    # Retired by mcp-wire-v2: a reparent is `update(parent=)`, the context overlay is gone.
     for retired in ("move", "write_context_overlay"):
         assert not hasattr(LoopbackCtx, retired)
         assert not hasattr(JobContext, retired)
 
 
 def test_a_job_module_is_registered_while_it_loads_so_a_dataclass_in_it_can_resolve_its_annotations(tmp_path: Path) -> None:
-    """Python 3.14's @dataclass reads sys.modules[cls.__module__].__dict__; match-evidence declares dataclasses and
-    failed to load 16,991 times on 2026-11-10 (and its failure ask re-triggered it each time)."""
     job = tmp_path / "dc_probe.py"
     job.write_text(
         "from __future__ import annotations\n"

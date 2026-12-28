@@ -1,25 +1,3 @@
-"""Incremental derivation equals a full rebuild — over a vault with every shape in it.
-
-The gate `a2kay-i7v` is held to: extraction may only be restructured while this
-passes. Existing tests check idempotence for one entity or one statement; this
-compares the WHOLE derived state — nodes, edges, and properties — between three
-routes to it, over a fixture that carries every construct the indexer derives:
-
-  a declared relation · a bare declared-relation value · a body wikilink ·
-  a forward reference (the target is written later in the walk) · a nested
-  parent (contained_in by path) · a statement with evidence (an inline item
-  node, and a link from it to another entity) · a field default
-
-The three routes:
-
-  full        one `index_vault()` over the finished vault
-  incremental the same vault reached one file at a time, `changed_only=True`
-  twice       `index_vault()` run twice — indexing twice equals indexing once
-
-A property an agent cannot satisfy by coincidence: the routes differ in what they
-skip, so any derivation that depends on WHEN a unit ran shows up as a difference.
-"""
-
 from __future__ import annotations
 
 import random
@@ -55,16 +33,12 @@ def _schemas() -> dict[str, EntityType]:
         ),
         "note": EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
         "decision": EntityType(id=IdSpec(type="slug"), name="decision", file_pattern="{parent_path}/decisions/{slug}.md", shape="leaf"),
-        # A container that nests in one: the shape whose move carries a subtree with it.
         "project": EntityType(
             id=IdSpec(type="slug"), name="project", file_pattern="{parent_path}/projects/{slug}/README.md", shape="container"
         ),
     }
 
 
-# Written in this order on purpose: `alpha` names `robin` and `acme` before either
-# exists, so the forward references can only bind if resolution is not tied to the
-# moment the referring unit was walked.
 _FILES: tuple[tuple[str, str], ...] = (
     (
         "Notes/alpha.md",
@@ -101,9 +75,6 @@ type _Snapshot = dict[str, Sequence[tuple[object, ...]]]
 
 
 def _snapshot(store: GraphStore) -> _Snapshot:
-    """Everything derived, in a comparable shape."""
-    # `str(...)` throughout: several columns are nullable, and `None` does not sort
-    # against a string.
     uris = [n.uri for n in store.all_nodes(visibility=FULL)]
     nodes = sorted(tuple(str(f) for f in (n.uri, n.type, n.id, n.title, n.path, n.derived_from)) for n in store.all_nodes(visibility=FULL))
     edges = sorted(
@@ -142,7 +113,6 @@ def _twice(vault: Path) -> _Snapshot:
 
 
 def test_the_fixture_actually_derives_something(tmp_path: Path) -> None:
-    """A guard on the other tests: three empty snapshots are also equal."""
     snap = _full(tmp_path / "v")
     assert len(snap["nodes"]) >= 6, snap["nodes"]
     edge_types = {e[1] for e in snap["edges"]}
@@ -161,11 +131,6 @@ def test_every_route_to_the_same_vault_derives_the_same_graph(tmp_path: Path, ro
 
 
 def test_a_batch_over_an_indexed_vault_changes_nothing_until_the_walk_ends(tmp_path: Path) -> None:
-    """A reindex made of batches (``index_vault(paths=...)``, nothing skipped) is seen by readers between batches.
-
-    Every file is already indexed and unchanged, so each batch must leave the graph as it was: a child must keep
-    the container it sits in, and with it the level its container passes down, until the walk is over.
-    """
     live = tmp_path / "live"
     files = [_org("acme", extra=_PRIVATE), _decision("acme", "pick"), _decision("acme", "other"), _note("a", "see [[pick]]")]
     for rel, text in files:
@@ -178,14 +143,6 @@ def test_a_batch_over_an_indexed_vault_changes_nothing_until_the_walk_ends(tmp_p
             index_vault(live, _schemas(), store, paths=[rel])
             assert _snapshot(store) == expected, rel
 
-
-# --- a write scoped to its paths equals a full rebuild (a2kay-1mdi) ---------------------------
-#
-# `GraphIndex.apply` is the per-write path: it walks only the named files, and the binding
-# and level steps after the walk look only at what that write could have moved. Each row
-# below starts from a vault indexed whole, applies its steps one write at a time (a file
-# written or removed, then `apply` for exactly that path), and must end where a fresh whole
-# index of the final vault ends: nodes, edges and their targets, properties and levels.
 
 _ORG = "---\nid: {id}\ntype: org\ntitle: {title}\n{extra}---\n{body}\n"
 _NOTE = "---\nid: {id}\ntype: note\ntitle: {id}\n---\n{body}\n"
@@ -215,7 +172,7 @@ def _project(org: str, id_: str, title: str = "") -> tuple[str, str]:
 
 _PRIVATE = "sensitivity: private\n"
 _RESTRICTED = "sensitivity: restricted\n"
-_GONE = None  # a step that removes the file
+_GONE = None
 
 _SCOPED: dict[str, tuple[list[tuple[str, str]], list[tuple[str, str | None]]]] = {
     "link added": ([_note("a", "no links"), _person("robin")], [_note("a", "now [[robin]]")]),
@@ -265,8 +222,6 @@ _SCOPED: dict[str, tuple[list[tuple[str, str]], list[tuple[str, str | None]]]] =
         [_org("acme"), _org("globex"), _decision("acme", "pick"), _decision("globex", "pick")],
         [_decision("acme", "mention", extra="related: '[[pick]]'\n")],
     ),
-    # A namesake outside a container is out of sight until the container goes: the link, bound
-    # to the one in plain sight, is ambiguous from then on.
     "a container removed makes its project a namesake of a bound link": (
         [_org("globex"), _project("globex", "p2", "Vale"), _note("n1", "x"), _person("robin", "Vale"), _note("a", "see [[Vale]]")],
         [("Orgs/globex/README.md", _GONE)],
@@ -275,7 +230,6 @@ _SCOPED: dict[str, tuple[list[tuple[str, str]], list[tuple[str, str | None]]]] =
         [_org("globex"), _project("globex", "p2", "Vale"), _person("robin", "Vale"), _note("a", "see [[Vale]]")],
         [("Orgs/globex/README.md", _GONE), _org("globex")],
     ),
-    # What a node writes is read from where it sits: orphaned, it reads the names of the vault root.
     "a container removed re-reads what its child wrote": (
         [
             _org("globex", "Acme"),
@@ -302,7 +256,7 @@ def test_a_write_scoped_to_its_paths_derives_what_a_full_index_does(tmp_path: Pa
         schemas = _schemas()
 
     with GraphStore.open(":memory:") as store:
-        index_vault(live, _schemas(), store)  # the first index is a whole walk
+        index_vault(live, _schemas(), store)
         index = GraphIndex(live, _Source(), store)
         for rel, text in steps:
             if text is None:
@@ -320,17 +274,10 @@ def test_a_write_scoped_to_its_paths_derives_what_a_full_index_does(tmp_path: Pa
         assert incremental[part] == expected[part], part
 
 
-# --- a random sequence of single-path writes equals a full rebuild (a2kay-1mdi) ---------------
-#
-# The rows above name the shapes someone thought of. This one draws writes at random from a
-# small pool of fictional paths, so combinations nobody listed get tried: after every write
-# the live store must equal a fresh whole index of the vault as it then stands. The pool is
-# small on purpose, so the same names collide, orphan, re-parent and come back often.
-
 _ORGS = ("acme", "globex")
 _PROJECTS = ("p1", "p2")
 _PEOPLE = ("robin", "jo")
-_TITLES = ("Vale", "Quill", "Acme")  # titles collide, so a link by title is sometimes ambiguous
+_TITLES = ("Vale", "Quill", "Acme")
 
 
 def _pool() -> list[str]:
@@ -343,13 +290,11 @@ def _pool() -> list[str]:
 
 
 def _stem(rel: str) -> str:
-    """The id a path carries: the folder of a README, else the file name."""
     parts = rel.split("/")
     return parts[-2] if parts[-1] == "README.md" else parts[-1].removesuffix(".md")
 
 
 def _random_text(rng, rel: str, pool: list[str]) -> str:
-    """A file for ``rel`` with a random title, mark and links (live, dangling or by title)."""
     stem = _stem(rel)
     type_ = {"People": "person", "Orgs": "org", "Notes": "note"}[rel.partition("/")[0]]
     if "/projects/" in rel:
@@ -369,9 +314,8 @@ def _random_text(rng, rel: str, pool: list[str]) -> str:
 
 
 def _random_run(tmp_path: Path, seed: int, ops: int) -> int:
-    """Run ``ops`` random writes; compare with a whole index after each. Returns how many ran."""
 
-    rng = random.Random(seed)  # noqa: S311 — a seeded draw of test writes, not a secret
+    rng = random.Random(seed)  # noqa: S311
     pool = _pool()
     live = tmp_path / f"live{seed}"
     live.mkdir(parents=True)
@@ -400,7 +344,7 @@ def _random_run(tmp_path: Path, seed: int, ops: int) -> int:
                     continue
                 (live / rel).unlink()
                 on_disk.discard(rel)
-                _write(live, new, _random_text(rng, new, pool))  # the id follows the path
+                _write(live, new, _random_text(rng, new, pool))
                 on_disk.add(new)
                 index.apply(changed=[new], removed=[rel])
             else:
@@ -425,7 +369,6 @@ def test_a_random_sequence_of_writes_derives_what_a_full_index_does(tmp_path: Pa
 
 @pytest.mark.parametrize("step", ["_bind", "bind_containment", "derive_sensitivity"])
 def test_a_pass_that_raises_midway_leaves_the_next_pass_to_finish_it(tmp_path: Path, step: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """What a failed pass touched is still owed to the next one, which an unrelated write must not lose."""
     live = tmp_path / "live"
     for rel, text in [_note("a", "no links"), _person("robin"), _org("acme", extra=_PRIVATE)]:
         _write(live, rel, text)

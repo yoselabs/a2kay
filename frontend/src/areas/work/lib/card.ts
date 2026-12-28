@@ -4,13 +4,11 @@ import { dayDiff, parseWhen } from "@/shared/lib/time";
 
 const SHORT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
-/** A due date for a table cell or a card: "18 Jan"; `null` when `value` is no date. */
 export function shortDate(value: unknown): string | null {
   const when = parseWhen(value);
   return when ? SHORT.format(when) : null;
 }
 
-/** What a due date says of one item: its shape (a dot, a half, a diamond, a ring) and the words beside it ("overdue 2 d", "20 Jan"). */
 export function dueStatus(input: { due: unknown; live: boolean; today: Date }): { shape: Shape; label: string } | null {
   const date = shortDate(input.due);
   if (!date) return null;
@@ -21,7 +19,6 @@ export function dueStatus(input: { due: unknown; live: boolean; today: Date }): 
   return { shape, label: input.live && left === 1 ? "due tomorrow" : date };
 }
 
-/** One piece of a card's meta line. */
 export type MetaItem =
   | { key: string; type: "due"; shape: Shape; label: string }
   | { key: string; type: "value"; field: UiField; value: unknown }
@@ -31,7 +28,6 @@ export type MetaItem =
 const present = (value: unknown) =>
   !(value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0));
 
-/** The first entity a link-typed value points to, as ref and title. */
 function firstRef(value: unknown): { ref: string; title: string } | null {
   const one = Array.isArray(value) ? value[0] : value;
   if (typeof one === "string") return { ref: one, title: one };
@@ -42,11 +38,6 @@ function firstRef(value: unknown): { ref: string; title: string } | null {
   return null;
 }
 
-/**
- * The meta line of a card, from what the ontology says (ADR 0082): the kind's summary fields in order (the queue's due field as a
- * shape and words, a true flag as its name, any other value as it is), then the queue's owner and due when the summary lacks
- * them, then the first single link by its title. A field that is many, an object or inline never appears; an empty value is skipped.
- */
 export function cardMeta(input: {
   kind: UiKind;
   due: string | null;

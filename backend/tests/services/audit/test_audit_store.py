@@ -1,8 +1,3 @@
-"""The audit log as rotated JSON lines (audit-log, lean-logs D1-D5).
-
-The file mechanics (rotation, the size count, reopen, append-only) are the shelf's
-`jsonl-log` and are tested there; these pin the entry codec and the queries."""
-
 from __future__ import annotations
 
 import json
@@ -65,7 +60,6 @@ def test_filters_by_verb_principal_and_result_prefix(tmp_path: Path) -> None:
 
 
 def test_a_jobs_lines_go_to_their_own_file_and_a_query_reads_both(tmp_path: Path) -> None:
-    # a2kay-9shh: job reads were over 90 % of the lines, so they pushed the owner's and the agents' verbs out within hours.
     path = tmp_path / "audit.jsonl"
     with AuditStore.open(path) as store:
         store.append(_entry("entity.read", principal="job:attribute-calls", ts=_DAY))

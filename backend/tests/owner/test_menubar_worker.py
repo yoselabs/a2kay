@@ -1,5 +1,3 @@
-"""The menu-bar worker: the supervisor's blocking calls off the AppKit main thread."""
-
 from __future__ import annotations
 
 import threading
@@ -12,7 +10,8 @@ def test_a_call_runs_off_the_calling_thread() -> None:
     seen: list[threading.Thread] = []
     assert worker.submit(lambda: seen.append(threading.current_thread()))
     worker.close(timeout=5)
-    assert seen and seen[0] is not threading.current_thread()
+    assert seen
+    assert seen[0] is not threading.current_thread()
 
 
 def test_a_submit_while_busy_is_dropped() -> None:

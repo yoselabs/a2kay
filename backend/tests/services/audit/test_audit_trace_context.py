@@ -1,10 +1,3 @@
-"""The call context: trace id and principal exist before the verb runs (server-owned-history D7).
-
-The audit row, the history commit and the change event of one call must carry the same
-trace id and principal, so both are minted and resolved when the call starts and read
-from one place while it runs.
-"""
-
 from __future__ import annotations
 
 import asyncio

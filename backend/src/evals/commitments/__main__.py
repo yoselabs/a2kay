@@ -1,8 +1,3 @@
-"""`python -m evals.commitments` (or `just eval commitments`): score a filer on the gold calls. See README.md.
-
-Offline: no model is called; the default filer is the real job with a faked model.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -27,7 +22,6 @@ def table(rows: list[Row]) -> str:
 
 
 def below(rows: list[Row], minimum: float) -> list[str]:
-    """The `field recall|precision` entries under the bar (a field with nothing to judge is not under it)."""
     bad = [f"{r.field} recall" for r in rows if r.recall is not None and r.recall < minimum]
     return bad + [f"{r.field} precision" for r in rows if r.precision is not None and r.precision < minimum]
 

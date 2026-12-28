@@ -19,7 +19,6 @@ import { SelectToggle } from "./select-toggle";
 const COUNT = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many: string) => `${COUNT.format(n)} ${n === 1 ? one : many}`;
 
-/** One queue: what waits in a kind, soonest first. It reads for itself, so a queue that fails shows its own error and the others stay. */
 function Group({
   queue,
   today,
@@ -145,7 +144,6 @@ function Group({
   );
 }
 
-/** The attention list: one group per queue the ontology declares, on one flat sheet. */
 export function AttentionSection({
   queues,
   today,
@@ -175,7 +173,6 @@ export function AttentionSection({
   );
 }
 
-/** A section with nothing to draw says so in one tile. */
 export function Notice({ title, children }: { title: string; children: string }) {
   return (
     <Sheet className="p-4">

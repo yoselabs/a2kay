@@ -1,6 +1,3 @@
-"""The shipped ``doc`` kind constrains authored ``strength`` to the tier set
-and surfaces the allowed values through the ontology description (strength-field-enum)."""
-
 from __future__ import annotations
 
 from pathlib import Path

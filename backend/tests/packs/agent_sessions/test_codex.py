@@ -1,5 +1,3 @@
-"""The Codex rollout reader: the person's turns, not the injected context; live and archived read the same."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -72,7 +70,7 @@ def test_a_rollout_both_live_and_archived_is_one_session(tmp_path: Path) -> None
 
     (session,) = found
     assert session.source == "codex"
-    assert len(session.files) == 2  # the larger copy leads, the other comes along: nothing is dropped
+    assert len(session.files) == 2
 
 
 def test_a_rollout_compressed_in_place_under_sessions_is_found(tmp_path: Path) -> None:

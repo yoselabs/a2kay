@@ -1,9 +1,3 @@
-"""a2kay's one notion of absence holds on both sides of the shelf boundary (AGENTS.md §2).
-
-The reads (`any_frontmatter`) and the writes (`lean_wire`) are two packages; nothing else
-compares them. The read policy itself is tested in the shelf.
-"""
-
 from __future__ import annotations
 
 import datetime as dt

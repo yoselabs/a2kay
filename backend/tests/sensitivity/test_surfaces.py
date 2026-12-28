@@ -1,9 +1,3 @@
-"""Deny by default on every agent surface, and the opt-in (entity-sensitivity).
-
-Each test reads through the in-memory fastmcp ``Client``: an MCP principal, which sees
-normal content unless it opts in. The vault is in ``_rig``.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -37,16 +31,12 @@ def _refs(rows: Sequence[Mapping[str, object]]) -> set[str]:
     return {as_str(r["ref"]) for r in rows}
 
 
-# --- derivation --------------------------------------------------------------------
-
-
 def test_a_child_inherits_its_container_and_a_link_does_not(rig: Rig) -> None:
     g = rig.c.graph
     level = {ref: g.get_node(f"kay://entity/{ref}").sensitivity for ref in rig.refs.values()}  # type: ignore[union-attr]
     assert level[rig.refs["restricted_child"]] == "restricted"
     assert level[rig.refs["restricted_register"]] == "restricted"
     assert level[rig.refs["private_child"]] == "private"
-    # The decision links the restricted source; links never carry a level.
     assert level[rig.refs["decision"]] is None
     assert level[rig.refs["note"]] is None
 
@@ -73,15 +63,12 @@ def test_moving_out_of_a_private_container_lowers_the_level(rig: Rig) -> None:
     assert node.sensitivity is None
 
 
-# --- find --------------------------------------------------------------------------
-
-
 def test_listing_registers_leaves_the_restricted_ones_out(rig: Rig) -> None:
     reply = rig.call("find", {"type": "list"})
     assert not reply.error, reply.raw
     assert _refs(reply.rows("items")) == {rig.refs["normal_register"]}
-    assert "withheld" not in reply.data  # restricted is never counted
-    assert "total" not in reply.data  # one row beside a count of one
+    assert "withheld" not in reply.data
+    assert "total" not in reply.data
 
 
 def test_a_private_match_is_counted_not_shown(rig: Rig) -> None:
@@ -110,7 +97,7 @@ def test_text_search_never_ranks_a_withheld_entity(rig: Rig) -> None:
     shown = _refs(reply.rows("items"))
     assert rig.refs["restricted_child"] not in shown
     assert rig.refs["private_child"] not in shown
-    assert reply.data.get("withheld") == 1  # the private decision; the restricted one is not counted
+    assert reply.data.get("withheld") == 1
     assert reply.leaked() == []
 
 
@@ -132,9 +119,6 @@ def test_sensitive_chunks_do_not_crowd_out_normal_hits(tmp_path: Path) -> None:
     reply = rig.call("find", {"text": "zephyr", "limit": 5})
     titles = {r.get("title") for r in reply.rows("items")}
     assert titles == {"Plain 0", "Plain 1", "Plain 2"}
-
-
-# --- read --------------------------------------------------------------------------
 
 
 def test_reading_a_restricted_ref_refuses_with_a_hint(rig: Rig) -> None:
@@ -163,9 +147,7 @@ def test_a_link_to_a_withheld_entity_is_a_stub_and_its_body_text_is_masked(rig: 
 def test_ancestors_of_a_visible_child_of_nothing_withheld_keep_their_titles(rig: Rig) -> None:
     reply = rig.call("read", {"ref": rig.refs["decision"]})
     assert reply.data["ancestors"] == [{"ref": rig.refs["normal"], "title": "Acme Rollout", "children": 2}]
-    # The decision links the restricted source: a stub, no title.
     (src,) = [row for row in reply.rows("links") if row["ref"] == rig.refs["source"]]
-    # Its wikilink text is the ref and a label, which the body holds: the row leaves it out (a2kay-6cwt.21).
     assert src == {"ref": rig.refs["source"], "edge": "mention", "dir": "out", "sensitivity": "restricted"}
     assert reply.leaked() == []
 
@@ -183,9 +165,6 @@ def test_a_version_conflict_on_a_restricted_entity_carries_no_content(rig: Rig) 
     reply = rig.call("update", {"ref": rig.refs["restricted_child"], "version": "stale", "body": "x"})
     assert reply.code == "version_conflict"
     assert reply.leaked() == []
-
-
-# --- intro and resources -------------------------------------------------------------
 
 
 def test_intro_leaves_the_sensitive_set_out(rig: Rig) -> None:
@@ -207,9 +186,6 @@ def test_resources_leave_the_sensitive_set_out(rig: Rig) -> None:
     assert "CANARY" not in refused
     person = rig.resource(f"kay://entity/{rig.refs['person']}")
     assert "CANARY" not in person
-
-
-# --- the opt-in ----------------------------------------------------------------------
 
 
 def test_a_private_opt_in_reads_a_private_entity_and_is_audited(rig: Rig) -> None:
@@ -259,9 +235,6 @@ def test_a_normal_call_audits_no_exposure(rig: Rig) -> None:
     (line,) = rig.c.audit.query(verb="entity.read", limit=1)
     assert line.exposed is None
     assert line.consent is None
-
-
-# --- read(refs=…): each ref withheld, consented and audited as a read of its own (ADR 0074) ----------
 
 
 def test_a_batch_read_withholds_each_sensitive_ref_as_a_single_read_does(rig: Rig) -> None:
@@ -334,7 +307,6 @@ def test_the_audit_row_records_the_worst_consent_not_the_last(rig: Rig) -> None:
     (line,) = rig.c.audit.query(verb="entity.read", limit=1)
     assert line.consent == "declined"
     assert {e["ref"] for e in line.exposed or []} == {rig.refs["restricted_child"]}
-    # An agent's private word after the owner's approval does not lower it.
     opt = {"level": "private", "reason": "asked"}
     mixed = [rig.refs["restricted_child"], {"ref": rig.refs["private"], "sensitive": opt}]
     rig.call("read", {"sensitive": {"level": "restricted", "reason": "asked"}, "refs": mixed}, answer="approve")
@@ -351,20 +323,15 @@ def test_the_owner_is_asked_at_most_three_times_in_one_call(rig: Rig) -> None:
 
 
 def test_a_batch_read_audits_a_row_per_ref_and_one_for_the_call_listing_every_exposure(rig: Rig) -> None:
-    """The ref reads are nested verb calls: they join the call (one exposure record) and each emits its own row."""
     opt = {"level": "private", "reason": "asked"}
     refs = [rig.refs["normal"], {"ref": rig.refs["private"], "sensitive": opt}, {"ref": rig.refs["person"], "sensitive": opt}]
     rig.call("read", {"refs": refs})
     rows = rig.c.audit.query(verb="entity.read", limit=10)
     assert len(rows) == len(refs) + 1
-    call_row = rows[0]  # the newest: the batch's own, written last
+    call_row = rows[0]
     assert call_row.args_redacted.get("refs") is not None
     assert {e["ref"] for e in call_row.exposed or []} == {rig.refs["private"], rig.refs["person"]}
-    # The rows of the refs carry the call's exposure so far: a later ref's row repeats an earlier one's.
     assert sorted(len(r.exposed or []) for r in rows) == [0, 1, 2, 2]
-
-
-# --- principals, jobs, lowering ----------------------------------------------------
 
 
 def test_the_cli_sees_everything(rig: Rig) -> None:
@@ -394,7 +361,7 @@ def test_an_agent_cannot_unmark_an_entity(rig: Rig) -> None:
     reply = rig.call("update", {"ref": ref, "version": "x", "force": True, "fields": {"sensitivity": None}})
     assert reply.code == "sensitivity_lower"
     lowered = rig.call("update", {"ref": rig.refs["private"], "version": "x", "force": True, "fields": {"sensitivity": "private"}})
-    assert not lowered.error  # same level: no change, no refusal
+    assert not lowered.error
     node = rig.c.graph.get_node(f"kay://entity/{ref}")
     assert node is not None
     assert node.sensitivity == "restricted"
@@ -415,7 +382,6 @@ def test_visibility_constants_order() -> None:
 
 
 def test_the_internal_spoke_sees_normal_only(rig: Rig) -> None:
-    """The other job backend: a loopback job's calls arrive over the spoke, never as the CLI."""
     from fastmcp import Client  # noqa: PLC0415
 
     from a2kay.mcp.server import build_internal_server  # noqa: PLC0415
@@ -440,7 +406,6 @@ def test_a_passage_masks_a_link_to_a_withheld_entity(rig: Rig) -> None:
 
 
 def _with_sensitive_fields(rig: Rig) -> str:
-    """The note kind with a private scalar field in its summary and private inline items."""
     from a2kay.core.schema import FieldSpec  # noqa: PLC0415
 
     schema = rig.c.ontology.get("note")
@@ -471,7 +436,7 @@ def test_a_sensitive_field_is_no_filter_facet_order_or_summary(rig: Rig) -> None
 def test_items_of_a_sensitive_inline_field_are_withheld(rig: Rig) -> None:
     _with_sensitive_fields(rig)
     reply = rig.call("find", {"type": "statement"})
-    assert "items" not in reply.data  # an empty list is left out
+    assert "items" not in reply.data
     assert reply.leaked() == []
     assert rig.call("find", {"type": "statement"}, answer=None).data.get("withheld") == 1
     full = asyncio.run(rig.c.graph_router.query(type_="statement"))
@@ -480,12 +445,9 @@ def test_items_of_a_sensitive_inline_field_are_withheld(rig: Rig) -> None:
 
 @pytest.mark.parametrize(("verb", "where"), [("read", "ref"), ("find", "parent")])
 def test_a_surface_that_cannot_ask_fails_the_call_never_the_mount(rig: Rig, verb: str, where: str) -> None:
-    """A restricted read asks the owner (mcp-http's degradation, shelf ADR 0037): every surface lists the verb, and the one
-    without a way to ask refuses that call with `consent_unavailable`, over MCP and over the HTTP route's own call path."""
     args: dict[str, object] = {where: rig.refs["restricted"], "sensitive": {"level": "restricted", "reason": "asked"}}
 
     async def run() -> tuple[list[bool], Outcome, ToolResult]:
-        # `Surface.HTTP.mounts` compares operation ids to tool names, which an overloaded tool (`read`, `read_2`) never equals.
         operations = {op["operationId"] for path in json.loads(await verbs.document(rig.server))["paths"].values() for op in path.values()}
         mounted = [await surface.mounts(rig.server) for surface in Surface if surface is not Surface.HTTP]
         mounted.append({t.name for t in await rig.server.list_tools()} <= operations)

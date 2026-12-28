@@ -1,18 +1,3 @@
-"""A cursor is opaque, and a page does not move under a concurrent write.
-
-The paginated verbs did ``start = int(cursor) if cursor else 0`` on caller text:
-
-- A non-numeric cursor raised a bare ``ValueError``, which reaches the wire as
-  ``kind="bug"`` — a 500 for what is an input mistake.
-- Both were OFFSET cursors, so any write between two pages shifts every row under
-  an open cursor: a row inserted before the window makes page 2 repeat an item
-  from page 1 and drop one off the end.
-
-``page_tsv.Page`` documents ``next_cursor`` as "an opaque agent-only string —
-never parsed or interpreted; tools mint it, agents echo it back", so changing what
-is inside one is contract-safe by the shelf's own words.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -85,9 +70,6 @@ def test_a_bound_cursor_from_another_build_or_corrupted_is_an_input_error(bad: s
     with pytest.raises(A2KayError) as exc:
         decode_bound(bad, "abcd1234")
     assert exc.value.code == "invalid_argument"
-
-
-# --- a cursor the server holds (a2kay-6cwt.24) ---------------------------------------------------------------------
 
 
 def test_a_held_cursor_is_short_and_resumes_the_position_it_was_minted_for() -> None:

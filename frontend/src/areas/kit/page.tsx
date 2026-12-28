@@ -15,7 +15,6 @@ const PARTS = [
   ["markdown", "Markdown body"],
 ] as const;
 
-/** The kit page: every token, shadcn component and custom piece the pages are built from, in either theme. Also the page the screenshots are taken of. */
 export function KitPage() {
   return (
     <div className="grid gap-12 pb-12">

@@ -1,10 +1,3 @@
-"""The excerpt step of ``a2kay migrate`` (``a2kay_migrations/knowledge/excerpts.py``, ADR 0081, vault format 10).
-
-``no_excerpt: translated`` is retired: a translation is carried by the excerpt itself. An entity that still holds
-the old reason would be refused on its next write, so the step rewrites it to ``paraphrased``, the nearest reason
-left, and says how many it moved.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

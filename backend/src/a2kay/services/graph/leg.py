@@ -1,22 +1,3 @@
-"""The graph leg of ``find``'s related tier: entities a question names, and their neighbourhood.
-
-"Decisions in projects Robin owns" shares no word with the decisions it asks for; what
-connects them is the graph — Robin, the projects that name him, the decisions inside
-those projects. This leg ranks entities by that walk:
-
-1. **link** — every 1-3 word span of the question (a possessive ``'s`` dropped) that is
-   exactly an entity's name (ref, id, title, alias), or a capitalised word that starts
-   one (``Robin`` → *Robin Vale*), is a seed;
-2. **walk** — a two-hop spread from the seeds over every edge, both directions, each hop
-   passing on half of what it got, split over the node's edges (personalized PageRank,
-   truncated at two steps);
-3. **kind** — when the question names a kind (``decisions``, ``assessments``, ``calls``), nodes
-   of the first kind it names are the answer and come first ("assessments in Lev's projects"
-   asks for assessments); the seeds and the path to them follow.
-
-No model, no text index: the graph store only.
-"""
-
 from __future__ import annotations
 
 import re
@@ -34,31 +15,23 @@ if TYPE_CHECKING:
 _WORD = re.compile(r"[^\W_][\w\-]*", re.UNICODE)
 _POSSESSIVE = re.compile("(?:'|\u2019)s\\b", re.IGNORECASE)
 _SPAN = 3
-#: Shortest capitalised word that seeds by prefix: "Lev" yes, "It" no.
 _PREFIX_MIN = 3
-#: Share of a node's mass that crosses one edge per step; the rest stays.
 _ALPHA = 0.5
-#: An edge's weight by type: a body mention is a weaker tie than a declared field or folder.
 _EDGE_WEIGHT = {MENTION: 0.5}
-#: Most entities the leg returns.
 LIMIT = 40
 
 
 @dataclass(frozen=True)
 class GraphLeg:
     """What the graph says about a question: entities tied to it, best first, and of those
-    the ones of the kind it asks for — its answers, when it names a kind and an entity."""
+    the ones of the kind it asks for — its answers, when it names a kind and an entity.
+    """
 
     ranked: list[str] = field(default_factory=list)
     answers: list[str] = field(default_factory=list)
 
 
 def rank(graph: GraphReads, question: str, kinds: Collection[str], *, unsearched: Collection[str] = (), visibility: Visibility) -> GraphLeg:
-    """The entities the graph ties to ``question``; empty when it names nothing.
-
-    Only what ``visibility`` admits seeds, carries mass or ranks: a withheld node is not a
-    hop either, or its neighbours would rank by their nearness to it (entity-sensitivity).
-    """
     seeds = _link(graph, question, unsearched, visibility)
     if not seeds:
         return GraphLeg()
@@ -92,7 +65,6 @@ def _link(graph: GraphReads, question: str, unsearched: Collection[str], visibil
 
 
 def _spread(graph: GraphReads, seeds: dict[str, float], visibility: Visibility, steps: int = 2) -> dict[str, float]:
-    """Mass after ``steps`` of: keep ``1 - alpha``, pass ``alpha`` over the node's edges by weight."""
     mass = dict(seeds)
     frontier = dict(seeds)
     for _ in range(steps):
@@ -115,7 +87,6 @@ def _edges(graph: GraphReads, uri: str) -> list[Edge]:
 
 
 def _kind_named(question: str, kinds: Collection[str]) -> str | None:
-    """The first kind ``question`` names as a word, singular or plural."""
     spelled = {form: k for k in kinds for form in (k, f"{k}s", f"{k[:-1]}ies" if k.endswith("y") else k)}
     words: list[str] = _WORD.findall(question)
     return next((spelled[w.lower()] for w in words if w.lower() in spelled), None)

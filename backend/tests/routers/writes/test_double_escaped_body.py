@@ -1,12 +1,3 @@
-r"""A caller-side double-escaped body is refused, not stored.
-
-The write path stores `doc.body` verbatim — the engine never escapes — so the
-corruption seen in the vault (literal \n and \" instead of newlines and quotes)
-came from a body that went through `json.dumps` one time too many. The engine
-cannot silently normalize it: a document that legitimately documents escape
-sequences would be mangled. So the guard makes the corruption loud instead.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -33,7 +24,6 @@ def test_write_distilled_refuses_a_double_escaped_body(vault: Vault) -> None:
 @pytest.mark.parametrize(
     ("id_", "title", "body", "folder"),
     [
-        # The exact reason this is a guard and not an auto-normalizer.
         pytest.param(
             "404",
             "Doc",

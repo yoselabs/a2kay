@@ -1,10 +1,3 @@
-"""The assessment step of ``a2kay migrate`` (``a2kay_migrations/knowledge/assessments.py``, ADR 0081, vault format 10).
-
-``assessment.confidence`` is removed: status and the strength of the evidence say how sure we are (ADR 0043). An
-assessment that still holds the field would be refused on its next write, so the step drops that one line from the
-front matter of each assessment and says how many it moved.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

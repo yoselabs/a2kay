@@ -1,5 +1,3 @@
-"""A log the server holds open is bounded while it runs (owner/log_rotation.py, a2kay-x7xr)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,7 +12,7 @@ if TYPE_CHECKING:
 
 def test_a_log_over_its_cap_rolls_to_dot_one_and_the_writer_goes_on_in_the_same_file(tmp_path: Path) -> None:
     log = tmp_path / "daemon.log"
-    with log.open("a", encoding="utf-8") as writer:  # one append-mode handle that outlives the trim, as the server's is
+    with log.open("a", encoding="utf-8") as writer:
         writer.write("a" * 100 + "\n")
         writer.flush()
         assert trim_in_place(log, max_bytes=50, keep=2) is True

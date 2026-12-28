@@ -1,5 +1,3 @@
-"""Write a plan: the rewritten texts first, then the moves top-down, then the retired ids."""
-
 from __future__ import annotations
 
 import os
@@ -18,7 +16,6 @@ from a2kay.services.files.reid.place import substitute
 
 
 def apply_reid(vault: Path, plan: ReidPlan, schemas: Mapping[str, EntityType]) -> None:
-    """Write ``plan``: the rewritten texts first, then the moves top-down, then the retired ids."""
     for rel, text in plan.texts.items():
         write(vault / rel, text)
     done: list[tuple[str, str]] = []
@@ -41,11 +38,10 @@ def apply_reid(vault: Path, plan: ReidPlan, schemas: Mapping[str, EntityType]) -
                 src_dir.replace(dst_dir)
     if plan.retired is not None:
         write_retired(vault, plan.retired)
-    os.sync()  # one flush for the whole pass; a fsync per file made thousands of files take minutes
+    os.sync()
 
 
 def write(path: Path, text: str) -> None:
-    """``text`` over ``path`` by temp file and rename, bytes exactly as given (line endings kept)."""
     fd, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     tmp = Path(name)
     try:

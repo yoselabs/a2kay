@@ -1,10 +1,3 @@
-"""The pure menu-bar state↔UI mapping (serve-owner-bridge §3).
-
-The rumps shell is a thin face; these tests pin the whole "what does the menu show"
-mapping with no rumps/PyObjC present — proving the desktop toolkit is not needed to
-verify the shell's logic.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -26,7 +19,6 @@ def test_up_shows_the_filled_glyph_and_an_enabled_restart() -> None:
 
 
 def test_every_state_has_its_own_glyph_and_not_answering_is_never_the_filled_circle() -> None:
-    # a2kay-a0ga: the unresponsive glyph looked like the up one at menu-bar size, so a hung server read as healthy.
     glyphs = {state: menu_model(state).title for state in DaemonState}
     assert len(set(glyphs.values())) == len(glyphs), glyphs
     assert glyphs[DaemonState.unresponsive] == "⊘"
@@ -34,7 +26,6 @@ def test_every_state_has_its_own_glyph_and_not_answering_is_never_the_filled_cir
 
 
 def test_open_ui_is_offered_only_while_the_server_is_up() -> None:
-    # The UI is served by the same process as the agent endpoint, so there is nothing to open while it is down.
     assert menu_model(DaemonState.up).ui_enabled is True
     for state in (DaemonState.idle, DaemonState.starting, DaemonState.down, DaemonState.conflict, DaemonState.skewed):
         assert menu_model(state).ui_enabled is False, state
@@ -48,9 +39,7 @@ def test_idle_and_stopping_disable_restart() -> None:
 @pytest.mark.parametrize(
     ("state", "title", "status_suffix"),
     [
-        # a down daemon can be restarted
         pytest.param(DaemonState.down, "⚠", "— another owner already holds this vault", id="down_surfaces_its_reason_in_the_info_row"),
-        # manual Restart allowed once the other owner is gone
         pytest.param(
             DaemonState.conflict,
             "⛔",
@@ -122,8 +111,6 @@ def test_missing_version_renders_a_dash() -> None:
 
 
 def test_serve_spine_imports_without_the_desktop_shell() -> None:
-    # The serve entry + supervisor + the pure view must import with NO rumps pulled
-    # in, and the rumps-bearing `app` module must not be imported as a side effect.
     code = (
         "import sys\n"
         "import a2kay.__main__\n"
@@ -159,12 +146,11 @@ def test_unresponsive_has_its_own_glyph_and_line_and_stays_restartable() -> None
     model = menu_model(DaemonState.unresponsive, reason="probe timed out")
     assert model.title == "⊘"
     assert model.status_line.endswith("— not answering: probe timed out")
-    assert model.restart_enabled is True  # the human's way out of a stuck server
+    assert model.restart_enabled is True
     assert model.sync_enabled is False
 
 
 def test_starting_names_the_stage_it_waits_for_and_stays_restartable() -> None:
-    """A stage can last many minutes (a model pull on a slow link); one that is stuck is restarted by hand."""
     model = menu_model(DaemonState.starting, reason="models: pulling 3 model file(s), 2288.8 MB (5%)")
     assert model.title == "◐"
     assert model.status_line.endswith(" — models: pulling 3 model file(s), 2288.8 MB (5%)")

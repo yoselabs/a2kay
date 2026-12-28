@@ -1,16 +1,3 @@
-"""Three ways to run the same cross-encoder recipe: P(relevant) of each (question, passage) pair.
-
-Each backend reproduces today's ``rerank.LocalReranker`` recipe — a plain pair, the passage
-truncated (never the question), batches of 16, sigmoid of the one logit — so a difference in
-the scores is the runtime's and the weights' format, nothing else.
-
-- :class:`Torch` — transformers fp32, today's path (the baseline).
-- :class:`Onnx` — onnxruntime + tokenizers (no torch, no transformers).
-- :class:`Gguf` — llama-cpp-python with rank pooling (``LLAMA_POOLING_TYPE_RANK``).
-
-Each one runs in its own venv (see ``__main__``); nothing here is imported by a2kay.
-"""
-
 from __future__ import annotations
 
 import math
@@ -31,8 +18,6 @@ def _snapshot(repo: str) -> Path:
 
 
 class Torch:
-    """Today's path: ``AutoModelForSequenceClassification`` fp32 on CPU."""
-
     def __init__(self, repo: str, max_len: int = 2048) -> None:
         import torch  # noqa: PLC0415
         from transformers import AutoModelForSequenceClassification, AutoTokenizer  # noqa: PLC0415
@@ -59,8 +44,6 @@ class Torch:
 
 
 class Onnx:
-    """An ONNX export on onnxruntime, tokenized by ``tokenizers`` from the repo's ``tokenizer.json``."""
-
     def __init__(self, repo: str, max_len: int = 2048, file: str = "onnx/model_int8.onnx") -> None:
         import numpy as np  # noqa: PLC0415
         import onnxruntime as ort  # noqa: PLC0415
@@ -97,16 +80,6 @@ class Onnx:
 
 
 class Gguf:
-    """bge-reranker-v2-m3 as GGUF on llama.cpp, rank pooling, one pair per decode.
-
-    llama-cpp-python 0.3.36 has rank pooling at the C level (``pooling_type=4``;
-    ``llama_get_embeddings_seq`` returns the score) but not in its high-level API:
-    ``Llama.embed`` tokenizes each input as one plain text (no pair, no special tokens) and
-    reads ``n_embd`` floats where rank pooling writes one. So the pair is built here as the
-    HF tokenizer builds it (``<s> q </s></s> p </s>``, verified token-for-token) and decoded
-    through the batch API.
-    """
-
     def __init__(self, repo: str, file: str, max_len: int = 2048) -> None:
         import llama_cpp  # noqa: PLC0415
         from huggingface_hub import hf_hub_download  # noqa: PLC0415
@@ -141,7 +114,7 @@ class Gguf:
         for p in ps:
             toks = self.pair_tokens(q, p)
             ntok += len(toks)
-            llm._batch.reset()  # noqa: SLF001 — the batch API is the only way in (class docstring)
+            llm._batch.reset()  # noqa: SLF001
             llm._ctx.kv_cache_clear()  # noqa: SLF001
             llm._batch.add_sequence(toks, 0, True)  # noqa: SLF001, FBT003
             llm._ctx.decode(llm._batch)  # noqa: SLF001
@@ -153,7 +126,6 @@ class Gguf:
         return out, ntok
 
 
-#: The candidates measured in docs/research/2026-10-rerank-without-torch.md: name -> (venv, factory args).
 CANDIDATES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "torch-fp32": ("torch", "torch", ("BAAI/bge-reranker-v2-m3",)),
     "gguf-q8_0": ("gguf", "gguf", ("gpustack/bge-reranker-v2-m3-GGUF", "bge-reranker-v2-m3-Q8_0.gguf")),
@@ -172,5 +144,4 @@ def build(name: str) -> Torch | Onnx | Gguf:
         return Torch(args[0])
     if backend == "gguf":
         return Gguf(args[0], args[1])
-    # bge-reranker-base has 512 positions; the others read the whole pair.
     return Onnx(args[0], 512 if "bge-reranker-base" in args[0] else 2048, *args[1:])

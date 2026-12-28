@@ -31,8 +31,6 @@ class Check:
 
 
 class _Recorder:
-    """A pytest plugin that keeps each check's outcome and time (setup, call and teardown summed)."""
-
     def __init__(self) -> None:
         self._seen: dict[str, tuple[str, float]] = {}
 
@@ -67,7 +65,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def against_baseline(checks: list[Check]) -> str:
-    """The delta from the baseline, which is every check passing."""
     if not checks:
         return "vs baseline (every check passes): no check ran"
     missed = [c.id for c in checks if c.outcome != "passed"]

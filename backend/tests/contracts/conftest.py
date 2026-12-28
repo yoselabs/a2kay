@@ -1,14 +1,3 @@
-"""The cold vault, served once per session over the in-memory fastmcp Client.
-
-Session-scoped because building it costs: the boot graph index over ~900 files, and on
-the first text question the search index, embedded by the suite's fake (`A2KAY_FAKE_MODELS`). The
-search index is brought up warm (lexical build, then every embedding), as a server has it once
-its search-warm service has drained: a cold index runs hybrid as keyword-only, and the
-contracts measure the server agents meet, not its first seconds. Every module
-here carries `xdist_group("coldvault")` and the justfile runs `--dist loadgroup`, so one
-worker builds one vault and one index, instead of every worker building its own.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -58,7 +47,7 @@ def cold(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ColdServer]:
     vault, config = base / "vault", base / "config"
     init_plugin_vault(DEFAULT_INSTANCE, vault_root=vault, config_root=config, plugin="numbered")
     manifest = build_cold_vault(vault)
-    write_config(vault, "sensitivity: on\n")  # the privacy contract holds a vault that enforces it
+    write_config(vault, "sensitivity: on\n")
     components = build_components(DEFAULT_INSTANCE, vault_root=vault, config_root=config)
     try:
         yield ColdServer(manifest, vault, components, fastmcp_server_from_components(components))

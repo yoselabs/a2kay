@@ -1,20 +1,3 @@
-"""Phase-0 preservation snapshots for the a2kit sunset (sunset-a2kit-dependency).
-
-Four surfaces a plain-FastMCP composition would otherwise silently drop are
-captured HERE, before any swap, so the strangler migration has a regression net:
-
-  A. the ``jobsdk`` ctx public contract (what vault jobs call),
-  B. the agent-facing error-envelope shape (skill self-correction depends on it),
-  C. the tool-call telemetry label (the audit row's ``result`` field),
-  D. the ``serve_services`` set + ordering (job-trigger before fs-watcher).
-
-These assert on a2kay-owned behaviour, not a2kit internals, so they survive the
-transport swap and fail loudly if it drifts. (Surface D's *runtime* lifecycle —
-watchers stop before DuckDB closes — is additionally exercised e2e by
-``test_fs_watcher_e2e`` / ``test_serve_runs_jobs_e2e`` and the scheduler scenarios in
-``tests/usecases/jobs/``.)
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -36,12 +19,7 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
-# --- A. jobsdk ctx public contract ------------------------------------------
 
-# The frozen public surface a vault job's ``run(ctx)`` binds against. Both the
-# in-process (direct) and spoke-backed (loopback) ctx MUST expose it identically,
-# or a job that works standalone breaks under serve. (``graph`` is a per-instance
-# attribute — covered by the graph-facade test below, not this class-level set.)
 _FROZEN_CTX_SURFACE = {
     "read",
     "list",
@@ -65,8 +43,6 @@ def test_jobctx_public_surface_frozen() -> None:
 
 
 def test_loopback_ctx_matches_jobctx_surface() -> None:
-    # The two backends must present the SAME surface — a job is written once and
-    # runs both standalone (direct) and under serve (loopback).
     assert _public(JobContext) & _FROZEN_CTX_SURFACE == _public(LoopbackCtx) & _FROZEN_CTX_SURFACE
 
 
@@ -75,11 +51,6 @@ def test_graph_facade_surface_frozen() -> None:
     assert _public(GraphFacade) & _FROZEN_GRAPH_FACADE == _public(LoopbackGraphFacade) & _FROZEN_GRAPH_FACADE
 
 
-# --- B. agent-facing error-envelope shape -----------------------------------
-
-# Every concrete A2KayError, frozen with its catalogue ``code`` and effect ``kind``. An
-# agent branches on the code and the kind picks the exit code, so a silent change to
-# either is a surface break (envelope v2, error-catalogue D4).
 _FROZEN_ERROR_TABLE = {
     "AmbiguousAttachmentError": ("ambiguous_attachment", "input"),
     "AmbiguousRefError": ("ambiguous_ref", "input"),
@@ -141,8 +112,6 @@ _FROZEN_ERROR_TABLE = {
     "TrustRaiseError": ("trust_raise", "policy"),
 }
 
-# The envelope keys the agent surface serializes (envelope v2). If a swap changes this
-# set the error contract has drifted.
 _FROZEN_ENVELOPE_KEYS = {"code", "message", "hint", "retryable", "details", "envelope_version"}
 
 
@@ -160,31 +129,18 @@ def test_error_envelope_shape_frozen() -> None:
     assert env["details"] == {"type": "x", "registered": []}
 
 
-# --- C. tool-call telemetry label -------------------------------------------
-
-
 def test_result_label_ok_warn_error() -> None:
     class _Warn:
         severity = "warn"
 
     assert _result_label("anything", None) == "ok"
     assert _result_label(_Warn(), None) == "warn:_Warn"
-    # error label carries both the effect kind and the concrete class → the audit
-    # row stays greppable by kind AND by exact error.
     err = te.ValidationFailedError("bad")
     assert _result_label(None, err) == "error:input:ValidationFailedError"
 
 
-# --- D. serve_services set + ordering ----------------------------------------
-
-
 def test_serve_services_ordered_job_trigger_then_fs_watcher(tmp_path: Path) -> None:
-    # Snapshot the on-serve service tuple: job-trigger MUST precede fs-watcher, and
-    # there must be exactly two. The FastMCP lifespan (a2kay.serve) reproduces this
-    # order + shutdown teardown — the same tuple built here from the components.
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     services = (make_job_trigger_service(c), make_fs_watcher_service(c))
     assert len(services) == 2
-    # job-trigger gates on the spoke: with no internal_url it returns immediately.
-    # (Identity of the first service is asserted behaviourally, not by closure name.)
     assert all(callable(s) for s in services)

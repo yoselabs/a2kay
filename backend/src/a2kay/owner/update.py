@@ -1,12 +1,3 @@
-"""Bring a checkout's a2kay up to origin/main, restart its server and check the running build (``a2kay owner-update``).
-
-Git, then the locked reinstall (``tools/owner_install/owner_install.py install``), work wherever git and uv do. The restart
-is the macOS login item's (launchd): elsewhere the update ends after the install and asks for the restart.
-
-The checks read the server's ``/healthz``: the build must be this checkout's, it must be ready (so the vault opened, in a
-format this code reads) and its environment must match ``uv.lock``. Every effect on the machine is in :class:`Machine`.
-"""
-
 from __future__ import annotations
 
 import http.client
@@ -28,7 +19,6 @@ from a2kay.transport.version import build_identity
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-#: Seconds the restarted server has to report ready: a rebuild of the derived index takes several minutes.
 DEFAULT_WAIT = 600.0
 _POLL_S = 2.0
 _HEALTH_TIMEOUT_S = 5.0
@@ -37,7 +27,7 @@ _INSTALLER = Path("tools") / "owner_install" / "owner_install.py"
 
 
 class UpdateError(RuntimeError):
-    """The update stopped at a step; the message says which and why."""
+    pass
 
 
 class _Lock(BaseModel):
@@ -57,8 +47,8 @@ class Health(BaseModel):
 class Machine:
     """Everything an update does to the machine it runs on."""
 
-    run: Callable[[list[str], Path], subprocess.CompletedProcess[str]]  # output captured
-    stream: Callable[[list[str], Path], int]  # output shown as it comes: the install takes minutes
+    run: Callable[[list[str], Path], subprocess.CompletedProcess[str]]
+    stream: Callable[[list[str], Path], int]
     health: Callable[[int], Health | None]
     clock: Callable[[], float]
     sleep: Callable[[float], None]
@@ -76,7 +66,6 @@ def _stream(cmd: list[str], cwd: Path) -> int:
 
 
 def read_health(port: int) -> Health | None:
-    """The local server's ``/healthz``, ready (200) or not (503); None when nothing answers with one."""
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=_HEALTH_TIMEOUT_S)
     try:
         connection.request("GET", "/healthz")
@@ -101,10 +90,6 @@ def this_machine(say: Callable[[str], None]) -> Machine:
 
 
 def find_checkout(module_file: Path | None = None) -> Path:
-    """The repository this code runs from (``<root>/backend/src/a2kay/owner/<file>``).
-
-    An editable install and a checkout's venv both have one; a wheel or an image has none and is updated by replacing it.
-    """
     here = module_file if module_file is not None else Path(__file__).resolve()
     root = here.parents[4]
     if not ((root / ".git").exists() and (root / _INSTALLER).is_file()):
@@ -114,11 +99,6 @@ def find_checkout(module_file: Path | None = None) -> Path:
 
 
 def update(checkout: Path, machine: Machine, *, instance: str = "default", port: int = DEFAULT_PORT, wait: float = DEFAULT_WAIT) -> None:
-    """Fast-forward ``checkout`` to origin/main, reinstall, restart and verify; raise at the first step that fails.
-
-    Nothing changes unless the checkout is a clean ``main`` with no commits of its own (and, on macOS, the login item is
-    loaded: an update that cannot restart would leave the old server running).
-    """
     launchd = machine.platform == "darwin"
 
     def launchctl(cmd: list[str]) -> subprocess.CompletedProcess[str]:
@@ -169,7 +149,6 @@ def _fast_forward(checkout: Path, machine: Machine) -> None:
 
 
 def _await_build(checkout: Path, machine: Machine, *, port: int, wait: float) -> None:
-    """Wait for a ready server of the checkout's build; the old one may still answer first."""
     identity = build_identity(package=checkout / "backend" / "src" / "a2kay")
     expected = _BUILD.search(identity)
     if expected is None:

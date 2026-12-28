@@ -1,12 +1,3 @@
-"""Find every agent session on the machine and gather the files that belong to each.
-
-A session is the ``<sid>.jsonl`` transcript in ``projects/<slug>/`` (an ``ssh-*`` slug is a remote project, a folder like
-any other), the ``<sid>/`` folder beside it (subagent transcripts, ``.meta.json``), the session's ``file-history/<sid>/``
-and, for a Claude Desktop code session, the Desktop JSON whose ``cliSessionId`` is ``<sid>``. The seed tree is an older
-working-tree copy of the same ``projects`` layout, laid out ``<machine>/sessions/<slug>/<sid>.jsonl``.
-A Codex session is one rollout file (see ``_codex_sessions``); it has no folder or history of its own.
-"""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +6,6 @@ from typing import TYPE_CHECKING
 
 from content_digest import digest_bytes
 
-#: A Codex rollout file ends in its session's uuid.
 _UUID_CHARS = 36
 
 if TYPE_CHECKING:
@@ -38,18 +28,16 @@ class Session:
     id: str
     slug: str
     files: tuple[SessionFile, ...]
-    mtime: float  # the transcript's own modification time: how "new" the session is
-    source: str = "claude"  # which agent wrote it: "claude" or "codex"; decides the parser and the channel
-    machine: str | None = None  # the machine it came from; None is this one (so every existing key and hash stays as it was)
+    mtime: float
+    source: str = "claude"
+    machine: str | None = None
 
     @property
     def key(self) -> str:
-        """The id, with the machine in front when it is not this one: two machines may hold a session of the same id."""
         return self.id if self.machine is None else f"{self.machine}/{self.id}"
 
     @property
     def fingerprint(self) -> str:
-        """Names the exact state of every file: a session that grew, or any file of it that changed, has another one."""
         lines = "".join(f"{f.arcname}\0{f.size}\0{f.mtime_ns}\n" for f in sorted(self.files, key=lambda f: f.arcname))
         return digest_bytes((lines if self.machine is None else f"{self.machine}\n{lines}").encode(), length=16)
 
@@ -57,7 +45,6 @@ class Session:
 def discover_sessions(
     *, claude_home: Path, desktop_dir: Path | None, seed_dir: Path | None, codex_home: Path | None = None
 ) -> list[Session]:
-    """Every session, newest first. A root that does not exist is an empty machine, not an error."""
     found: dict[str, Session] = {}
     projects = [claude_home / "projects", *(sorted(seed_dir.glob("*/sessions")) if seed_dir is not None else [])]
     for root in projects:
@@ -77,8 +64,6 @@ def discover_sessions(
 
 
 def _merge(held: Session, other: Session) -> Session:
-    """One session seen in two roots: the larger transcript is the fuller (the machine's own wins a tie);
-    files only the other has come along."""
     first, second = (other, held) if other.files[0].size > held.files[0].size else (held, other)
     have = {f.arcname for f in first.files}
     return Session(first.id, first.slug, (*first.files, *(f for f in second.files if f.arcname not in have)), first.mtime, first.source)
@@ -110,7 +95,6 @@ def _with_extras(session: Session, claude_home: Path, desktop: list[Path]) -> Se
 
 
 def _desktop_records(desktop_dir: Path | None) -> dict[str, list[Path]]:
-    """Desktop JSON files by the CLI session they wrap; a file that does not parse names no session."""
     out: dict[str, list[Path]] = {}
     if desktop_dir is None or not desktop_dir.is_dir():
         return out
@@ -125,13 +109,6 @@ def _desktop_records(desktop_dir: Path | None) -> dict[str, list[Path]]:
 
 
 def _codex_sessions(codex_home: Path | None) -> Iterator[Session]:
-    """Codex rollouts: ``sessions/<yyyy>/<mm>/<dd>/rollout-<time>-<id>.jsonl``, the same compressed in place (``.jsonl.zst``,
-    which Codex 0.162 does to every older rollout: 3,626 of 3,733 files on the owner's machine) and, once Codex archives
-    one, ``archived_sessions/rollout-*.jsonl.zst``.
-
-    The id is the uuid at the end of the file name; a rollout seen both live and archived is one session
-    (the larger copy wins, in ``_merge``).
-    """
     if codex_home is None:
         return
     found: dict[str, Session] = {}
@@ -149,7 +126,6 @@ def _codex_sessions(codex_home: Path | None) -> Iterator[Session]:
 
 
 def _tree(folder: Path) -> list[Path]:
-    """Every file under ``folder``, in name order."""
     return sorted(p for p in folder.rglob("*") if p.is_file())
 
 

@@ -1,5 +1,3 @@
-"""The file storage's one answer to "which entity is this file?" (ADR 0036, ADR 0032)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,5 +1,3 @@
-"""The vault format record: what is written, read and refused (ADR 0051)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,9 +1,3 @@
-"""The sync's status file: its shape, how it is read, and what each alert says (D18).
-
-The state is written to a small JSON file in the instance's derived root (never the vault), because the
-processes that report it are not the serve process that holds it.
-"""
-
 from __future__ import annotations
 
 import json
@@ -47,7 +41,6 @@ class HistoryStatus:
     def from_json(cls, text: str) -> HistoryStatus:
         raw: dict[str, object] = json.loads(text)
         d = cls()
-        # The file's shape is this dataclass's own: a key it does not know is dropped, one it lacks is the default.
         return cls(
             state=cast("HistoryState", raw.get("state", d.state)),
             alerts=_texts(raw, "alerts"),
@@ -64,12 +57,10 @@ class HistoryStatus:
 
 
 def _texts(raw: dict[str, object], key: str) -> tuple[str, ...]:
-    """The list a status file holds under ``key`` as a tuple; none is empty."""
     return tuple(cast("Iterable[str]", raw.get(key) or ()))
 
 
 def read_status(path: Path) -> HistoryStatus:
-    """The last status the serve process wrote, or ``unknown`` when there is none."""
     try:
         return HistoryStatus.from_json(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
@@ -77,13 +68,11 @@ def read_status(path: Path) -> HistoryStatus:
 
 
 def read_status_for_surface(path: Path) -> HistoryStatus:
-    """What an operator surface shows: the last status, plus the unread migration notice as one more alert."""
     status = read_status(path)
     notice = peek_notice(path)
     return status if notice is None else replace(status, alerts=(*status.alerts, NOTICE_ALERT + notice))
 
 
-# Each alert in plain words, with what to do (D18). Shared by every operator surface.
 ALERT_TEXT = {
     "conflict": "History: the knowledge base is locked by a merge conflict — resolve the files in the vault folder, then run `a2kay sync`",
     "blocked": "History: a local file is in the way of the sync — see `a2kay admin history_status`",
@@ -96,10 +85,8 @@ ALERT_TEXT = {
 }
 
 
-#: An alert that carries its own sentence: ``format: <what is wrong and what to do>``.
 FORMAT_ALERT = "format: "
 
-#: An alert that is the unread notice of an automatic migration: ``notice: <the sentence>``.
 NOTICE_ALERT = "notice: "
 
 
@@ -111,15 +98,10 @@ def alert_text(alert: str) -> str:
     return ALERT_TEXT.get(alert, f"History: {alert}")
 
 
-#: The states in which what is written here may never reach the other machine.
 _STOP_STATES = frozenset({"conflict", "blocked", "auth", "format", "degraded"})
 
 
 def stop_line(path: Path) -> str | None:
-    """The line every tool result carries while the sync is stopped, or ``None`` when it is not (ADR 0090).
-
-    A stop line, not advice: an agent that writes now adds to a history that does not reach the other machine, and the
-    two writers meet later with copies. The 12 days of 2026-11 sat in this file and nobody read it."""
     status = read_status(path)
     if status.state not in _STOP_STATES and "offline>24h" not in status.alerts:
         return None
@@ -128,10 +110,6 @@ def stop_line(path: Path) -> str | None:
 
 
 def record_format_refusal(status_path: Path, problem: str) -> None:
-    """Write the status a refused vault shows on every operator surface: state ``format`` and the alert.
-
-    The serve process calls it when it will not start on the vault, so ``a2kay status`` and the menu bar say why.
-    """
     status = HistoryStatus(state="format", alerts=(FORMAT_ALERT + problem,), last_error=problem, checked_at=datetime.now(UTC).isoformat())
     status_path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(status_path, status.to_json())

@@ -1,11 +1,3 @@
-"""The hook behind the vault's deny rules: it tells an agent which MCP verb to use (a2kay-mwpr, ADR 0046 section 2).
-
-Claude Code deny rules carry no custom message, so a refused read of ``Vault/`` is a bare denial. A PreToolUse hook can
-refuse with a reason, and this one does: a file tool aimed at the vault, or a shell command that names its path, is
-refused with the verb that does the job. It only compares paths; it reads nothing from the vault and runs nothing in it.
-Anything it cannot read or does not recognise passes: the deny rules and the sandbox remain the enforcement.
-"""
-
 from __future__ import annotations
 
 import json
@@ -15,23 +7,16 @@ import sys
 from pathlib import Path
 from typing import Final
 
-#: The tools the hook watches, with the path argument each takes.
 _PATH_ARG: Final = {"Read": "file_path", "Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
-#: The hook's ``matcher``: the tools above and the shell.
 MATCHER: Final = "|".join((*_PATH_ARG, "Bash"))
 _VERB: Final = {"Read": "read", "Edit": "update", "Write": "update", "NotebookEdit": "update", "Bash": "find"}
 
 
-#: ``NAME=value`` words that may precede a command.
 _ENV_WORDS = re.compile(r"""(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"[^"]*"|[^\s'"]*)\s+)*""")
-#: What chains, redirects or substitutes: a command with any of them is not one a2kay command.
 _SHELL_SYNTAX = re.compile(r"[;&|<>`$()\n\r]")
 
 
 def _is_a2kay_command(command: str) -> bool:
-    """Whether ``command`` is one plain ``a2kay`` invocation (env words first, no chaining or substitution).
-    a2kay reads the vault itself and answers through its verbs, so naming the vault in its arguments (``--vault``,
-    ``A2KAY_VAULT=``) reaches nothing the guard protects. ``$VAR`` is refused too, which can name any file."""
     if _SHELL_SYNTAX.search(command) is not None:
         return False
     words = _ENV_WORDS.sub("", command.strip(), count=1).split(None, 1)
@@ -45,7 +30,6 @@ def _inside(raw: str, vault: Path, cwd: str) -> bool:
 
 
 def decide(payload: dict[str, object], vault: Path) -> str | None:
-    """The reason to refuse this tool call, or ``None`` when it does not touch the vault."""
     tool = payload.get("tool_name")
     args = payload.get("tool_input")
     if not isinstance(tool, str) or not isinstance(args, dict):
@@ -70,7 +54,6 @@ def decide(payload: dict[str, object], vault: Path) -> str | None:
 
 
 def run(stdin_text: str, vault: Path) -> int:
-    """Hook entry: read the call from ``stdin_text``; print a deny decision when it aims at the vault. Always exit 0."""
     try:
         payload = json.loads(stdin_text)
     except json.JSONDecodeError:

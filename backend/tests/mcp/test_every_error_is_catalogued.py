@@ -1,11 +1,3 @@
-"""Every error an MCP tool returns carries a catalogue code (mcp-surface, error-catalogue 2.2).
-
-Each MCP tool is driven into the failure paths it has, over an in-process FastMCP client:
-the result is an error, its structured content is an envelope v2, its text is the
-envelope's message, and its code is one the catalogue lists — and the one the scenario
-names. No failure, typed or not, reaches the client as FastMCP's masked tool error.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -47,7 +39,6 @@ def c(tmp_path: Path) -> Components:
 
 
 def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, object], str]]:
-    """``(tool, arguments, expected code)`` — at least one failure for every MCP tool."""
     return [
         ("read", {"ref": "starship/1"}, "not_found"),
         ("read", {"ref": "project/404"}, "not_found"),

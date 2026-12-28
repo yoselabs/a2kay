@@ -1,46 +1,3 @@
-"""import-calls — files the call recorder's transcripts as conversations (a2kay-6x01.7).
-
-The recorder publishes ``{day}/{session}.md`` under a calls folder (its "Transcript format" v2 to v5: YAML
-front matter, then ``[MM:SS] speaker: text`` turns), each written atomically, so a file that is visible
-is complete. This job reads that folder and files each recording as ONE ``conversation``:
-
-- the id is the recording's start instant (``recorded_at``), as every conversation's id is;
-- the transcript is attached whole (role ``transcript``), the audio is only *referenced*
-  (``records`` with ``stored: false``), the manifest and the WAVs stay where they are;
-- ``trust: low``, ``minutes: pending`` and ``attribution: pending``: the text is data, and nobody has written minutes
-  or attributed the call yet;
-- ``projects``, ``people`` and ``participants`` are left empty: the recorder's labels (``others``, ``S1``, ``P17``)
-  are tracks, not names, and matching is a later, separate step (the ``attribute-calls`` job). The one exception is the
-  v4 ``people:`` map (track to name): a track it names gets ``person`` only when exactly one person of the vault has that
-  title, and stays an unmatched track (a warning) otherwise; The one label that is a person is ``me``, the
-  microphone: it is the owner, named from ``Profile/me`` (its title or legal name) when exactly one person
-  of the vault has that title, and left without a person otherwise;
-- the recording's calendar entries (it may overlap several meetings) map to ``event_title``: the
-  entry that overlaps the recording most. The conversation kind has no field for a list of
-  meetings, so when there are several the body lists them all, as scheduled, not observed.
-
-It never writes into the recorder's folder. A recording already on file is a no-op; one on file
-whose transcript bytes differ (the recorder re-queues a session when its file is deleted, so a new
-transcription of one session_id is normal) is reported as ``changed`` and left as it was. With the job argument
-``retranscribed: "attach"`` the new transcript is instead attached *beside* the old one (``<id>.v<n>.md``, role
-``transcript``): one more ``records`` entry and the diarized tracks the conversation lacks, nothing else (not the
-minutes, title, participants, projects or trust), and the old attachment keeps its name. ``limit`` caps how many
-are attached in one run, so a vault takes them in batches. Further revisions of the same format
-use their content hash in the name, retaining every earlier attachment.
-
-The five-minute schedule rescans the folder, including missed recordings. Stored attachment hashes are its durable
-progress; no cursor can strand a file. A run first pages the conversations with their attachment hashes out of the index
-(:func:`indexed_hashes`, one ``find`` per 500), and a recording whose hash is among its conversation's is ``unchanged``
-with no read. Any other is read and decided as before: the index never says "not on file", so one not yet indexed, a
-withheld one, or a split copy whose hash is only in ``records`` keeps its read, and a rescan costs a read per new or
-changed recording, not per recording (a2kay-z7pn; it was about 90 s for 670 on 2026-11-12). ``max_imports`` bounds new
-conversations per run (zero defers new calls); it does not prevent checking existing recordings. Results
-separate ``waiting`` and ``transcription_failed`` from vault failures. No model is invoked.
-
-The folder is the job argument ``folder``, else ``A2KAY_CALLS_DIR`` (also an allowed attach folder).
-Nothing is hard-coded. The per-file work is :func:`import_call`, so a watcher can call it for one file.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -81,27 +38,20 @@ __a2kay_job__: dict[str, object] = {
 
 CALLS_ENV = "A2KAY_CALLS_DIR"
 _KIND = "conversation"
-#: The recorder's transcript formats this job reads. v3 adds diarized tracks (``S1``, ``S2``) of the system audio;
-#: v4 adds ``P<n>`` tracks and a ``people:`` map of track to name; v5 adds ``people_source`` (track to ``calendar`` or
-#: ``hint``) and ``attendees``, which this job does not store (the conversation has no field for the invite's addresses).
 _FORMAT_VERSIONS = (2, 3, 4, 5)
 _UNSUPPORTED = "unsupported_transcript_version"
 _DEFAULT_SPEAKERS = (("me", "microphone"), ("others", "system audio"))
-#: Rows per page of the index read.
 _PAGE = 500
 
-#: Outcomes of one file, as the result names them.
 IMPORTED, UNCHANGED, CHANGED, RETRANSCRIBED, SKIPPED, FAILED = "imported", "unchanged", "changed", "retranscribed", "skipped", "failed"
 WAITING = "waiting"
 
 
-class UnreadableRecording(ValueError):  # noqa: N818 — a reason, not an error class anyone catches by name
-    """A file in the calls folder that is not a recording this job can read; the message says why."""
+class UnreadableRecording(ValueError):  # noqa: N818
+    pass
 
 
 class UnsupportedVersion(UnreadableRecording):
-    """A recorder transcript of a format this job does not read; ``version`` is what the file claims."""
-
     def __init__(self, version: object) -> None:
         self.version = version
         names = ", ".join(map(str, _FORMAT_VERSIONS[:-1])) + f" and {_FORMAT_VERSIONS[-1]}"
@@ -109,11 +59,6 @@ class UnsupportedVersion(UnreadableRecording):
 
 
 class Recording(NamedTuple):
-    """What a recorder transcript says that the conversation needs; unknown front matter keys are ignored.
-
-    A NamedTuple, not a dataclass: a job file is loaded by path, outside ``sys.modules``, where a dataclass
-    under ``from __future__ import annotations`` cannot resolve its own module."""
-
     session_id: str
     started_at: datetime
     duration_sec: int | None
@@ -125,11 +70,8 @@ class Recording(NamedTuple):
     transcribed_at: str | None
     status: str
     failure_reason: str | None = None
-    #: The recorder's transcript format version, named in the attachment of a re-transcription.
     version: int = 2
-    #: The recorder's tracks as ``(label, basis)``: ``me`` and ``others``, and in v3 each diarized ``S<n>``. Never a person.
     speakers: tuple[tuple[str, str], ...] = _DEFAULT_SPEAKERS
-    #: The v4 ``people:`` map as ``(track, name)`` for the tracks it names; empty for older formats.
     named: tuple[tuple[str, str], ...] = ()
 
     @property
@@ -142,7 +84,6 @@ def _text(value: object) -> str | None:
 
 
 def _instant(value: object) -> datetime:
-    """``recorded_at`` as a UTC instant; a bare YAML timestamp is read the same as a quoted one."""
     if isinstance(value, datetime):
         moment = value
     elif isinstance(value, str):
@@ -162,7 +103,6 @@ def _number(value: object) -> float | None:
 
 
 def front_matter(text: str) -> dict[str, object]:
-    """The YAML block between the first two ``---`` lines of ``text``."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         msg = "no YAML front matter (the file does not start with ---)"
@@ -184,11 +124,6 @@ def front_matter(text: str) -> dict[str, object]:
 
 
 def parse_recording(text: str) -> Recording:
-    """A recorder transcript (Transcript format v2) as a :class:`Recording`.
-
-    Raises :class:`UnreadableRecording` for what is not one: no front matter, another ``kind`` or
-    format version, no readable ``recorded_at``.
-    """
     meta = front_matter(text)
     if meta.get("kind") != "call":
         msg = f"kind is {meta.get('kind')!r}, not 'call'"
@@ -226,10 +161,6 @@ def parse_recording(text: str) -> Recording:
 
 
 def _named(raw: object, source: object = None, version: int = 4) -> tuple[tuple[str, str], ...]:
-    """The ``people:`` map as ``(track, name)``. A list (v2 and v3 wrote one) or an empty name names no track.
-
-    From v5 a name counts only when ``people_source`` says ``calendar`` for its track: a ``hint`` (or no source) is a guess
-    from the audio that may be junk (a pronoun contraction), so it is never matched and the track stays unmatched."""
     if not isinstance(raw, dict):
         return ()
     origin: dict[object, object] = cast("dict[object, object]", source) if isinstance(source, dict) else {}
@@ -242,8 +173,6 @@ def _named(raw: object, source: object = None, version: int = 4) -> tuple[tuple[
 
 
 def _tracks(raw: object) -> tuple[tuple[str, str], ...]:
-    """The recorder's ``speakers`` map as tracks. ``me`` is the microphone and ``others`` the system audio, as before; any
-    other label (``S1``, ``S2``) is a diarized part of the system audio, i.e. of the others, and names no one."""
     if not isinstance(raw, dict) or not raw:
         return _DEFAULT_SPEAKERS
     tracks: list[tuple[str, str]] = []
@@ -262,12 +191,10 @@ _LINK_MARKUP = re.compile(r"\[\[|\]\]|\]\(|[|\[\]]")
 
 
 def _plain(title: str) -> str:
-    """A calendar title as plain text: link markup (``|``, ``[[``, ``]]``) becomes a space, as a title's rule asks."""
     return " ".join(_LINK_MARKUP.sub(" ", title).split())
 
 
 def covering_event(recording: Recording) -> str | None:
-    """The calendar entry that overlaps the recording most (the first, on a tie), for ``event_title``."""
     span_end = float(recording.duration_sec or 0)
     best: tuple[float, str] | None = None
     for title, begin, end in recording.calendar:
@@ -278,8 +205,6 @@ def covering_event(recording: Recording) -> str | None:
 
 
 def event_during(calendar: tuple[tuple[str, float, float], ...], begin: float, end: float) -> str | None:
-    """The calendar entry, as a plain title, that overlaps ``begin`` to ``end`` seconds most; ``None`` when none overlaps
-    or two overlap equally (a tie names nothing)."""
     overlaps = sorted(((min(stop, end) - max(start, begin), title) for title, start, stop in calendar), reverse=True)
     overlaps = [pair for pair in overlaps if pair[0] > 0]
     if not overlaps or (len(overlaps) > 1 and overlaps[0][0] == overlaps[1][0]):
@@ -296,15 +221,12 @@ def _clock(seconds: float) -> str:
 
 
 def _title(recording: Recording) -> str:
-    """The meeting's title and the moment: a weekly meeting repeats its title, and a title is one conversation's."""
     stamp = recording.started_at.strftime("%Y-%m-%d %H:%M:%SZ")
     event = covering_event(recording)
     return f"{_plain(event) if event else 'Call'}, {stamp}"
 
 
 def _body(recording: Recording) -> str:
-    """Empty for one plain-titled meeting or none; else the calendar the recording overlapped, since the kind has one event
-    field, and the recorder's own words for a title that had to be made plain (in code, so its markup is no link)."""
     event = covering_event(recording)
     changed = event is not None and _plain(event) != event
     if len(recording.calendar) < 2 and not changed:
@@ -354,7 +276,6 @@ def _fields(recording: Recording, name: str, owner: str | None = None, people: M
 
 
 def _held(ctx: JobCtx, ref: str) -> EntityRead | None:
-    """The conversation at ``ref``; ``None`` when none is on file."""
     try:
         return ctx.read(ref=ref)
     except NotFoundError:
@@ -362,8 +283,6 @@ def _held(ctx: JobCtx, ref: str) -> EntityRead | None:
 
 
 def _attach_beside(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, digest: str) -> None:
-    """Attach the new transcript beside the ones on file and add only what it brings: its ``records`` entry and the
-    diarized tracks the conversation lacks. Everything else the conversation holds is left as it is."""
     name = f"{recording.id}.v{recording.version}.md"
     if name in {a.name for a in held.meta.attachments}:
         name = f"{recording.id}.v{recording.version}.{digest}.md"
@@ -381,9 +300,7 @@ def _attach_beside(ctx: JobCtx, held: EntityRead, recording: Recording, path: Pa
 
 
 def _refusal(exc: A2KayError) -> dict[str, str]:
-    """What a refusal of one file means: ``skipped`` when nothing is owed (the owner deleted its id, or the conversation is private or
-    restricted), so a rerun is quiet; else ``failed`` with the vault's words."""
-    if isinstance(exc, IdExistsError) and "belonged to a deleted entity" in str(exc):  # an id is never given out twice
+    if isinstance(exc, IdExistsError) and "belonged to a deleted entity" in str(exc):
         return {"outcome": SKIPPED, "reason": "id was deleted by the owner"}
     if isinstance(exc, PrivateWithheldError | RestrictedError | ConsentDeclinedError):
         return {"outcome": SKIPPED, "reason": "private or restricted, needs the owner"}
@@ -391,8 +308,6 @@ def _refusal(exc: A2KayError) -> dict[str, str]:
 
 
 def _on_file(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, digest: str, *, attach_new: bool) -> dict[str, object]:
-    """The outcome for a recording whose conversation is already on file."""
-    # A record's `sha256` is the file as first filed, kept when a split cut the copy held: the whole recording is still on file.
     filed = [r.get("sha256") for r in cast("list[dict[str, object]]", held.fields.get("records") or [])]
     if digest in [a.sha256 for a in held.meta.attachments if a.sha256] or digest in filed:
         return {"outcome": UNCHANGED}
@@ -403,9 +318,6 @@ def _on_file(ctx: JobCtx, held: EntityRead, recording: Recording, path: Path, di
 
 
 def owner_person(ctx: JobCtx) -> str | None:
-    """The ref of the person the owner is: the one person whose title is the profile's title or legal name.
-
-    Deterministic and never a guess: no profile, no such person, or two of them give ``None``."""
     try:
         profile = ctx.read(ref="profile/me")
     except NotFoundError:
@@ -417,7 +329,6 @@ def owner_person(ctx: JobCtx) -> str | None:
 
 
 def _persons(ctx: JobCtx) -> dict[str, list[str]]:
-    """Every person of the vault by case-folded title, in pages of 200."""
     found: dict[str, list[str]] = {}
     cursor: str | None = None
     while True:
@@ -430,13 +341,10 @@ def _persons(ctx: JobCtx) -> dict[str, list[str]]:
 
 
 def unique_people(ctx: JobCtx) -> dict[str, str]:
-    """Case-folded title to ref, for the titles exactly one person has: a name the recorder's ``people:`` map gives is
-    matched only by an unambiguous title, never guessed."""
     return {title: refs[0] for title, refs in _persons(ctx).items() if len(refs) == 1}
 
 
 def indexed_hashes(ctx: JobCtx) -> dict[str, frozenset[str]]:
-    """Each conversation's ref and the sha256 of every file attached to it, as the index holds them, in pages of 500."""
     found: dict[str, frozenset[str]] = {}
     cursor: str | None = None
     while True:
@@ -460,15 +368,6 @@ def import_call(
     indexed: Mapping[str, frozenset[str]] | None = None,
     people: Mapping[str, str] | None = None,
 ) -> dict[str, object]:
-    """File one recorder transcript; the outcome as a result row.
-
-    Never raises for a bad *file*: it is ``failed`` (unreadable, or refused by the vault) or ``skipped``
-    (a failed transcription: empty body, nothing to file; or see :func:`_refusal`). A watcher calls this with the path it saw.
-    ``attach_new`` attaches a different transcript of a recording on file beside the old one (``retranscribed``),
-    instead of reporting ``changed``. ``indexed`` (:func:`indexed_hashes`) settles an ``unchanged`` one without a read.
-    ``people`` (:func:`unique_people`) resolves the tracks a v4 ``people:`` map names. A file of a format this job does not
-    read is ``failed`` with ``cause`` and ``transcript_version``, the shape the fail-loud ask reads (a2kay-73yp).
-    """
     shown = str(path.relative_to(folder)) if folder is not None and path.is_relative_to(folder) else path.name
     row: dict[str, object] = {"file": shown}
     try:
@@ -484,7 +383,6 @@ def import_call(
     digest = hashlib.sha256(data).hexdigest()
     ref = f"{_KIND}/{recording.id}"
     row["ref"] = ref
-    # The index may say a file is on file, never that it is not: anything else is read and decided below.
     known = indexed is not None and digest in indexed.get(ref, ())
     try:
         held = None if known else _held(ctx, ref)
@@ -510,16 +408,11 @@ def import_call(
 
 
 def recordings(folder: Path) -> list[Path]:
-    """The transcripts under ``folder``: ``.md`` files one level down (the day folders), and loose ones, in name order.
-    A hidden entry (the recorder's ``.inprogress`` staging) is never read."""
     found = [p for p in folder.rglob("*.md") if not any(part.startswith(".") for part in p.relative_to(folder).parts)]
     return sorted(found, key=lambda p: str(p.relative_to(folder)))
 
 
 def calls_folder(args: dict[str, object]) -> Path | None:
-    """The folder to read: the ``folder`` argument, else ``A2KAY_CALLS_DIR``; ``None`` when neither is set
-    (a job that runs every minute on every install must not fail where nothing is configured), and a clear
-    error when the one given is not a folder."""
     given = _text(args.get("folder")) or _text(os.environ.get(CALLS_ENV))
     if given is None:
         return None

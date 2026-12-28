@@ -1,21 +1,3 @@
-"""The gap check: what a statement stands on, read from structure alone, no model (a2kay-g0wf.2).
-
-Three questions the files answer without judging any text:
-
-- ``gap_unsupported`` — a statement claims more than it can show: an observation above ``reported`` with no
-  ``excerpts`` naming where in a record it stands, an assessment at ``supported`` with no ``evidence``.
-- ``gap_stale_evidence`` — a record a statement cites changed after the statement was last written, so what it
-  rested on may no longer be what it says.
-- ``gap_conflict`` — an assessment and a claim it names in ``contradicts`` (an assessment, a decision, an observation),
-  both live.
-- ``gap_cites_done`` — a statement rests (``evidence``, ``depends_on``) on an assessment that is retired or refuted: the
-  citer is left standing on a claim its owner took back (a2kay-wkex).
-
-The doctor runs them over the files it walked and counts them as work-down rows (``info``): each is a place to
-look, never proof of a fault, and no write is refused for one. Which statuses are live is read from the kind's
-own lifecycle classes, not named here.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -30,23 +12,18 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
 
-#: Observation strengths that claim more than someone's say-so.
 _STRONG = frozenset({"documented", "measured"})
-#: The fields a statement cites its records in.
 _CITING = ("evidence", "counter_evidence", "derived_from")
-#: The fields a statement rests on: what it cites for, not against.
 _RESTS_ON = ("evidence", "depends_on")
 
 
 def _live(entity: Entity, schema: EntityType | None) -> bool:
-    """Whether ``entity``'s status is in its kind's ``live`` class; a kind with no such class is never live."""
     status = next((f for f in schema.fields if f.name == "status"), None) if schema is not None else None
     live = (status.classes or {}).get("live", ()) if status is not None else ()
     return entity.fields.get("status") in live
 
 
 def unsupported(entity: Entity) -> str | None:
-    """Why ``entity`` claims more than it shows, or ``None``."""
     if entity.type == "observation" and entity.fields.get("strength") in _STRONG and is_empty(entity.fields.get("excerpts")):
         return f"strength {entity.fields['strength']} and no excerpt names where in a record it stands"
     if entity.type == "assessment" and entity.fields.get("status") == "supported" and is_empty(entity.fields.get("evidence")):
@@ -70,7 +47,6 @@ def _stale(entity: Entity, by_ref: Mapping[str, Entity]) -> list[str]:
 
 
 def _done(entity: Entity, schema: EntityType | None) -> bool:
-    """Whether ``entity``'s status is in its kind's ``done`` class (retired, refuted, superseded...)."""
     status = next((f for f in schema.fields if f.name == "status"), None) if schema is not None else None
     done = (status.classes or {}).get("done", ()) if status is not None else ()
     return entity.fields.get("status") in done
@@ -87,7 +63,6 @@ def _cites_done(entity: Entity, schemas: Mapping[str, EntityType], by_ref: Mappi
 
 
 def _conflicts(entities: Sequence[Entity], schemas: Mapping[str, EntityType], by_ref: Mapping[str, Entity]) -> list[ContentFinding]:
-    """One ``gap_conflict`` per pair, live on both sides, where the assessment names the other claim in ``contradicts``."""
     out: list[ContentFinding] = []
     seen: set[frozenset[str]] = set()
     for entity in sorted(entities, key=short_ref):
@@ -105,7 +80,6 @@ def _conflicts(entities: Sequence[Entity], schemas: Mapping[str, EntityType], by
 
 
 def gap_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
-    """The gaps over ``entities``, in a stable order."""
     by_ref = {short_ref(e): e for e in entities}
     out: list[ContentFinding] = []
     for entity in sorted(entities, key=short_ref):

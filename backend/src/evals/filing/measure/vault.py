@@ -1,5 +1,3 @@
-"""The vault a run left: its entities read from the files, and the hash of its tree."""
-
 from __future__ import annotations
 
 import hashlib
@@ -32,13 +30,11 @@ class Entity:
         return refs_of(self.fm.get(name))
 
     def listed(self, name: str) -> list[object]:
-        """The list a front-matter field holds; empty when the field is absent or holds no list."""
         value = self.fm.get(name)
         return value if isinstance(value, list) else []
 
 
 def refs_of(value: object) -> list[str]:
-    """The `type/id` refs a field holds, whether written `[[type/id|label]]`, `type/id` or a list of either."""
     if value is None:
         return []
     items = value if isinstance(value, list) else [value]
@@ -66,12 +62,6 @@ def split_frontmatter(text: str) -> tuple[dict[str, object], str] | None:
 
 
 def entity_id(fm: dict[str, object], stem: str) -> str:
-    """The id an entity answers to: its `id` field, else what its file name says.
-
-    Numeric kinds (decision, question, assessment, ...) keep no `id` in the file; the number leads the
-    name (`0021-version-one....md` is `decision/21`). A conversation's id is the file stem, date and all
-    (`2026-10-09_15-00-00Z`).
-    """
     if fm.get("id") not in (None, ""):
         return str(fm["id"])
     number = None if fm.get("type") == "conversation" else re.match(r"(\d+)-(?!\d)", stem)
@@ -79,7 +69,6 @@ def entity_id(fm: dict[str, object], stem: str) -> str:
 
 
 def read_entities(vault: Path) -> dict[str, Entity]:
-    """Every entity file of the vault by relative path (any markdown file with a `type` in its front matter)."""
     found: dict[str, Entity] = {}
     for path in sorted(vault.rglob("*.md")):
         rel = path.relative_to(vault).as_posix()
@@ -93,7 +82,6 @@ def read_entities(vault: Path) -> dict[str, Entity]:
 
 
 def hash_tree(vault: Path) -> dict[str, str]:
-    """Relative path -> sha256 of every markdown file outside `.a2kay` and `.git` (the baseline written at prepare)."""
     out: dict[str, str] = {}
     for path in sorted(vault.rglob("*.md")):
         rel = path.relative_to(vault).as_posix()
@@ -103,7 +91,6 @@ def hash_tree(vault: Path) -> dict[str, str]:
 
 
 def parent_project(entity: Entity) -> str | None:
-    """The project (or research) folder an entity sits under, from its path: `Projects/<id>/...`."""
     match = re.match(r"(Projects|Researches)/([^/]+)/", entity.path)
     if not match:
         return None

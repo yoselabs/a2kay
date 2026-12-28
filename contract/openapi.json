@@ -1319,7 +1319,6 @@
         "type": "object"
       },
       "FindPage": {
-        "description": "A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.\n\n``total`` counts the entities that match (with ``text``: the ``name`` and ``text`` rows).\n``related`` counts the ``related`` rows this page carries after them: similar entities\nfrom a capped pool, never a population, so never part of ``total``. ``withheld`` counts\nthe private matches left out because the call did not opt in; restricted ones are never\ncounted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in\nscope with entities that do not declare it, so none of theirs could match. ``filter``,\non a page that matched nothing (``total`` 0), says how each argument was read. ``semantic``,\non a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some\nnot yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.\n``rerank: warming`` says the related rows keep the fused order because serve is still loading the\nrerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row\nwas checked against the floor. ``weak`` counts the related rows the reranker rated under it; each is kept\nand marked ``weak: true`` (a2kay-ba8o.61).",
         "properties": {
           "counts": {
             "anyOf": [
@@ -3659,7 +3658,6 @@
         "type": "object"
       },
       "SearchPage": {
-        "description": "One hit per entity, best first. ``total`` counts the name and text matches,\nhowever many ``limit`` kept; the related tail is never counted.",
         "properties": {
           "items": {
             "items": {

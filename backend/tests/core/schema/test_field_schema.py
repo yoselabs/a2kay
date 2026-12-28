@@ -1,5 +1,3 @@
-"""Field → JSON Schema compiler (jsonschema-field-validation Change 2, group 1)."""
-
 from __future__ import annotations
 
 import pytest
@@ -64,8 +62,6 @@ def test_allowed_type_tokens_are_the_supported_set() -> None:
 
 
 def test_datetime_accepts_bare_date_and_timestamp_rejects_garbage() -> None:
-    # Real-vault data uses bare ISO dates (e.g. adr `date: 2026-04-27`); full
-    # timestamps must also pass. "banana" must fail. (Change 2 task 6.1.)
     v = _validator((FieldSpec(name="created", type="datetime"),))
     assert not list(v.iter_errors({"created": "2026-04-27"}))
     assert not list(v.iter_errors({"created": "2026-04-27T10:00:00Z"}))
@@ -75,16 +71,12 @@ def test_datetime_accepts_bare_date_and_timestamp_rejects_garbage() -> None:
 
 
 def test_datetime_accepts_every_form_the_read_side_reads() -> None:
-    # write-values-fit-their-field: a year or a month is a time to `find` and the
-    # indexer, so a field holding one is not a wrong type; a number is.
     v = _validator((FieldSpec(name="created", type="datetime"),))
     for value in ("2026", "2026-07", "2026-07-09", "2026-07-09T10:00:00+02:00"):
         assert not list(v.iter_errors({"created": value})), value
     for value in ("2026-7", "July 2026", "2026-13", 12345):
         assert list(v.iter_errors({"created": value})), value
 
-
-# --- nested objects (nested-field-validation) ---------------------------------
 
 _STATEMENTS = (
     FieldSpec(
@@ -132,7 +124,6 @@ def test_object_without_fields_is_open() -> None:
 @pytest.mark.parametrize(
     ("fields", "value"),
     [
-        # Frontmatter carries id/type/title/tags etc. beyond declared fields.
         pytest.param(
             (FieldSpec(name="title", type="string"),),
             {"title": "X", "id": "137", "type": "project", "extra": 1},
@@ -157,13 +148,15 @@ def test_a_value_that_fits_validates_clean(fields: tuple[FieldSpec, ...], value:
 def test_missing_required_subfield_flagged() -> None:
     v = _validator(_STATEMENTS)
     errs = list(v.iter_errors({"statements": [{"link": "[[x]]"}]}))
-    assert errs and any("content" in e.message for e in errs)
+    assert errs
+    assert any("content" in e.message for e in errs)
 
 
 def test_list_object_validates_each_element() -> None:
     v = _validator(_STATEMENTS)
     errs = list(v.iter_errors({"statements": [{"content": "ok"}, {"link": "[[x]]"}]}))
-    assert errs and any(list(e.path)[:2] == ["statements", 1] for e in errs)
+    assert errs
+    assert any(list(e.path)[:2] == ["statements", 1] for e in errs)
 
 
 def test_max_length_compiles_to_a_length_limit_on_a_string_field() -> None:

@@ -1,10 +1,3 @@
-"""Retire ``task.sources`` for ``derived_from`` (ADR 0075 amendment of 2026-11-25, vault format 14): a step of ``a2kay migrate``.
-
-A task's ``sources`` links join its ``derived_from`` (once each, after the links it already names) and ``sources`` is
-removed from the front matter, so it reads back empty. Nothing else in a file moves, no task is created or deleted, and a
-second run finds nothing to do. A task whose ``sources`` cannot be read as YAML is left as it is.
-"""
-
 from __future__ import annotations
 
 import re
@@ -31,7 +24,6 @@ _YAML = YAML(typ="safe")
 
 
 def _links(front: str, key: str) -> list[str] | None:
-    """The text of each entry ``key`` holds, in order; ``None`` when the front matter does not parse."""
     try:
         loaded = _YAML.load(front)
     except YAMLError:
@@ -46,12 +38,10 @@ def _quote(value: str) -> str:
 
 
 def _target(link: str) -> str:
-    """What a link points at, so ``[[conversation/x]]`` and ``[[conversation/x|Label]]`` count as one."""
     return link.removeprefix("[[").removesuffix("]]").split("|", 1)[0].strip()
 
 
 def _moved(front: str) -> str | None:
-    """The front matter with ``sources`` merged into ``derived_from`` and dropped, or ``None`` when there is nothing to do."""
     if _SOURCES.search(front) is None:
         return None
     sources, derived = _links(front, "sources"), _links(front, "derived_from")
@@ -71,7 +61,6 @@ def _moved(front: str) -> str | None:
 
 
 def migrate_task_sources(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Move each task's ``sources`` into ``derived_from``, and say how many tasks it changed."""
     changed: list[Path] = []
     for path in notes(layout.vault_root):
         text = read(path)

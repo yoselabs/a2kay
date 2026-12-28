@@ -1,10 +1,3 @@
-"""`a2kay doctor`: every file on disk against the rules a write applies (vault-doctor, a2kay-bqc).
-
-Data reaches the vault without passing those rules — a hand edit on the repository, a
-migration script, a pull. The doctor reads every file and reports what a write would have
-refused or warned about, plus files that do not parse, in one report.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -114,7 +107,6 @@ def test_a_text_citation_on_a_statement_is_clean(tmp_path: Path) -> None:
 
 
 def test_the_doctor_takes_each_severity_from_the_one_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """ADR 0052 parity: a check's tier is set once, so moving it moves a write and the doctor together."""
     _, router = _vault(tmp_path, {"Projects/007-acme/README.md": "---\ntype: project\n---\nbody\n"})
     assert _checks(run(router.doctor()))["required_field"][0].severity == "block"
 
