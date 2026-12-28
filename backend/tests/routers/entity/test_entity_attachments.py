@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import importlib
 from typing import TYPE_CHECKING
 
 import pytest
-from openpyxl import Workbook
 
 from a2kay.core.typed_errors import NoAttachmentError
 from a2kay.wire.models import Attach
@@ -24,7 +24,7 @@ def _drop(tmp_path: Path, name: str, data: bytes) -> str:
 
 
 def _xlsx_bytes(tmp_path: Path) -> bytes:
-    wb = Workbook()
+    wb = importlib.import_module("openpyxl").Workbook()
     ws = wb.active
     assert ws is not None
     ws.append(["name", "value"])
