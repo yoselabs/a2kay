@@ -87,8 +87,7 @@ repos:
   - id: blueprint-hook
     name: staged files (secrets, guard, preset, ruff)
     # ruff through blueprint, so findings frozen in .config/rule-floor.json do not stop a commit.
-    # unset GIT_DIR: a linked worktree's hook sets it, and blueprint 0.47.0 then misses every frozen count.
-    entry: sh -c 'unset GIT_DIR; exec uv run --project backend --frozen blueprint gate hook'
+    entry: uv run --project backend --frozen blueprint gate hook
     language: system
     always_run: true
     pass_filenames: false
@@ -125,7 +124,7 @@ repos:
     name: biome lint (ui)
     # The UI's lint, through blueprint: findings frozen in .config/rule-floor.json do not stop a commit. Installs the UI's tooling on
     # first use, as the gate does.
-    entry: sh -c 'unset GIT_DIR; [ -d frontend/node_modules ] || pnpm install --frozen-lockfile --dir frontend; cd frontend && exec uv run --project ../backend --frozen python -I -m blueprint gate folder-lint --repo ..'
+    entry: sh -c '[ -d frontend/node_modules ] || pnpm install --frozen-lockfile --dir frontend; cd frontend && exec uv run --project ../backend --frozen python -I -m blueprint gate folder-lint --repo ..'
     language: system
     pass_filenames: false
     files: ^frontend/(src|tests)/.*\.tsx?$|^frontend/[^/]+\.(ts|cjs)$
