@@ -203,9 +203,9 @@ Feature: Read the vault over the server's owner API
       | graph_validate_vault | summary.broken_ref | 0       |
       | graph_doctor         | summary.broken_ref | 0       |
 
-  @bundled_jobs
+  @bundled_jobs @bug:a2kay-lsdg.37
   Scenario: The problems digest counts what the lists hold, each count with when it was taken
-    Given the owner puts the file "Projects/8/docs/pier.md" in the vault containing:
+    Given the owner puts the file "Stray/pier.md" in the vault containing:
       """
       ---
       type: doc
