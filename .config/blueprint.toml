@@ -37,6 +37,7 @@ id = "stack.python-uv.python-range"
 code = "not-supported"
 reason = "onnxruntime has no wheel for CPython 3.15; uv tool install picked 3.15 and failed to resolve"
 decided_by = "owner"
+confirmed_on = 2026-12-28
 expires = 2027-01-29
 
 # The one contract the two stacks meet at (ADR 0093): the committed JSON schema, one real reply per call and the shipped kind names,
@@ -57,6 +58,7 @@ id = "gate.no-ci"
 scope = ".github/workflows/image.yml"
 reason = "image build and homelab deploy on every push to main (ADR 0094); no check runs in it"
 decided_by = "owner"
+confirmed_on = 2026-12-28
 expires = 2027-05-28
 
 # The UI is a node folder below the root: blueprint renders it as the just module `frontend` (`frontend::lint`, ...). It is a React app
