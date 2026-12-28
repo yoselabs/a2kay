@@ -25,6 +25,7 @@ Feature: Migrate an older vault at start
     Then the output is ""
     And the remote has the latest local commit
 
+  @bug:a2kay-k6om
   Scenario: Two servers on one upstream both migrate, and neither is left in a merge
     Given the vault is at format 13 and its upstream is at format 13
     And another server migrates and pushes the upstream just after this server reads it

@@ -22,6 +22,8 @@ from pytest_bdd import given, parsers, then, when
 
 from a2kay.__main__ import main as a2kay_main
 from a2kay.app import init_vault
+from a2kay.services.history.sync.support import remote_lock
+from a2kay.services.history.write_lock import git_write_lock
 from tests._helpers import as_map, dig, untsv
 from tests._vault import write_config
 
@@ -148,7 +150,8 @@ def run_owner(agent: Agent, command: str) -> None:
     # A shell expands `~`; the owner types it.
     argv = [str(Path(tok).expanduser()) if tok.startswith("~") else tok for tok in shlex.split(agent.substitute(command))]
     if argv[0] == "git":
-        done = subprocess.run(["git", "-C", str(agent.vault), *argv[1:]], capture_output=True, text=True, check=False)
+        with remote_lock(agent.vault), git_write_lock(agent.vault):
+            done = subprocess.run(["git", "-C", str(agent.vault), *argv[1:]], capture_output=True, text=True, check=False)
         agent.output = (done.stdout, done.stderr, done.returncode)
     elif argv[0] != "a2kay":
         msg = f"the owner runs only a2kay or git: {command}"

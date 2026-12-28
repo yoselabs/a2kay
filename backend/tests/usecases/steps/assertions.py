@@ -91,7 +91,8 @@ def _compare(agent: Agent, subject: str, path: str | None, op: str, value: str) 
     if actual is MISSING and _absent_is_empty(op, expected):
         return  # a reply leaves out what is empty (a2kay-wl94.22): an absent field is an empty one
     assert actual is not MISSING, f"the {subject} has no {path!r}"
-    assert compare(actual, op, expected), f"the {subject} {path or ''}: {as_text(actual)!r} {op} {expected!r} is false"
+    diagnostic = f"; stdout, stderr, exit code: {agent.output!r}" if subject == "exit code" else ""
+    assert compare(actual, op, expected), f"the {subject} {path or ''}: {as_text(actual)!r} {op} {expected!r} is false{diagnostic}"
 
 
 @then(parsers.re(_SUBJECT + r" has (?P<count>\d+) items?"))
