@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 from ruamel.yaml import YAML
 
 if TYPE_CHECKING:
-    from evals.retrieval import Corpus, Entity
+    from evals.retrieval.corpus import Corpus, Entity
 
 _TEXT = Path(__file__).with_name("longform_text.yml")
 _CYRILLIC = re.compile("[Ѐ-ӿ]")
