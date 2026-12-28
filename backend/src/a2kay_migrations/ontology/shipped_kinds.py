@@ -12,7 +12,7 @@ from importlib.resources import files
 
 
 def _load() -> dict[str, list[str]]:
-    raw = (files("a2kay_migrations") / "shipped_kinds.json").read_text(encoding="utf-8")
+    raw = (files("a2kay_migrations.ontology") / "shipped_kinds.json").read_text(encoding="utf-8")
     loaded: dict[str, list[str]] = json.loads(raw)
     return {name: list(digests) for name, digests in loaded.items()}
 

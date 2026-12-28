@@ -41,7 +41,7 @@ as a call, so the kind's name, not its definition, kept chats out of it.
 5. **The brief.** The kernel constitution's `global` sentence reads "Documents are ours (`doc`), theirs
    (`source`), a `conversation` or not yet sorted (`inbox`)", and `conversation`'s `when_to_use` names the three
    neighbours: an inbox item, a doc, a source.
-6. **Vault format 6** (ADR 0051). `a2kay migrate` (`a2kay_migrations/conversations.py`) renames the kind file,
+6. **Vault format 6** (ADR 0051). `a2kay migrate` (`a2kay_migrations/recordings/conversations.py`) renames the kind file,
    moves the folder and each attachments folder, rewrites `type`, `recorded_at`, every link anchor, `kay://` URI,
    bare ref, the retired-ids ledger, the baseline and the config, and names the docs and sources that look like a
    chat or a mail thread for the owner to convert by hand (it converts none of them).

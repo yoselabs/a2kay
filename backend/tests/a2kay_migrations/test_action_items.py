@@ -1,4 +1,4 @@
-"""The Action items step of ``a2kay migrate`` (``a2kay_migrations/action_items.py``, ADR 0075, vault format 8).
+"""The Action items step of ``a2kay migrate`` (``a2kay_migrations/recordings/action_items.py``, ADR 0075, vault format 8).
 
 A conversation's Action items section is brought into the grammar the write rule enforces, so no
 item is lost to a refusal and none is dropped by the migration: every line becomes an item, and
@@ -13,8 +13,8 @@ import pytest
 
 from a2kay.app import init_vault
 from a2kay.core.calls.action_items import parse_section
-from a2kay_migrations.action_items import migrate_action_items, normalise_line
 from a2kay_migrations.owner_names import Owner, load_owner
+from a2kay_migrations.recordings.action_items import migrate_action_items, normalise_line
 
 if TYPE_CHECKING:
     from pathlib import Path

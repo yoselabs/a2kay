@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from a2kay.core.vault.layout import VaultLayout
     from a2kay_migrations.tally import Tally
 
-from a2kay_migrations.entity_files import FRONT, entity_files
+from a2kay_migrations.ontology.entity_files import FRONT, entity_files
 
 _YAML_SAFE = YAML(typ="safe")
 

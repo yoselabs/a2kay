@@ -1,4 +1,4 @@
-"""The conversation step of ``a2kay migrate`` (``a2kay_migrations/conversations.py``, ADR 0063).
+"""The conversation step of ``a2kay migrate`` (``a2kay_migrations/recordings/conversations.py``, ADR 0063).
 
 The scenario in ``migrate_an_older_vault.feature`` drives the main path through the CLI. What is left here
 are the edges it does not reach.
@@ -13,8 +13,8 @@ import pytest
 
 from a2kay.app import init_vault
 from a2kay.bootstrap.install import record_shipped
-from a2kay_migrations.conversations import migrate_conversations
 from a2kay_migrations.migrate import migrate_vault
+from a2kay_migrations.recordings.conversations import migrate_conversations
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -22,8 +22,8 @@ from ruamel.yaml.error import YAMLError
 
 from a2kay.bootstrap.install import kind_digest
 from a2kay_migrations.kind_rename import listed, notes, read
-from a2kay_migrations.shipped_kinds import was_shipped
-from a2kay_migrations.task_sources import _target
+from a2kay_migrations.ontology.shipped_kinds import was_shipped
+from a2kay_migrations.planning.task_sources import _target
 
 if TYPE_CHECKING:
     from collections.abc import Callable

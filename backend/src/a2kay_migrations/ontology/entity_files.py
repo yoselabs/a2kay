@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from a2kay.core.vault.layout import VaultLayout
     from a2kay_migrations.tally import Tally
 
-from a2kay_migrations.renames import FIELD_RENAMES, KIND_RENAMES, OLD_FOLDERS
+from a2kay_migrations.ontology.renames import FIELD_RENAMES, KIND_RENAMES, OLD_FOLDERS
 
 FRONT = re.compile(r"\A(---[ \t]*\r?\n)(.*?)(\r?\n---)", re.DOTALL)
 TYPE_LINE = re.compile(r"^type:[ \t]*['\"]?(?P<kind>[\w.]+)['\"]?[ \t]*$", re.MULTILINE)

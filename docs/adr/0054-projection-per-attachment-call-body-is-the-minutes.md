@@ -43,7 +43,7 @@ into the first's body is why no body could say which it was.
    `produced_by`, `produced_at`) lists the call's files, a recording not kept as `stored: false`; `speakers` (inline kind
    `speaker`: `label`, `person`, `basis`) maps a transcript label to a person. `audio`, `transcriber` and `transcribed_at`
    are gone. `participants` stay the raw names, `people` the matched persons.
-5. **Vault format 3** (ADR 0051). `a2kay migrate` (`a2kay_migrations/records.py`) moves a call's inline transcript to its
+5. **Vault format 3** (ADR 0051). `a2kay migrate` (`a2kay_migrations/recordings/records.py`) moves a call's inline transcript to its
    transcript attachment (or gives an attachment already holding it the role), drops the pointer sentence, turns `audio` and
    `transcriber` into `records` and `extra.speakers` into `speakers`, marks a call left without minutes `minutes: pending`;
    writes each projection region into its attachment's projection file; schedules every other convertible attachment

@@ -114,33 +114,33 @@ from a2kay.bootstrap.install import (
 from a2kay.core.vault.attachments import is_text_name
 from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format, write_format
 from a2kay.core.vault.vault_paths import is_attachment
-from a2kay_migrations.action_items import migrate_action_items
-from a2kay_migrations.assessments import migrate_assessments
-from a2kay_migrations.constitution import split_constitution
-from a2kay_migrations.conversations import migrate_conversations
-from a2kay_migrations.entity_files import active_field_renames as _active_field_renames
-from a2kay_migrations.entity_files import entity_files as _entity_files
-from a2kay_migrations.entity_files import migrate_entity_file as _migrate_entity_file
-from a2kay_migrations.entity_files import move_register_folders as _move_register_folders
-from a2kay_migrations.excerpts import migrate_excerpts
-from a2kay_migrations.identity import migrate_entities, migrate_kinds, migrate_written_ids
-from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
+from a2kay_migrations.knowledge.assessments import migrate_assessments
+from a2kay_migrations.knowledge.excerpts import migrate_excerpts
+from a2kay_migrations.knowledge.observations import migrate_observations
+from a2kay_migrations.knowledge.provenance import migrate_provenance
 from a2kay_migrations.lossiness import lossy_signals
-from a2kay_migrations.observations import migrate_observations
-from a2kay_migrations.ontology_files import installed_plugins as _installed_plugins
-from a2kay_migrations.ontology_files import migrate_ontology as _migrate_ontology
-from a2kay_migrations.owner_decisions import link_owner_decisions as _link_owner_decisions
-from a2kay_migrations.provenance import migrate_provenance
+from a2kay_migrations.ontology.constitution import split_constitution
+from a2kay_migrations.ontology.entity_files import active_field_renames as _active_field_renames
+from a2kay_migrations.ontology.entity_files import entity_files as _entity_files
+from a2kay_migrations.ontology.entity_files import migrate_entity_file as _migrate_entity_file
+from a2kay_migrations.ontology.entity_files import move_register_folders as _move_register_folders
+from a2kay_migrations.ontology.identity import migrate_entities, migrate_kinds, migrate_written_ids
+from a2kay_migrations.ontology.kernel_kinds import KERNEL_KIND_RENAMES, rename_kernel_kinds
+from a2kay_migrations.ontology.ontology_files import installed_plugins as _installed_plugins
+from a2kay_migrations.ontology.ontology_files import migrate_ontology as _migrate_ontology
+from a2kay_migrations.ontology.renames import FIELD_RENAMES
+from a2kay_migrations.ontology.shipped_kinds import was_shipped
+from a2kay_migrations.planning.owner_decisions import link_owner_decisions as _link_owner_decisions
+from a2kay_migrations.planning.research_projects import migrate_research_projects
+from a2kay_migrations.planning.retired_commitments import migrate_retired_commitments
+from a2kay_migrations.planning.stages import migrate_stages
+from a2kay_migrations.planning.task_sources import migrate_task_sources
 from a2kay_migrations.questions import Inquiry, Question
-from a2kay_migrations.records import migrate_records
-from a2kay_migrations.renames import FIELD_RENAMES
-from a2kay_migrations.research_projects import migrate_research_projects
-from a2kay_migrations.retired_commitments import migrate_retired_commitments
-from a2kay_migrations.shipped_kinds import was_shipped
-from a2kay_migrations.speakers import migrate_speakers
-from a2kay_migrations.stages import migrate_stages
+from a2kay_migrations.recordings.action_items import migrate_action_items
+from a2kay_migrations.recordings.conversations import migrate_conversations
+from a2kay_migrations.recordings.records import migrate_records
+from a2kay_migrations.recordings.speakers import migrate_speakers
 from a2kay_migrations.tally import Tally
-from a2kay_migrations.task_sources import migrate_task_sources
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping

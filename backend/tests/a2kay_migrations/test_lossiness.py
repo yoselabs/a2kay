@@ -18,8 +18,8 @@ from a2kay.app import init_vault
 from a2kay_migrations import migrate as migrate_module
 from a2kay_migrations.lossiness import STEP_CLASSES, ClassContradiction, check_declared, lossy_signals
 from a2kay_migrations.migrate import _snapshot, classify_migration, plan_migration
-from a2kay_migrations.retired_commitments import migrate_retired_commitments
-from a2kay_migrations.task_sources import migrate_task_sources
+from a2kay_migrations.planning.retired_commitments import migrate_retired_commitments
+from a2kay_migrations.planning.task_sources import migrate_task_sources
 
 if TYPE_CHECKING:
     from collections.abc import Callable

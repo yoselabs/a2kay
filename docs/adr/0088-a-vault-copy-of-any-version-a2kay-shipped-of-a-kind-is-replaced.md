@@ -24,7 +24,7 @@ not written drifted: on the live vault `conversation.yml` lacked `split_decision
 
 ## Decision
 
-1. **`a2kay_migrations/shipped_kinds.json` lists, per kind file, the digest of every version a2kay ever committed**
+1. **`a2kay_migrations/ontology/shipped_kinds.json` lists, per kind file, the digest of every version a2kay ever committed**
    (parsed YAML, so comments and key order do not count; the current one last). `tools/shipped_kind_history/shipped_kind_history.py`
    regenerates it from git history; a test fails until it holds the working tree's version, so a kernel kind change
    cannot ship without its digest.

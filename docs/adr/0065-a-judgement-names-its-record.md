@@ -61,7 +61,7 @@ real cause, which may be the ontology, the API or the instructions, and is often
    answered it, including the file or the person that did.
 6. **Feedback.** The kernel constitution tells the agent to call `feedback` when a rule does not fit what it is filing,
    naming the rule and the material, instead of inventing a value to pass it; refusals of the provenance rules say so.
-7. **Vault format 7** (ADR 0051), `a2kay migrate` (`a2kay_migrations/provenance.py`): stamps
+7. **Vault format 7** (ADR 0051), `a2kay migrate` (`a2kay_migrations/knowledge/provenance.py`): stamps
    `source_lost: "predates provenance fields (format 7)"` on each decision, question, assessment and option the rule
    would refuse, so no old entity is refused on its next write; touches no observation. The doctor counts this reason
    apart from other `source_lost` reasons, as the work-down list.

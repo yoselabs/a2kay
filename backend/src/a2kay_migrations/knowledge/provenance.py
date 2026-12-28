@@ -30,7 +30,7 @@ from lean_wire import is_empty
 
 from a2kay.core.vault.vault_format import PREDATES_PROVENANCE
 from a2kay.core.vault.vault_paths import is_attachment
-from a2kay_migrations.observations import RECORD_KINDS
+from a2kay_migrations.knowledge.observations import RECORD_KINDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection

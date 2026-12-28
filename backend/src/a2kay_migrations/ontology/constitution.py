@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 from atomic_io import atomic_write_text
 
 from a2kay.core.vault.layout import CONSTITUTION_STUB
-from a2kay_migrations.kernel_kinds import KERNEL_KIND_RENAMES
+from a2kay_migrations.ontology.kernel_kinds import KERNEL_KIND_RENAMES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -123,7 +123,7 @@ def _sections(text: str) -> list[_Section]:
 @functools.cache
 def shipped_versions() -> dict[str, str]:
     """Every kernel constitution a2kay has shipped, by file name in ``kernel_constitutions/`` (oldest first)."""
-    folder = files("a2kay_migrations") / "kernel_constitutions"
+    folder = files("a2kay_migrations.ontology") / "kernel_constitutions"
     return {p.name: p.read_text(encoding="utf-8") for p in sorted(folder.iterdir(), key=lambda p: p.name) if p.name.endswith(".md")}
 
 

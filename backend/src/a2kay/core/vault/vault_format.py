@@ -18,21 +18,22 @@ Format 1 is the format of ADR 0050 (ids global per kind, handles per parent). Fo
 Format 4 files observations by the month they happened, their ``nature`` by method and ``attributed_to`` as a list
 (ADR 0055). Format 5 keeps only the owner's rules in ``.a2kay/constitution.md``; a2kay serves its plugins' rules
 from its own code (ADR 0056). Format 6 renames the kind ``call`` to ``conversation``, ``Calls/`` to ``Conversations/``
-and ``recorded_at`` to ``started_at`` (ADR 0063, ``a2kay_migrations/conversations.py``). Format 7 stamps ``source_lost`` on
-each decision, question, assessment and option that names no record (ADR 0065, ``a2kay_migrations/provenance.py``).
+and ``recorded_at`` to ``started_at`` (ADR 0063, ``a2kay_migrations/recordings/conversations.py``). Format 7 stamps ``source_lost`` on
+each decision, question, assessment and option that names no record (ADR 0065, ``a2kay_migrations/knowledge/provenance.py``).
 Format 8 brings every conversation's Action items into ``- [ ] (owner) text``, the grammar a write is checked against
-(ADR 0075, ``a2kay_migrations/action_items.py``). Format 9 links a conversation's unassigned ``me`` speaker
-to the unique person named by the owner profile and reports unmatched labels (ADR 0076, ``a2kay_migrations/speakers.py``).
-Format 10 retires ``no_excerpt: translated``, rewriting it to ``paraphrased`` (ADR 0081, ``a2kay_migrations/excerpts.py``).
+(ADR 0075, ``a2kay_migrations/recordings/action_items.py``). Format 9 links a conversation's unassigned ``me`` speaker
+to the unique person named by the owner profile and reports unmatched labels (ADR 0076, ``a2kay_migrations/recordings/speakers.py``).
+Format 10 retires ``no_excerpt: translated``, rewriting it to ``paraphrased`` (ADR 0081, ``a2kay_migrations/knowledge/excerpts.py``).
 Format 11 makes ``stage`` a kind: a project's ``stages`` list becomes stage entities and a page's ``stage`` a link to one
-(ADR 0083, ``a2kay_migrations/stages.py``).
-Format 12 moves a project's ``research`` list onto each research's ``projects`` (ADR 0085, ``a2kay_migrations/research_projects.py``).
+(ADR 0083, ``a2kay_migrations/planning/stages.py``).
+Format 12 moves a project's ``research`` list onto each research's ``projects``
+(ADR 0085, ``a2kay_migrations/planning/research_projects.py``).
 Format 13 brings every vault kind file that is any version a2kay shipped up to the current one, and asks about an edited one
-that lacks a declaration (ADR 0088, ``a2kay_migrations/shipped_kinds.py``).
+that lacks a declaration (ADR 0088, ``a2kay_migrations/ontology/shipped_kinds.py``).
 Format 14 moves each task's ``sources`` into ``derived_from`` and empties ``sources``
-(ADR 0075 amendment, ``a2kay_migrations/task_sources.py``).
+(ADR 0075 amendment, ``a2kay_migrations/planning/task_sources.py``).
 Format 15 retires ``action_item``, ``conversation.actions_reviewed`` and ``task.source_action``: the notes and the kind file go,
-the lines are not converted (ADR 0075 amendment, ``a2kay_migrations/retired_commitments.py``).
+the lines are not converted (ADR 0075 amendment, ``a2kay_migrations/planning/retired_commitments.py``).
 """
 
 from __future__ import annotations

@@ -1085,6 +1085,7 @@ reads = ["../frontend/dist/*", "../.github/workflows/image.yml"]
 
 [tool.blueprint.test.units.owner]
 paths = ["tests/owner", "tests/bootstrap", "tests/bundled_jobs", "tests/a2kay_migrations", "tests/sensitivity"]
+reads = ["src/a2kay_migrations/ontology/kernel_constitutions/**", "src/a2kay_migrations/ontology/shipped_kinds.json"]
 
 # The repo's own tools, the wheel check, evals and the contract folder the tests rebuild (tests/tools/contract/test_contract.py).
 [tool.blueprint.test.units.repo]

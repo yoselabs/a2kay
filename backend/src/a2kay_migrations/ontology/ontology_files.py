@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from a2kay.core.vault.layout import VaultLayout
     from a2kay_migrations.tally import Tally
 
-from a2kay_migrations.renames import FIELD_RENAMES, KIND_RENAMES, OLD_FOLDERS
+from a2kay_migrations.ontology.renames import FIELD_RENAMES, KIND_RENAMES, OLD_FOLDERS
 
 _YAML = round_trip_yaml()
 

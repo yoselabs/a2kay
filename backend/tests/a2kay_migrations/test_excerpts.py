@@ -1,4 +1,4 @@
-"""The excerpt step of ``a2kay migrate`` (``a2kay_migrations/excerpts.py``, ADR 0081, vault format 10).
+"""The excerpt step of ``a2kay migrate`` (``a2kay_migrations/knowledge/excerpts.py``, ADR 0081, vault format 10).
 
 ``no_excerpt: translated`` is retired: a translation is carried by the excerpt itself. An entity that still holds
 the old reason would be refused on its next write, so the step rewrites it to ``paraphrased``, the nearest reason
@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import init_vault
-from a2kay_migrations.excerpts import migrate_excerpts
+from a2kay_migrations.knowledge.excerpts import migrate_excerpts
 
 if TYPE_CHECKING:
     from pathlib import Path
