@@ -18,7 +18,7 @@ from a2kay.services.history.write_lock import git_write_lock
 from tests.usecases.steps import owner
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
     from tests.usecases.conftest import Agent
@@ -41,7 +41,7 @@ def test_owner_git_waits_for_the_servers_git_operation(
     held_lock = remote_lock if lock_name == "remote_lock" else git_write_lock
 
     @contextlib.contextmanager
-    def observed_lock(vault: Path) -> Iterator[None]:
+    def observed_lock(vault: Path) -> Generator[None]:
         attempted.set()
         with held_lock(vault):
             yield
