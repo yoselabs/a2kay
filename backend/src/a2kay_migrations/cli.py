@@ -1,5 +1,3 @@
-"""``a2kay migrate``: bring an older vault's own files up to the ontology this a2kay ships."""
-
 from __future__ import annotations
 
 import argparse
@@ -28,7 +26,6 @@ DESCRIPTION = "Bring an older vault's a2kay files up to date with this version (
 
 
 def run(argv: list[str]) -> None:
-    """Parse the flags of ``a2kay migrate`` (``argv`` without the verb) and run it on the vault."""
     parser = argparse.ArgumentParser(prog="a2kay migrate", description=DESCRIPTION)
     parser.add_argument("--vault", type=Path, default=None, help="the vault to migrate (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
@@ -78,7 +75,6 @@ def run(argv: list[str]) -> None:
     answers = load_answers(args.answers) if args.answers else None
     recorded = read_format(layout.vault_root)
     if recorded is not None and recorded > VAULT_FORMAT:
-        # Migrating forward only: stamping an older number would hide that a newer a2kay wrote this vault.
         msg = f"a2kay: {format_problem(recorded)}"
         raise SystemExit(msg)
     if args.dry_run:
@@ -102,7 +98,6 @@ def run(argv: list[str]) -> None:
     if args.extract_sources:
         extract_shared_sources(layout, say, apply=args.apply)
     if asked:
-        # What the run could do is written but not committed: the owner's answers finish it, and the rerun needs --allow-dirty.
         _print_questions(asked, args)
         raise SystemExit(EXIT_QUESTIONS)
     _commit_migration(layout.vault_root, recorded, dirty_before, say)
@@ -110,10 +105,6 @@ def run(argv: list[str]) -> None:
 
 
 def migrate_unattended(layout: VaultLayout, recorded: int | None, say: Callable[[str], None]) -> list[Question]:
-    """The run ``a2kay migrate`` makes with no flag, for a server at start: tag ``HEAD``, run every step, commit once.
-
-    A dirty tree is refused as ``a2kay migrate`` refuses it (``SystemExit``), nothing changed. What it returns is
-    the questions a step could not decide: the run is then not committed, as for the owner (a2kay-0fw0.4)."""
     _tag_before_format_change(layout.vault_root, recorded, allow_dirty=False, say=say)
     dirty_before = _dirty_rels(layout.vault_root)
     rename_legacy_marker(layout)
@@ -125,7 +116,6 @@ def migrate_unattended(layout: VaultLayout, recorded: int | None, say: Callable[
 
 
 def _print_questions(asked: list[Question], args: argparse.Namespace) -> None:
-    """Print the open questions as YAML, then how to answer them. Nothing is printed when none is open."""
     if not asked:
         return
     inquiry = Inquiry()
@@ -139,7 +129,6 @@ def _print_questions(asked: list[Question], args: argparse.Namespace) -> None:
 
 
 def _dirty_rels(vault: Path) -> list[str] | None:
-    """The vault's uncommitted paths, or ``None`` when it is not a git repository of its own (or git cannot say)."""
     try:
         if (
             not git.is_repo(vault)
@@ -152,11 +141,6 @@ def _dirty_rels(vault: Path) -> list[str] | None:
 
 
 def _commit_migration(vault: Path, recorded: int | None, dirty_before: list[str] | None, say: Callable[[str], None]) -> None:
-    """Commit what the run changed as one commit naming the format, so a running server's history sync cannot commit it piecemeal.
-
-    Only a vault that is a git repository of its own, and was clean when the run began, is committed: with
-    unrelated uncommitted changes of the owner's a commit would sweep them in, so the run says it left everything as it is.
-    The commit holds exactly the paths git reports changed, none of the files history refuses (secret names)."""
     if dirty_before is None:
         return
     after = _dirty_rels(vault)
@@ -190,20 +174,13 @@ def _commit_migration(vault: Path, recorded: int | None, dirty_before: list[str]
 
 
 def _clear_trust_of_an_empty_jobs_folder(layout: VaultLayout) -> None:
-    """The copies are gone: when no job file of the owner's remains, the vault's trust record covers nothing, so drop it."""
-    from a2kay.services.jobs.trust import TrustStore  # noqa: PLC0415 — only a real run, not a dry run, touches the machine's trust
+    from a2kay.services.jobs.trust import TrustStore  # noqa: PLC0415
 
     if not any(layout.jobs_dir.glob("*.py")):
         TrustStore(layout.trust_path).revoke(layout.vault_root)
 
 
 def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty: bool, say: Callable[[str], None]) -> None:
-    """Before a run that changes the vault's format (a step no older a2kay can undo): refuse a version-controlled vault
-    with uncommitted changes, then tag its ``HEAD``, so a rollback has a named point (``git reset --hard <tag>``).
-
-    The refusal also covers the rerun of an interrupted migration, whose half-edited files are uncommitted:
-    ``--allow-dirty`` finishes it, and the tag it makes is the committed state from before the first attempt.
-    A vault that is not under git, or already in this a2kay's format, is left alone."""
     if recorded == VAULT_FORMAT or not git.is_repo(vault):
         return
     try:
@@ -227,7 +204,6 @@ def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty:
     try:
         _ = git.run_git(vault, "tag", name, "HEAD", ambient=os.environ)
     except git.GitError as exc:
-        # A retry within the same second finds its own tag: the same commit is the same rollback point.
         if _tag_commit(vault, name) == head:
             say(f"the vault's state is already tagged: {name}")
             return
@@ -237,7 +213,6 @@ def _tag_before_format_change(vault: Path, recorded: int | None, *, allow_dirty:
 
 
 def _tag_commit(vault: Path, name: str) -> str | None:
-    """The commit the tag ``name`` names, or ``None`` when there is no such tag."""
     try:
         return git.run_git(vault, "rev-parse", "--verify", "-q", f"refs/tags/{name}^{{commit}}", ambient=os.environ).strip() or None
     except git.GitError:

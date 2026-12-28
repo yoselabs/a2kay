@@ -1,5 +1,3 @@
-"""Rules of `a2kay.mcp.server` that one call decides."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -10,8 +8,6 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 
-#: Every verb the owner API answers (ADR 0078). A verb's read-only hint is what puts it here, and a hint is
-#: a decorator argument anyone can set: a new verb on this list is a deliberate edit (a2kay-qh19, review F4).
 _OWNER_API_VERBS = frozenset(
     {
         "admin_health",

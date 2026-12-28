@@ -1,10 +1,4 @@
-# ruff: noqa: INP001, T201 — a script: it reports on stdout
-"""Copy the committed UI build into the backend package: ``frontend/dist/`` -> ``backend/src/a2kay/ui/``.
-
-The build is committed (ADR 0098): ``just frontend::build`` runs Vite and writes ``frontend/dist/``, and the ``build-check`` gate
-step fails when the committed folder is stale. This only copies it, where an installed wheel finds it (hatch ``artifacts``).
-No node, no filtering: a host that only has python can run it. Stdlib only. ``python3 tools/build_static.py``.
-"""
+# ruff: noqa: INP001, T201
 
 from __future__ import annotations
 

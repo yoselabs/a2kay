@@ -1,7 +1,3 @@
-// happy-dom lays nothing out, so the rules that keep the page a page (nothing sideways, the focus ring, the weights of the
-// headings) are asserted on the classes that carry them, and measured for real in a browser pass (`ab`, 1440x900: scrollWidth,
-// computed weights, focus outline). The two rules that live in a stylesheet are read from it.
-
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render } from "@testing-library/react";
@@ -16,7 +12,7 @@ import { Markdown } from "@/shared/components/markdown";
 
 afterEach(cleanup);
 
-const src = (path: string) => join(process.cwd(), "src", path); // vitest runs from frontend/
+const src = (path: string) => join(process.cwd(), "src", path);
 const classes = (el: Element | null | undefined) => [...(el?.classList ?? [])];
 
 const MD = "## Head\n\n- a\n\n1. b\n\n> quoted\n\n```\nlong code line\n```\n\n| a |\n|---|\n| 1 |\n\n---";

@@ -1,14 +1,3 @@
-"""Seeded volume for the retrieval eval: plausible notes on topics no query asks about.
-
-Every query is judged against the anchors only, so an unjudged entity counts as
-irrelevant. Filler must therefore never be an answer: its topics (podcast, choir,
-bread, chess, ...) share no subject with any anchor, and `RESERVED` lists the stems an
-anchor topic owns — `test_smoke.py` asserts no filler text starts a word with one.
-The vocabulary is data, in `filler_topics.yml`.
-
-`random.Random(seed)` only, no faker: same seed, byte-identical tree.
-"""
-
 from __future__ import annotations
 
 import random
@@ -21,8 +10,6 @@ from ruamel.yaml import YAML
 
 _VOCABULARY = Path(__file__).with_name("filler_topics.yml")
 _START = date(2026, 3, 1)
-#: Through 2026-09-19: the last ten days before the corpus "today" (2026-09-30) belong to
-#: the anchors, so a recency query ("the last few days") has only judged answers.
 LAST_DAY = date(2026, 9, 19)
 _SPAN_DAYS = (LAST_DAY - _START).days + 1
 
@@ -58,7 +45,6 @@ def _load() -> _Vocabulary:
 
 
 _DATA = _load()
-#: Stems that belong to an anchor topic. A filler text holding one could be a real answer.
 RESERVED: tuple[str, ...] = tuple(_DATA["reserved"])
 FIRST_NAMES: tuple[str, ...] = tuple(_DATA["first_names"])
 LAST_NAMES: tuple[str, ...] = tuple(_DATA["last_names"])
@@ -77,10 +63,8 @@ class FillerEntity:
 
 
 class Filler:
-    """One seeded pass over `TOPICS`, yielding entities of every kind the anchors use."""
-
     def __init__(self, seed: int) -> None:
-        self.rng = random.Random(seed)  # noqa: S311 — seeded fixture text, not a secret
+        self.rng = random.Random(seed)  # noqa: S311
         names = [f"{f} {last}" for f in FIRST_NAMES for last in LAST_NAMES]
         self.people = self.rng.sample(names, 24)
 
@@ -98,7 +82,6 @@ class Filler:
         return _START + timedelta(days=self.rng.randrange(_SPAN_DAYS))
 
     def entities(self, per_topic: dict[str, int]) -> list[FillerEntity]:
-        """For every topic, `per_topic[kind]` entities of that kind."""
         out: list[FillerEntity] = []
         for t_index, topic in enumerate(TOPICS):
             for kind, count in per_topic.items():

@@ -1,5 +1,3 @@
-"""Referential + pattern-shape validation (ADR 0027 D-5/D-6, change 1 groups 5-6)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -29,14 +27,10 @@ def _setup(tmp_path: Path):
     return entity, ontology_router, graph_router, layout
 
 
-# --- group 6: pattern↔cardinality consistency --------------------------------
-
-
 @pytest.mark.parametrize(
     "check",
     [
         pytest.param("pattern_cardinality_mismatch", id="no-pattern-findings"),
-        # shape↔pattern consistency (shape-and-convert, D-2)
         pytest.param("schema_shape_mismatch", id="no-shape-mismatch"),
     ],
 )
@@ -47,14 +41,10 @@ def test_bootstrap_schemas_have_no_findings_of(tmp_path: Path, check: str) -> No
 
 
 def test_child_pattern_without_grouping_folder_flagged() -> None:
-    # A parent that holds MULTIPLE kinds needs each grouped into its own
-    # folder so the kinds don't collide in the parent's directory.
     parent = EntityType(id=IdSpec(type="number"), name="album", file_pattern="Albums/{id}/README.md", shape="container")
     clip = EntityType(id=IdSpec(type="slug"), name="clip", file_pattern="{parent_path}/clips/{slug}.md", shape="leaf", parents=("album",))
-    # a child but a FLAT pattern (no grouping folder under {parent_path}).
     photo_flat = EntityType(id=IdSpec(type="slug"), name="photo", file_pattern="{parent_path}/{slug}.md", shape="leaf", parents=("album",))
     assert check_pattern_shape(photo_flat, [parent, clip, photo_flat]) == ["pattern_cardinality_mismatch:missing_grouping_folder"]
-    # add a grouping folder → clean
     photo_grouped = EntityType(
         id=IdSpec(type="slug"),
         name="photo",
@@ -66,8 +56,6 @@ def test_child_pattern_without_grouping_folder_flagged() -> None:
 
 
 def test_the_sole_child_of_a_dedicated_container_may_sit_flat() -> None:
-    # A container whose ONLY child kind is one kind is itself the grouping folder
-    # (register → list_item): the child may sit flat, no `items/` needed.
     parent = EntityType(id=IdSpec(type="slug"), name="list", file_pattern="{parent_path}/lists/{slug}/README.md", shape="container")
     child = EntityType(
         id=IdSpec(type="number"),
@@ -92,7 +80,6 @@ def test_update_child_to_flat_pattern_blocks_when_the_parent_holds_several_kinds
             }
         )
     )
-    # register photo and clip under album (grouped, valid)
     asyncio.run(
         ontology_router.register(
             definition={
@@ -117,8 +104,6 @@ def test_update_child_to_flat_pattern_blocks_when_the_parent_holds_several_kinds
             }
         )
     )
-    # album now holds TWO kinds, so each needs its own grouping folder; updating
-    # photo to a FLAT pattern must block (D-5)
     with pytest.raises(A2KayError) as exc:
         asyncio.run(ontology_router.update(type_="photo", patch={"file_pattern": "{parent_path}/{slug}.md", "shape": "leaf"}))
     assert exc.value.code == "ontology_invalid"
@@ -126,8 +111,6 @@ def test_update_child_to_flat_pattern_blocks_when_the_parent_holds_several_kinds
 
 def test_register_child_before_parent_is_allowed_and_warns(tmp_path: Path) -> None:
     _, ontology_router, graph_router, _ = _setup(tmp_path)
-    # Registering a child whose parents name a not-yet-registered kind is
-    # allowed (incremental authoring); the dangling reference surfaces as a warn.
     asyncio.run(
         ontology_router.register(
             definition={
@@ -145,9 +128,6 @@ def test_register_child_before_parent_is_allowed_and_warns(tmp_path: Path) -> No
     assert any(f.type == "page" and "ghost" in f.reason and f.severity == "warn" for f in unknown)
 
 
-# --- shape↔pattern consistency (shape-and-convert, D-2) ----------------------
-
-
 def test_declared_shape_agreeing_with_pattern_is_clean() -> None:
     container = EntityType(id=IdSpec(type="number"), name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
     leaf = EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf")
@@ -163,7 +143,6 @@ def test_declared_shape_agreeing_with_pattern_is_clean() -> None:
             [],
             id="absent-shape-never-mismatches",
         ),
-        # shape: leaf on a container pattern (…/README.md).
         pytest.param(
             EntityType(id=IdSpec(type="number"), name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf"),
             ["schema_shape_mismatch:declared=leaf inferred=container"],
@@ -176,7 +155,6 @@ def test_shape_mismatch_compares_the_declared_shape_with_the_pattern(schema: Ent
 
 
 def test_registering_a_kind_whose_shape_its_pattern_contradicts_is_refused(tmp_path: Path) -> None:
-    """ADR 0052: a kind-authoring error is refused where the kind is written, not reported later."""
     _, ontology_router, _, _ = _setup(tmp_path)
     definition: dict[str, object] = {
         "name": "area",
@@ -201,11 +179,7 @@ def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
     assert any(f.type == "area" and f.severity == "warn" for f in mismatch)
 
 
-# --- group 5: referential validation -----------------------------------------
-
-
 def test_composition_unknown_type_warns_in_validate_vault_for_loaded_drift(tmp_path: Path) -> None:
-    # Loaded (bootstrapped-style) drift is baselined to a warning, not a block.
     schemas = {
         "page": EntityType(
             id=IdSpec(type="slug"),
@@ -239,7 +213,6 @@ def test_schema_findings_pure_unknown_type() -> None:
 
 def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
-    # a container type no `decision` names as a parent
     asyncio.run(
         ontology_router.register(
             definition={
@@ -258,11 +231,6 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
 
 
 def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
-    """Self-correcting, like `UnknownTypeError`'s `registered` set (a2kay-ryi).
-
-    A refusal that only says no makes an agent guess. `decision` is composed by
-    `project` and `research`: the child's own `parents` name them (ADR 0042 item 14).
-    """
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(
         ontology_router.register(
@@ -285,7 +253,6 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
 
 
 def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
-    """A kind with no `parents` is a different answer from a wrong parent, and says so."""
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(
         ontology_router.register(
@@ -317,7 +284,6 @@ def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
 
 
 def test_a_new_kind_lives_under_a_kernel_kind_without_editing_it(tmp_path: Path) -> None:
-    """The child names its parent (ADR 0042 item 14): `project` is never touched."""
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(
         ontology_router.register(
@@ -342,7 +308,7 @@ def test_a_link_by_a_name_two_entities_answer_to_is_ambiguous_with_both_candidat
     entity, _, graph_router, _ = _setup(tmp_path)
     run(entity.create(type_="person", id_="51", title="Acme", body="A person.\n"))
     run(entity.create(type_="project", id_="1", title="Harbor", body="See [[Acme]].\n"))
-    run(entity.create(type_="project", id_="50", title="Acme", body="A project.\n"))  # the name is now ambiguous
+    run(entity.create(type_="project", id_="50", title="Acme", body="A project.\n"))
 
     (row,) = asyncio.run(graph_router.validate_vault()).broken_refs
 

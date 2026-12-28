@@ -1,5 +1,3 @@
-"""A verb run in this process says the owner has open asks on stderr, as an MCP result's notice does (asks)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

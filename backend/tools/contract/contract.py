@@ -1,4 +1,4 @@
-# ruff: noqa: INP001, T201, E402 — a script: it reports on stdout and imports the package after fixing sys.path
+# ruff: noqa: INP001, T201, E402
 """Regenerate ``contract/``: what the web UI and the backend meet at (ADR 0078, epic a2kay-bde0).
 
 ``contract/schema.json`` is the JSON schema of every reply the UI reads, built from the pydantic wire models
@@ -26,7 +26,7 @@ from typing import TypedDict, cast
 
 import httpx
 
-ROOT = Path(__file__).resolve().parents[2]  # backend/
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from page_tsv import Page
@@ -57,8 +57,8 @@ from a2kay.wire.models import (
     WalkResult,
 )
 
-type Schema = dict[str, object]  # one JSON-schema node
-type Call = dict[str, str | int | bool]  # a call's arguments, as the owner API takes them
+type Schema = dict[str, object]
+type Call = dict[str, str | int | bool]
 Document = TypedDict(
     "Document",
     {
@@ -71,16 +71,14 @@ Document = TypedDict(
     },
 )
 
-CONTRACT = ROOT.parent / "contract"  # the repo's: the file the backend and the frontend share
+CONTRACT = ROOT.parent / "contract"
 BOOTSTRAP = ROOT / "src" / "a2kay" / "bootstrap"
 
-#: Each call the UI makes, by its owner-API name: the type of its reply, and the arguments the sample is taken with.
-#: A verb that answers a list answers the array itself, as its return type says (an empty one is ``[]``).
 CALLS: dict[str, tuple[type[object], Call]] = {
     "admin_health": (HealthResult, {}),
     "admin_history_status": (HistoryStatusResult, {}),
     "admin_instance_info": (InstanceInfo, {}),
-    "admin_job_status": (JobStatusReport, {}),  # `name` is the first of admin_list_jobs
+    "admin_job_status": (JobStatusReport, {}),
     "admin_list_jobs": (list[JobSummary], {}),
     "admin_problems": (ProblemsDigest, {}),
     "entity_read": (EntityRead, {"ref": "project/acme-rollout", "full": True}),
@@ -100,16 +98,12 @@ CALLS: dict[str, tuple[type[object], Call]] = {
 }
 
 
-#: A call the owner API refuses, by the name its sample file takes: the verb, the arguments, and the status the reply must carry.
-#: The reply is the typed problem every refused call answers (`ErrorEnvelope` in `contract/openapi.json`). It is taken over a
-#: vault that enforces sensitivity (ADR 0077), where a private entity is named and never shown: no title, no fields, no body.
 REFUSALS: dict[str, tuple[str, Call, int]] = {
     "entity_read_withheld": ("entity_read", {"ref": "person/ada-quill"}, 403),
 }
 
 
 def build_schema() -> Document:
-    """One JSON schema whose ``properties`` are the calls and whose ``$defs`` are the models they share."""
     defs: dict[str, Schema] = {}
     properties: dict[str, Schema] = {}
     for call, (model, _) in sorted(CALLS.items()):
@@ -134,16 +128,13 @@ def _at_least_one(schema: Schema, key: str) -> bool:
 
 
 def _can_be_empty(schema: Schema, defs: dict[str, Schema]) -> bool:
-    """Whether a value of this schema can be one the wire leaves out (``None``, ``""``, ``[]``, ``{}``, ``lean_wire.is_empty``).
-
-    ``0`` and ``false`` are present values: a number, an integer, a boolean and an enum of words are never left out."""
     ref = schema.get("$ref")
     if isinstance(ref, str):
         return _can_be_empty(defs[ref.rsplit("/", 1)[-1]], defs)
     if "anyOf" in schema or "oneOf" in schema:
         branches = cast("list[Schema]", schema.get("anyOf", schema.get("oneOf", [])))
         return any(_can_be_empty(branch, defs) for branch in branches)
-    if _at_least_one(schema, "minLength") or _at_least_one(schema, "minItems"):  # declared never empty
+    if _at_least_one(schema, "minLength") or _at_least_one(schema, "minItems"):
         return False
     if "const" in schema or "enum" in schema:
         words = cast("list[object]", schema.get("enum", []))
@@ -152,8 +143,6 @@ def _can_be_empty(schema: Schema, defs: dict[str, Schema]) -> bool:
 
 
 def _lean_schema(schema: Document) -> Document:
-    """``schema`` as the wire is: a field whose value can be empty is not ``required``, since the reply leaves an empty value out
-    (a2kay-wl94.22: an absent key means empty). A model says what a field is; the wire says when it is not sent."""
     defs = schema["$defs"]
     _lean_nodes([*defs.values(), *schema["properties"].values()], defs)
     return schema
@@ -170,7 +159,6 @@ def _lean_nodes(nodes: list[Schema], defs: dict[str, Schema]) -> None:
 
 
 def _reachable(node: object, schemas: dict[str, Schema], seen: set[str]) -> None:
-    """Add to ``seen`` the name of every component schema ``node`` refers to, directly or through another."""
     if isinstance(node, dict):
         children = cast("dict[str, object]", node)
         ref = children.get("$ref")
@@ -185,8 +173,6 @@ def _reachable(node: object, schemas: dict[str, Schema], seen: set[str]) -> None
 
 
 def _lean_openapi(document: Schema) -> None:
-    """The same rule for the reply models of an OpenAPI document: every schema a ``200`` response reaches. A request schema
-    (``*_args``) and the error envelope are not replies: what they require, they require."""
     schemas = cast("dict[str, Schema]", cast("Schema", document["components"])["schemas"])
     reachable: set[str] = set()
     for operations in cast("dict[str, Schema]", document["paths"]).values():
@@ -196,7 +182,6 @@ def _lean_openapi(document: Schema) -> None:
 
 
 def build_kinds() -> list[str]:
-    """The names of the kinds a2kay ships, the core's and every bundled plugin's, sorted."""
     yaml = YAML(typ="safe")
     files = [*BOOTSTRAP.glob("core/ontology/*.yml"), *BOOTSTRAP.glob("plugins/*/ontology/*.yml")]
     return sorted({str(yaml.load(file.read_text(encoding="utf-8"))["name"]) for file in files})
@@ -212,7 +197,6 @@ def _open(root: Path, *, sensitivity: bool = False) -> Components:
 
 
 def _fill(c: Components) -> None:
-    """A small fictional vault: a project with children, linked notes and a person."""
     e = c.entity_router
     robin = asyncio.run(e.create(type_="person", title="Robin Vale")).ref
     asyncio.run(
@@ -232,7 +216,6 @@ def _fill(c: Components) -> None:
 
 
 def _replies(c: Components) -> dict[str, object]:
-    """Each call of :data:`CALLS` asked of the owner API over HTTP, as the UI asks it; a call it refuses stops the build."""
 
     async def ask() -> dict[str, object]:
         async def inner(*_: object) -> None:
@@ -264,7 +247,6 @@ def _replies(c: Components) -> dict[str, object]:
 
 
 def build_openapi() -> str:
-    """The OpenAPI 3.1 document the owner API serves at ``/openapi.json`` (mcp-http); the UI's types and valibot schemas come from it."""
 
     async def fetch(c: Components) -> str:
         async def inner(*_: object) -> None:
@@ -277,12 +259,11 @@ def build_openapi() -> str:
     with tempfile.TemporaryDirectory() as tmp:
         document = json.loads(asyncio.run(fetch(_open(Path(tmp)))))
     _lean_openapi(cast("Schema", document))
-    document["info"]["version"] = "0"  # the running build's own, which a committed copy leaves out
+    document["info"]["version"] = "0"
     return _text(document)
 
 
 def _refusals(c: Components) -> dict[str, object]:
-    """Each call of :data:`REFUSALS` asked of the owner API; a reply with another status than the one named stops the build."""
 
     async def ask() -> dict[str, object]:
         async def inner(*_: object) -> None:
@@ -303,8 +284,6 @@ def _refusals(c: Components) -> dict[str, object]:
 
 
 def build_samples() -> dict[str, object]:
-    """A real reply to each call, over a throwaway vault, by the owner API's own call path; then each refusal, over one that
-    enforces sensitivity."""
     with tempfile.TemporaryDirectory() as tmp:
         c = _open(Path(tmp))
         _fill(c)
@@ -316,18 +295,14 @@ def build_samples() -> dict[str, object]:
     return _steady(samples, Path(tmp))
 
 
-#: What a reply holds that differs from one run to the next, and what a sample shows in its place.
 _STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)")
 _DAY = re.compile(r"\d{4}-\d\d-\d\d")
-_MONTH = re.compile(r'"\d{4}-\d{2}"(?=:)')  # the activity sample is keyed by the month the vault was written in
+_MONTH = re.compile(r'"\d{4}-\d{2}"(?=:)')
 _VERSION = re.compile(r'("version": ")[0-9a-f]{8}(")')
 _BUILD = re.compile(r'("build": ")[^"]*(")')
 
 
 def _steady(replies: dict[str, object], root: Path) -> dict[str, object]:
-    """``replies`` with this run's own marks replaced, so two runs give the same bytes: the throwaway folder's path,
-    every timestamp and day (the vault was written just now), each entity version (a hash of its stamped file) and the
-    build identity (a commit and a hash of the sources)."""
     text = json.dumps(replies, ensure_ascii=False)
     for path in {str(root), str(root.resolve())}:
         text = text.replace(path.replace("\\", "\\\\"), "/example")
@@ -337,7 +312,6 @@ def _steady(replies: dict[str, object], root: Path) -> dict[str, object]:
     text = _VERSION.sub(r"\g<1>0a1b2c3d\g<2>", text)
     text = _BUILD.sub(r"\g<1>0.0.0+example\g<2>", text)
     steady: dict[str, object] = json.loads(text)
-    # Rows written in the same second tie on recency: the sample lists them by ref.
     rows = cast("dict[str, list[dict[str, str]]]", steady["graph_recent"])["items"]
     rows.sort(key=lambda row: row["ref"])
     return steady
@@ -348,7 +322,6 @@ def _text(value: object) -> str:
 
 
 def write(directory: Path, schema: Document, kinds: list[str], samples: dict[str, object], openapi: str) -> None:
-    """The contract's files under ``directory``, replacing any there."""
     shutil.rmtree(directory / "samples", ignore_errors=True)
     (directory / "samples").mkdir(parents=True)
     (directory / "schema.json").write_text(_text(schema), encoding="utf-8")

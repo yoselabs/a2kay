@@ -1,5 +1,3 @@
-// Key-intact round trip (a2kay-lsdg.20): every recorded reply in contract/samples must come out of its generated valibot schema
-// with every key it went in with. A schema that strips or empties a key (the `v.object({})` bug) fails here, not in production.
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import * as v from "valibot";
@@ -9,7 +7,6 @@ import { calls, refusals, sample } from "../../contract";
 import { readThrough } from "./through-fetchers";
 
 afterEach(() => vi.unstubAllGlobals());
-// A reply is read through its generated fetcher (`through-fetchers.ts`); a component (`FindPage`) is read by its name.
 const schema = (type: string): v.GenericSchema => {
   const found = (schemas as Record<string, unknown>)[type];
   if (!found) throw new Error(`no generated schema for ${type}`);
@@ -18,7 +15,6 @@ const schema = (type: string): v.GenericSchema => {
 
 const samplesDir = resolve(import.meta.dirname, "../../../../contract/samples");
 
-/** Every key and value present in `input` must be present, equal and as non-empty in `output`. Extra output keys (defaults) are fine. */
 function lostKeys(input: unknown, output: unknown, path = "$"): string[] {
   if (Array.isArray(input)) {
     if (!Array.isArray(output)) return [`${path}: array became ${typeof output}`];

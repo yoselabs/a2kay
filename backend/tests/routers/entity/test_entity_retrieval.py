@@ -1,14 +1,3 @@
-"""Wire ceiling and the attachment link (surface-hardening F1; mcp-wire-v2 resource-retrieval).
-
-``attachment(format="bytes")`` routes every byte through one choke point that refuses
-anything over the 1 MiB wire ceiling with ``attachment_too_large``.
-``attachment(format="link")`` returns the attachment's ``ref``, ``name``, type and size —
-the durable handle — and no bytes. The resolved location is boundary-checked BEFORE any
-read. ``download`` and ``fetch_resource`` are merged into ``attachment``.
-
-Every byte lands under ``tmp_path`` — never the real vault.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,11 +17,6 @@ if TYPE_CHECKING:
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
-    """Stage ``data`` as a real file named ``name``; return its path for ``attach.local_file``.
-
-    Bytes reach the vault only via a path the server reads itself — the inline
-    ``file: bytes`` param is gone (attachment-ingestion §1).
-    """
     p = tmp_path / "_ingest" / name
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(data)
@@ -42,9 +26,6 @@ def _drop(tmp_path: Path, name: str, data: bytes) -> str:
 def _attach(router: EntityRouter, ref: str, local_file: str) -> None:
     version = run(router.read(ref=ref)).meta.version
     run(router.update(ref=ref, version=version, attach=Attach(local_file=local_file)))
-
-
-# --- format=link → the attachment link ---------------------------------------
 
 
 def test_attachment_link_names_it_by_ref_and_name(tmp_path: Path, vault: Vault) -> None:
@@ -59,7 +40,6 @@ def test_attachment_link_names_it_by_ref_and_name(tmp_path: Path, vault: Vault) 
 
 
 def test_attachment_link_works_over_ceiling(tmp_path: Path, vault: Vault) -> None:
-    # A link is a durable handle even when the bytes exceed the wire ceiling.
     router = vault.entity_router()
     run(router.create(type_="project", id_="102", title="Big", body="Notes.\n"))
     big = b"x" * (WIRE_BYTES_LIMIT + 10)
@@ -67,9 +47,6 @@ def test_attachment_link_works_over_ceiling(tmp_path: Path, vault: Vault) -> Non
     out = run(router.attachment(ref="project/102", name="huge.wav", format_="link"))
     assert out.size == WIRE_BYTES_LIMIT + 10
     assert out.bytes is None
-
-
-# --- ceiling on format=bytes ------------------------------------------------
 
 
 def test_attachment_bytes_over_ceiling_refused(tmp_path: Path, vault: Vault) -> None:
@@ -102,16 +79,12 @@ def test_attachment_bytes_at_ceiling_ok(tmp_path: Path, vault: Vault) -> None:
 
 
 def test_attachment_bound_by_the_store_cap_reads_over_the_wire_ceiling(tmp_path: Path, vault: Vault) -> None:
-    # The internal job spoke is not the agent wire: it is bounded by the store cap.
     router = vault.entity_router()
     run(router.create(type_="project", id_="102", title="Big", body="Notes.\n"))
     big = b"x" * (WIRE_BYTES_LIMIT + 10)
     _attach(router, "project/102", _drop(tmp_path, "huge.wav", big))
     out = run(router.attachment(ref="project/102", name="huge.wav", bound="store"))
     assert out.bytes == big
-
-
-# --- the old fetch_resource cases, on `attachment` ----------------------------
 
 
 def test_attachment_returns_bytes_and_name(tmp_path: Path, vault: Vault) -> None:
@@ -126,11 +99,9 @@ def test_attachment_returns_bytes_and_name(tmp_path: Path, vault: Vault) -> None
 def test_attachment_escaping_reference_refused(vault: Vault) -> None:
     router, layout = vault.entity_router(), vault.layout
     run(router.create(type_="project", id_="101", title="Call", body="Notes.\n"))
-    # A hand-edited attachment name escaping the vault must be refused BEFORE any read.
     _hand_edit(layout.vault_root / "Projects" / "101-call" / "README.md", "attachments: [{name: ../../../../etc/passwd}]")
     with pytest.raises(A2KayError) as exc:
         run(router.attachment(ref="project/101", name="../../../../etc/passwd"))
-    # Either a bad-name/out-of-bounds refusal — never a leak.
     assert exc.value.code in {"invalid_argument", "no_attachment"}
 
 
@@ -144,5 +115,4 @@ def test_attachment_unknown_format_refused(vault: Vault) -> None:
 
 
 def _hand_edit(path: Path, line: str) -> None:
-    """Add a frontmatter line the way an import or a hand edit would — past the write path."""
     path.write_text(path.read_text(encoding="utf-8").replace("---\n", f"---\n{line}\n", 1), encoding="utf-8")

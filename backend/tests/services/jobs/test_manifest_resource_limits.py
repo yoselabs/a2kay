@@ -1,10 +1,3 @@
-"""Job metadata ``resource_limits`` is discovered statically (jobs-on-demand-args).
-
-The override block is parsed by AST like every other job-meta field — no import,
-no exec — and validated (recognized keys, positive ints). It reaches the spawn
-via ``record.meta.resource_limits``.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -44,7 +37,7 @@ def test_resource_limits_read_without_execution(tmp_path: Path) -> None:
         "file_size_bytes": 104857600,
         "nproc": 32,
     }
-    assert not sentinel.exists()  # never executed
+    assert not sentinel.exists()
 
 
 def test_non_dict_resource_limits_is_ignored(tmp_path: Path) -> None:

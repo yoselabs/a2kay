@@ -1,11 +1,3 @@
-"""The daily workspace sweep — the rest of the tree into history (server-owned-history D20).
-
-Verb writes and hand edits to entities are committed as they happen. Everything else an
-owner leaves in the vault — a scratch file, an exported sheet — reaches history here: once
-on the first serve that has never swept, then once a day. The stamp that says when it last
-ran is machine-local (the instance's derived root), never in the vault.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -53,12 +45,6 @@ def make_workspace_sweep_service(
     tick: float = 60.0,
     on_report: Callable[[SweepReport], None] | None = None,
 ) -> Callable[[object], Coroutine[object, object, None]]:
-    """Build the sweep as one of serve's services: ``async def service(ctx)``.
-
-    It checks every ``tick`` seconds whether a day has passed since the stamp (or whether
-    there is no stamp) and sweeps when it has. ``on_report`` receives each sweep's report —
-    what was committed, and what was too large or refused.
-    """
     where = stamp or components.layout.derived_root / "history-sweep.stamp"
 
     async def service(_ctx: object) -> None:
@@ -75,7 +61,6 @@ def make_workspace_sweep_service(
                     if on_report is not None:
                         on_report(report)
                 except Exception:
-                    # A failed sweep must not end the service; the next tick tries again.
                     log.exception("history sweep failed")
             await asyncio.sleep(tick)
 

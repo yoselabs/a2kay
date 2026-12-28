@@ -1,5 +1,3 @@
-"""The allowed hosts, as `serve` reads them from its environment (ADR 0066)."""
-
 from __future__ import annotations
 
 import pytest

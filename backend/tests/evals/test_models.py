@@ -1,9 +1,3 @@
-"""The models eval stays runnable: its checks import against a2kay, and its report says what failed.
-
-The checks themselves (`src/evals/models/checks.py`, `just eval models`) load real weights and are
-never part of `just check` (ADR 0067). This runs none of them.
-"""
-
 from __future__ import annotations
 
 import json

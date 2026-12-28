@@ -1,12 +1,4 @@
-# ruff: noqa: INP001, T201, E402 — a script: it reports on stdout and imports the package after fixing sys.path
-"""Regenerate ``src/a2kay_migrations/ontology/shipped_kinds.json``: the digest of every version of each shipped kind file (ADR 0088).
-
-Run ``uv run python tools/shipped_kind_history/shipped_kind_history.py`` from ``backend/`` after any change to a kind file under
-``bootstrap/core/ontology`` or ``bootstrap/plugins/*/ontology``;
-``tests/a2kay_migrations/test_shipped_kinds.py`` fails until the table holds the working tree's version. It reads git history
-(``--follow``, so a renamed kind keeps its past) and writes oldest first; a version the working tree holds that is not committed
-yet is appended, so the table can be made before the commit.
-"""
+# ruff: noqa: INP001, T201, E402
 
 from __future__ import annotations
 
@@ -15,8 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]  # backend/
-REPO = ROOT.parent  # git paths (`git show <sha>:<path>`) are the repository's
+ROOT = Path(__file__).resolve().parents[2]
+REPO = ROOT.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from a2kay.bootstrap.install import _text_digest
@@ -57,11 +49,11 @@ def main() -> None:
         digests = _history(path)
         if (now := _text_digest(path.read_text(encoding="utf-8"))) and now not in digests:
             digests.append(now)
-        for kept in TABLE.get(name, []):  # a digest once listed is never dropped
+        for kept in TABLE.get(name, []):
             if kept not in digests:
                 digests.insert(0, kept)
         table[name] = digests
-    for name, kept in TABLE.items():  # a kind file removed from the tree keeps its digests: a vault copy is still a shipped version
+    for name, kept in TABLE.items():
         table.setdefault(name, kept)
     out = ROOT / "src" / "a2kay_migrations" / "ontology" / "shipped_kinds.json"
     out.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n", encoding="utf-8")

@@ -1,5 +1,3 @@
-"""Owner review of one minutes line: the decision is a task, filed from the line with its call as origin (ADR 0075)."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -30,12 +28,10 @@ class ReviewedAction:
 
 
 def _excerpt(record: Link | None, quote: str, at: str | None) -> dict[str, object]:
-    """What the minutes line says and where in the call's note it stands; ``at`` is left out when the line is not found."""
     return {"record": record, "quote": quote, **({"at": at} if at is not None else {})}
 
 
 def source_line(body: str, heading: str, key: str) -> ActionItem:
-    """Select a freshly parsed line by normalized identity; conflicting duplicates are refused."""
     text = section(body, heading)
     if text is None:
         msg = "the conversation has no Action items section"
@@ -56,7 +52,6 @@ def source_line(body: str, heading: str, key: str) -> ActionItem:
 
 
 def originating_task(store: EntityStore, conversation: str, key: str) -> Entity | None:
-    """Source files, rather than a mutable title or a timed create fingerprint, establish uniqueness."""
     found = [task for task in store.recover_entities("task") if action_origin(task) == (conversation, key)]
     if len(found) > 1:
         msg = "multiple tasks claim this action item; repair their provenance before reviewing"
@@ -65,14 +60,12 @@ def originating_task(store: EntityStore, conversation: str, key: str) -> Entity 
 
 
 def line_position(body: str, heading: str, quote: str) -> str | None:
-    """The 1-based line of ``quote`` under ``heading`` in the conversation body, as an excerpt ``at`` (``L5``)."""
     lines = body.splitlines()
     start = next((i for i, line in enumerate(lines) if line.strip().lstrip("#").strip().casefold() == heading.casefold()), -1)
     at = next((i for i in range(start + 1, len(lines)) if lines[i].strip() == quote), None)
     return None if at is None else f"L{at + 1}"
 
 
-#: The status each decision files its task in: a dismissal drops it, every decision that keeps it accepts it (ADR 0075).
 _STATUS: dict[str, str] = {"confirmed": "open", "waiting": "open", "done": "done", "not_mine": "dropped", "dismissed": "dropped"}
 
 
@@ -89,7 +82,6 @@ def review_action(
     graph: GraphReads,
     visibility: Visibility,
 ) -> ReviewedAction:
-    """Apply one review under the caller's write lock: one task per line, the decision its status, so a retry finds it."""
     item = source_line(conversation.body, heading, key)
     task = originating_task(store, conversation.ref.anchor, key)
     if task is not None:

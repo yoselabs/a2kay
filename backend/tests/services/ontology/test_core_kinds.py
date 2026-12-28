@@ -1,5 +1,3 @@
-"""Core kinds (ADR 0037): what the engine names, it ships — on every vault, undeletable."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

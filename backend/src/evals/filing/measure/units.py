@@ -1,5 +1,3 @@
-"""The answer key's units, paired one to one with the entities a run filed."""
-
 from __future__ import annotations
 
 import re
@@ -14,20 +12,15 @@ if TYPE_CHECKING:
 @dataclass
 class UnitResult:
     unit: str
-    entity: str | None  # ref of the paired entity; None = folded into the minutes or not filed
+    entity: str | None
     kind: str | None
-    right_kind: bool  # kind is in the key's `kinds`
-    tolerated: bool  # kind is only in `tolerated`
-    right_attribution: bool | None  # None = the key names nobody
+    right_kind: bool
+    tolerated: bool
+    right_attribution: bool | None
 
 
 def pair_units(units: list[Unit], new: list[Entity]) -> list[UnitResult]:
-    """Pair key units with new entities one to one, strongest hit first (title hits count double).
-
-    An entity serves one unit: a point folded into another entity's body shows as unfiled, which is
-    what the eval-2 "filed as its own entity" count meant.
-    """
-    scored: list[tuple[int, int, int]] = []  # (score, unit index, entity index)
+    scored: list[tuple[int, int, int]] = []
     for u, unit in enumerate(units):
         patterns = [re.compile(p, re.IGNORECASE) for p in unit["match"]]
         for e, ent in enumerate(new):

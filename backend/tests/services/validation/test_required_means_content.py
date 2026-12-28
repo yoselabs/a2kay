@@ -1,9 +1,3 @@
-"""A required field has content (required-means-content).
-
-A required field used to pass whenever its key was present, so a template's blank
-`title: ""` produced a saved project with no title, named by its id.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

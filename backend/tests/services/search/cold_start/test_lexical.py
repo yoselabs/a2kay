@@ -85,7 +85,7 @@ def test_a_different_marker_forces_a_rebuild(tmp_path: Path, monkeypatch: pytest
 
 def test_a_create_never_embeds_and_the_backlog_fills_later(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     c = components(tmp_path)
-    run(c.search_router.search(query="quorvex", mode="lex"))  # built, model never loaded
+    run(c.search_router.search(query="quorvex", mode="lex"))
 
     _create(c, "22", "# Zephyr\nThe blarnvex scheduler.\n")
 
@@ -131,7 +131,6 @@ def test_the_warm_service_builds_and_drains_the_backlog(tmp_path: Path) -> None:
 
 @pytest.fixture
 def blocked_build(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[threading.Event, threading.Event]]:
-    """``SearchStore.build`` that signals it started and waits to be released."""
     started, release = threading.Event(), threading.Event()
     original = SearchStore.build
 

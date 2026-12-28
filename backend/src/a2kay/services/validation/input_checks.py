@@ -1,5 +1,3 @@
-"""``wrong_type`` for the values a verb write sends, judged against the shape the field declares."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -19,7 +17,6 @@ if TYPE_CHECKING:
 
 from a2kay.services.validation.field_checks import jsonschema_instance
 
-#: A JSON Schema type, in the words a refusal uses.
 _TYPE_WORDS: dict[str, str] = {
     "string": "text",
     "integer": "an integer",
@@ -41,7 +38,6 @@ _SCALAR_WORDS: dict[str, str] = {
 
 
 def _expected(spec: FieldSpec) -> str:
-    """The form ``spec``'s field takes, as a refusal names it."""
     if spec.link_target is not None:
         return "a list of links (type/id or names)" if spec.is_list else "one link (type/id or a name)"
     if spec.node_kind is not None:
@@ -56,7 +52,6 @@ def _expected(spec: FieldSpec) -> str:
 
 
 def _expected_nested(err: JSONSchemaError) -> str:
-    """The form a value inside a list or a mapping takes, from the rule it broke."""
     if err.validator == "format":
         return f"a time: {TIME_FORMS}"
     wanted = err.validator_value
@@ -66,7 +61,6 @@ def _expected_nested(err: JSONSchemaError) -> str:
 
 
 def _spec_at(specs: Sequence[FieldSpec], path: Sequence[object]) -> FieldSpec | None:
-    """The field a JSON Schema error path ends in; list positions are skipped."""
     found: FieldSpec | None = None
     current: Sequence[FieldSpec] = specs
     for part in path:
@@ -82,11 +76,6 @@ def _spec_at(specs: Sequence[FieldSpec], path: Sequence[object]) -> FieldSpec | 
 def check_input(
     validator_for: Callable[[Sequence[FieldSpec]], Validator], schema: EntityType, fields: Mapping[str, object]
 ) -> list[Finding]:
-    """``wrong_type`` for each value ``fields`` holds that does not fit its declared field.
-
-    Only the shape a type declares is judged here: a link's target is the link rules', an
-    enum's set and a required field's content are ``validate_entity``'s.
-    """
     declared = {f.name: f for f in schema.fields}
     out: list[Finding] = []
     checked: list[FieldSpec] = []
@@ -109,7 +98,7 @@ def check_input(
             continue
         at = _spec_at(schema.fields, list(err.path))
         if at is not None and at.link_target is not None:
-            continue  # a link sub-field's value is `link_format`'s to judge
+            continue
         where = ".".join(str(p) for p in err.path)
         if where in seen:
             continue
@@ -121,5 +110,4 @@ def check_input(
 
 
 def _shown(value: object) -> str:
-    """``value`` as a refusal quotes it: a link as it was written, anything else as its repr."""
     return repr(value.anchor) if isinstance(value, Link) else repr(value)

@@ -1,13 +1,3 @@
-"""Seeded bulk volume for the cold vault: the size and shape that broke the review.
-
-Filler is never the answer to an anchor question: its text comes from `names.WORDS`
-(which holds no search target), its calls never list an anchor person, and its ids
-avoid every anchor id. Where a question is ABOUT volume (the untriaged inbox), the
-answer is computed here from the values written, into a `Manifest` role.
-
-`random.Random(seed)` only, no faker: same seed, byte-identical tree.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -17,25 +7,20 @@ from datetime import UTC, date, datetime, timedelta
 from tests.coldvault.manifest import Bare, Entity, Manifest, stamped
 from tests.coldvault.names import FIRST_NAMES, LAST_NAMES, ORGS, WORDS
 
-#: Anchor ids each kind must leave free.
 ANCHOR_PEOPLE = {17, 23}
 ANCHOR_PROJECTS = {12, 55, 99}
 ANCHOR_RESEARCH = {126, 189}
 
 _START = datetime(2026, 3, 1, 8, 0, tzinfo=UTC)
-_SPAN_DAYS = 213  # through 2026-09-30
+_SPAN_DAYS = 213
 
 
 class Filler:
-    """One seeded pass that adds every filler entity to a manifest."""
-
     def __init__(self, manifest: Manifest, seed: int) -> None:
         self.m = manifest
-        self.rng = random.Random(seed)  # noqa: S311 — seeded fixture text, not a secret
+        self.rng = random.Random(seed)  # noqa: S311
         self.project_dirs: list[str] = []
         self.people: list[int] = []
-
-    # --- text ------------------------------------------------------------------
 
     def words(self, n: int) -> str:
         return " ".join(self.rng.choice(WORDS) for _ in range(n))
@@ -50,12 +35,9 @@ class Filler:
         return _START + timedelta(days=self.rng.randrange(_SPAN_DAYS), seconds=self.rng.randrange(36_000))
 
     def residue(self, fields: dict[str, object], code: str) -> dict[str, object]:
-        """Leave unmodelled leftovers (`extra`) on about 40% of nodes (Q3)."""
         if self.rng.random() < 0.4:
             fields["extra"] = {"id": code, "date": self.when().date().isoformat()}
         return fields
-
-    # --- kinds -----------------------------------------------------------------
 
     def run(self) -> None:
         self.add_people()
@@ -87,7 +69,6 @@ class Filler:
             self.m.add(Entity("org", str(cid), f"Orgs/{cid:03d}-{name.lower()}/README.md", fields, f"# {name}\n\n{self.sentence()}\n"))
 
     def add_projects(self) -> None:
-        """109 filler projects: with the 3 anchors, 92 `active` of 112 (C5)."""
         ids = [i for i in range(1, 113) if i not in ANCHOR_PROJECTS]
         statuses = ["active"] * 89 + [None] * 10 + ["done"] * 6 + ["paused"] * 4
         self.rng.shuffle(statuses)
@@ -104,7 +85,6 @@ class Filler:
             self.project_dirs.append(directory)
 
     def add_research(self) -> None:
-        """168 filler research; 12 carry an old R-code that is not their id (C1)."""
         ids = [i for i in range(1, 170) if i not in ANCHOR_RESEARCH]
         renumbered = dict(zip(self.rng.sample(ids, 12), range(201, 213), strict=True))
         for rid in ids:
@@ -121,22 +101,21 @@ class Filler:
             self.m.add(Entity("research", str(rid), f"Researches/{rid:03d}-{slug}/readme.md", fields, body))
 
     def add_children(self) -> None:
-        """Decisions, assessments, observations, registers, items and docs under filler projects."""
-        for n in range(1, 28):  # 27 decisions + 3 anchors = 30; 20 unquoted dates
+        for n in range(1, 28):
             day = self._outside_july()
             when = Bare(day.isoformat()) if n <= 20 else day.isoformat()
             self._child("decision", str(n), f"decisions/{n:04d}-{self._slug()}.md", status="accepted", date=when, id=str(n))
-        for n in range(1, 45):  # 44 assessments + 6 anchors = 50
+        for n in range(1, 45):
             self._child("assessment", str(n), f"assessments/{n}-{self._slug()}.md", status=self.rng.choice(["open", "supported"]))
-        for n in range(1, 38):  # 37 observations + 3 anchors = 40
+        for n in range(1, 38):
             sid = f"sig-{self._slug()}-{n}"
             day = self.when().date()
             self._child("observation", sid, f"observations/{day:%Y}/{day:%m}/{sid}.md", date=day.isoformat(), id=sid)
-        for n in range(1, 7):  # 6 docs + 3 anchors = 9
+        for n in range(1, 7):
             aid = f"doc-{self._slug()}-{n}"
             self._child("doc", aid, f"docs/{aid}.md", status="working", id=aid)
         items = iter(range(1, 51))
-        for n in range(1, 9):  # 8 registers + 2 sensitive = 10; 50 items + 30 = 80
+        for n in range(1, 9):
             rid = f"reg-{self._slug()}-{n}"
             reg_dir = f"{self.rng.choice(self.project_dirs)}/lists/{rid}"
             fields = stamped("list", self.title(), id=rid, item_kind="task")
@@ -162,7 +141,6 @@ class Filler:
         self.m.add(Entity(type_, id_, path, fields, f"# {title}\n\n{self.sentence()}\n"))
 
     def add_calls(self) -> None:
-        """129 filler calls; with the 11 anchors, 140. Never an anchor participant."""
         taken = {e.path for e in self.m.of_type("conversation")}
         made = 0
         while made < 129:
@@ -175,7 +153,7 @@ class Filler:
             people = self.rng.sample(self.people, self.rng.randint(1, 3))
             fields = stamped(
                 "conversation",
-                f"{at:%d} 20_{at:%H} {at:%M} {at:%S}Z",  # the bad migrated titles (C7)
+                f"{at:%d} 20_{at:%H} {at:%M} {at:%S}Z",
                 started_at=at.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 participants=[f"[[person/{p}]]" for p in people],
             )
@@ -183,11 +161,6 @@ class Filler:
             made += 1
 
     def add_inbox_items(self) -> None:
-        """60 inbox items: 41 with `status` omitted (default `new`, W3), 8 `parked`.
-
-        Arrival time is `arrived_at` on 40 and only `extra.date` on 20
-        (C4). The oldest five untriaged are computed into role `oldest_untriaged`.
-        """
         statuses = [None] * 41 + ["parked"] * 8 + ["new"] * 5 + ["triaged"] * 3 + ["dropped"] * 3
         self.rng.shuffle(statuses)
         days = self.rng.sample(range(_SPAN_DAYS), 60)
@@ -211,7 +184,6 @@ class Filler:
         self.m.roles["oldest_untriaged"] = [ref for _, ref in untriaged[:5]]
 
     def add_journals(self) -> None:
-        """72 journals ending on 2026-09-28; five have no title."""
         first = date(2026, 5, 1)
         offsets = sorted(self.rng.sample(range((date(2026, 9, 28) - first).days), 71))
         days = [first + timedelta(days=o) for o in offsets] + [date(2026, 9, 28)]
@@ -223,12 +195,11 @@ class Filler:
             self.m.add(Entity("journal", jid, f"Journals/{day:%Y}/{day:%m}/{jid}.md", fields, f"{self.sentence(14)}\n"))
 
     def add_sources(self) -> None:
-        for sid in range(1, 55):  # the sensitive set takes 55..60, the newest
+        for sid in range(1, 55):
             title = self.title()
             fields = self.residue(stamped("source", title, url=f"https://example.com/doc/{sid}"), f"SRC{sid}")
             self.m.add(Entity("source", str(sid), f"Sources/{sid}-{self._slug()}.md", fields, f"# {title}\n\n{self.sentence()}\n"))
 
     def add_non_entity_files(self) -> None:
-        """Markdown no kind places (S4/C9): indexed by search, never a graph node."""
         for rel in ("backlog.md", "ontology-decisions.md", "notes/scratch.md"):
             self.m.non_entity_files[rel] = f"# Notes\n\n- {self.sentence()}\n- {self.sentence()}\n"

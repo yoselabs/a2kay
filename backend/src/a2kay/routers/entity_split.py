@@ -1,5 +1,3 @@
-"""The split verb of :class:`~a2kay.routers.entity.EntityRouter`: one recording cut into several conversations."""
-
 from __future__ import annotations
 
 import hashlib
@@ -41,7 +39,6 @@ if TYPE_CHECKING:
 
 
 def _split_parts(parts: Sequence[object]) -> list[dict[str, object]]:
-    """The parts of a split as plain dicts, a CLI or API caller having sent them as JSON."""
     try:
         return [SplitPart.model_validate(p).model_dump(exclude_none=True) for p in parts]
     except ValidationError as exc:
@@ -50,8 +47,6 @@ def _split_parts(parts: Sequence[object]) -> list[dict[str, object]]:
 
 
 class EntitySplits(EntityUpdates):
-    """Cut one conversation into parts."""
-
     @verb.write(name="entity_split", surfaces=SPOKE, destructive=True, idempotent=True)
     @audited("entity.split")
     async def split(self, *, ref: str, parts: list[SplitPart], version: str | None = None, validate_only: bool = False) -> SplitResult:
@@ -80,7 +75,6 @@ class EntitySplits(EntityUpdates):
                 raise InvalidArgumentError(msg, details={"argument": "version"})
             with self._conflict_carries_current():
                 require_version(current, unseal(version, version_of(current)), force=False)
-            # Every check of every part runs before the first write: a refusal leaves nothing behind.
             for part in planned.later:
                 await self.create(type_="conversation", id_=part.id, title=part.title, fields=part.fields, validate_only=True)
             first = {**planned.first_fields}
@@ -98,7 +92,6 @@ class EntitySplits(EntityUpdates):
         return SplitResult(ref=address.anchor, version=written, changed=True, parts=[address.anchor, *later])
 
     def _split_plan(self, address: EntityURI, current: Entity, parts: list[dict[str, object]]) -> conversation_split.Plan:
-        """The split of ``current`` into ``parts``, refused when the conversation is not a recording to cut."""
         fields = current.fields
         if fields.get("medium", "call") not in {"call", "meeting"}:
             msg = "invalid_argument: only a call or a meeting is cut; a chat or an email thread is not a recording"
@@ -113,8 +106,6 @@ class EntitySplits(EntityUpdates):
         return conversation_split.plan(entity_id=address.id, fields=fields, texts=texts, hashes=hashes, parts=parts)
 
     def _split_done(self, current: Entity, later: list[tuple[str, str]]) -> list[str]:
-        """The later parts' refs when this very split is already written (the original says `split`, each later part is on
-        file from the same start), else none. A part on file that is not from this split is a conflict."""
         done: list[str] = []
         for new_id, started in later:
             address = entity_ref("conversation", new_id)
@@ -131,8 +122,6 @@ class EntitySplits(EntityUpdates):
         return done if len(done) == len(later) and current.fields.get("split_decision") == conversation_split.SPLIT else []
 
     async def _split_write(self, address: EntityURI, version: str, planned: conversation_split.Plan) -> str:
-        """Write a checked split: each later part with its transcripts (one already on file from an earlier, stopped try is
-        kept), then the original, last: until it says `split`, a repeat finishes what is missing. The original's version."""
         for part in planned.later:
             made = entity_ref("conversation", part.id)
             if not self._store.exists(made):
@@ -151,8 +140,6 @@ class EntitySplits(EntityUpdates):
         return version_of(self._store.get(address))
 
     async def _close_split_asks(self, address: EntityURI, visibility: Visibility) -> None:
-        """Delete the split questions about this conversation: answered, they have done their work; the answer is now
-        `split_decision` on every part, so nothing asks again."""
         for uri in sorted(self._graph.match_uris(type_="ask", backlinks_of=str(address), visibility=visibility)):
             ask = parse_uri(uri)
             if self._store.get(ask).fields.get("asked_by") == conversation_split.SPLIT_ASKER:

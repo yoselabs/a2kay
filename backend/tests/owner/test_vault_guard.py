@@ -1,5 +1,3 @@
-"""The PreToolUse hook that refuses a file tool or a shell command aimed at the vault, and names the MCP verb (a2kay-mwpr)."""
-
 from __future__ import annotations
 
 import json

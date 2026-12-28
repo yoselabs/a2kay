@@ -1,12 +1,3 @@
-"""One archive run: snapshot what changed, put it into the store, remember what is done.
-
-The ledger is shelf ``any-work``, one row per session state: key ``<session key>@<fingerprint>``. The fingerprint is
-cheap (file sizes and times), so an unchanged session costs one row lookup and no byte is read; a session that grew has
-another fingerprint and so a new row, and builds a new object. The object store is the truth: ``put`` is
-put-if-absent by hash, so a lost or stale ledger only costs rebuilding, never a duplicate or a missing object.
-A killed run leaves its rows pending (the claim is a flock the dead process drops) and the next run takes them first.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -27,42 +18,39 @@ if TYPE_CHECKING:
     from a2kay.packs.agent_sessions.discover import Session
 
 _KIND = "snapshot"
-#: A run that fails this many snapshots in a row is not meeting bad files, it is meeting a dead store: stop and say so.
 _MAX_CONSECUTIVE_FAILURES = 5
 
 
 class ArchiveAbortedError(RuntimeError):
-    """The store (or the disk) refused several snapshots in a row."""
+    pass
 
 
 @dataclass
 class Report:
-    scanned: int = 0  # sessions found on the machine
-    already_archived: int = 0  # of those, states a previous run finished
-    built: int = 0  # snapshots built this run
-    uploaded: int = 0  # new objects in the store
-    in_store: int = 0  # built, but the store already held the very object
+    scanned: int = 0
+    already_archived: int = 0
+    built: int = 0
+    uploaded: int = 0
+    in_store: int = 0
     failed: int = 0
-    facts_failed: int = 0  # snapshots stored whose facts could not be read or written: they are never a reason to fail the snapshot
+    facts_failed: int = 0
     bytes_uploaded: int = 0
-    remaining: int = 0  # rows still pending after this run: the backlog
+    remaining: int = 0
 
 
 def _put_facts(store: ObjectStore, session: Session, sha256: str) -> bool:
     try:
         put_facts(store, session.key, sha256, facts_json(extract_facts(session)))
-    except Exception:  # noqa: BLE001 - facts are the analysis copy; the snapshot beside them is the data, and it is already safe
+    except Exception:  # noqa: BLE001
         return False
     return True
 
 
 def archive_key(session: Session) -> str:
-    """The ledger key of one session state: the same key says "archived" to the entity importer."""
     return f"{session.key}@{session.fingerprint}"
 
 
 def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path, batch: int) -> Report:
-    """Archive up to ``batch`` session states, newest first. Safe to repeat and to kill."""
     state_dir.mkdir(parents=True, exist_ok=True)
     work = Work(state_dir / "work.db", state_dir / "leases")
     by_key = {archive_key(s): s for s in sessions}
@@ -74,7 +62,7 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
         attempted = 0
         while attempted < batch and (claimed := work.claim(_KIND)) is not None:
             session = by_key.get(claimed.key)
-            if session is None:  # the session grew (a newer key exists) or is gone: this state can never be built again
+            if session is None:
                 claimed.finish(Failure(Kind.PERMANENT, "superseded or gone since it was queued"))
                 continue
             attempted += 1
@@ -85,7 +73,7 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
                     stored = store.put(snapshot_key(snapshot.sha256), snapshot.path, sha256=snapshot.sha256)
                     put_marker(store, Marker(session.key, snapshot.sha256, snapshot.size, session.files[0].size))
                     report.facts_failed += not _put_facts(store, session, snapshot.sha256)
-                except Exception as exc:  # any one snapshot failing is a row's failure; the streak guard stops a dead store
+                except Exception as exc:
                     claimed.finish(Failure(Kind.TRANSIENT, f"{type(exc).__name__}: {exc}"))
                     report.failed += 1
                     streak += 1

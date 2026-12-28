@@ -1,5 +1,3 @@
-"""Trigger matching — `type.op` grammar with `*` wildcards (change-events)."""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -35,7 +33,7 @@ def _event(type_: str = "project", op: str = "created") -> ChangeEvent:
         ("project.*", "project", "moved", True),
         ("project.*", "task", "moved", False),
         ("*.*", "anything", "deleted", True),
-        ("*", "anything", "deleted", True),  # bare * is sugar for *.*
+        ("*", "anything", "deleted", True),
     ],
 )
 def test_trigger_matches(trigger: str, type_: str, op: str, expected: bool) -> None:
@@ -55,7 +53,7 @@ def _record(name: str, *, triggers: tuple[str, ...], valid: bool = True) -> JobR
 def test_jobs_for_event_returns_matching_valid_jobs() -> None:
     records = [
         _record("on-project", triggers=("project.created",)),
-        _record("on-any-update", triggers=("*.updated",)),  # no match for created
+        _record("on-any-update", triggers=("*.updated",)),
         _record("on-any-write", triggers=("*",)),
         _record("no-triggers", triggers=()),
         _record("broken", triggers=("project.created",), valid=False),

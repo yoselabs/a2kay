@@ -1,6 +1,3 @@
-"""`tools/build_static.py` copies the committed Vite build into the backend package and does nothing else (ADR 0098): no node,
-no filtering, and a stale file in the package never stays."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -16,7 +13,6 @@ TOOL = Path(__file__).resolve().parents[3] / "tools" / "build_static.py"
 
 
 def _load(root: Path) -> Callable[[], int]:
-    """The tool's `main`, pointed at a throwaway repo root."""
     spec = importlib.util.spec_from_file_location("build_static", TOOL)
     assert spec is not None
     assert spec.loader is not None

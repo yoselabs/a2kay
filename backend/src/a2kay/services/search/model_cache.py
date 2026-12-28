@@ -1,21 +1,3 @@
-"""The search models in the Hugging Face cache, at pinned revisions (ADR 0066 decision 4).
-
-Search loads its three models offline only (``embed.py``, ``rerank.py``): a missing file is a
-``SearchAssetMissingError``, never a download on a request. Getting them into the cache is this
-module's job, done ahead of serving: ``a2kay models pull``, or the HTTP server's ``models``
-readiness stage when a file is missing. Each file is pinned by repository, commit, size and
-SHA-256: the check is a stat of the pinned snapshot (no network), a pull downloads only what
-is missing, and a downloaded file is hashed before it counts.
-
-The loaders ask the cache for ``main`` (the shelf's ``LlamaCppEmbedder`` takes no revision),
-and offline the cache answers ``main`` from its ``refs/main`` file. So the pinned commit is also
-written there: a loader then reads the pinned snapshot, and a cache whose ``main`` named an
-older snapshot is pointed at the pin without a download.
-
-The network is one seam, :func:`fetch_from_hub`, and the pins are :data:`PINNED`: the use-case
-scenarios replace both with a fake hub over an empty ``HF_HOME``.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -39,16 +21,11 @@ from a2kay.services.search.hub_cache import hub_cache_dir
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-#: Told the bytes of the file being fetched so far.
 type FileProgress = Callable[[int], None]
-#: Fetches one file into the cache and returns where it landed (the snapshot path).
-type Fetch = Callable[["ModelFile", Path, FileProgress], Path]
+type Fetch = Callable[[ModelFile, Path, FileProgress], Path]
 
-#: The commit of ``ggml-org/embeddinggemma-300M-GGUF`` a2kay serves (main on 2026-10-20).
 EMBED_REVISION = "0f741b5a6585bd53aeb15cd1372c56f2a0f65e12"
-#: The commit of ``onnx-community/bge-reranker-v2-m3-ONNX`` a2kay serves (main on 2026-10-21).
 RERANK_REVISION = "6f5ff65298512715a1e669753bc754d2bc8f367b"
-#: The commit of ``cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`` a2kay serves (main on 2026-10-22).
 FIRST_REVISION = "1427fd652930e4ba29e8149678df786c240d8825"
 _HASH_CHUNK = 1 << 20
 _ATTEMPTS = 5
@@ -74,8 +51,6 @@ class ModelFile:
 _RERANK = rerank.MODELS[rerank.DEFAULT]
 _FIRST = rerank.MODELS["mmarco-mminilm"]
 
-#: The first stage's graph for each CPU family (``rerank.ARCHS``), as the Hub's LFS metadata gives
-#: them at ``FIRST_REVISION``. The repository's arm64 and x86 files are the same bytes (one blob).
 FIRST_GRAPHS: dict[str, ModelFile] = {
     family: ModelFile(
         _FIRST.repo,
@@ -87,8 +62,6 @@ FIRST_GRAPHS: dict[str, ModelFile] = {
     for family in rerank.ARCHS
 }
 
-#: What search needs: the embedder's GGUF file, the main reranker's int8 ONNX graph and tokenizer,
-#: and the first stage's tokenizer and the graph of this machine's CPU family (only that one is pulled).
 PINNED: tuple[ModelFile, ...] = (
     ModelFile(
         embed.GGUF_REPO, EMBED_REVISION, embed.GGUF_FILE, 333590944, "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63"
@@ -103,25 +76,14 @@ PINNED: tuple[ModelFile, ...] = (
 
 
 def repo_dir(cache: Path, repo: str) -> Path:
-    """A repository's folder in the hub cache (``models--<org>--<name>``)."""
     return cache / ("models--" + repo.replace("/", "--"))
 
 
 def snapshot_path(cache: Path, file: ModelFile) -> Path:
-    """Where the cache keeps ``file`` at its pinned commit."""
     return repo_dir(cache, file.repo) / "snapshots" / file.revision / file.name
 
 
 def fetch_from_hub(file: ModelFile, cache: Path, progress: FileProgress) -> Path:
-    """Download ``file`` from the Hub into ``cache`` at its commit, resuming a partial one, telling ``progress``.
-
-    ``huggingface_hub`` resumes only inside one process (its partial file is named for the
-    process), so a killed pull restarted from zero and left the dead one behind. This keeps
-    one partial per pinned file (``blobs/<sha256>.partial``) and asks the Hub for the rest with
-    an HTTP ``Range`` (honoured across its redirect to the CDN, xet-backed files included).
-    The finished blob is renamed to ``blobs/<sha256>``, the name the cache gives an LFS file,
-    and linked from the snapshot, which is where the offline loaders look.
-    """
     endpoint = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
     url = f"{endpoint}/{file.repo}/resolve/{file.revision}/{urllib.parse.quote(file.name)}"
     blobs = repo_dir(cache, file.repo) / "blobs"
@@ -145,7 +107,6 @@ def fetch_from_hub(file: ModelFile, cache: Path, progress: FileProgress) -> Path
 
 
 def _download(url: str, file: ModelFile, partial: Path, progress: FileProgress) -> None:
-    """Fill ``partial`` to the pinned size, continuing where it stands; retried, each retry a resume."""
     for attempt in range(_ATTEMPTS):
         have = partial.stat().st_size if partial.is_file() else 0
         if have > file.size:
@@ -166,8 +127,7 @@ def _download(url: str, file: ModelFile, partial: Path, progress: FileProgress) 
 
 
 def _stream(url: str, partial: Path, have: int, progress: FileProgress) -> None:
-    """Append the bytes from ``have`` on to ``partial``; a server that ignores ``Range`` restarts it."""
-    request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})  # noqa: S310 — https endpoint
+    request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})  # noqa: S310
     response: http.client.HTTPResponse
     with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:  # noqa: S310
         resumed: bool = response.status == HTTPStatus.PARTIAL_CONTENT
@@ -180,15 +140,12 @@ def _stream(url: str, partial: Path, have: int, progress: FileProgress) -> None:
 
 
 def _drop_stale_incomplete(blobs: Path) -> None:
-    """Remove the ``*.incomplete`` files ``huggingface_hub`` left here, unless one was written to lately."""
     for path in blobs.glob("*.incomplete"):
         if time.time() - path.stat().st_mtime > _STALE_SECONDS:
             path.unlink(missing_ok=True)
 
 
 class ModelCache:
-    """The pinned model files in one hub cache: which are missing, and pulling them."""
-
     def __init__(self, cache: Path, files: Sequence[ModelFile], fetch: Fetch) -> None:
         self.cache = cache
         self.files = tuple(files)
@@ -196,11 +153,9 @@ class ModelCache:
 
     @classmethod
     def from_env(cls) -> ModelCache:
-        """The cache this process's loaders read, holding :data:`PINNED`, fetched from the Hub."""
         return cls(hub_cache_dir(), PINNED, fetch_from_hub)
 
     def missing(self) -> list[ModelFile]:
-        """The files not at their pinned commit and size (a stat each, no network, no hashing)."""
         out: list[ModelFile] = []
         for file in self.files:
             path = snapshot_path(self.cache, file)
@@ -209,7 +164,6 @@ class ModelCache:
         return out
 
     def pin_main(self) -> None:
-        """Point each repository's ``main`` at its pinned commit, where it names another."""
         for repo, revision in dict.fromkeys((f.repo, f.revision) for f in self.files):
             ref = repo_dir(self.cache, repo) / "refs" / "main"
             if not ref.is_file() or ref.read_text(encoding="utf-8").strip() != revision:
@@ -223,13 +177,6 @@ class ModelCache:
         progress: Callable[[int, int], None] | None = None,
         say: Callable[[str], None] | None = None,
     ) -> None:
-        """Fetch ``files`` (default: the missing ones), verify each, then pin ``main``.
-
-        ``progress`` hears the bytes fetched of all of them; ``say`` one line as each file
-        starts and as it is verified. A file that fails to fetch or to verify raises
-        :class:`SearchAssetMissingError` naming it; one that fetched but did not verify is
-        removed, so the next pull fetches it again.
-        """
         todo = self.missing() if files is None else list(files)
         total = sum(f.size for f in todo)
         done = 0
@@ -256,7 +203,6 @@ class ModelCache:
 
 
 def _verify(file: ModelFile, path: Path) -> None:
-    """``path`` holds ``file``'s pinned bytes; otherwise it is removed and the pull refused."""
     digest = hashlib.sha256()
     size = 0
     with path.open("rb") as handle:

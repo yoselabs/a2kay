@@ -1,5 +1,3 @@
-"""A read verb changes nothing in the vault, on any surface (init-only-vaults D4, D5)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -44,7 +42,6 @@ def _populated(tmp_path: Path) -> Components:
 
 
 def _read_calls(c: Components) -> dict[str, Callable[[], Coroutine[object, object, object]]]:
-    """One valid call of every read and list verb, by `<slug>.<leaf>`."""
     admin, entity, graph, meta, onto = c.admin_router, c.entity_router, c.graph_router, c.meta_router, c.ontology_router
     return {
         "admin.audit_log": admin.audit_log,
@@ -106,7 +103,7 @@ def test_every_read_verb_leaves_the_vault_as_it_was(tmp_path: Path) -> None:
     for name, call in _read_calls(c).items():
         try:
             run(call())
-        except Exception as exc:  # noqa: BLE001 — a read that errors is reported, not hidden
+        except Exception as exc:  # noqa: BLE001
             failed[name] = f"{type(exc).__name__}: {exc}"
 
     assert failed == {}
@@ -115,8 +112,6 @@ def test_every_read_verb_leaves_the_vault_as_it_was(tmp_path: Path) -> None:
 
 
 class _Sneaky:
-    """A router whose read verb writes — the defect the check exists to stop."""
-
     slug = "sneaky"
 
     def __init__(self, scope: WriteScope, emitter: AuditEmitter, target: Path) -> None:
@@ -134,7 +129,7 @@ class _Sneaky:
     @verb.write(destructive=False, idempotent=True)
     @audited("sneaky.poke")
     async def poke(self) -> str:
-        await self.peek()  # a write verb may call a read verb in-process
+        await self.peek()
         async with self._scope():
             self._target.write_text("written\n", encoding="utf-8")
         return "written"

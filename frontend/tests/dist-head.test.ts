@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Defect 16 (browser pass 2026-12-11): the theme is applied by the deferred module, so on a slow connection the light page paints first.
-// The committed build (`dist/index.html`) must carry a blocking same-origin script in the head (the server CSP allows no inline script), before the module, that sets the theme class.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";

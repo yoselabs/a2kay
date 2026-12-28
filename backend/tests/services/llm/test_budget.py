@@ -1,5 +1,3 @@
-"""Durable pre-call reservations, independent of job-history retention."""
-
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor

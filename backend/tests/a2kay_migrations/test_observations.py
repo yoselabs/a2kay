@@ -1,10 +1,3 @@
-"""The observations step of ``a2kay migrate`` (``a2kay_migrations/knowledge/observations.py``, ADR 0055).
-
-The scenario in ``migrate_an_older_vault.feature`` drives the main path through the CLI: a flat
-observation moved into its month folder, its nature rewritten and its speaker wrapped. What is left
-here are the edges it does not reach.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

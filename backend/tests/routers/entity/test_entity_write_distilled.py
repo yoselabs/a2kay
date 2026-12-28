@@ -1,10 +1,3 @@
-"""EntityRouter.write_distilled — the overlay-write primitive (distilled-overlay).
-
-Writes an entity's ``*.distilled.md`` sibling through the core: anchored on an
-existing entity, audited, but un-indexed (no graph node, no search update) and
-event-free (never reaches the trigger bus, so a regen can't self-loop).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -30,37 +23,35 @@ if TYPE_CHECKING:
 
 
 class _SearchSpy:
-    """Records update_file / remove_file so we can assert overlays are un-indexed."""
-
     def __init__(self) -> None:
         self.updated: list[str] = []
         self.removed: list[str] = []
 
-    def build(self, vault: Path, schemas: dict[str, EntityType]) -> object:  # pragma: no cover - unused here
+    def build(self, vault: Path, schemas: dict[str, EntityType]) -> object:  # pragma: no cover
         del vault, schemas
         return None
 
-    def is_built(self) -> bool:  # pragma: no cover - unused here
+    def is_built(self) -> bool:  # pragma: no cover
         return True
 
-    def embed_pending(self) -> int:  # pragma: no cover - unused here
+    def embed_pending(self) -> int:  # pragma: no cover
         return 0
 
     def update_files(self, vault: Path, rels: Sequence[str], schemas: dict[str, EntityType], reader: object = None) -> None:
         del vault, schemas, reader
         self.updated.extend(rels)
 
-    def forget_files(self, is_gone: Callable[[str], bool]) -> None:  # pragma: no cover - unused here
+    def forget_files(self, is_gone: Callable[[str], bool]) -> None:  # pragma: no cover
         del is_gone
 
-    def mark_rebuilt(self) -> None:  # pragma: no cover - unused here
+    def mark_rebuilt(self) -> None:  # pragma: no cover
         return None
 
-    def remove_files(self, rels: Sequence[str]) -> None:  # pragma: no cover - unused here
+    def remove_files(self, rels: Sequence[str]) -> None:  # pragma: no cover
         self.removed.extend(rels)
 
     def restamp(self, levels: object) -> None:
-        """No chunk here carries a level."""
+        pass
 
 
 def _router(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, GraphStore, list[ChangeEvent], _SearchSpy]:
@@ -85,7 +76,6 @@ def test_write_distilled_creates_the_sibling_and_leaves_the_kernel_untouched(tmp
     overlay = layout.vault_root / "Profile" / "me.distilled.md"
     assert overlay.exists()
     assert "pragmatic navigator" in overlay.read_text(encoding="utf-8")
-    # The kernel is byte-for-byte unchanged — only the sibling was written.
     assert kernel.read_bytes() == before
 
 
@@ -95,7 +85,6 @@ def test_write_distilled_derives_sibling_from_the_entity_file_stem(tmp_path: Pat
 
     run(router.write_distilled(ref="project/9", body="distilled project view"))
 
-    # project file is Projects/009-proj/README.md → overlay is README.distilled.md beside it.
     overlay = layout.vault_root / "Projects" / "009-proj" / "README.distilled.md"
     assert overlay.exists()
     assert "distilled project view" in overlay.read_text(encoding="utf-8")
@@ -123,7 +112,7 @@ def test_write_distilled_creates_no_graph_node_and_no_search_update(tmp_path: Pa
 def test_write_distilled_publishes_no_change_event(tmp_path: Path) -> None:
     router, _layout, _graph, seen, _search = _router(tmp_path)
     run(router.create(type_="profile", id_="me", title="Robin Vale"))
-    seen.clear()  # drop the create event; we only care about the overlay write
+    seen.clear()
 
     run(router.write_distilled(ref="profile/me", body="overlay body"))
 

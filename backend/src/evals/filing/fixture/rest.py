@@ -1,5 +1,3 @@
-"""Everything else the vault holds: sources, inbox, research, lists, asks and experiments."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

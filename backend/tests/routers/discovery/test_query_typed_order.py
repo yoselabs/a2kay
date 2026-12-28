@@ -1,9 +1,3 @@
-"""`graph.query` over a typed index: order, ranges, partial dates, `when`, `total`, a
-query-bound cursor, and loud refusals (02-time-and-order, 04-loud-closed-world).
-
-Every byte lands under `tmp_path`; every name is a fictional stand-in.
-"""
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -37,12 +31,10 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, GraphStore]:
 def _inbox(entity: EntityRouter, n: int, **fields: object) -> None:
     made = run(entity.create(type_="inbox", id_=str(n), title=f"Inbox {n}", fields=fields))
     if "arrived_at" not in fields:
-        # A create stamps arrived_at now (r3 W9); these tests need an inbox item without one.
         run(entity.update(ref=made.ref, version=made.version, fields={"arrived_at": None}))
 
 
 def _call(entity: EntityRouter, slug: str, started_at: str, **fields: object) -> None:
-    # A call is named by its start time; the id only has to be unique here.
     id_ = f"2026-07-01_10-00-{ord(slug[0]) % 60:02d}Z"
     run(entity.create(type_="conversation", id_=id_, title=f"Call {slug}", fields={"started_at": started_at, **fields}, body="Notes.\n"))
 
@@ -55,19 +47,16 @@ def _query(graph: GraphRouter, **kwargs: object) -> FindPage:
     return run(as_sent(graph.query, **kwargs))
 
 
-# --- the typed index ----------------------------------------------------------
-
-
 def test_a_declared_field_is_indexed_typed(tmp_path: Path) -> None:
     entity, _, store = _setup(tmp_path)
     _call(entity, "kickoff", "2026-07-09T13:00:00+03:00", duration_sec=1800, strength="asserted")
     sql = "SELECT key, num, t_lo FROM node_prop WHERE node_uri LIKE 'kay://entity/conversation/%'"
     rows = {key: (num, t_lo) for key, num, t_lo in store.connection().execute(sql).fetchall()}
     assert rows["started_at"] == (None, "2026-07-09 10:00:00.000000"), "fixed-width text: text order is time order"
-    assert from_text(rows["started_at"][1]) == datetime(2026, 7, 9, 10)  # noqa: DTZ001 — naive UTC
+    assert from_text(rows["started_at"][1]) == datetime(2026, 7, 9, 10)  # noqa: DTZ001
     assert rows["duration_sec"][0] == 1800
-    assert rows["strength"][0] == 1  # felt < asserted: the rank, so a range can compare it
-    assert rows["created"][1] is not None  # the store's own stamps are times too
+    assert rows["strength"][0] == 1
+    assert rows["created"][1] is not None
 
 
 def test_when_is_the_kinds_time_field_else_created(tmp_path: Path) -> None:
@@ -76,9 +65,9 @@ def test_when_is_the_kinds_time_field_else_created(tmp_path: Path) -> None:
     _inbox(entity, 2)
     rows = {it.id: it for it in _query(graph, type_="inbox").items}
     assert rows["1"].when == "2026-07-02T09:00:00Z"
-    assert rows["1"].when_source is None  # a real domain time says nothing more
+    assert rows["1"].when_source is None
     assert rows["2"].when is not None
-    assert rows["2"].when_source == "created"  # a fallback says so
+    assert rows["2"].when_source == "created"
 
 
 def test_a_kind_with_no_time_field_does_not_say_its_time_is_created(tmp_path: Path) -> None:
@@ -86,18 +75,15 @@ def test_a_kind_with_no_time_field_does_not_say_its_time_is_created(tmp_path: Pa
     run(entity.create(type_="project", id_="7", title="Acme", body="Notes.\n"))
     (row,) = _query(graph, type_="project").items
     assert row.when is not None
-    assert row.when_source is None  # created is all its time ever is: nothing to tell
+    assert row.when_source is None
 
 
 def test_a_compact_row_of_a_plain_list_has_its_kind_and_id_in_process(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
     run(entity.create(type_="project", id_="7", title="Acme", body="Notes.\n"))
     (row,) = _query(graph, type_="project", rows="compact").items
-    assert (row.type, row.id) == ("project", "7")  # taken from the ref, as over the spoke
+    assert (row.type, row.id) == ("project", "7")
     assert "type" not in row.model_dump(mode="json")
-
-
-# --- order --------------------------------------------------------------------
 
 
 def test_order_by_when_both_ways(tmp_path: Path) -> None:
@@ -122,7 +108,7 @@ def test_keyset_pages_through_equal_sort_values_once_each(tmp_path: Path) -> Non
         _inbox(entity, n, arrived_at="2026-07-02T09:00:00Z")
     seen: list[str] = []
     cursor = None
-    for _ in range(10):  # bounded: a cursor that never ends must fail, not hang
+    for _ in range(10):
         page = _query(graph, type_="inbox", order="-when", limit=2, cursor=cursor)
         seen += _ids(page)
         cursor = page.next_cursor
@@ -148,9 +134,6 @@ def test_a_missing_sort_value_sorts_last_and_pages_once(tmp_path: Path) -> None:
                 break
         assert seen[2:] == ["2", "4"], order
         assert sorted(seen[:2]) == ["1", "3"]
-
-
-# --- where: operators and partial dates ---------------------------------------
 
 
 def test_a_partial_date_matches_its_whole_span(tmp_path: Path) -> None:
@@ -200,16 +183,10 @@ def test_range_on_a_field(tmp_path: Path, field: str, values: list[object], wher
 def test_not_equal_includes_the_default(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
     _inbox(entity, 1, status="parked")
-    _inbox(entity, 2)  # status omitted: the kind's default `new`
+    _inbox(entity, 2)
     _inbox(entity, 3, status="triaged")
     assert sorted(_ids(_query(graph, type_="inbox", where={"status!=": "parked"}))) == ["2", "3"]
     assert _ids(_query(graph, type_="inbox", where={"status": "new"})) == ["2"]
-
-
-# --- total ----------------------------------------------------------------------
-
-
-# --- the cursor is bound to its query -------------------------------------------
 
 
 def test_an_old_style_cursor_is_refused(tmp_path: Path) -> None:
@@ -219,11 +196,7 @@ def test_an_old_style_cursor_is_refused(tmp_path: Path) -> None:
     assert exc.value.code == "invalid_argument"
 
 
-# --- loud refusals (04-loud-closed-world) -----------------------------------------
-
-
 def _refusal(graph: GraphRouter, **kwargs: object) -> dict[str, object]:
-    """The refusal's code and details, as one mapping."""
     with pytest.raises(A2KayError) as exc:
         _query(graph, **kwargs)
     return {"code": exc.value.code, **exc.value.details}

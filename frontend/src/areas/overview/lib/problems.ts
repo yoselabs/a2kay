@@ -1,13 +1,11 @@
 import type { HealthResult, ProblemsDigest } from "@/gen/types";
 import type { Shape } from "@/shared/lib/status";
 
-/** One line of the Problems block: a status shape and its label, and the value on the right. */
 export interface ProblemRow {
   key: string;
   shape: Shape;
   label: string;
   value: string;
-  /** The row opens the first findings of the doctor on demand. */
   expand?: "findings";
 }
 
@@ -19,11 +17,10 @@ const SERVER_SHAPE: Record<string, Shape> = {
   conflict: "bad",
   blocked: "bad",
   auth: "bad",
-  block: "bad", // a finding's severity words, beside the history states
+  block: "bad",
   info: "idle",
 };
 
-/** The shape of a history state, or of a finding's severity word (`block`, `warn`, `info`): unknown words are idle. */
 export function severityShape(word: string): Shape {
   return SERVER_SHAPE[word] ?? "idle";
 }
@@ -34,7 +31,6 @@ const joined = (parts: [number, string][]) =>
     .map(([n, name]) => `${n} ${name}`)
     .join(", ");
 
-/** Vault health: the stores on disk, the doctor's findings (counts only, from the digest) and broken links. */
 export function vaultRows(health: HealthResult, digest: ProblemsDigest): ProblemRow[] {
   const missing = [
     health.vault_writable ? "" : "vault not writable",
@@ -78,7 +74,6 @@ export function vaultRows(health: HealthResult, digest: ProblemsDigest): Problem
   return rows;
 }
 
-/** Server: the vault's history (`admin_health.history`): its state, what waits to be pushed, and what needs the owner. */
 export function serverRows(health: HealthResult): ProblemRow[] {
   const history = health.history;
   if (!history) return [{ key: "history", shape: "idle", label: "History", value: "not reported" }];
@@ -98,18 +93,17 @@ export function serverRows(health: HealthResult): ProblemRow[] {
   }
   if (history.last_error) rows.push({ key: "error", shape: "warn", label: "Last error", value: history.last_error });
   rows.push(
-    !history.remote
-      ? { key: "remote", shape: "idle", label: "Remote sync", value: "not configured" }
-      : history.push_access === false
+    history.remote
+      ? history.push_access === false
         ? { key: "remote", shape: "warn", label: "Remote sync", value: "no push access" }
-        : { key: "remote", shape: "ok", label: "Remote sync", value: "pushing" },
+        : { key: "remote", shape: "ok", label: "Remote sync", value: "pushing" }
+      : { key: "remote", shape: "idle", label: "Remote sync", value: "not configured" },
   );
   return rows;
 }
 
 const BROKEN_RUNS = ["failed", "timed-out", "invalid"];
 
-/** Pipeline: jobs by the state of their last run, the projection queue and the embedding coverage (digest only). */
 export function pipelineRows(digest: ProblemsDigest): ProblemRow[] {
   const rows: ProblemRow[] = [];
   const { jobs, pending, embedding } = digest;
@@ -146,6 +140,5 @@ export function pipelineRows(digest: ProblemsDigest): ProblemRow[] {
   return rows;
 }
 
-/** The rows that need a look: a half or a diamond. */
 export const troubled = (rows: ProblemRow[]): ProblemRow[] =>
   rows.filter((r) => r.shape === "warn" || r.shape === "bad");

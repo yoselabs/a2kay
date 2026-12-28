@@ -1,9 +1,3 @@
-"""`attach.local_file` reads only from the vault and the allowed folders (attach-allowlist).
-
-mcp-feedback r3 §5, r5: the server read any file it could, so one prompt-injected call could pull
-``~/.ssh/config`` into a synced git vault, where history keeps it after a delete.
-"""
-
 from __future__ import annotations
 
 import os
@@ -64,9 +58,6 @@ def test_a_symlink_in_an_allowed_folder_to_a_file_outside_is_refused(c: Componen
         _inbox(c, link)
 
 
-# --- a refused attach writes nothing (r6) ----------------------------------------------------
-
-
 def _inbox_items(c: Components) -> int:
     total: int = run(c.graph_router.query(type_="inbox")).total
     return total
@@ -107,12 +98,8 @@ def test_a_symlink_refusal_names_where_it_resolves(c: Components, tmp_path: Path
     assert f"resolves to {(tmp_path / 'ssh-config.txt').resolve()}" in str(err.value)
 
 
-# --- the default folders: workspaces and downloads, no Drop -----------------------------------
-
-
 @pytest.fixture
 def home_c(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Components:
-    """A server with no ``A2KAY_ATTACH_DIRS``: the defaults, against a throwaway home."""
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -139,16 +126,13 @@ def test_a_file_outside_the_default_folders_is_refused(home_c: Components, tmp_p
     assert "attachment_path_not_allowed" in str(err.value)
 
 
-# --- the agents' scratchpads (a2kay-mfzm) -----------------------------------------------------
-
-
 def test_a_scratchpad_is_a_root_and_the_refusal_names_it(c: Components, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pad = tmp_path / "claude-1" / "-proj" / "sess" / "scratchpad"
     pad.mkdir(parents=True)
     monkeypatch.setenv("A2KAY_ATTACH_SCRATCH_GLOBS", str(tmp_path / "claude-*" / "*" / "*" / "scratchpad"))
     (pad / "a.txt").write_text("x")
     assert _inbox(c, pad / "a.txt").ref.startswith("inbox/")
-    (tmp_path / "claude-1" / "-proj" / "sess" / "other.txt").write_text("x")  # beside the pad, not in it
+    (tmp_path / "claude-1" / "-proj" / "sess" / "other.txt").write_text("x")
     with pytest.raises(InvalidArgumentError) as err:
         _inbox(c, tmp_path / "claude-1" / "-proj" / "sess" / "other.txt")
     assert str(pad.resolve()) in str(err.value.details)

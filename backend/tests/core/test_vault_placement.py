@@ -1,10 +1,3 @@
-"""``VaultPlacement`` — the half of a type that answers "where" (a2kay-641.6).
-
-Every question here was previously asked at a call site by pairing
-``schema.file_pattern`` with ``core.files.file_pattern`` by hand, or — for ``needs_parent``
-and ``mints_numeric_id`` — by testing the pattern string for a brace spelling.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -51,12 +44,10 @@ def test_is_container_reads_the_resolved_shape() -> None:
 def test_directory_hint_is_the_fixed_head() -> None:
     assert _CONTAINER.directory_hint() == "Projects/"
     assert _LEAF.directory_hint() == "Notes/"
-    # No fixed head: "under its parent" is the honest answer, and the pattern says it.
     assert _NESTED.directory_hint() == "{parent_path}/decisions/{n:04}-{slug}.md"
 
 
 def test_directory_hint_of_a_fixed_path_is_the_file_itself() -> None:
-    """No placeholder: the whole pattern is the head, and it names a file, not a folder."""
     assert _SINGLETON.directory_hint() == "Profile/me.md"
 
 
@@ -80,7 +71,6 @@ def test_infer_shape_asks_whether_the_type_owns_a_folder(pattern: str, expected:
 
 
 def test_a_types_placement_comes_from_its_authored_keys() -> None:
-    """No ontology format change: ``placement`` is derived, not a second declaration."""
     schema = EntityType(
         id=IdSpec(type="number"),
         name="project",
@@ -97,8 +87,6 @@ def test_a_declared_shape_wins_over_the_inferred_one() -> None:
     assert infer_shape(schema.file_pattern) == "leaf"
     assert schema.placement.is_container, "the declared shape is what placement reports"
 
-
-# --- root or nested (ontology-v2 D9) ------------------------------------------
 
 _EITHER = VaultPlacement(
     pattern="{parent_path}/journal/{yyyy}/{mm}/{slug}.md",

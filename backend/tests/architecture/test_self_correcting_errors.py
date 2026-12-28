@@ -1,15 +1,3 @@
-"""Self-correcting errors (surface-hardening F4).
-
-Every wrong-input typed error carries its valid set in ``details`` so an agent
-corrects without a second exploratory round-trip: an unknown type lists the
-registered types (``UnknownTypeError``), an unknown query filter field lists the
-allowed fields, an unknown download format lists the allowed formats. The five
-"type not registered" sites converge onto one ``require_type`` helper; entity-not-
-found stays ``NotFoundError``.
-
-Every byte lands under ``tmp_path`` — never the real vault.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,18 +16,10 @@ if TYPE_CHECKING:
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
-    """Stage ``data`` as a real file named ``name``; return its path for ``file_path``.
-
-    Bytes reach the vault only via a path the server reads itself — the inline
-    ``file: bytes`` param is gone (attachment-ingestion §1).
-    """
     p = tmp_path / "_ingest" / name
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(data)
     return str(p)
-
-
-# --- require_type helper ----------------------------------------------------
 
 
 def test_require_type_raises_unknown_type_with_registered_set(vault: Vault) -> None:
@@ -57,12 +37,6 @@ def test_require_type_returns_schema_for_known_type(vault: Vault) -> None:
     _router, ontology = vault.entity_router(), vault.ontology
     schema = require_type(ontology.schemas, "project")
     assert schema.name == "project"
-
-
-# --- unknown type on a verb -------------------------------------------------
-
-
-# --- unknown download format ------------------------------------------------
 
 
 def test_attachment_unknown_format_lists_allowed(tmp_path: Path, vault: Vault) -> None:

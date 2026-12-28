@@ -1,5 +1,3 @@
-"""One pass over the vault: every note's text and every entity found, each file read once."""
-
 from __future__ import annotations
 
 import os
@@ -27,7 +25,6 @@ SAFE = YAML(typ="safe")
 
 
 def _front_text(text: str) -> str:
-    """The YAML between the opening and closing fence, or empty when the note has none."""
     match = FRONT.match(text)
     if match is None:
         return ""
@@ -35,7 +32,6 @@ def _front_text(text: str) -> str:
 
 
 def scan(vault: Path, schemas: Mapping[str, EntityType]) -> Vault:
-    """Every note's text and every entity found, each file read once."""
     seen = Vault(root=vault, schemas=schemas, texts={}, found={})
     for folder, dirs, names in os.walk(vault):
         dirs[:] = [d for d in dirs if not d.startswith(".")]

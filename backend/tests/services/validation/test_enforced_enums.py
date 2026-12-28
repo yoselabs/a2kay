@@ -1,9 +1,3 @@
-"""A value outside a field's enum is refused (ontology-v2 D9).
-
-It used to be a `type_coerce` warning: a status nobody declared was written, and the
-reader side (what is open, what was refuted) could not trust the field.
-"""
-
 from __future__ import annotations
 
 from a2kay.core.entity import Entity

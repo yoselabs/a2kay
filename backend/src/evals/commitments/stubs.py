@@ -1,9 +1,3 @@
-"""Stub filers: no model, no vault. A filer takes the gold's calls and returns predicted task dicts (see `score.py`).
-
-`oracle` replays the gold, so it must score 1.0 (it proves the harness). `wrong` is deliberately wrong in every field, so
-it must score low (it proves the scorer can tell). The real job plugs in as another filer of the same shape.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -42,7 +36,6 @@ def _month_later(day: str | None) -> str:
 
 
 def wrong(gold: Gold) -> list[FiledTask]:
-    """Right passages, wrong everything else, and every task filed twice with no sources."""
     out: list[FiledTask] = []
     for task in gold.tasks:
         row = _row(task)
@@ -58,6 +51,4 @@ def wrong(gold: Gold) -> list[FiledTask]:
     return out
 
 
-#: `job`: the real read-the-call job (a2kay-ptj9.16) over a temp vault, its model faked to answer from the gold (what a
-#: perfect reader says), so the score is the job's own rules. `job-blank`: the same job, a model that hears nothing.
 STUBS: dict[str, Filer] = {"oracle": oracle, "wrong": wrong, "job": job_filer("oracle"), "job-blank": job_filer("blank")}

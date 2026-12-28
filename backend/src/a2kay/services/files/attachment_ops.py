@@ -1,5 +1,3 @@
-"""What an entity's attachments take: ingest, projections and reads, over the store's collaborators."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -31,8 +29,6 @@ if TYPE_CHECKING:
 
 
 class AttachmentOps:
-    """An entity's attachments, written and read through the store's placement, scope and indexes."""
-
     def __init__(
         self,
         *,
@@ -77,7 +73,7 @@ class AttachmentOps:
         if self._attachments.store(path, entry, data):
             WriteScope.touched(self._placement.rel(self._attachments.dir_for(path) / entry.name), entity=str(ref))
         if rules.recorded(existing, entry.name) == entry.stored():
-            return entry  # the same bytes under the same entry: nothing to record
+            return entry
         frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": rules.record(existing, entry)}))
         WriteScope.touched(self._placement.rel(path), entity=str(ref))
         self._indexes.apply(changed=[self._placement.rel(path)])
@@ -86,13 +82,6 @@ class AttachmentOps:
     def record_projection(
         self, ref: EntityURI, name: str, *, sha256: str | None, projection: AttachmentProjection, text: str | None
     ) -> bool:
-        """Write attachment ``name``'s projection file and record ``projection`` on its entry (ADR 0054).
-
-        Server-written and event-free: the job that converted the file calls it, and nothing
-        else may write a projection. ``sha256`` is the hash of the bytes the job converted; an
-        entry that now holds other bytes, or is gone, is left for the next run and False is
-        returned. ``text`` is the projection's Markdown, ``None`` when there is none to write.
-        """
         path = self._placement.existing_path(ref.type, ref.id)
         doc = frontmatter_io.read(path)
         existing = doc.frontmatter.get("attachments")
@@ -112,7 +101,6 @@ class AttachmentOps:
         return True
 
     def read_projection(self, ref: EntityURI, name: str) -> str:
-        """The text of attachment ``name``'s projection file; ``not_found`` when it is not on disk."""
         path = self._placement.existing_path(ref.type, ref.id)
         target = resolve_within(self._attachments.dir_for(path), projection_name(name))
         if not target.is_file():

@@ -1,5 +1,3 @@
-"""The importer in-process: a conversation per human-started session, updated when it grows, none for a program's."""
-
 from __future__ import annotations
 
 import json
@@ -27,8 +25,6 @@ class _MissingError(Exception):
 
 
 class _Vault:
-    """Just enough of a job's ctx: ``read`` / ``create`` / ``update`` over a dict."""
-
     def __init__(self) -> None:
         self.entities: dict[str, SimpleNamespace] = {}
         self.updates = 0
@@ -39,7 +35,7 @@ class _Vault:
         held = self.entities[ref]
         if section == "*":
             return held
-        part = SimpleNamespace(version=held.meta.version + "~part")  # a part read, as the real vault gives
+        part = SimpleNamespace(version=held.meta.version + "~part")
         return SimpleNamespace(**{**vars(held), "meta": part})
 
     def create(self, *, type_: str, id_: str, title: str, fields: dict[str, object], body: str) -> None:
@@ -103,7 +99,8 @@ def test_a_human_session_becomes_one_conversation_pointing_at_its_archive(tmp_pa
     assert conversation.fields["thread"] == "s-1"
     assert conversation.fields["projects"] == ["[[project/acme]]"]
     assert (record["stored"], record["kind"]) == (False, "chat")
-    assert record["locator"].startswith("file://") and record["locator"].endswith(f"{record['sha256']}.tar.zst")
+    assert record["locator"].startswith("file://")
+    assert record["locator"].endswith(f"{record['sha256']}.tar.zst")
     assert world.store.exists(f"snapshots/{record['sha256']}.tar.zst")
 
 
@@ -144,8 +141,8 @@ def test_a_codex_session_a_person_started_becomes_a_conversation_on_the_codex_ch
     assert str(conversation.fields["started_at"]).startswith("2026-11-25T16:04:12")
     assert conversation.fields["projects"] == ["[[project/acme]]"]
     assert "Draft the release notes" in conversation.body
-    assert "shell:" not in conversation.body  # tool calls stay in the archive
-    assert "AGENTS.md" not in conversation.body  # injected context is not the person's turn
+    assert "shell:" not in conversation.body
+    assert "AGENTS.md" not in conversation.body
 
 
 def test_a_codex_session_a_program_ran_files_nothing(tmp_path: Path) -> None:
@@ -307,7 +304,6 @@ def test_the_conversation_body_is_a_stub_pointing_at_the_archive(tmp_path: Path)
 
 
 def _stale(world: _World) -> dict[str, str]:
-    """Every conversation's body as an older projection left it: the whole transcript, not the stub."""
     fresh = {ref: e.body for ref, e in world.vault.entities.items()}
     for e in world.vault.entities.values():
         e.body += "\n**Owner** `@999`\nthe whole old transcript\n"

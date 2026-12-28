@@ -1,5 +1,3 @@
-"""Replay a plan through the real CLI, so every file on disk is one the write path accepted."""
-
 from __future__ import annotations
 
 import json
@@ -13,8 +11,6 @@ if TYPE_CHECKING:
 
 
 class Ran(Protocol):
-    """What `seed_vault` reads of one CLI run: `subprocess.CompletedProcess[str]` or a test's stand-in."""
-
     @property
     def returncode(self) -> int: ...
     @property
@@ -24,7 +20,6 @@ class Ran(Protocol):
 
 
 def refusals(stdout: str) -> list[str]:
-    """The items a batch answer refused: a result with a `code` and no `ref` (the CLI exits 0 on them)."""
     try:
         results = json.loads(stdout)["results"]
     except (ValueError, KeyError, TypeError):
@@ -33,10 +28,6 @@ def refusals(stdout: str) -> list[str]:
 
 
 def seed_vault(kay: Sequence[str], plan: Plan, *, run: Callable[..., Ran] = subprocess.run) -> int:
-    """Create every item through the CLI `kay` (an argv prefix, bound to the vault); return how many were sent.
-
-    Raises RuntimeError naming the batch and the output when the CLI answers non-zero or a batch item is refused.
-    """
     sent = 0
     for n, batch in enumerate(plan, 1):
         result = run(

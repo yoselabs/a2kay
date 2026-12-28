@@ -1,19 +1,3 @@
-"""How strongly a call's words support one project, company or person (a2kay-cc0s.3).
-
-Pure scoring of one candidate (``call_attribution`` finds them): no model, no store. The evidence is what the call
-says, counted three ways: whether the calendar title names it, how many times the transcript names it, and in how many
-distinct turns. Turns, not tokens: a monologue that repeats one name is one turn, so it stays weak.
-
-Tiers:
-
-- ``strong``: the title names it, or at least ``STRONG_MENTIONS`` mentions across at least ``STRONG_TURNS`` turns.
-- ``weak``: named once or twice, or three times in one turn. An ask for the owner, never a link.
-- ``none``: never named.
-
-A first name alone names a person only when it is unambiguous: no other known person shares it, or the call's matched
-project or company (``scope``) holds this person and no other person sharing it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -33,16 +17,12 @@ _PERSON: Final = "person/"
 
 
 class Turn(NamedTuple):
-    """One speaker turn of a transcript: when it starts (seconds), who speaks and what is said."""
-
     at: int
     speaker: str
     text: str
 
 
 class Evidence(NamedTuple):
-    """What a call says about one candidate: title hit, mention count, distinct turns, first mention (seconds), tier."""
-
     ref: str
     in_title: bool
     mentions: int
@@ -56,10 +36,6 @@ _ANY_STAMP = re.compile(r"^\[(?:\d+:)?\d{1,2}:\d{2}\]")
 
 
 def parse_turns(text: str) -> list[Turn]:
-    """A transcript's ``[MM:SS] speaker: words`` lines as turns; a line with no stamp continues the turn above it.
-
-    Anything before the first turn (front matter) and a ``--- ... ---`` marker is dropped. A stamped line that names
-    no speaker is not a turn and ends the one above."""
     turns: list[Turn] = []
     open_turn = False
     for line in text.splitlines():
@@ -76,7 +52,6 @@ def parse_turns(text: str) -> list[Turn]:
 
 
 def _first_name(known: Known) -> str | None:
-    """The folded first word of a person's title when it is long and specific enough to be a name; else ``None``."""
     first = (words(known.title) or [""])[0]
     return first if len(first) >= _MIN_FIRST_NAME and first not in GENERIC else None
 
@@ -96,7 +71,6 @@ def _keys(known: Known, rivals: Sequence[Known], scope: Collection[str] | None) 
 
 
 def tier(*, in_title: bool, count: int, turns: int, strong_mentions: int = STRONG_MENTIONS, strong_turns: int = STRONG_TURNS) -> Tier:
-    """The tier of a title hit and ``count`` mentions over ``turns`` distinct turns, against the strong bar given."""
     if in_title or (count >= strong_mentions and turns >= strong_turns):
         return "strong"
     return "weak" if count else "none"
@@ -112,11 +86,6 @@ def score(
     strong_mentions: int = STRONG_MENTIONS,
     strong_turns: int = STRONG_TURNS,
 ) -> Evidence:
-    """The evidence for ``known`` in a call.
-
-    ``rivals`` are the other people the vault holds (for the first-name rule; ignored for projects and companies);
-    ``scope`` the refs of the people on the call's matched project or company, if there is one. ``strong_mentions`` and
-    ``strong_turns`` are the bar for ``strong`` by mentions alone (the evals sweep it; the job keeps the default)."""
     keys = _keys(known, rivals, scope)
     title_words = words(event_title or "")
     in_title = any(mentions(title_words, key) for key in keys)

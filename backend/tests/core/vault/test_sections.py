@@ -1,8 +1,3 @@
-"""a2kay's read sizes (read-fits-a-client): wire bytes, its outline row, its budgets.
-
-The fitting itself — lead, filled opening, outline that folds — is any-markdown's ``Budget``
-and tested there; these hold a2kay's measure and constants to it."""
-
 from __future__ import annotations
 
 from a2kay.core.vault import sections
@@ -10,12 +5,12 @@ from a2kay.core.vault import sections
 
 def test_wire_len_is_the_bytes_inside_a_json_string() -> None:
     assert sections.wire_len("abc") == 3
-    assert sections.wire_len("ж") == 2  # UTF-8, not escaped
-    assert sections.wire_len('a\n"b"') == 8  # \n and each quote escape to two bytes
+    assert sections.wire_len("ж") == 2
+    assert sections.wire_len('a\n"b"') == 8
 
 
 def test_line_parts_are_measured_in_wire_bytes() -> None:
-    line = "слово " * 1000 + "\n"  # two UTF-8 bytes a letter: over 6,000 chars is over 11,000 bytes
+    line = "слово " * 1000 + "\n"
     parts = sections.line_parts(line, 5_000)
     assert len(parts) == 3
     assert all(sections.wire_len(line[p.start : p.end]) <= 5_000 for p in parts)
@@ -37,12 +32,10 @@ def test_a_cut_body_shows_whole_leading_sections_up_to_the_budget() -> None:
     assert sections.wire_len(view.body) + sum(sections.row_bytes(r) for r in view.outline) <= 12_000
 
 
-#: A raw machine transcript: one line of ~60K chars under a heading, the fact deep inside.
 _RAW = "## Transcript\n\n" + "слово " * 6000 + "больше 20 штук " + "слово " * 4000 + "\n"
 
 
 def _walk(body: str, id_: str) -> str:
-    """Every part a reader reaches from ``id_`` by following outline ids it has not read."""
     seen: set[str] = set()
     read: list[str] = []
     todo = [id_]
@@ -64,7 +57,8 @@ def test_a_line_longer_than_a_part_is_read_to_its_end() -> None:
 
 def test_each_part_of_a_long_line_comes_back_whole() -> None:
     view = sections.budgeted_section(_RAW, "lines:3-3")
-    assert view is not None and view.outline
+    assert view is not None
+    assert view.outline
     for row in view.outline:
         part = sections.budgeted_section(_RAW, row.id)
         assert part is not None and not part.truncated, row.id

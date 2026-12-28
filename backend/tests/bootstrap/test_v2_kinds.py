@@ -1,9 +1,3 @@
-"""The ontology-v2 kinds, one scenario per rule ADR 0043 states.
-
-Each kind has one job and names its neighbour; these pin what the kinds refuse, where they
-live and what links them, against the shipped plugins.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -40,9 +34,8 @@ class _Kb:
         if type_ == "decision" and "decided_by" not in fields:
             fields["decided_by"] = _link(self.store.create("person", fields={"title": "Ada Quill"}).entity)
         if type_ in {"decision", "question", "assessment", "option"} and not {"derived_from", "source_lost"} & fields.keys():
-            fields["source_lost"] = "fixture"  # a judgement names its record or says it is lost (ADR 0065)
+            fields["source_lost"] = "fixture"
         if type_ == "observation" and "derived_from" not in fields:
-            # An observation names the record it came from (ADR 0055).
             fields["derived_from"] = [_link(self.store.create("source", fields={"title": f"Log for {fields.get('title')}"}).entity)]
         return self.store.create(type_, parent=parent.ref if parent else None, fields=fields, body="Notes.\n").entity
 
@@ -64,17 +57,11 @@ def _link(entity: Entity) -> str:
     return f"[[{entity.type}/{entity.id}]]"
 
 
-# --- assessment -------------------------------------------------------------------
-
-
 def test_an_assessment_sits_at_the_root_or_in_a_project(kb: _Kb) -> None:
     root = kb.make("assessment", title="LLM agents cannot hold state across sessions")
     nested = kb.make("assessment", kb.project, title="Acme needs SSO")
     assert kb.store.locate(root.ref).startswith("Assessments/")
     assert kb.store.locate(nested.ref).startswith("Projects/007-acme/assessments/")
-
-
-# --- option, decision ----------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -135,9 +122,6 @@ def test_a_kind_refuses_a_write_breaking_its_rule(kb: _Kb, kind: str, in_project
     assert code in kb.refused(kind, kb.project if in_project else None, **fields)
 
 
-# --- question, experiment -------------------------------------------------------------
-
-
 def test_a_request_to_a_client(kb: _Kb) -> None:
     org = kb.make("org", title="Fabrikam")
     question = kb.make("question", kb.project, title="What SSO do you run?", kind="request", addressed_to=_link(org))
@@ -166,9 +150,6 @@ def test_an_experiment_cannot_run_without_written_outcomes(kb: _Kb) -> None:
     with pytest.raises(ValidationFailedError, match="missing_section"):
         kb.store.save(experiment.ref, fields={"status": "running"})
     kb.store.save(experiment.ref, fields={"status": "running"}, body="## Outcomes\n- faster: X holds\n- slower: X fails\n")
-
-
-# --- observation, project, person, removed kinds ---------------------------------------
 
 
 def test_an_ongoing_project_cannot_be_done(kb: _Kb) -> None:
@@ -213,9 +194,6 @@ def test_an_org_relationship_is_one_of_four(kb: _Kb) -> None:
     kb.make("org", title="Fabrikam", relationship_type="client")
     assert "invalid_value" in kb.refused("org", title="Contoso", relationship_type="friend")
     assert "undeclared_field" in kb.refused("org", title="Zephyr", tags=["client"])
-
-
-# --- base relations ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize("field", ["about", "related", "derived_from"])

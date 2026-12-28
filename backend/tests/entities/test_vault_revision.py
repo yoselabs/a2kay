@@ -1,11 +1,3 @@
-"""The vault revision moves on every way the vault's replies can change (a2kay-gail).
-
-An HTTP layer builds ``ETag = hash(revision, operation, args, contract)`` *before* running a
-read verb. A write that does not move the revision would make a stale ``304`` show old data
-silently, so each path that changes what a read returns is pinned here: every write verb, an
-external file edit (the watcher), a reconcile and a reindex.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -40,11 +32,9 @@ async def _update(c: Components) -> None:
 
 
 async def _update_adds_backlink(c: Components) -> None:
-    """A reply carrying backlinks changes when another entity starts linking to it: the per-entity version cannot see that."""
     target = (await c.entity_router.read(ref="project/9")).meta.version
     source = (await c.entity_router.read(ref="note/n1")).meta.version
     await c.entity_router.update(ref="note/n1", version=source, body="see [[project/9]]")
-    # The target's own file, hence its per-entity version, is untouched: only the revision tells its reply changed.
     assert (await c.entity_router.read(ref="project/9")).meta.version == target
 
 
@@ -73,7 +63,6 @@ async def _reindex(c: Components) -> None:
 
 
 async def _reconcile(c: Components) -> None:
-    """Reconcile of a file edited behind a2kay's back: the index it repairs is part of every reply."""
     note = c.layout.vault_root / "Notes" / "n1.md"
     note.write_text(note.read_text(encoding="utf-8") + "\n\nEdited out of band.\n", encoding="utf-8")
     await c.admin_router.reconcile()
@@ -99,8 +88,8 @@ def test_a_stale_etag_never_survives_a_write(tmp_path: Path, verb: str) -> None:
 
     async def scenario() -> tuple[str, str]:
         await _seed(components)
-        held = _revision(components)  # the revision a client's ETag was minted from
-        assert _revision(components) == held  # a read moves nothing
+        held = _revision(components)
+        assert _revision(components) == held
         await components.entity_router.read(ref="project/9")
         assert _revision(components) == held
         await _WRITES[verb](components)
@@ -118,7 +107,7 @@ def test_an_external_file_edit_moves_the_revision(tmp_path: Path) -> None:
         service = make_fs_watcher_service(components, debounce_ms=200)
         task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         try:
-            await asyncio.sleep(0.4)  # let the watch establish
+            await asyncio.sleep(0.4)
             held = _revision(components)
             note = components.layout.vault_root / "Notes" / "orient.md"
             note.write_text(note.read_text(encoding="utf-8") + "\n\nEdited out of band.\n", encoding="utf-8")

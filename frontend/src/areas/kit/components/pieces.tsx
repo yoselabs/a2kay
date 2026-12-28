@@ -11,7 +11,6 @@ import { Caption, Sheet, Tile } from "@/shared/components/tile";
 import { statusShape } from "@/shared/lib/status";
 import { Section, Specimen } from "./section";
 
-/** The kit page's fixed day, so a screenshot and its scenarios read the same on any date. */
 const DEMO_NOW = new Date(2026, 11, 10, 9, 0);
 
 const CLASSES = { "class-x": ["open", "active"], "class-y": ["done"] };
@@ -39,7 +38,6 @@ const FIELDS: [string, UiField, unknown, { waiting?: string; due?: string }?][] 
   ["Withheld", { type: "link" }, { ref: "kind-a/item-2", sensitivity: "private" }],
 ];
 
-/** The pieces the pages add to the kit: stamps, statuses, tiles, the field list, links and the pulse and margin cells. */
 export function Pieces() {
   return (
     <>

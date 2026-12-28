@@ -1,16 +1,3 @@
-"""Retire ``action_item``, ``conversation.actions_reviewed`` and ``task.source_action``: a step of ``a2kay migrate``.
-
-(ADR 0075 amendment of 2026-11-25, vault format 15.)
-
-- A note of kind ``action_item`` is deleted, with the vault's copy of the kind file when that copy is a version a2kay
-  shipped (an edited copy is kept and reported). The legacy lines are **not** converted into tasks.
-- A conversation loses its ``actions_reviewed`` map.
-- A task's ``source_action`` leaves the front matter; its conversation joins ``derived_from`` and its quote becomes one
-  excerpt of that record, unless the task already holds either.
-
-Nothing else in a file moves, and a second run finds nothing to do. A file whose front matter cannot be read as YAML is left as it is.
-"""
-
 from __future__ import annotations
 
 import re
@@ -64,7 +51,6 @@ def _links(held: object) -> list[str]:
 
 
 def _without_source(front: str, doc: dict[str, object]) -> str:
-    """The front matter with ``source_action`` replaced by a ``derived_from`` link and an excerpt."""
     source = doc.get("source_action")
     held: dict[str, object] = source if isinstance(source, dict) else {}
     link = str(held.get("conversation", "")).strip()
@@ -87,7 +73,6 @@ def _without_source(front: str, doc: dict[str, object]) -> str:
         if excerpts
         else ""
     )
-    # A block the task already has is rewritten where it stands; a missing one takes the place of ``source_action``.
     fresh = ("" if _DERIVED.search(front) else derived_block) + ("" if _EXCERPTS.search(front) or not excerpts else excerpts_block)
     out = _SOURCE.sub(lambda _m: fresh, front, count=1)
     out = _DERIVED.sub(lambda _m: derived_block, out, count=1) if _DERIVED.search(out) and fresh.find(derived_block) < 0 else out
@@ -111,7 +96,6 @@ def _retire_kind_file(layout: VaultLayout, say: Callable[[str], None]) -> None:
 
 
 def migrate_retired_commitments(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Delete the ``action_item`` notes, drop ``actions_reviewed`` and move ``source_action``; say what changed."""
     deleted: list[Path] = []
     dropped: list[Path] = []
     moved: list[Path] = []

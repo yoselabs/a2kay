@@ -1,5 +1,3 @@
-"""What one migration run changed, counted so the report is one sentence per step."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field

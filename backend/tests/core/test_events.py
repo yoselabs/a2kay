@@ -1,6 +1,3 @@
-"""ChangeEvent — the in-process post-commit seam (change-events). The bus is the shelf's
-``event-bus`` and tested there."""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime

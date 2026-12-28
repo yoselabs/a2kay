@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-/** One part of the kit page: a heading, what it shows, and the specimens. */
 export function Section({
   id,
   title,
@@ -23,7 +22,6 @@ export function Section({
   );
 }
 
-/** A labelled specimen row. */
 export function Specimen({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <div>

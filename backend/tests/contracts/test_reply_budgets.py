@@ -1,17 +1,3 @@
-"""What representative agent replies cost on the wire (a2kay-6cwt.1).
-
-Each reply below is one call over the in-memory MCP client on a seeded throwaway vault, measured as what crosses the wire:
-every text block plus a ``structured_content`` copy when one is sent. The ceilings pin today's size with a margin; a reply that
-outgrows its ceiling fails with the number, so a change that makes replies bigger is a choice somebody wrote down.
-
-``A2KAY_REPLY_REPORT=1 pytest tests/contracts/test_reply_budgets.py -s`` prints the table (bytes, and a rough token count at
-3.5 bytes a token: a proxy, no tokenizer here).
-
-The vault is synthetic (a project, a person, twelve decisions): its titles are shorter than a real vault's, so the figures are
-for comparing a change against itself, not for what a real session spends. The real ones were measured on the live vault
-(a2kay-6cwt notes).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -31,10 +17,8 @@ if TYPE_CHECKING:
 
     from fastmcp.client.client import CallToolResult
 
-#: Bytes per token, a rule of thumb for English and JSON text: a proxy for a report, never a gate.
 _BYTES_PER_TOKEN = 3.5
 
-#: ``name -> ceiling in bytes on the wire``: the size on 2026-11-12 with about 10% to spare.
 CEILINGS: dict[str, int] = {
     "find_batch_six_questions_compact": 3800,
     "find_text_ten_rows_full": 3000,
@@ -46,9 +30,6 @@ CEILINGS: dict[str, int] = {
     "read_batch_four_refusals": 700,
 }
 
-#: For the record, not asserted: the same calls at b351f226, before a2kay-6cwt (wire bytes, text-only bytes). The wire halves
-#: came from sending each reply once (.17); the text-only figures are what a host that reads the text block sends the model.
-#: The base had no git identity in its build string, so its intro_default is about 24 B short.
 BEFORE_A2KAY_6CWT: dict[str, tuple[int, int]] = {
     "find_batch_six_questions_compact": (12324, 6162),
     "find_text_ten_rows_full": (10856, 5428),
@@ -64,12 +45,10 @@ _QUESTIONS = ["harbor", "decision", "tide tables", "evidence", "cache the tide",
 
 
 def _text_bytes(result: CallToolResult) -> int:
-    """The reply's text blocks: what a host that reads the text sends the model."""
     return sum(len(getattr(b, "text", "").encode()) for b in result.content)
 
 
 def _wire_bytes(result: CallToolResult) -> int:
-    """Everything the reply sends: its text blocks, and its ``structured_content`` copy when it has one."""
     structured = result.structured_content
     copy = len(json.dumps(structured, separators=(",", ":"), ensure_ascii=False).encode()) if structured is not None else 0
     return _text_bytes(result) + copy
@@ -83,7 +62,6 @@ def _long_doc() -> str:
 
 
 def measure(tmp_path: Path) -> dict[str, tuple[int, int]]:
-    """``(wire bytes, text bytes)`` of each representative reply, by name."""
     c = components(tmp_path)
 
     async def _run() -> dict[str, tuple[int, int]]:
@@ -143,7 +121,6 @@ def test_every_representative_reply_stays_inside_its_ceiling(tmp_path: Path) -> 
 
 @pytest.mark.parametrize("name", sorted(CEILINGS))
 def test_a_ceiling_is_not_slack(name: str, tmp_path: Path) -> None:
-    """A ceiling more than 40% above the reply it pins pins nothing: tighten it to the size and a margin."""
     sizes = measure(tmp_path)
     wire = sizes[name][0]
     assert wire * 1.4 >= CEILINGS[name], f"{name} is {wire} B under a ceiling of {CEILINGS[name]}: tighten it"

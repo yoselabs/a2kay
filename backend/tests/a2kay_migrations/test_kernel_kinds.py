@@ -1,5 +1,3 @@
-"""The kernel-kind rename step of ``a2kay migrate`` (``a2kay_migrations/ontology/kernel_kinds.py``, ADR 0053)."""
-
 from __future__ import annotations
 
 import json
@@ -17,7 +15,6 @@ if TYPE_CHECKING:
 
     from a2kay.core.vault.layout import VaultLayout
 
-#: An entity of each old kind, where its old pattern put it, and where the new pattern puts it.
 _OLD_NOTES = [
     ("signal", "Projects/harbor/signals/gauge-3-drifted.md", "Projects/harbor/observations/gauge-3-drifted.md"),
     ("claim", "Claims/7-gauges-drift-in-winter.md", "Assessments/7-gauges-drift-in-winter.md"),
@@ -31,7 +28,6 @@ _OLD_NOTES = [
 
 
 def _vault(tmp_path: Path) -> VaultLayout:
-    """A kernel vault as format 1 left it: the old kind files (unedited, the ledger says so) and notes in the old folders."""
     layout = init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     ledger: list[str] = []
     for old, new in KERNEL_KIND_RENAMES.items():
@@ -122,7 +118,6 @@ def test_an_edited_kind_file_is_renamed_and_retargeted_and_the_shipped_step_repo
     migrate_vault(layout, said.append)
     text = (layout.ontology_dir / "observation.yml").read_text(encoding="utf-8")
     assert "Never wrong" in text
-    # The observations step (ADR 0055) retargets the edited copy after the rename.
     assert "{parent_path}/observations/{yyyy}/{mm}/{slug}.md" in text
     assert "set[link[person|org]]" in text
     assert any("kept ontology/observation.yml" in s and "when_to_use changed" in s for s in said)

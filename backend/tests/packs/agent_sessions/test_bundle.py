@@ -1,5 +1,3 @@
-"""One session snapshot: a deterministic tar.zst whose name is its own sha256."""
-
 from __future__ import annotations
 
 import io
@@ -69,7 +67,7 @@ def test_a_grown_session_is_a_different_snapshot(tmp_path: Path) -> None:
 
 
 def test_the_file_name_is_the_hash_of_its_bytes(tmp_path: Path) -> None:
-    import hashlib  # noqa: PLC0415 - the check is the point of this test
+    import hashlib  # noqa: PLC0415
 
     write_session(tmp_path / "h", "s1")
     snapshot = build_snapshot(_only(tmp_path / "h"), tmp_path / "out")

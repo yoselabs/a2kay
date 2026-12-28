@@ -1,5 +1,3 @@
-"""The `owner/` use cases, collected from their feature files (see README.md)."""
-
 from __future__ import annotations
 
 import contextlib

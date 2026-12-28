@@ -1,5 +1,3 @@
-"""``core/calls/conversation_split.py``: cut a recorder transcript at times, re-time the later parts."""
-
 from __future__ import annotations
 
 import pytest

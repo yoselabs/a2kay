@@ -1,5 +1,3 @@
-"""Tests for MetaRouter.intro — the discovery handshake (ADR 0015)."""
-
 from __future__ import annotations
 
 import inspect
@@ -52,12 +50,14 @@ def test_default_intro_is_a_bounded_plugin_directory(tmp_path: Path) -> None:
     meta, _e, layout, *_ = _setup(tmp_path)
     layout.constitution_path.write_text("## global\n\nPrivate harbor conventions.\n", encoding="utf-8")
     out = run(meta.intro())
-    assert out.catalog is not None and 0 < len(out.catalog.items) <= 8
+    assert out.catalog is not None
+    assert 0 < len(out.catalog.items) <= 8
     assert {card.name for card in out.catalog.items} >= {"core", "kernel", "owner"}
     for name in ("user", "groups", "ontology", "stats", "skills", "copilot", "constitution"):
         assert getattr(out, name) is None
     assert "Private harbor" not in out.model_dump_json()
-    assert out.build and out.next
+    assert out.build
+    assert out.next
 
 
 @pytest.mark.parametrize("view", ["user", "stats", "constitution", "skills", "asks", "copilot"])
@@ -132,10 +132,13 @@ def test_plugin_cards_expose_purpose_without_write_schema_or_counts(tmp_path: Pa
     assert groups is not None
     assert all(card.about and card.category == "group" for card in groups.items)
     leaf = run(meta.intro(plugin="kernel", group="work")).catalog
-    assert leaf is not None and leaf.items
+    assert leaf is not None
+    assert leaf.items
     for card in leaf.items:
-        assert card.about and card.next.args.get("kinds")
-        assert "fields" not in card.model_dump() and "count" not in card.model_dump()
+        assert card.about
+        assert card.next.args.get("kinds")
+        assert "fields" not in card.model_dump()
+        assert "count" not in card.model_dump()
 
 
 def test_stats_reflect_the_live_graph(tmp_path: Path) -> None:
@@ -161,7 +164,8 @@ def test_explicit_prompt_view_returns_all_authored_prose(tmp_path: Path) -> None
 def test_missing_profile_does_not_error(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
     out = run(meta.intro(view="user"))
-    assert out.user is not None and out.user.status == "missing"
+    assert out.user is not None
+    assert out.user.status == "missing"
     assert out.user.text is None
 
 
@@ -175,7 +179,8 @@ def test_explicit_constitution_has_complete_global_rules_without_scope_spine(tmp
     assert "scopes" not in out.constitution.model_dump()
     assert "engine_rules" not in out.constitution.model_dump()
     contract = run(meta.intro(kinds=["observation"], purpose="write"))
-    assert contract.complete is False and contract.global_rules is None
+    assert contract.complete is False
+    assert contract.global_rules is None
     assert contract.next_call is not None
     assert contract.next_call.args == {"view": "constitution"}
     follow = run(meta.intro(view="constitution"))
@@ -189,8 +194,10 @@ def test_intro_asks_lists_only_the_open_ones(tmp_path: Path) -> None:
     for i in range(20):
         run(entity.create(type_="ask", title=f"Question {i}", fields={"asked_by": "test"}))
     out = run(meta.intro(view="asks"))
-    assert out.asks is not None and out.asks.total == 20
-    assert len(out.asks.asks) == 8 and out.next_call is not None
+    assert out.asks is not None
+    assert out.asks.total == 20
+    assert len(out.asks.asks) == 8
+    assert out.next_call is not None
     assert len(out.model_dump_json()) < 2000
 
 
@@ -224,41 +231,43 @@ def test_the_stock_copilot_text_is_not_sent_but_an_owners_is(tmp_path: Path) -> 
     assert run(meta.intro(view="copilot")).copilot is None
     layout.prompt_path.write_text("# Conventions\n\nHarbour notes name the berth first.\n", encoding="utf-8")
     copilot = run(meta.intro(view="copilot")).copilot
-    assert copilot is not None and "name the berth first" in (copilot.text or "")
+    assert copilot is not None
+    assert "name the berth first" in (copilot.text or "")
 
 
 def test_skills_and_asks_are_explicit_even_when_empty(tmp_path: Path) -> None:
     meta, entity, *_ = _setup(tmp_path)
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
-    assert skills is not None and skills.skills == []
-    assert asks is not None and asks.total == 0
+    assert skills is not None
+    assert skills.skills == []
+    assert asks is not None
+    assert asks.total == 0
     fields: dict[str, object] = {"description": "Sorts the inbox. Use when it fills up.", "status": "active"}
     run(entity.create(type_="skill", id_="triage", title="Triage", fields=fields, body="Body.\n"))
     run(entity.create(type_="ask", title="Does document 1 back the assessment?", fields={"asked_by": "test"}))
     skills, asks = run(meta.intro(view="skills")).skills, run(meta.intro(view="asks")).asks
-    assert skills is not None and skills.total == 1 and [s.name for s in skills.skills] == ["triage"]
-    assert asks is not None and asks.total == 1
-
-
-# --- routes: what a kind declares is what intro(kinds=[...]) shows ---------------------------
+    assert skills is not None
+    assert skills.total == 1
+    assert [s.name for s in skills.skills] == ["triage"]
+    assert asks is not None
+    assert asks.total == 1
 
 
 def test_intro_kind_carries_the_routes_the_kind_declares_in_the_callers_spelling(tmp_path: Path) -> None:
-    """An agent over MCP reads `find(type="project", …)`; the owner at a terminal reads `a2kay find --type project …`."""
     meta, *_ = _setup(tmp_path)
     with entered(Call(principal="mcp:probe")):
         project = run(meta.intro(purpose="read", kinds=["project"])).kinds[0]
         org = run(meta.intro(purpose="read", kinds=["org"])).kinds[0]
-    assert project is not None and project.routes
+    assert project is not None
+    assert project.routes
     assert {r.ask for r in project.routes} >= {"The latest projects", "Which projects are live"}
     assert all(r.call.startswith('find(type="project"') for r in project.routes), [r.call for r in project.routes]
-    assert org is not None and org.routes is None  # a kind may declare none
-    terminal = run(meta.intro(purpose="read", kinds=["project"])).kinds[0]  # no MCP session: the owner's own terminal
-    assert terminal is not None and terminal.routes
+    assert org is not None
+    assert org.routes is None
+    terminal = run(meta.intro(purpose="read", kinds=["project"])).kinds[0]
+    assert terminal is not None
+    assert terminal.routes
     assert all(r.call.startswith("a2kay find --type project") for r in terminal.routes), [r.call for r in terminal.routes]
-
-
-# --- intro(kinds=[…]) ---------------------------------------------------------------------
 
 
 def test_intro_kind_returns_one_kinds_structure(tmp_path: Path) -> None:
@@ -269,7 +278,8 @@ def test_intro_kind_returns_one_kinds_structure(tmp_path: Path) -> None:
     assert kind.kind == "inbox"
     assert kind.when_to_use
     read = run(meta.intro(kinds=["inbox"])).kinds[0]
-    assert read is not None and read.time == ["arrived_at"]
+    assert read is not None
+    assert read.time == ["arrived_at"]
     fields = {f.name: f for f in kind.fields}
     assert fields["title"].required is True
     status = fields["status"]
@@ -294,7 +304,6 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     [company] = [f for f in inline.fields if f.name == "company"]
     assert company.type == "link[org]"
 
-    # A file kind wins a shared name, as it does for validation and write contracts.
     ontology.upsert(
         ontology.get("doc").model_copy(update={"name": "employment", "file_pattern": "Employment/{id}.md", "root_pattern": None})
     )
@@ -303,35 +312,34 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     assert "doc_type" in [field.name for field in reading.filters or []]
 
 
-# --- intro(kinds=[…]) is the kind's whole contract (a2kay-6x01.4, ADR 0052) ------------------
-
-
 def test_intro_kind_carries_every_rule_a_write_applies(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
     experiment = run(meta.intro(purpose="write", kinds=["experiment"])).kinds[0]
     call = run(meta.intro(purpose="write", kinds=["conversation"])).kinds[0]
     observation = run(meta.intro(purpose="write", kinds=["observation"])).kinds[0]
-    assert experiment is not None and call is not None and observation is not None
+    assert experiment is not None
+    assert call is not None
+    assert observation is not None
 
-    assert experiment.guidance is not None and experiment.guidance.startswith("Body sections: What we test, Outcomes")
-    assert experiment.body is not None and experiment.body.policy == "expected"
+    assert experiment.guidance is not None
+    assert experiment.guidance.startswith("Body sections: What we test, Outcomes")
+    assert experiment.body is not None
+    assert experiment.body.policy == "expected"
     assert experiment.rules == ["when status is running or done: the body needs a `## Outcomes` section"]
     assert [f.required_when for f in experiment.fields if f.name == "result"] == [["status is done"]]
     assert experiment.placement == "{parent_path}/experiments/{id}-{slug}.md; a create names a parent (project or research)"
-    assert experiment.id is not None and experiment.id.startswith("number:")
+    assert experiment.id is not None
+    assert experiment.id.startswith("number:")
 
-    assert call.id is not None and "minted from started_at" in call.id and "nothing else goes in it" in call.id
-    assert call.attach is not None and "local_file" in call.attach
-    # The vault's rules for the fields the kind declares come with it: an observation has `strength`.
-    assert observation.constitution is not None and "Strength describes the evidence" in observation.constitution
+    assert call.id is not None
+    assert "minted from started_at" in call.id
+    assert "nothing else goes in it" in call.id
+    assert call.attach is not None
+    assert "local_file" in call.attach
+    assert observation.constitution is not None
+    assert "Strength describes the evidence" in observation.constitution
 
 
-#: What one kind's contract may cost an agent's context. Measured at ADR 0052: the largest kernel
-#: kind (observation, with the vault's `strength` rules) is 4,463 B; the budget leaves room for one
-#: more rule section, and a kind past it says too much for one read. ADR 0055 spent it: observation
-#: carries its five tests (`## nature`) and its new fields at 5,044 B, after the document and inbox
-#: rules moved off `strength` to the fields only those kinds declare. ba8o.1 spent 80 B more: every
-#: kind that enforces excerpts lists `no_excerpt` beside `excerpts`, instead of a refusal naming it.
 _KIND_BUDGET = 5_120
 
 
@@ -345,8 +353,6 @@ def test_every_kinds_contract_fits_its_budget(tmp_path: Path) -> None:
 
 
 def test_describe_and_intro_kind_read_one_contract(tmp_path: Path) -> None:
-    """The CLI's `ontology describe` and the agent's `intro(kinds=[…])` cannot drift: same fields, same
-    guidance, same body, the same scoped rules."""
     meta, _, layout, ontology, _ = _setup(tmp_path)
     router = OntologyRouter(ontology, ValidationService(schemas=ontology), constitution_path=layout.constitution_path)
     for kind in ontology.schemas:
@@ -361,7 +367,6 @@ def test_describe_and_intro_kind_read_one_contract(tmp_path: Path) -> None:
 
 
 def _rule_types() -> list[str]:
-    """Every field of a kind that declares a rule over several fields: a tuple of specs that carry `fields`."""
     named: list[str] = []
     for name, info in EntityType.model_fields.items():
         spec = next((a for a in typing.get_args(info.annotation) if isinstance(a, type) and issubclass(a, BaseModel)), None)
@@ -371,8 +376,6 @@ def _rule_types() -> list[str]:
 
 
 def test_must_states_every_rule_type_a_kind_can_declare() -> None:
-    """`must` is one line per `exactly_one`, `any_of` and `at_most_one` rule; a rule type the kind model gains
-    and `must_lines` does not state fails here."""
     declared = {
         "exactly_one": [{"fields": ["a", "b"]}],
         "any_of": [{"fields": ["c", "d", "e"]}],
@@ -393,22 +396,20 @@ def test_intro_kind_states_what_provenance_needs(tmp_path: Path) -> None:
         assert (out.must is None) == (not [*schema.exactly_one, *schema.any_of_rules, *schema.at_most_one_rules]), kind
     observation = run(meta.intro(purpose="write", kinds=["observation"])).kinds[0]
     decision = run(meta.intro(purpose="write", kinds=["decision"])).kinds[0]
-    assert observation is not None and observation.must == ["exactly one of derived_from, source_lost"]
+    assert observation is not None
+    assert observation.must == ["exactly one of derived_from, source_lost"]
     question = run(meta.intro(purpose="write", kinds=["question"])).kinds[0]
     assessment = run(meta.intro(purpose="write", kinds=["assessment"])).kinds[0]
-    assert decision is not None and decision.must == ["exactly one of derived_from, source_lost"]
-    assert question is not None and question.must == [
-        "at least one of derived_from, source_lost, blocks, positions; not both derived_from and source_lost"
-    ]
-    assert assessment is not None and assessment.must == [
-        "at least one of evidence, derived_from, source_lost; not both derived_from and source_lost"
-    ]
+    assert decision is not None
+    assert decision.must == ["exactly one of derived_from, source_lost"]
+    assert question is not None
+    assert question.must == ["at least one of derived_from, source_lost, blocks, positions; not both derived_from and source_lost"]
+    assert assessment is not None
+    assert assessment.must == ["at least one of evidence, derived_from, source_lost; not both derived_from and source_lost"]
 
-
-# --- a2kay-ba8o.50: shared contracts preserve rules within the batch budgets -----------------
 
 _NINE = ["conversation", "doc", "observation", "assessment", "decision", "question", "source", "project", "research"]
-_SAID_ONCE_SKIP = {"when_to_use", "id", "ask", "call"}  # a kind's own one-liner, and a route, may echo a neighbour's
+_SAID_ONCE_SKIP = {"when_to_use", "id", "ask", "call"}
 
 
 def _paragraphs(node: object, out: list[str] | None = None, key: str = "") -> list[str]:
@@ -428,7 +429,7 @@ def test_no_paragraph_appears_twice_in_one_intro_result_even_when_the_vault_file
     meta, _e, layout, *_ = _setup(tmp_path)
     kernel = constitution_mod.plugin_rules(("kernel",))
     layout.constitution_path.write_text(
-        "\n\n".join(f"## {scope}\n\n{body}" for scope, body in kernel.sections.items()),  # the vault repeats the kernel's rules
+        "\n\n".join(f"## {scope}\n\n{body}" for scope, body in kernel.sections.items()),
         encoding="utf-8",
     )
     for named in (_NINE, ["conversation"]):
@@ -459,14 +460,13 @@ def test_batch_contracts_preserve_each_kinds_guidance(tmp_path: Path) -> None:
         assert card.guidance == whole.guidance
         assert card.when_to_use == whole.when_to_use
         assert [r.kind for r in card.parents or []] == [r.kind for r in whole.parents or []]
-        assert card.children is None and whole.children is None
+        assert card.children is None
+        assert whole.children is None
         assert card.body == whole.body
         assert card.rules == whole.rules
 
 
 def test_the_source_contract_says_how_to_record_a_partial_read_within_the_budget(tmp_path: Path) -> None:
-    """A source seen in part (a thumbnail, metadata, a refused download) is recorded lower and says what was not seen
-    (a2kay-ba8o.58); `source_type` is free text, so the contract points at the values already in use."""
     c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
     contract = run(c.meta_router.intro(kinds=["source"], purpose="write"))
     (source,) = contract.kinds
@@ -479,7 +479,9 @@ def test_the_source_contract_says_how_to_record_a_partial_read_within_the_budget
 def test_the_skills_view_and_the_skill_kind_say_to_load_with_read_not_the_clients_skill_tool(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
     view = run(meta.intro(view="skills"))
-    assert view.next is not None and 'read(ref="skill/' in view.next and "client's own Skill tool" in view.next
+    assert view.next is not None
+    assert 'read(ref="skill/' in view.next
+    assert "client's own Skill tool" in view.next
     contract = run(meta.intro(kinds=["skill"]))
     assert contract.kinds is not None
     assert "not with the client's own Skill tool" in contract.kinds[0].when_to_use

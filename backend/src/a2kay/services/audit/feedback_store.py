@@ -1,18 +1,3 @@
-"""FeedbackStore — the in-band friction sink (feedback-loop).
-
-One markdown file per report at `.a2kay/feedback/<ts>-<slug>.md`: the structured
-envelope in YAML frontmatter, the prose plus an auto-correlated recent-audit trail in
-the body. The directory lives under `.a2kay/`, so the graph indexer, the search index,
-and the FS watcher already skip it (the same class of exclusion as `*.distilled.md`);
-this store therefore never re-indexes, never touches search, and publishes no
-`ChangeEvent`. Feedback is meta-commentary about the tool, not an ontology entity.
-
-Why markdown-in-git and not a machine-local log (the `AuditStore` shape): feedback is
-low-volume, qualitative, and *wants* to be diffed, reviewed, and turned into a PR — git
-is the right substrate. The high-volume uniform audit log stays machine-local JSON lines
-and is *consumed* here: its tail is embedded as the "story / raw data".
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -32,8 +17,6 @@ if TYPE_CHECKING:
     from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.audit.store import AuditEntry, AuditStore
 
-# Auto-correlation window (feedback-loop D3): the last ~2 min or ~20 rows, whichever is
-# smaller, gives the complaint a bounded trail without dragging in unrelated history.
 _TRAIL_WINDOW_SECONDS = 120.0
 _TRAIL_LIMIT = 20
 
@@ -59,32 +42,24 @@ class FeedbackRecord(BaseModel):
     source_tool: str = "a2kay"
     instance: str = "default"
     a2kay_version: str = ""
-    ts: str = ""  # ISO 8601
-    # vault-relative, e.g. ".a2kay/feedback/20260722T143012-linking-notes.md"
+    ts: str = ""
     path: str = ""
 
     @field_validator("situation", "friction", "suggestion", "kind", "source_tool", "instance", "a2kay_version", "ts", mode="before")
     @classmethod
     def _as_text(cls, value: object) -> object:
-        """Frontmatter is author-written YAML: a field can hold a date, a number, a
-        list. Reading one must never raise — this walks every file in the directory."""
         return value if value is None or isinstance(value, str) else str(value)
 
     @classmethod
     def from_frontmatter(cls, *, path: str, frontmatter: Mapping[str, object]) -> FeedbackRecord:
-        """Read a stored report. A key the author left empty falls back to its default
-        rather than becoming the string `"None"`, under the shared absence rule."""
         present = {key: value for key, value in frontmatter.items() if not is_empty(value)}
         return cls.model_validate({**present, "path": path})
 
     def frontmatter(self) -> dict[str, object]:
-        """The file's frontmatter: every field except `path`, empties dropped."""
         return prune_dict(self.model_dump(mode="json", exclude={"path"}))
 
 
 class FeedbackStore:
-    """Write and list friction reports under `<vault>/.a2kay/feedback/`."""
-
     def __init__(
         self,
         *,
@@ -111,7 +86,6 @@ class FeedbackStore:
         instance: str = "default",
         a2kay_version: str = "",
     ) -> FeedbackRecord:
-        """Persist one report; embed a recent audit window as its trail. Returns the record."""
         ts = self._clock()
         ts_iso = ts.isoformat()
         directory = self._layout.feedback_dir
@@ -139,8 +113,7 @@ class FeedbackStore:
         kind: str | None = None,
         source_tool: str | None = None,
         since: datetime | None = None,
-    ) -> builtins.list[FeedbackRecord]:  # `list` names this method in class scope
-        """List stored feedback, filtered and most-recent-first. Read-only."""
+    ) -> builtins.list[FeedbackRecord]:
         directory = self._layout.feedback_dir
         if not directory.exists():
             return []
@@ -162,8 +135,6 @@ class FeedbackStore:
         records.sort(key=lambda r: r.ts, reverse=True)
         return records
 
-    # -- internals ---------------------------------------------------------
-
     def _unique_path(self, directory: Path, ts: datetime, slug_source: str) -> Path:
         base = f"{ts.strftime('%Y%m%dT%H%M%S')}-{slugify(slug_source, fallback='feedback')}"
         candidate = directory / f"{base}.md"
@@ -182,12 +153,6 @@ class FeedbackStore:
         return "\n".join(lines).rstrip() + "\n"
 
     def _render_trail(self, instance: str, ts: datetime) -> str:
-        """A compact table of the recent audit window (verb/result/latency only).
-
-        Only the audit log's already-redacted non-arg fields are embedded — never
-        `args_redacted`, entity bodies, or frontmatter — so no un-redacted payload can
-        leak into a git-committed file.
-        """
         rows = self._recent_audit(instance, ts)
         if not rows:
             return "_(no recent audit activity)_"
@@ -200,10 +165,8 @@ class FeedbackStore:
             return []
         since = ts - timedelta(seconds=self._trail_window_seconds)
         entries = self._audit.query(since=since, until=ts, limit=self._trail_limit)
-        # The audit log is per-instance, but filter defensively and drop the
-        # feedback verb itself (it is recorded only after this write returns anyway).
         entries = [e for e in entries if e.instance == instance and e.verb != "meta.feedback"]
-        entries.sort(key=lambda e: e.ts)  # chronological reads as a story
+        entries.sort(key=lambda e: e.ts)
         return entries
 
 

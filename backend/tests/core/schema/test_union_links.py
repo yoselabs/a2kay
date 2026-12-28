@@ -1,5 +1,3 @@
-"""Union links — a link field may name several kinds: `link[org|person]` (strict-kind-fields)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

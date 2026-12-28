@@ -1,11 +1,3 @@
-"""The startup told as it happens: each readiness stage logged at info (ADR 0066 decision 5).
-
-``docker logs`` is the operator's first look at a slow or stuck start, so the stages are a
-story there too: each one's start, its progress at a bounded rate (a large vault reports
-thousands of files; the log gets a line every ``interval`` seconds and the last one), its
-end with how long it took, then ``ready`` — or the refusal and its reason.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -21,17 +13,12 @@ if TYPE_CHECKING:
 
     from a2kay.transport.readiness import Event, Readiness, Stage
 
-#: The logger the startup speaks through; ``serve`` gives it a handler on stdout.
 STARTUP_LOGGER = "a2kay.startup"
-#: Seconds between two progress lines of one stage.
 PROGRESS_INTERVAL = 5.0
-#: Days of daily log files kept beside the live one.
 KEEP_DAYS = 30
 
 
 class _Stamped(logging.Formatter):
-    """``<ISO time with offset> a2kay: <message>``: the one place a line gets its timestamp."""
-
     def __init__(self) -> None:
         super().__init__("%(asctime)s a2kay: %(message)s")
 
@@ -41,8 +28,6 @@ class _Stamped(logging.Formatter):
 
 
 class StageLog:
-    """A readiness listener that logs each stage's start, bounded progress and end."""
-
     def __init__(self, logger: logging.Logger, *, interval: float = PROGRESS_INTERVAL, clock: Callable[[], float] = time.monotonic) -> None:
         self._log = logger
         self._interval = interval
@@ -69,16 +54,6 @@ class StageLog:
 
 
 def log_stages(readiness: Readiness, stream: TextIO, *, log_file: Path | None = None) -> Callable[[], None]:
-    """Log the startup to ``stream`` at info: a handler on :data:`STARTUP_LOGGER` and a
-    :class:`StageLog` on ``readiness``. The returned callable undoes both.
-
-    With ``log_file`` the same lines also go to that file, which rolls at midnight to a dated
-    name (``daemon.log.2026-11-16``) and keeps :data:`KEEP_DAYS` days: the server's log is its own.
-
-    The loop only enqueues a line; a listener thread formats it and writes the stream. A write
-    to a blocked pipe, or a flush held up behind another thread's native library load (the
-    embedder's ``llama`` load stalled a flush for 1.9 s, a2kay-6x01.48), then never stalls the
-    loop. Undoing drains the queue, so every line logged before it is written when it returns."""
     logger = logging.getLogger(STARTUP_LOGGER)
     handlers: list[logging.Handler] = [logging.StreamHandler(stream)]
     if log_file is not None:
@@ -92,7 +67,6 @@ def log_stages(readiness: Readiness, stream: TextIO, *, log_file: Path | None = 
     queued = logging.handlers.QueueHandler(lines)
     logger.addHandler(queued)
     logger.setLevel(logging.INFO)
-    # This handler is the one voice: a root handler (a library's basicConfig) would write each line again.
     was_propagating, logger.propagate = logger.propagate, False
     unsubscribe = readiness.subscribe(StageLog(logger))
 

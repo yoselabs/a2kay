@@ -1,13 +1,3 @@
-"""AdminRouter — operational verbs, CLI-only (ADR 0011/0022).
-
-These are not part of the agent-facing MCP surface; they are the operator's
-maintenance kit. ``surfaces=("cli",)`` mounts a verb on the CLI only — off the
-MCP agent surface AND off the HTTP API.
-Covers health, reindex, reconcile, audit-log readback, profile kernel get/set,
-instance info, and a plain-folder vault export (the S5 "exit cost = stop the
-daemon" defense).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -78,32 +68,15 @@ if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
 
-#: The identity kernel: the one `profile` entity (ADR 0037).
 _KERNEL = entity_ref("profile", "me")
 
-# Operator verbs: CLI-only. `surfaces=("cli",)` is the operator surface — off the
-# MCP (claude.ai agent) surface AND off the HTTP API.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
-# The owner's web UI (ADR 0078) reads the instance's own state: CLI and the internal `api` surface, never MCP.
 _CLI_API: tuple[verb.Surface, ...] = ("cli", "api")
 
 log = logging.getLogger(__name__)
 
 
 def _parse_instant(value: str | None, *, argument: str = "since") -> datetime | None:
-    """An instant off the wire (``since``, ``until``) as an aware datetime, or a typed input error.
-
-    ``datetime.fromisoformat`` raises a bare ``ValueError``, which reaches the caller as
-    ``kind="bug"`` — a 500 for a mistyped timestamp. This is caller input, so it is an
-    input error, and the message says what shape was wanted. A naive value is UTC: the
-    records it is compared with are aware, and naive against aware raises ``TypeError``.
-
-    Deliberately NOT the lenient parse ``audit.feedback_store._parse_ts`` does. That one reads
-    a timestamp out of a FILE and floors an unreadable one to ``datetime.min``, because a
-    reader over stored data must stay total — one bad file must not hide the rest. A
-    filter argument has no such duty: silently widening it to "everything" would answer a
-    question the caller did not ask.
-    """
     if not value:
         return None
     try:
@@ -136,42 +109,19 @@ class AdminRouter(AdminProblems, AdminJobs):
     ) -> None:
         super().__init__()
         self._layout = layout
-        #: The entity verbs the check after a merge deletes copies and files asks with; set by `app`, which builds both.
         self.entities: EntityRouter | None = None
-        # The leases a job run by hand is minted under, checked by the spoke it calls.
         self._leases = leases
-        #: Where a job run by hand reaches this process's stores: a context yielding the
-        #: internal spoke's URL for the run. Set by the entrypoint that owns them (serve binds
-        #: its spoke, the CLI opens one for the run), since a child that opens them itself
-        #: meets the owner lock (a2kay-1tga). Unset, the job opens the stores itself, which
-        #: only works where no owner lock is held.
         self.job_spoke = None
         self._ontology = ontology
         self._graph = graph
         self._audit_store = audit
-        # The one feedback store, built by `app`; only this readback when unwired.
         self._feedback = feedback or FeedbackStore(layout=layout)
         self._search = search
         self._indexes = IndexSet.of(layout.vault_root, ontology, graph, search)
-        # The single ValidationService instance (ADR 0006/0008). The baseline-seed verb
-        # (two-gate-validation D-3) uses it to compute current block violations. Optional
-        # so unit tests that don't seed a baseline can omit it.
         self._validation = validation
-        # The shared write scope (server-owned-history D1). Default-construct a private
-        # one when unwired (unit tests) — still serializes within the call.
         self._write_scope = write_scope or WriteScope()
-        # The vault's history, for the operator's history verbs (server-owned-history D12).
         self._history: History = history or GitHistory(layout.vault_root)
-        # Shared post-commit change bus (change-events): reconcile publishes a
-        # ChangeEvent per out-of-band divergence so the in-serve dispatcher fires
-        # triggers (a2kay-reactive-reconcile). No bus (CLI / unit) → publish is a
-        # no-op, so a standalone CLI reconcile fires nothing.
         self._events = events
-        # The entity store, for the admin verbs that change an entity (`profile_set`,
-        # `resync_link_names`): the same single-writer scope, validation and reindex as
-        # every entity write (a2kay-foc). The store, not `EntityRouter`: `@audited` has no
-        # notion of nesting, so a nested `entity.update` would log the profile body the
-        # audit-log spec forbids `profile_set` to log.
         self._store: EntityStore = store or VaultEntityStore(
             vault_root=layout.vault_root,
             ontology=ontology,
@@ -195,7 +145,6 @@ class AdminRouter(AdminProblems, AdminJobs):
             graph_db_present=self._layout.graph_db.exists(),
             config_readable=self._layout.derived_root.exists(),
             types_registered=len(self._ontology.schemas),
-            # An operator command: the full probe, push access included.
             history=history_report(vault, self._layout.history_status_path, check_push=True),
             vault_format=read_format(vault),
             code_format=VAULT_FORMAT,
@@ -250,9 +199,6 @@ class AdminRouter(AdminProblems, AdminJobs):
 
     @functools.cached_property
     def history_sync(self) -> HistorySync:
-        """The one sync with the remote for this vault: the server's sync service runs it, and
-        `sync`/`history_push` called through the server act on the same state (a cleared
-        refused-credentials stop is cleared for the service too)."""
         return history_sync_for(
             self._layout,
             scope=self._write_scope,
@@ -305,7 +251,7 @@ class AdminRouter(AdminProblems, AdminJobs):
                     body=body,
                 )
             except A2KayError:
-                continue  # the same question is already asked
+                continue
             report.asked.append(made.ref)
         return report
 
@@ -329,16 +275,10 @@ class AdminRouter(AdminProblems, AdminJobs):
         Slow on a large vault (minutes at 20,000 entities) but not blocking: agent writes go on while it runs.
         """
         before = len(self._graph.all_nodes(visibility=FULL))
-        # Every derived model, rebuilt in one pass (ADR 0023). Graph and search stay
-        # consistent because one call reaches both, not because two calls happen to
-        # sit next to each other here. The pass is slices of the write guard, so agent writes
-        # go on between them; the embeddings follow, as the warm service fills them.
         await self._indexes.rebuild(self._write_scope.guard)
         if self._search is not None:
             while await embed_batch(self._search, self._write_scope):
                 pass
-        # A full rebuild re-derives everything, so the counts ARE the totals: it
-        # upserted every node it now holds and every edge it now holds.
         after = len(self._graph.all_nodes(visibility=FULL))
         return ReindexResult(
             nodes_before=before,
@@ -354,19 +294,11 @@ class AdminRouter(AdminProblems, AdminJobs):
         """Bring the indexes in line with files changed outside a2kay: report what was created, modified or
         deleted. A running server does this by itself (`sync`).
         """
-        # CLI-only on the MCP surface (lean-mcp-surface): agents call `sync`, which
-        # reconciles internally. `surfaces=_CLI` gates only MCP-client exposure, not
-        # in-process/spoke calls, so a running server still reconciles in-process and
-        # divergence events reach the in-serve trigger dispatcher
-        # (a2kay-reactive-reconcile). A standalone CLI reconcile has no dispatcher, so
-        # its events fire nothing.
-        async with self._write_scope(principal=SYNC_PRINCIPAL):  # index repair, allowed on a read-only server like the watcher
+        async with self._write_scope(principal=SYNC_PRINCIPAL):
             return self._reconcile(None)
 
     async def reconcile_paths(self, paths: Sequence[str]) -> ReconcileResult:
-        """``reconcile`` scoped to ``paths`` (vault-relative): what the fs-watcher runs per
-        burst. Not a verb, on no surface. Same events as ``reconcile``."""
-        async with self._write_scope(principal=SYNC_PRINCIPAL):  # index repair, allowed on a read-only server like the watcher
+        async with self._write_scope(principal=SYNC_PRINCIPAL):
             return self._reconcile(paths)
 
     def _reconcile(self, paths: Sequence[str] | None) -> ReconcileResult:
@@ -398,7 +330,6 @@ class AdminRouter(AdminProblems, AdminJobs):
         baseline_path = self._layout.validation_baseline
         mapping: dict[str, list[str]] = {}
         if self._validation is not None:
-            # The scan holds nothing; only writing the baseline file takes the write scope.
             mapping = await self._validation.seed_baseline(vault, baseline_path, self._write_scope)
         return BaselineResult(
             path=str(baseline_path.relative_to(vault)) if baseline_path.is_relative_to(vault) else str(baseline_path),
@@ -419,7 +350,8 @@ class AdminRouter(AdminProblems, AdminJobs):
         limit: int = 100,
     ) -> list[dict[str, object]]:
         """Audit entries over every retained file, newest first. ``since``/``until`` are ISO
-        8601 instants (a naive one is UTC)."""
+        8601 instants (a naive one is UTC).
+        """
         since_dt, until_dt = _parse_instant(since), _parse_instant(until, argument="until")
         if self._audit_store is None:
             return []
@@ -498,7 +430,8 @@ class AdminRouter(AdminProblems, AdminJobs):
         """Copy the vault to a plain-folder snapshot (exit-cost defense, S5; see ``files.export``).
 
         The copy runs in a worker thread: it lasts as long as the vault is big, and on the loop it stopped every request
-        and health probe (a2kay-v115: 6 GB, 18 minutes)."""
+        and health probe (a2kay-v115: 6 GB, 18 minutes).
+        """
         target = Path(dest) if "/" in dest else self._layout.vault_root.parent / dest
         count = await asyncio.to_thread(copy_vault, self._layout, target)
         return ExportResult(dest=str(target), files_copied=count)

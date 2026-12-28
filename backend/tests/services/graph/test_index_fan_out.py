@@ -1,18 +1,3 @@
-"""Every write refreshes every derived model — the graph and search together.
-
-Three bugs, one cause: the two read models were refreshed by separate calls, and
-each call site made only the one its author was thinking about.
-
-- ``reconcile`` re-derived the graph and never touched search. The fs-watcher runs
-  it on every debounced out-of-band edit, so the whole Obsidian / ``git pull`` path
-  left search stale indefinitely.
-- ``entity.delete`` unlinked the file and ran the incremental indexer, which only
-  upserts — so the node stayed, and ``query`` / ``backlinks`` / ``resolve`` kept
-  answering with a deleted entity. Pruning existed only inside ``reconcile``.
-- The attachment writers refreshed search and not the graph, while
-  the projection queue is the NODE column ``GraphStore.pending()`` reads.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -56,7 +41,6 @@ def test_an_out_of_band_edit_refreshes_search_too(tmp_path: Path) -> None:
     search.build(root, entity._ontology.schemas)
     assert search.lex("original", 5, visibility=FULL), "precondition: the original wording is indexed"
 
-    # Straight to disk, the way Obsidian or a `git pull` writes.
     note = root / "Notes" / "n1.md"
     note.write_text(note.read_text().replace("the original wording", "a saxophone appeared"), encoding="utf-8")
     run(admin.reconcile())

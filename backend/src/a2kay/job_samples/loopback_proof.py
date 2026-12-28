@@ -1,14 +1,3 @@
-"""Sample loopback job: a self-contained create -> read -> update over `ctx`.
-
-This is the first real job exercising the internal spoke. When the runner spawns
-it from inside a live ``serve`` (LoopbackCtx), every ``ctx`` call funnels back
-through the one single-writer core over the UDS — this subprocess opens no store
-of its own. Under a standalone ``admin run_job`` the same code runs against an
-in-process DirectCtx instead. Either way ``run(ctx)`` is unchanged.
-
-Copy this file into a vault's jobs dir (and trust the vault) to run it.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -23,14 +12,10 @@ __a2kay_job__ = {"name": "loopback-proof", "timeout_seconds": 60}
 def run(ctx: JobCtx) -> dict[str, object]:
     type_, id_ = "project", "777"
 
-    # Write: create an entity. In loopback mode this round-trips over the spoke
-    # and lands through the core while serve still owns the stores.
     created = ctx.create(type_=type_, id_=id_, title="Loopback Proof", body="Written over the spoke.\n")
 
-    # Read: fetch it back; fields stay a dict (re-hydrated to the same model).
     fetched = ctx.read(ref=created.ref)
 
-    # Write again: stamp a field, proving repeated writes serialize through the core.
     updated = ctx.update(ref=created.ref, version=fetched.meta.version, fields={"extra": {"proven": True}})
 
     return {

@@ -1,10 +1,3 @@
-"""The doctor's content checks (content-homes, a2kay-2z1).
-
-`validate_vault` said 0 findings on a vault with null titles, link markup in titles,
-`../x.md` links, labels naming another entity, duplicates and facts hiding in `extra`.
-Each check has a fixture that fires it and one that does not.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -43,7 +36,6 @@ def _of(report: ValidateVaultReport, check: str) -> list[SchemaFindingRow]:
 
 
 def test_a_missing_title_is_the_kinds_required_field(tmp_path: Path) -> None:
-    """A title a kind requires is `required_field`, at write and in the doctor alike: no second check for it."""
     report = _doctor(tmp_path, {"Notes/acme.md": "---\ntype: note\n---\nNo title here.\n"})
 
     (finding,) = _of(report, "required_field")
@@ -198,7 +190,7 @@ def test_two_entities_under_one_parent_sharing_an_alias_are_found(tmp_path: Path
     (finding,) = _of(report, "duplicate_alias")
     assert "doc/brief" in finding.reason
     assert "doc/plan" in finding.reason
-    assert finding.severity == "block"  # the severity a write refuses it at (ADR 0052)
+    assert finding.severity == "block"
 
 
 def test_the_same_alias_under_two_parents_is_no_finding(tmp_path: Path) -> None:
@@ -228,11 +220,10 @@ def test_an_alias_inside_a_project_that_hides_a_name_outside_is_found(tmp_path: 
     (finding,) = _of(report, "shadowed_name")
     assert "doc/supplier" in finding.reason
     assert "org/1" in finding.reason
-    assert finding.severity == "info"  # a work-down item: counted, never a failing exit (ADR 0072)
+    assert finding.severity == "info"
 
 
 def test_a_title_inside_a_project_like_one_outside_is_no_shadowing(tmp_path: Path) -> None:
-    """Nobody writes a long title as a link; a template title or an absorbed inbox item's is not a hazard (ADR 0052)."""
     report = _doctor(
         tmp_path,
         {
@@ -272,7 +263,6 @@ def test_a_label_that_is_the_formatted_handle_names_its_target(tmp_path: Path) -
 
 
 def test_a_call_named_by_more_than_its_instant_is_found(tmp_path: Path) -> None:
-    """a2kay-6x01.10: an id written before the kind said what an id is — the doctor holds it to `id.type` as a write does."""
     call = "---\ntype: conversation\ntitle: Harbor weekly\nstarted_at: '2026-09-30T15:30:00Z'\n---\nWe ship on Friday.\n"
     report = _doctor(
         tmp_path, {"Conversations/2026/09/2026-09-30_15-30-00Z.gmeet.md": call, "Conversations/2026/09/2026-09-30_16-00-00Z.md": call}

@@ -1,5 +1,3 @@
-"""Tests for GraphRouter — read-only graph queries (graph-index spec)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -75,7 +73,6 @@ def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
     entity = v.entity_router()
     graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
     run(entity.create(type_="note", title="Globex"))
-    # a2kay refuses a write that adds a broken link; a file edited outside it is where one comes from.
     run(entity.create(type_="note", title="Other"))
     (other,) = (p for p in v.root.rglob("*.md") if "title: Other" in p.read_text(encoding="utf-8"))
     other.write_text(other.read_text(encoding="utf-8") + "see [[Globx]] typo\n", encoding="utf-8")
@@ -86,21 +83,11 @@ def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
     assert any("globex" in as_str(s["uri"]) for s in maps(typo["suggested_targets"]))
 
 
-# --- query (lean-mcp-surface D-1): folds list_/contains/backlinks/outgoing ---
-
-
-# --- transitive containment end-to-end (graph-index D-D) ---------------------
-
-
 def _seed_register_tree(entity: EntityRouter) -> None:
-    """project → register → list_item: an item two levels below the project."""
     run(entity.create(type_="project", id_="134", title="Acme presale", body="Notes.\n"))
     run(entity.create(type_="decision", fields=decider(entity), parent="project/134", title="Scope", body="Notes.\n"))
     run(entity.create(type_="list", parent="project/134", title="Risks", body="Notes.\n"))
     run(entity.create(type_="list_item", parent="list/risks", title="Scope creep", body="Notes.\n"))
-
-
-# --- a fact past its expiry date (ontology-v2: an assessment's `expires`) -----------
 
 
 def _setup_with_expiring_notes(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
@@ -139,8 +126,6 @@ _FIND_CALLS: list[dict[str, object]] = [
 
 
 def test_find_reads_the_graph_and_the_index_off_the_event_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Thread identity, not timing (a2kay-6x01.48): every sqlite read a find makes — text, structured, ordered, paged,
-    batched — runs in a worker thread, so a slow read cannot stall /healthz or a write on the loop."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     for title, body in {
         "Harbor migration": "The tide tables lag.",
@@ -149,7 +134,7 @@ def test_find_reads_the_graph_and_the_index_off_the_event_loop(tmp_path: Path, m
     }.items():
         run(c.entity_router.create(type_="project", title=title, body=f"## Notes\n{body}\n"))
     run(c.retrieval.ensure_search(c.write_scope.guard))
-    while c.search.embed_pending():  # a dense leg to read too
+    while c.search.embed_pending():
         pass
     on_loop: list[str] = []
 
@@ -171,7 +156,7 @@ def test_find_reads_the_graph_and_the_index_off_the_event_loop(tmp_path: Path, m
         for call in _FIND_CALLS:
             page = await as_sent(c.graph_router.query, **call)
             cursor = getattr(page, "next_cursor", None)
-            if cursor is not None:  # the second page restores the head the first carried
+            if cursor is not None:
                 await as_sent(c.graph_router.query, **{**call, "cursor": cursor})
 
     run(scenario())
@@ -179,10 +164,8 @@ def test_find_reads_the_graph_and_the_index_off_the_event_loop(tmp_path: Path, m
 
 
 def test_concurrent_finds_over_a_file_index_answer_as_they_would_one_by_one(tmp_path: Path) -> None:
-    """Worker threads share one reader connection (a2kay-6x01.48): two statements interleaved on it return another
-    query's rows or a bad-parameter error. Sixteen finds at once must equal the same finds in turn."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    assert c.search.path is not None  # a file index: it has a reader connection of its own
+    assert c.search.path is not None
     for i in range(5):
         run(c.entity_router.create(type_="project", title=f"Harbor {i} tide", body=f"## Notes\nseed {i} tide tables quay budget\n"))
     run(c.retrieval.ensure_search(c.write_scope.guard))
@@ -216,7 +199,7 @@ async def _finder(c: Components, stop: asyncio.Event, failures: list[str]) -> No
                 failures.append(f"list page: {len(listed.items)} rows of {listed.total}")
             _ = await c.graph_router.query(text="tide tables quay", limit=10)
             _ = await c.graph_router.query(queries=[{"text": "container"}, {"type": "list"}])
-        except Exception as exc:  # noqa: BLE001 — any failure is the finding
+        except Exception as exc:  # noqa: BLE001
             failures.append(f"{type(exc).__name__}: {exc}")
         await asyncio.sleep(0)
 
@@ -228,7 +211,6 @@ async def _total(c: Components, **ask: object) -> int:
 
 
 async def _write_and_look(c: Components, i: int, failures: list[str]) -> None:
-    """One container, its batch-created children, a batch rename and a batch delete: each seen whole by the next find."""
     made = await c.entity_router.create(type_="project", title=f"Pzz{i} container", body="## Notes\ncontainer body\n")
     items: list[dict[str, object]] = [
         {"type": "list", "title": f"Czz{i}x{j} child", "parent": made.ref, "body": "## Notes\nchild body\n"} for j in range(3)
@@ -245,9 +227,6 @@ async def _write_and_look(c: Components, i: int, failures: list[str]) -> None:
 
 
 def test_finds_beside_batch_writes_never_fail_and_see_each_write_whole(tmp_path: Path) -> None:
-    """Four finders run while a writer creates a container, batch-creates, batch-updates and batch-deletes its children
-    (a2kay-6x01.48). No find fails; a list page agrees with its own total; and after each awaited write the next find
-    sees all of it — the children under their parent, a renamed one by its new title, a deleted one nowhere."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     for i in range(8):
         run(c.entity_router.create(type_="project", title=f"Seed {i} harbor", body=f"## Notes\nseed {i} tide tables quay\n"))
@@ -269,8 +248,6 @@ def test_finds_beside_batch_writes_never_fail_and_see_each_write_whole(tmp_path:
 
 
 def test_repeated_runs_do_not_leave_a_reader_connection_per_dead_thread(tmp_path: Path) -> None:
-    """Each asyncio.run has fresh worker threads (a job's ctx runs one per call), and a thread's reader connection
-    dies with it (a2kay-6x01.48): the count of open readers stays bounded, so file descriptors do too."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     run(c.entity_router.create(type_="project", title="Harbor tide", body="## Notes\ntide tables quay\n"))
     run(c.retrieval.ensure_search(c.write_scope.guard))
@@ -280,8 +257,6 @@ def test_repeated_runs_do_not_leave_a_reader_connection_per_dead_thread(tmp_path
 
 
 def test_a_match_deleted_between_a_finds_hops_is_no_row_and_no_count(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A find is several hops, so a write can land between them (a2kay-6x01.48): the page never counts more than it
-    can show. Its total is clamped to the matches whose rows were still there when the rows were read."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     for i in range(3):
         run(c.entity_router.create(type_="project", title=f"Harbor tide {i}", body="## Notes\ntide tables quay\n"))
@@ -293,7 +268,6 @@ def test_a_match_deleted_between_a_finds_hops_is_no_row_and_no_count(tmp_path: P
 
     def vanishing(self: GraphStore, uris: Sequence[str], *, visibility: Visibility) -> list[Node]:
         found = real(self, uris, visibility=visibility)
-        # Every lookup after a find's first is a later hop: one match is gone by then.
         asked.append(len(found))
         return found[1:] if len(asked) > 1 and found else found
 
@@ -304,8 +278,6 @@ def test_a_match_deleted_between_a_finds_hops_is_no_row_and_no_count(tmp_path: P
 
 
 def test_a_text_find_costs_few_thread_hops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every hop to a worker thread waits on the scheduler (a2kay-6x01.48), so a find merges its reads: a text find
-    takes at most five, a structured one at most two."""
     import a2kay.routers.graph as graph_mod  # noqa: PLC0415
     import a2kay.services.search.retrieval as retrieval_mod  # noqa: PLC0415
 
@@ -331,7 +303,6 @@ def test_a_text_find_costs_few_thread_hops(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_a_walk_leaves_the_event_loop_free_while_it_reads(tmp_path: Path) -> None:
-    """A slow walk must not freeze the daemon: other requests run beside it, on the same loop."""
     entity, graph = _setup(tmp_path)
     run(entity.create(type_="project", id_="136", title="Harbour survey", body="Notes.\n"))
     loop_ran = threading.Event()
@@ -341,7 +312,7 @@ def test_a_walk_leaves_the_event_loop_free_while_it_reads(tmp_path: Path) -> Non
         assert loop_ran.wait(5), "the walk held the event loop: nothing else could run"
         return real(uri)
 
-    graph._graph.outgoing = slow  # type: ignore[method-assign] — a read that waits on the loop
+    graph._graph.outgoing = slow  # type: ignore[method-assign]
 
     async def both() -> None:
         async def other() -> None:
@@ -360,7 +331,7 @@ def test_activity_counts_kinds_and_what_happened_when_without_naming_a_kind(tmp_
     run(entity.create(type_="project", id_="137", title="Pier plan", body="Notes.\n"))
     seen = run(graph.activity())
     assert seen.kinds["project"] == 2
-    assert sum(counts.get("project", 0) for counts in seen.days.values()) == 2  # both happened today, by their created time
+    assert sum(counts.get("project", 0) for counts in seen.days.values()) == 2
     assert sum(counts.get("project", 0) for counts in seen.months.values()) == 2
 
 
@@ -378,16 +349,17 @@ def test_overview_answers_a_walk_shaped_graph_of_the_most_linked_entities_and_is
     run(entity.create(type_="project", id_="137", title="Pier plan", body="Follows [[project/136]].\n"))
     run(entity.create(type_="project", id_="138", title="Quay plan", body="Follows [[project/136]].\n"))
     seen = run(graph.overview(min_degree=1))
-    assert seen.nodes[0] == "kay://entity/project/136"  # the most linked first
+    assert seen.nodes[0] == "kay://entity/project/136"
     assert seen.titles["kay://entity/project/136"] == "Harbour survey"
     assert {(e.source_uri, e.target_uri) for e in seen.edges} == {
         ("kay://entity/project/137", "kay://entity/project/136"),
         ("kay://entity/project/138", "kay://entity/project/136"),
     }
     assert seen.truncated is False
-    assert set(seen.dates) <= set(seen.nodes)  # a day for each entity that has one, so a page can reveal them in time order
+    assert set(seen.dates) <= set(seen.nodes)
     capped = run(graph.overview(min_degree=1, limit=1))
-    assert capped.nodes == ["kay://entity/project/136"] and capped.truncated is True
+    assert capped.nodes == ["kay://entity/project/136"]
+    assert capped.truncated is True
     assert run(graph.overview(kinds=["person"], min_degree=1)).nodes == []
 
 
@@ -398,4 +370,4 @@ def test_kind_links_say_how_many_entities_of_each_kind_have_no_link_and_show_the
     run(entity.create(type_="note", id_="n1", title="Stray thought", body="Nothing links here.\n"))
     seen = run(graph.kind_links())
     assert seen.alone == {"note": 1}
-    assert run(graph.kind_links(until="2000-01-01")).links == []  # before any of it
+    assert run(graph.kind_links(until="2000-01-01")).links == []

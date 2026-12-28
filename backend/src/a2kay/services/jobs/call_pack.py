@@ -1,14 +1,3 @@
-"""The context pack for reading one call (a2kay-ptj9.15): plain data the prompt builder embeds, no model call.
-
-The extractor invents spellings without a closed list, and a relative date needs an anchor. The pack holds, for one
-call: the projects the call is attributed to (with aliases), the people it involves with the projects each is a
-stakeholder of, the resolved speakers (an unmatched label stays a label), and the call's date.
-
-A person's projects are read from the projects, not the person: ``project.stakeholders`` cannot be queried from the
-person side, so the stakeholders of every roster project are inverted here. A person with no project is a normal case:
-an empty ``projects``. A call with no attributed project has an empty ``roster``, never an invented one.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple, cast
@@ -28,23 +17,17 @@ class ProjectEntry(NamedTuple):
 
 
 class PersonEntry(NamedTuple):
-    """``projects`` is empty for a person who stakes in no known project."""
-
     ref: str
     name: str
     projects: tuple[str, ...]
 
 
 class SpeakerEntry(NamedTuple):
-    """``person`` is None for a label nobody was matched to: it stays a label and is never written to a link."""
-
     label: str
     person: str | None
 
 
 class CallPack(NamedTuple):
-    """``date`` is the call's start day (YYYY-MM-DD), None when the call has no start."""
-
     date: str | None
     roster: tuple[ProjectEntry, ...]
     people: tuple[PersonEntry, ...]
@@ -52,7 +35,6 @@ class CallPack(NamedTuple):
 
 
 def _items(value: object) -> list[object]:
-    """The entries of a list-shaped field value; anything else holds none."""
     return list(value) if isinstance(value, (list, tuple)) else []
 
 
@@ -62,7 +44,6 @@ def _aliases(fields: dict[str, object]) -> tuple[str, ...]:
 
 
 def _ref(link: object) -> str | None:
-    """A link as a read returns it: a ``{ref, title}`` object (a bare ref string is accepted too)."""
     if isinstance(link, dict):
         link = link.get("ref")
     return str(link) if link else None
@@ -80,13 +61,11 @@ def _stakeholder_people(fields: dict[str, object]) -> list[str]:
 
 
 def closed_roster(ctx: CandidateContext) -> list[ProjectEntry]:
-    """Every project tagged ``roster``: the closed list a project name is chosen from."""
     rows = paged(ctx, type_="project", where={"tags": ROSTER_TAG}, fields=["aliases"])
     return [ProjectEntry(r.ref, r.title or r.ref.split("/", 1)[1], _aliases(dict(r.fields or {}))) for r in rows]
 
 
 def _stakes(ctx: CandidateContext, projects: list[str]) -> dict[str, list[str]]:
-    """Person ref → refs of the roster and attributed projects whose stakeholders name them."""
     refs = list(dict.fromkeys([*(e.ref for e in closed_roster(ctx)), *projects]))
     stakes: dict[str, list[str]] = {}
     for ref in refs:
@@ -96,7 +75,6 @@ def _stakes(ctx: CandidateContext, projects: list[str]) -> dict[str, list[str]]:
 
 
 def read_pack(ctx: CandidateContext, call_ref: str) -> CallPack:
-    """The pack for the conversation ``call_ref``."""
     held = ctx.read(ref=call_ref)
     fields = dict(held.fields)
     roster: list[ProjectEntry] = []

@@ -1,9 +1,3 @@
-"""What the cold vault holds, as data: entities, roles, canaries, computed ground truth.
-
-The builder fills a `Manifest` while it writes files, so ground truth is computed from
-the same values that went to disk and is never hand-typed beside them.
-"""
-
 from __future__ import annotations
 
 import json
@@ -12,12 +6,9 @@ from dataclasses import dataclass, field
 
 from tests._helpers import as_list, untsv
 
-#: The one `created`/`updated` stamp every node carries (C4): the migration wrote them all
-#: in one run, so system time says nothing about domain time.
 MIGRATION_STAMP = "2026-07-15T09:00:00Z"
 
 _URI_RE = re.compile(r"kay://entity/([a-z][a-z0-9_]*)/([A-Za-z0-9._-]+)")
-#: A bare `type/id` ref, as every mcp-wire-v2 result names an entity.
 _REF_RE = re.compile(r"([a-z][a-z0-9_]*)/([A-Za-z0-9._-]+)")
 
 
@@ -33,7 +24,6 @@ class Bare:
 
 
 def stamped(type_: str, title: str | None, **more: object) -> dict[str, object]:
-    """Frontmatter in the migrated shape: title, the kind's fields, `type`, one stamp."""
     head: dict[str, object] = {"title": title} if title is not None else {}
     return {**head, **more, "type": type_, "created": MIGRATION_STAMP, "updated": MIGRATION_STAMP}
 
@@ -96,10 +86,7 @@ class Manifest:
     def sensitive_refs(self) -> set[str]:
         return {e.ref for e in self.entities.values() if e.sensitive}
 
-    # --- grading -------------------------------------------------------------
-
     def resolve(self, value: object) -> object:
-        """Replace `$role` strings (alone or in a list) with the role's refs."""
         if isinstance(value, str) and value.startswith("$"):
             return self.roles[value[1:]]
         if isinstance(value, list):
@@ -117,10 +104,7 @@ class Manifest:
         return hits
 
     def leaks_in(self, raw: str) -> set[str]:
-        """Every canary, sensitive name or sensitive ref anywhere in a response."""
         return self.canaries_in(raw) | (self.sensitive_refs & refs_in(raw))
-
-    # --- fixture-shape helpers ----------------------------------------------
 
     def count(self, type_: str, **equals: str) -> int:
         return sum(1 for e in self.of_type(type_) if all(e.value(k) == v for k, v in equals.items()))
@@ -133,9 +117,6 @@ class Manifest:
 
 
 def refs_in(raw: str) -> set[str]:
-    """Every entity a response names: `kay://` uris anywhere, `{type, id}` objects, and any
-    string that is a whole `type/id` ref (a link row's `ref`, an ancestor, a map's recent row).
-    """
     found = {f"{t}/{i}" for t, i in _URI_RE.findall(raw)}
     try:
         data = untsv(json.loads(raw))
@@ -146,14 +127,6 @@ def refs_in(raw: str) -> set[str]:
 
 
 def ordered_refs(data: object, *, bare_uris: bool = False) -> list[str]:
-    """Refs in document order, one per occurrence: `uri`/`node_uri` keys, `{type, id}` objects and
-    the `ref` of a row (a find row or a read, which send no `type` or `id`: a2kay-rded).
-
-    A row with both a `uri` and a `type`+`id` counts once. A `ref` inside a link, an ancestor, a
-    related row or a field value names a neighbour, not a row. `bare_uris` also takes uri strings
-    and whole `type/id` strings under any key (link rows, ancestors) — the privacy sweep wants
-    those; ranking does not.
-    """
     out: list[str] = []
 
     def visit(node: object, *, row: bool = True) -> None:
@@ -178,7 +151,6 @@ def ordered_refs(data: object, *, bare_uris: bool = False) -> list[str]:
     return out
 
 
-#: The members whose `ref`s name a neighbour of the row that holds them.
 _NEIGHBOURS = frozenset({"ancestors", "links", "related", "fields", "candidates", "nearest"})
 
 

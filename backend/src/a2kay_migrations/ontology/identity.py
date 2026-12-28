@@ -1,21 +1,3 @@
-"""Identity migration: a kind declares its id, and a position under a parent becomes a handle (ADR 0050).
-
-Two steps of ``a2kay migrate``, both idempotent, both reporting in a sentence what they changed:
-
-1. **Kinds declare their id.** A kind file in ``.a2kay/ontology/`` with no ``id:`` gets one, read off its
-   pattern (``{id}`` is a number, a bare ``{slug}`` a slug). A file pattern that still spells ``{n}``, the
-   position among a parent's files that ADR 0036 had, becomes ``{id}``, and a kind with parents gets the
-   ``handle`` that carries the old number (``ADR {n:04}`` for a decision, the bare number otherwise).
-2. **Entities follow.** A decision (or any kind whose pattern had ``{n}``) that has no ``handle`` yet gets its
-   per-folder number as ``handle``, its global ``id`` out of the frontmatter and into its file name, and its file
-   (and attachments folder) renamed. An id that is missing, or that another file of the kind already holds
-   (fourteen projects each numbering their decisions ``0001``), is replaced by the next free one. Links are
-   untouched: they already name ``type/id``.
-3. **An id is written once.** A file of a kind whose pattern carries ``{id}`` has it in its name, so a frontmatter ``id``
-   goes (ADR 0036). Where two files of a kind then hold one name id (a journal per project on the same day), the file
-   whose frontmatter agreed keeps it and the others take ``-2``, ``-3``: the ids of one kind are one set.
-"""
-
 from __future__ import annotations
 
 import io
@@ -39,8 +21,6 @@ if TYPE_CHECKING:
 
 _YAML = round_trip_yaml()
 
-#: What the kinds that numbered their files with ``{n}`` looked like, for a vault whose copy was already replaced
-#: by the shipped one: ``(file pattern, handle format)``. A custom kind with ``{n}`` is read off its own file.
 SHIPPED_POSITION_KINDS: dict[str, tuple[str, str]] = {
     "decision": ("{parent_path}/decisions/{n:04}-{slug}.md", "ADR {n:04}"),
     "list_item": ("{parent_path}/{n:04}-{slug}.md", "{n}"),
@@ -60,7 +40,6 @@ class _Position:
 
 
 def migrate_kinds(layout: VaultLayout, say: Callable[[str], None]) -> dict[str, _Position]:
-    """Declare ``id`` (and ``handle``) in the vault's kind files; the position kinds, by name, for :func:`migrate_entities`."""
     positions: dict[str, _Position] = {name: _Position(*known) for name, known in SHIPPED_POSITION_KINDS.items()}
     declared: list[str] = []
     ontology = layout.ontology_dir
@@ -92,7 +71,6 @@ def migrate_kinds(layout: VaultLayout, say: Callable[[str], None]) -> dict[str, 
 
 
 def migrate_entities(layout: VaultLayout, positions: dict[str, _Position], say: Callable[[str], None]) -> None:
-    """Turn each position-numbered file's folder number into a ``handle`` and its global id into its file name."""
     root = layout.vault_root
     found = _unconverted(root, positions)
     converted = 0
@@ -111,13 +89,12 @@ def migrate_entities(layout: VaultLayout, positions: dict[str, _Position], say: 
 
 
 def migrate_written_ids(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Drop the frontmatter ``id`` of every file whose kind names it in the file name; give a repeated name id a suffix."""
     root = layout.vault_root
     dropped = renamed = 0
     for by_id in _by_name_id(root, _id_patterns(layout)).values():
         taken = set(by_id)
         for id_, holders in by_id.items():
-            holders.sort(key=lambda h: (not h.agreed, h.path))  # the file that wrote the same id keeps it, else the first by path
+            holders.sort(key=lambda h: (not h.agreed, h.path))
             for index, held in enumerate(holders):
                 target = held.path
                 if index:
@@ -142,7 +119,6 @@ class _Holder:
 
 
 def _by_name_id(root: Path, patterns: dict[str, list[str]]) -> dict[str, dict[str, list[_Holder]]]:
-    """``kind -> name id -> the files holding it``, over the notes of the kinds that spell ``{id}`` in their names."""
     seen: dict[str, dict[str, list[_Holder]]] = {}
     for path in _notes(root):
         split = _read(path)
@@ -160,12 +136,10 @@ def _by_name_id(root: Path, patterns: dict[str, list[str]]) -> dict[str, dict[st
 
 
 def _counts_ids(pattern: str) -> bool:
-    """Whether ``pattern`` spells its id as a number (``{id:04}``): such a slot takes digits only, so no ``-2`` suffix fits."""
     return any(p.name == "id" and p.width is not None for p in parse(pattern))
 
 
 def _next_number(taken: set[str]) -> str:
-    """The id after the highest number ``taken`` holds (``taken`` gains it); a suffixed or non-number id is not counted."""
     fresh = str(max((int(t) for t in taken if t.isdigit()), default=0) + 1)
     taken.add(fresh)
     return fresh
@@ -180,9 +154,8 @@ def _next_suffix(id_: str, taken: set[str]) -> str:
 
 
 def _rewrite(path: Path, target: Path) -> int:
-    """Write ``path`` without its frontmatter ``id`` and move it to ``target``; 1 when an id was dropped, else 0."""
     split = _read(path)
-    assert split is not None  # noqa: S101 — it was read as an entity a moment ago
+    assert split is not None  # noqa: S101
     front, rest = split
     had_id = front.pop("id", None) is not None
     if had_id or target != path:
@@ -193,7 +166,6 @@ def _rewrite(path: Path, target: Path) -> int:
 
 
 def _id_patterns(layout: VaultLayout) -> dict[str, list[str]]:
-    """Per kind, the file patterns (nested first, then root) of the vault's kind files that spell an ``{id}`` slot."""
     out: dict[str, list[str]] = {}
     ontology = layout.ontology_dir
     for path in sorted(ontology.glob("*.yml")) if ontology.is_dir() else ():
@@ -210,13 +182,12 @@ _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)",
 
 
 def _split(text: str) -> tuple[CommentedMap, str] | None:
-    """A note's frontmatter as a round-trip mapping, and the text after it; ``None`` when it has none."""
     match = _FRONT.match(text)
     if match is None:
         return None
     try:
         front = _YAML.load(match["front"])
-    except Exception:  # noqa: BLE001 — a note this cannot read is not one of the entities it migrates
+    except Exception:  # noqa: BLE001
         return None
     return (front, text[match.end() :]) if isinstance(front, CommentedMap) else None
 
@@ -228,7 +199,6 @@ def _join(front: CommentedMap, rest: str) -> str:
 
 
 def _notes(root: Path) -> list[Path]:
-    """The vault's markdown notes: not a dot-folder's, not an attachment's."""
     rels = {p: p.relative_to(root) for p in root.rglob("*.md")}
     return sorted(p for p, rel in rels.items() if not any(part.startswith(".") for part in rel.parts) and not is_attachment(rel))
 
@@ -250,7 +220,6 @@ def _unconverted(root: Path, positions: dict[str, _Position]) -> dict[str, list[
 
 
 def _held_ids(root: Path, kind: str, new_pattern: str) -> set[int]:
-    """The numeric ids the kind's already-converted files hold in their names."""
     held: set[int] = set()
     for path in _notes(root):
         captures = reverse_match(new_pattern, path.relative_to(root).as_posix())
@@ -264,7 +233,7 @@ def _held_ids(root: Path, kind: str, new_pattern: str) -> set[int]:
 
 def _convert(root: Path, path: Path, captures: dict[str, str], *, id_: str, new_pattern: str) -> None:
     split = _read(path)
-    assert split is not None  # noqa: S101 — it was read as an entity a moment ago
+    assert split is not None  # noqa: S101
     front, rest = split
     front.pop("id", None)
     front["handle"] = int(captures["n"])
@@ -277,7 +246,6 @@ def _convert(root: Path, path: Path, captures: dict[str, str], *, id_: str, new_
 
 
 def _move(path: Path, target: Path) -> None:
-    """Rename a note and its attachments folder."""
     target.parent.mkdir(parents=True, exist_ok=True)
     old_attachments = attachments_dir(path)
     path.rename(target)
@@ -293,12 +261,10 @@ def _read(path: Path) -> tuple[CommentedMap, str] | None:
 
 
 def _to_id_slots(pattern: str) -> str:
-    """``pattern`` with each ``{n}`` slot spelled ``{id}``, its width kept."""
     return _N_SLOT.sub(lambda m: "{id" + (f":{m[1]}" if m[1] else "") + "}", pattern)
 
 
 def _handle_format(name: str, pattern: str) -> str:
-    """The handle format that shows a position as people wrote it: ``ADR 0007`` for a decision, else the number."""
     if name in SHIPPED_POSITION_KINDS:
         return SHIPPED_POSITION_KINDS[name][1]
     match = _N_SLOT.search(pattern)
@@ -313,31 +279,24 @@ def _id_type(name: str, pattern: str) -> str:
 
 
 def _load(path: Path, *, needs: Callable[[str], bool] | None = None) -> CommentedMap | None:
-    """``path`` as a round-trip map, or ``None``: unreadable, not a map, or its text fails ``needs``.
-
-    ``needs`` passes over a file a step can tell from its text alone that it leaves as it is: a
-    migration runs every step over every kind file, and the parse is nearly all of its time."""
     try:
         text = path.read_text(encoding="utf-8")
         if needs is not None and not needs(text):
             return None
         raw = _YAML.load(text)
-    except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
+    except Exception:  # noqa: BLE001
         return None
     return raw if isinstance(raw, CommentedMap) else None
 
 
-#: A top-level ``id`` key written in block style, the way every kind file is.
 _DECLARES_ID = re.compile(r"^id\s*:", re.MULTILINE)
 
 
 def _may_change_kind(text: str) -> bool:
-    """False only for a kind file :func:`migrate_kinds` certainly leaves: it declares ``id`` and numbers nothing by position."""
     return "{n" in text or not _DECLARES_ID.search(text)
 
 
 def _may_spell_id(text: str) -> bool:
-    """False only for a kind file none of whose patterns can have an ``{id}`` slot."""
     return "{id" in text
 
 

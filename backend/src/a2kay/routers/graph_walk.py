@@ -1,5 +1,3 @@
-"""The breadth-first walk behind ``graph.walk``: the nodes reached within some steps of one entity, and the edges between them."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -26,7 +24,7 @@ def walk_graph(
                 e for e in [*graph.outgoing(node_uri), *graph.backlinks(node_uri)] if not (edge_filter and e.edge_type not in edge_filter)
             ]
             ends = {end for e in reached if (end := e.target_uri if e.source_uri == node_uri else e.source_uri) is not None}
-            levels = graph.levels(sorted(ends))  # one read for the node's whole neighbourhood
+            levels = graph.levels(sorted(ends))
             for e in reached:
                 neighbor = e.target_uri if e.source_uri == node_uri else e.source_uri
                 if neighbor is None or not visibility.admits(levels.get(neighbor, 0)):
@@ -35,7 +33,7 @@ def walk_graph(
                     truncated = True
                     continue
                 key = (e.source_uri, e.target_uri, e.edge_type)
-                if key not in seen_keys:  # two spellings of one link are one edge walked
+                if key not in seen_keys:
                     seen_keys.add(key)
                     edges_seen.append(WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type))
                 if neighbor not in visited:

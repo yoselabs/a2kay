@@ -1,5 +1,3 @@
-"""tools/owner_install/owner_install.py: the owner's uv tool install at the versions uv.lock pins (a2kay-spf5)."""
-
 from __future__ import annotations
 
 import runpy
@@ -15,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 SCRIPT = Path(__file__).resolve().parents[4] / "tools" / "owner_install" / "owner_install.py"
-ROOT = SCRIPT.parents[2]  # the repo
+ROOT = SCRIPT.parents[2]
 BACKEND = ROOT / "backend"
 
 
@@ -60,8 +58,6 @@ def test_install_dry_run_prints_the_export_and_the_install_that_takes_it_as_cons
 
 
 def test_the_install_runs_on_the_python_the_gate_pins(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """The gate tested 3.12 while the owner's tool ran on Homebrew's 3.14, where an untested loader path broke
-    every job that declares a dataclass (2026-11-10): one interpreter, the one in .python-version."""
     _ = _refuse_to_run(monkeypatch)
     pinned = (BACKEND / ".python-version").read_text(encoding="utf-8").strip()
 
@@ -72,7 +68,6 @@ def test_the_install_runs_on_the_python_the_gate_pins(monkeypatch: pytest.Monkey
 
 
 def test_the_desktop_extra_is_the_macs_alone() -> None:
-    """``install`` always asks for ``[desktop]``: rumps builds on macOS only, so another machine's install must skip it."""
     extra = tomllib.loads((BACKEND / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]["desktop"]
 
     assert [requirement for requirement in extra if not requirement.endswith("; sys_platform == 'darwin'")] == []

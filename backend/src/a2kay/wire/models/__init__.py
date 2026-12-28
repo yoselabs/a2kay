@@ -1,9 +1,3 @@
-"""The wire contract — the models a verb returns, declared below the verb layer.
-
-The package is the API: each submodule holds one verb family's models, and this module names them all.
-Nothing under here imports an a2kay module outside ``a2kay.wire`` — pydantic and typing only (``tests/test_layer_contract.py``).
-"""
-
 from a2kay.wire.models.admin import (
     AttachmentProblem,
     AttachmentVerifyReport,

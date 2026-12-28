@@ -1,4 +1,4 @@
-# ruff: noqa: INP001, T201, E402 — a script: it reports on stdout and imports the package after fixing sys.path
+# ruff: noqa: INP001, T201, E402
 """A fictional vault of ~150 entities for the web UI's real-browser lanes (epic a2kay-lsdg, ticket .28).
 
 One tool seeds it, in-process through the routers (no CLI process per create), under a throwaway folder, with the models fake
@@ -27,7 +27,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]  # backend/
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from a2kay.app import Components, build_components, init_vault
@@ -44,14 +44,12 @@ READY_SECONDS = 60.0
 
 
 def free_port() -> int:
-    """A port the kernel has just handed out and nobody holds."""
     with socket.socket() as probe:
         probe.bind((LOOPBACK, 0))
         return int(probe.getsockname()[1])
 
 
 def open_vault(root: Path) -> Components:
-    """A fresh vault and config under ``root``, enforcing sensitivity (ADR 0077), models fake."""
     os.environ[FAKE_MODELS_ENV] = "1"
     init_vault(INSTANCE, vault_root=root / "vault", config_root=root / "config")
     with config_path(root / "vault").open("a", encoding="utf-8") as config:
@@ -60,13 +58,11 @@ def open_vault(root: Path) -> Components:
 
 
 async def fill(c: Components, today: dt.date) -> int:
-    """Write every entity, then the bodies that link; the number of entities written."""
     e = c.entity_router
-    linked: dict[str, tuple[str, str]] = {}  # ref -> (version, the body whose wikilinks wait for their targets)
+    linked: dict[str, tuple[str, str]] = {}
     written = 0
 
     async def make(type_: str, title: str, body: str, *, parent: str | None = None, fields: dict[str, object] | None = None) -> str:
-        """Create with the body, or with a stand-in when it links (the write refuses a link to an entity not yet there)."""
         nonlocal written
         stand_in = "[[" in body
         made = await e.create(type_=type_, title=title, body="Pending.\n" if stand_in else body, parent=parent, fields=fields)
@@ -89,7 +85,7 @@ async def fill(c: Components, today: dt.date) -> int:
         f"{LONG_WORD} end.\n\n{FENCE}\n\n- list item one\n- list item two with [[org/acme]]\n",
     )
     statuses = ("proposed", "open", "open", "doing", "done", "dropped", "open", "doing")
-    for n, status in enumerate(statuses, 1):  # 8 children: the first two overdue, the rest ahead
+    for n, status in enumerate(statuses, 1):
         due = (today + dt.timedelta(days=n * 2 - 6)).isoformat()
         fields: dict[str, object] = {"status": status, "due": due, "assignee": "person/robin-vale", "urgency": "soon", "firmness": "firm"}
         await make("task", f"Task {n}: forge part {n} for Acme", f"Forge part {n}.\n", parent=project, fields=fields)
@@ -116,13 +112,11 @@ async def fill(c: Components, today: dt.date) -> int:
 
 
 def seed(root: Path, today: dt.date | None = None) -> tuple[Components, int]:
-    """The vault under ``root``, filled: its components (the caller closes them) and the number of entities written."""
     c = open_vault(root)
     return c, asyncio.run(fill(c, today or dt.datetime.now().astimezone().date()))
 
 
 def announce_when_ready(port: int) -> None:
-    """Print ``URL http://127.0.0.1:<port>`` as soon as ``/healthz`` answers 200, from a thread beside the blocking server."""
 
     def poll() -> None:
         deadline = time.monotonic() + READY_SECONDS
@@ -159,8 +153,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.serve:
             port = args.port or free_port()
             announce_when_ready(port)
-            # uvicorn stops on SIGTERM, then raises it again at the handler it replaced: with the default one the process dies
-            # there, and the throwaway folder stays. Exiting from the handler lets the `with` remove it.
             signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
             serve(INSTANCE, transport="http", host=LOOPBACK, port=port, vault_root=root / "vault", config_root=root / "config")
     return 0

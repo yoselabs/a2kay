@@ -13,7 +13,6 @@ import { type BodyBlock, bodyBlocks, type MarginRow, mentionResolver } from "../
 
 const WRITTEN = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-/** The unresolved link's gloss: its words as written, the bad shape, and why it is not a link. */
 const WAITS = "link waits for its target";
 
 function Gloss({ row }: { row: MarginRow }) {
@@ -45,7 +44,7 @@ function Gloss({ row }: { row: MarginRow }) {
 function Paragraph({ block, wikilink }: { block: BodyBlock; wikilink: WikilinkRenderer }) {
   return (
     <div data-slot="par" className="grid grid-cols-[minmax(0,62ch)_minmax(9.5rem,1fr)] gap-x-7">
-      {/* a grid item may not be wider than its track: a long unbreakable line scrolls inside its block, not the page */}
+      {}
       <div className="min-w-0 max-w-full wrap-break-word">
         <MarkdownBlock token={block.token} wikilink={wikilink} />
       </div>
@@ -63,13 +62,8 @@ function Paragraph({ block, wikilink }: { block: BodyBlock; wikilink: WikilinkRe
   );
 }
 
-/** How far an outline entry is set in, by its heading level. */
 const INDENT: Record<number, string> = { 1: "", 2: "pl-3.5", 3: "pl-7", 4: "pl-10.5", 5: "pl-10.5", 6: "pl-10.5" };
 
-/**
- * The body sheet: each Markdown block is a row of the text and, beside it, the entities that block names (design section 2).
- * No body: the sheet is not drawn. A body the server cut keeps its lead and says so, with the section titles of the whole.
- */
 export function EntityBody({ entity, kind, now }: { entity: EntityRead; kind: UiKind | undefined; now: Date }) {
   const body = entity.body ?? "";
   if (!body.trim()) {

@@ -1,10 +1,3 @@
-"""Tiered search over a fictional corpus (search-matches, 03-search §5).
-
-Ids and dates match whole (grep -w), quoted phrases match as phrases, every word must
-occur somewhere in the entity, one hit comes back per entity with `match` and `hits`,
-`total` is exact, and an identifier-only query never touches the embedding model.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -21,7 +14,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-# One worker for the module: its two stores are built once, not once per worker that took a test.
 pytestmark = pytest.mark.xdist_group("search-matches")
 
 _TYPES = ("research", "project", "conversation", "decision")
@@ -63,14 +55,13 @@ def store(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SearchStore]:
     _corpus(v)
     s = SearchStore.open(base / "search.sqlite")
     s.build(v, _schemas())
-    s.embed_pending()  # warm, as serve's search-warm leaves it: the dense half has vectors
+    s.embed_pending()
     yield s
     s.close()
 
 
 @pytest.fixture(scope="module")
 def cold_store(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SearchStore]:
-    """Built lexically, nothing embedded yet: serve before search-warm has filled vectors."""
     base = tmp_path_factory.mktemp("matches-cold")
     v = base / "vault"
     _corpus(v)
@@ -147,7 +138,7 @@ def test_related_after_text_is_available_as_a_policy(store: SearchStore) -> None
     result = search(store, "Fabrikam", limit=8, related="after", visibility=FULL)
     assert result.hits[0].match == "text"
     assert "related" in {h.match for h in result.hits}
-    assert result.total == 1  # related is never counted
+    assert result.total == 1
 
 
 def test_stopwords_in_a_query_do_not_block_the_and(store: SearchStore) -> None:
@@ -162,14 +153,12 @@ def test_lex_mode_is_an_or_query_for_more_like_this(store: SearchStore) -> None:
 
 
 def test_a_word_query_on_an_unembedded_index_keeps_its_tiers_without_the_model(cold_store: SearchStore, no_embedder: None) -> None:
-    """search-cold-start: until a chunk is embedded nothing loads the model, and the tiers hold."""
     result = search(cold_store, "Fabrikam", visibility=FULL)
     assert [(h.node_uri, h.match) for h in result.hits] == [("kay://entity/research/326", "text")]
     assert result.total == 1
 
 
 def test_related_on_an_unembedded_index_is_keyword_only(cold_store: SearchStore, no_embedder: None) -> None:
-    """No text match and no vectors: the related tier is the any-word BM25 leg alone."""
     result = search(cold_store, "Northwind fabrikamx", visibility=FULL)
     assert result.total == 0
     assert result.hits

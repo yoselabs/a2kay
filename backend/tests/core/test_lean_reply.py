@@ -1,5 +1,3 @@
-"""``core/lean_reply``: what the agent wire leaves out of a row list (a2kay-6cwt.9, .10)."""
-
 from __future__ import annotations
 
 import json
@@ -19,7 +17,6 @@ def _once(value: object) -> dict[str, object]:
 
 
 def _rows(value: object) -> list[dict[str, object]]:
-    """The rows a page-tsv string holds."""
     return rows_of_tsv(as_str(value))
 
 
@@ -120,7 +117,6 @@ _OUTLINE: list[dict[str, object]] = [
 
 
 def test_an_outline_is_one_tsv_string_and_names_an_id_only_where_the_heading_does_not() -> None:
-    """a2kay-6cwt.19: a heading addresses a section (``read(section=<heading>)``, any case), so an id that is its slug is blank."""
     sent = _tsv({"ref": "project/1", "outline": _OUTLINE})
     assert sent["_outline_format"] == "tsv"
     assert _rows(sent["outline"]) == [
@@ -153,13 +149,11 @@ _THREE = [{"ref": f"project/{n}", "type": "project", "title": f"P{n}"} for n in 
     ids=["complete", "complete-beside-another-key", "truncated", "fewer-rows-than-total", "none-says-so", "none-beside-related-rows"],
 )
 def test_a_page_says_its_total_only_where_there_are_more_rows_than_it_shows(page: dict[str, object], kept: dict[str, object]) -> None:
-    """a2kay-6cwt.11: ``total`` beside a complete list repeats what the reader counts; a page with rows left, or none, keeps it."""
     sent = _tsv(page)
     assert {k: v for k, v in sent.items() if k not in {"items", "_items_format"}} == kept
 
 
 def test_a_related_count_is_left_out_because_the_related_rows_say_so() -> None:
-    """a2kay-6cwt.11: ``related: 1`` beside nine rows is unexplained; the row with ``match: related`` already is the answer."""
     sent = _tsv({"items": _ROWS, "total": 3, "related": 1})
     assert "related" not in sent
     assert [r.get("match") for r in _rows(sent["items"])] == [None, None, "partial", "related"]
@@ -191,10 +185,6 @@ _LINKS: list[dict[str, object]] = [
 
 
 def test_links_are_one_tsv_string_and_a_mention_text_is_sent_only_where_the_ref_does_not_say_it() -> None:
-    """a2kay-6cwt.21: the body holds each wikilink as written; a row names it by its ref, so ``text`` that starts with the
-    ref is the body's own and is left out. On an incoming row the text names the entity READ (a2kay-nyu8: the other body links
-    to it), so it is compared with the read's ref. An alias (``Ana``) or a pending target's text is the only way to match it, so
-    it stays."""
     sent = _tsv({"ref": "decision/1", "links": _LINKS})
     assert sent["_links_format"] == "tsv"
     assert _rows(sent["links"]) == [
@@ -216,7 +206,6 @@ def test_a_batch_read_sends_each_links_list_the_same_way_and_a_read_without_link
 
 
 def test_a_related_neighbour_that_is_a_row_of_the_page_is_named_by_its_ref_alone() -> None:
-    """a2kay-ztek: its title is in the row; one project's title repeated under 8 of 10 rows."""
     project: dict[str, object] = {"ref": "project/harbor", "title": "Harbor migration", "match": "text"}
     child: dict[str, object] = {
         "ref": "decision/1",
@@ -234,7 +223,6 @@ def test_a_related_neighbour_that_is_a_row_of_the_page_is_named_by_its_ref_alone
 
 
 def test_an_off_page_neighbour_is_titled_where_it_first_appears_and_by_its_ref_after() -> None:
-    """a2kay-ztek: 14 related entries on one page repeated an off-page neighbour's title an earlier row already gave."""
 
     def row(ref: str) -> dict[str, object]:
         return {"ref": ref, "title": ref, "related": [{"ref": "project/off", "title": "Off the page", "edge": "mention", "dir": "out"}]}
@@ -252,7 +240,6 @@ _FIELDS: list[dict[str, object]] = [
 
 
 def test_a_kinds_field_list_is_a_table_of_the_columns_its_fields_use() -> None:
-    """a2kay-n0pj: 23 field objects repeated their key names, a third of the list; a nested value stays JSON in its cell."""
     reply = {"purpose": "write", "kinds": [{"kind": "decision", "fields": _FIELDS, "guidance": "Lead with the Y-statement."}]}
     sent = _tsv(reply)
     kind = as_map(dig(sent, "kinds", 0))

@@ -1,14 +1,3 @@
-"""The entity writes' arguments, checked as they arrive off the wire (the first layer of a write).
-
-Each function here takes what an agent sent and returns plain values, or refuses: nothing
-here reads an entity, the graph or the disk. That is what puts these checks before the
-version check of :meth:`~a2kay.routers.entity.EntityRouter.update`: a refusal that needs
-no entity is about the call itself, so it holds whatever the entity is at now.
-
-Absence is normalized here, once (AGENTS §2): everything below the verb takes a plain
-``dict``.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -48,7 +37,8 @@ class CreateArgs:
 @dataclass(frozen=True)
 class BodyChange:
     """An update's body arguments, checked: its edits as tuples, and whether its version came
-    from a read that did not show the whole body (update-edits-body)."""
+    from a read that did not show the whole body (update-edits-body).
+    """
 
     edits: list[Edit] | None
     part: bool
@@ -58,7 +48,8 @@ class BodyChange:
 @dataclass(frozen=True)
 class Patch:
     """An update's field arguments, checked: ``fields`` (the title among them), ``add`` and
-    ``remove``."""
+    ``remove``.
+    """
 
     fields: dict[str, object]
     adding: dict[str, object]
@@ -66,8 +57,6 @@ class Patch:
 
 
 def split_title(title: str | None, fields: Mapping[str, object] | None) -> tuple[str | None, dict[str, object] | None]:
-    """A create's title wherever it was sent, and ``fields`` without it: beside ``fields`` or inside, both
-    spellings of one thing. Sent twice and different, it is refused; the call does not pick one."""
     if fields is None or "title" not in fields:
         return title, None if fields is None else dict(fields)
     inner = fields["title"]
@@ -88,8 +77,6 @@ def create_args(
     body_file: BodyFile | Mapping[str, object] | str | None = None,
     transcript: str | None = None,
 ) -> CreateArgs:
-    """A create's arguments checked: a double-escaped body, a body sent both as text and as a file,
-    a server-owned key or a ``title`` in ``fields``, and a title over more than one line are refused."""
     reject_double_escaped(body)
     attached = attach_of(attach)
     from_file = body_file_of(body_file)
@@ -111,9 +98,6 @@ def body_change(
     version: str,
     body_file: BodyFile | Mapping[str, object] | str | None = None,
 ) -> BodyChange:
-    """An update's body arguments checked: two of ``body``, ``edits`` and ``body_file`` together,
-    a double-escaped text, and a whole body (``body`` or ``body_file``) sent with the version of a
-    partial read are refused."""
     reject_double_escaped(body)
     from_file = body_file_of(body_file)
     refuse_two_bodies(from_file, body=body, edits=edits)
@@ -139,7 +123,6 @@ def body_change(
 
 
 def refuse_two_bodies(body_file: BodyFile | None, *, body: str | None, edits: object = None) -> None:
-    """A body comes one way: ``body_file`` with ``body`` or ``edits`` is refused."""
     if body_file is None:
         return
     other = "body" if body is not None else "edits" if edits is not None else None
@@ -157,8 +140,6 @@ def patch_args(
     add: Mapping[str, object] | None,
     remove: Mapping[str, object] | None,
 ) -> Patch:
-    """An update's ``fields``, ``add`` and ``remove``, each refused for a server-owned key, and
-    ``add``/``remove`` for naming anything but a set; ``title`` joins the fields, one line."""
     given = fields_in(fields or {}, argument="fields")
     adding = fields_in(add or {}, argument="add")
     removing = fields_in(remove or {}, argument="remove")
@@ -173,9 +154,6 @@ def patch_args(
 def replace_sets(
     specs: Sequence[FieldSpec], held: Mapping[str, object], patch: Patch, names: Sequence[str], kinds: Collection[str]
 ) -> Patch:
-    """``patch`` with each set in ``names`` replaced whole: its members in ``fields`` become the set, by adding
-    the new ones and removing the held ones the list leaves out (a2kay-wl94.7, ADR 0064). A name must be a
-    top-level set and sit in ``fields``, a list; an empty list empties the set."""
     fields, adding, removing = dict(patch.fields), dict(patch.adding), dict(patch.removing)
     for name in names:
         spec = next((s for s in specs if s.name == name), None)
@@ -199,7 +177,6 @@ def replace_sets(
 
 
 def fields_in(fields: Mapping[str, object], *, argument: str) -> dict[str, object]:
-    """``fields`` as the store takes them; a server-owned key is refused, never dropped."""
     owned = sorted(SERVER_OWNED & set(fields))
     if owned:
         msg = f"server_owned_key: {owned} are written by the server, never as fields"
@@ -208,7 +185,6 @@ def fields_in(fields: Mapping[str, object], *, argument: str) -> dict[str, objec
 
 
 def refuse_members_outside_sets(specs: Sequence[FieldSpec], doc: Mapping[str, object], *, argument: str, path: str = "") -> None:
-    """Refuse ``add``/``remove`` naming a field that is not a set, or a set's members not as a list."""
     for name, value in doc.items():
         spec = next((s for s in specs if s.name == name), None)
         where = f"{path}{name}"
@@ -227,15 +203,12 @@ def refuse_members_outside_sets(specs: Sequence[FieldSpec], doc: Mapping[str, ob
 
 
 def refuse_line_break(title: str | None) -> None:
-    """A title is one line: a raw newline broke one-line displays and frontmatter readers (r3 W8)."""
     if title is not None and ("\n" in title or "\r" in title):
         msg = "invalid_argument: a title is one line; put the rest in the body"
         raise InvalidArgumentError(msg, details={"argument": "title", "value": title})
 
 
 def attach_of(attach: Attach | Mapping[str, object] | str | None) -> Attach | None:
-    """``attach`` as the model: a bare path is the file to store as it is, and a job calling the verb
-    in-process may hand the mapping the wire would have validated. An empty path is none."""
     if isinstance(attach, str):
         return None if is_empty(attach) else Attach(local_file=attach)
     _refuse_sequence(attach, "attach", '{"local_file": "/path/a.pdf"}')
@@ -243,7 +216,6 @@ def attach_of(attach: Attach | Mapping[str, object] | str | None) -> Attach | No
 
 
 def _validated[M: BaseModel](model: type[M], value: Mapping[str, object], argument: str, example: str) -> M:
-    """``value`` as ``model``; a mapping the model refuses (a missing or unknown key) is a typed refusal, not a traceback."""
     try:
         return model.model_validate(value)
     except ValidationError as exc:
@@ -253,7 +225,6 @@ def _validated[M: BaseModel](model: type[M], value: Mapping[str, object], argume
 
 
 def _refuse_sequence(value: object, argument: str, example: str) -> None:
-    """A list where the argument is one object: the CLI sends no validated model, so a list got here."""
     if isinstance(value, (list, tuple)):
         msg = f"invalid_argument: {argument} is one object, not a list (one per call)"
         hint = f"send one {argument} like {example}; for several files use items, each with its own {argument}"
@@ -261,8 +232,6 @@ def _refuse_sequence(value: object, argument: str, example: str) -> None:
 
 
 def body_file_of(body_file: BodyFile | Mapping[str, object] | str | None) -> BodyFile | None:
-    """``body_file`` as the model: a bare path is the file read whole, and a job calling the verb
-    in-process may hand the mapping the wire would have validated. An empty path is none."""
     if isinstance(body_file, str):
         return None if is_empty(body_file) else BodyFile(local_file=body_file)
     _refuse_sequence(body_file, "body_file", '{"local_file": "/path/body.md"}')
@@ -270,8 +239,6 @@ def body_file_of(body_file: BodyFile | Mapping[str, object] | str | None) -> Bod
 
 
 def _edit_of(edit: BodyEdit | Mapping[str, object]) -> BodyEdit:
-    """``edit`` as the model: a job calling the verb in-process may hand the mapping the wire
-    would have validated."""
     return BodyEdit.model_validate(edit) if isinstance(edit, Mapping) else edit
 
 

@@ -1,14 +1,3 @@
-"""The CLI's verb table: every router verb's flags, written once per build and read back by
-the fast path beside a running server (cli-fast-path D3).
-
-The routers stay the one source: :func:`write` takes the table the full CLI is built from
-(`grammar.table`), and the fast path rebuilds one verb's parser from it without
-importing a router. The file is keyed by the build identity, so code that changed never reads
-a table another build wrote. A flag's type is kept as the converter argparse applies (`int`,
-`float`, `path`, `bool`, `str`) or `json`: a JSON flag reaches the server as JSON and the
-server validates it, as it does any caller's.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -32,7 +21,6 @@ _FORMAT = 6
 
 
 def add_global_options(parser: argparse.ArgumentParser) -> None:
-    """The options every verb takes; they go before ``<router> <verb>``."""
     parser.add_argument("--vault", type=Path, default=None, help="the vault to use (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--config", type=Path, default=None, help="the config home (default: $A2KAY_CONFIG_HOME or the XDG config dir)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
@@ -42,15 +30,12 @@ def add_global_options(parser: argparse.ArgumentParser) -> None:
 
 
 def table_path(identity: str | None = None) -> Path:
-    """Where this build's table lives: the user's cache folder, one file per build identity."""
     key = hashlib.sha256((identity or _key()).encode()).hexdigest()[:16]
     root = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
     return root / "a2kay" / f"cli-verbs-{key}.json"
 
 
 def write(dispatch: Mapping[tuple[str, str], list[FlagSpec]], aliases: Mapping[str, tuple[str, str]] | None = None) -> bool:
-    """Write the table for this build unless it is there already; ``False`` when a flag's
-    default is not JSON (the fast path then stays off for this build)."""
     path = table_path()
     if path.exists():
         return True
@@ -69,7 +54,6 @@ def write(dispatch: Mapping[tuple[str, str], list[FlagSpec]], aliases: Mapping[s
 
 
 def alias_of(name: str) -> tuple[str, str] | None:
-    """The ``(router, verb)`` an MCP verb name stands for, from this build's table."""
     try:
         table = cast("dict[str, object]", json.loads(table_path().read_text(encoding="utf-8")))
     except (OSError, ValueError):
@@ -80,7 +64,6 @@ def alias_of(name: str) -> tuple[str, str] | None:
 
 
 def specs_for(slug: str, leaf: str) -> list[FlagSpec] | None:
-    """One verb's flags from this build's table; ``None`` when there is no table or no such verb."""
     try:
         table = cast("dict[str, object]", json.loads(table_path().read_text(encoding="utf-8")))
     except (OSError, ValueError):
@@ -92,11 +75,6 @@ def specs_for(slug: str, leaf: str) -> list[FlagSpec] | None:
 
 
 def wire_args(kwargs: dict[str, object], specs: list[FlagSpec]) -> dict[str, object]:
-    """Verb kwargs as the CLI endpoint's tool takes them: by wire name, as JSON data.
-
-    The wire name is the one the flag was made from (the `Field` alias, `type` for `type_`):
-    no a2kay alias carries a `-`, so the flag reads back to it.
-    """
     wire = {spec.dest: spec.flag.removeprefix("--").replace("-", "_") for spec in specs}
     return {wire[k]: _json_value(v) for k, v in kwargs.items()}
 
@@ -109,7 +87,6 @@ def _json_value(value: object) -> object:
 
 
 def _key() -> str:
-    """The build identity; a git-less install (a bare version) adds the routers' file times."""
     identity = build_identity()
     if "+" in identity:
         return identity

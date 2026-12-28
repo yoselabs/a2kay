@@ -1,5 +1,3 @@
-"""The ontology files: kinds renamed, children inverted into parents, decided_by refreshed."""
-
 from __future__ import annotations
 
 import io
@@ -64,13 +62,12 @@ def migrate_ontology(layout: VaultLayout, tally: Tally) -> None:
 def load_doc(path: Path) -> dict[str, object] | None:
     try:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
+    except Exception:  # noqa: BLE001
         return None
     return cast("dict[str, object]", raw) if isinstance(raw, dict) else None
 
 
 def _migrate_ontology_doc(doc: dict[str, object], tally: Tally) -> bool:
-    """The register, list and field-rename steps on one kind document; whether it changed."""
     changed = _retarget_kinds(doc)
     if doc.get("name") == "list":
         changed = _ensure_bundled_field(doc, "list", "item_fields") or changed
@@ -86,10 +83,6 @@ def _shipped(kind: str) -> Path:
 
 
 def _add_new_kernel_kinds(layout: VaultLayout, tally: Tally) -> None:
-    """Give a kernel vault each kind file the kernel gained since the vault was made (``org``, ``task``, ...).
-
-    A vault that has the file keeps it (``_refresh_shipped_kinds`` brings an unedited copy up to date).
-    """
     installed = installed_plugins(layout)
     if "kernel" not in installed:
         return
@@ -108,7 +101,6 @@ def installed_plugins(layout: VaultLayout) -> list[str]:
 
 
 def _invert_children(docs: dict[Path, dict[str, object]], kinds: dict[str, Path], tally: Tally) -> set[Path]:
-    """Move each ``children:`` map into the ``parents:`` of the kinds it names; the paths of the documents that changed."""
     changed: set[Path] = set()
     for path, doc in sorted(docs.items()):
         declared = doc.get("children")
@@ -136,12 +128,10 @@ def _flow(items: list[str]) -> CommentedSeq:
     return seq
 
 
-#: The values ``decided_by`` allowed before a decision named a person.
 _OLD_DECIDED_BY_ENUM = ["owner", "session"]
 
 
 def _refresh_decided_by(docs: dict[Path, dict[str, object]], kinds: dict[str, Path], tally: Tally) -> set[Path]:
-    """Replace the decision's old ``decided_by`` enum with the shipped link to a person; report one the owner edited."""
     path = kinds.get("decision")
     fields = docs[path].get("fields") if path is not None else None
     if path is None or not isinstance(fields, list):
@@ -174,7 +164,6 @@ def _refresh_decided_by(docs: dict[Path, dict[str, object]], kinds: dict[str, Pa
 
 
 def _retarget_kinds(doc: dict[str, object]) -> bool:
-    """Point every mention of the old kinds in one ontology document at the new ones; whether anything moved."""
     changed = False
     name = doc.get("name")
     if name in KIND_RENAMES:
@@ -215,7 +204,6 @@ def _retarget_field_types(fields: object) -> bool:
 
 
 def _ensure_bundled_field(doc: dict[str, object], kind: str, name: str) -> bool:
-    """Add the field ``name`` the shipped ``kind`` declares when the vault's copy of the kind lacks it."""
     fields = doc.get("fields")
     if not isinstance(fields, list) or any(isinstance(f, dict) and f.get("name") == name for f in cast("list[object]", fields)):
         return False

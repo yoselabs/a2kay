@@ -1,9 +1,3 @@
-"""What projects, and how a projection reads (ADR 0054). Pure, no I/O but a tmp folder.
-
-What the job tests and the attachment scenarios do not reach: the choice by format, the
-fidelity callout, the text search reads for each attachment, and the absent reconvert verb.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

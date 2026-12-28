@@ -1,5 +1,3 @@
-"""`read` keeps its size in hand (05-read-granularity §4.1-4.2) and shows defaults (04 §4.4)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,18 +30,11 @@ def _project(router: EntityRouter, n: int, body: str = "Notes.\n") -> str:
 
 
 def _bytes(read: EntityRead) -> int:
-    """What the client receives for ``read``: compact JSON, UTF-8 (pinned by the wire test below)."""
     return len(wire_json(read.model_dump(mode="json")).encode())
 
 
 def _refs(rows: list[LinkRow], dir_: str) -> list[str | None]:
     return [r.ref for r in rows if r.dir == dir_]
-
-
-# --- links ---------------------------------------------------------------------------
-
-
-# --- body budget and sections ----------------------------------------------------------
 
 
 def test_link_counts_absent_when_both_lists_are_complete(vault: Vault) -> None:
@@ -61,7 +52,6 @@ def _long_body(sections: int = 40, per: int = 1000) -> str:
 
 
 def test_a_sections_outline_names_ids_as_the_whole_body_does(vault: Vault) -> None:
-    """`### Notes` under B is `notes-2` in the body; B's own outline must say so, not `notes`."""
     router = vault.entity_router()
     filler = "".join(f"\n### Part {k}\n\n{'word ' * 200}\n" for k in range(30))
     body = "## A\n\n### Notes\n\nfirst notes\n\n## B\n" + filler + "\n### Notes\n\nsecond notes\n"
@@ -87,9 +77,6 @@ def test_heading_poor_body_falls_back_to_line_parts(vault: Vault) -> None:
     assert second.body.startswith("Turn ")
     assert second.outline is None
     assert _bytes(second) <= READ_BYTES
-
-
-# --- defaults ------------------------------------------------------------------------
 
 
 def test_unknown_section_is_refused_with_the_outline_as_hint(vault: Vault) -> None:
@@ -119,8 +106,6 @@ def test_an_authored_value_is_shown(vault: Vault) -> None:
     assert out.fields["status"] == "active"
 
 
-# --- the whole response fits a client (read-fits-a-client) --------------------------------
-
 _WORDS = [
     *("acme", "rollout", "pilot", "budget", "vendor", "migration", "window", "staging", "review", "owner", "risk", "sprint"),
     *("scope", "contract", "invoice", "ledger", "schema", "backlog", "release", "cutover", "rehearsal", "fallback"),
@@ -133,8 +118,7 @@ def _prose(rng: random.Random, words: int) -> str:
 
 
 def _document(seed: int = 7) -> str:
-    """~7,000 words: a `---` preamble, a title, 8 chapters x 5 topics x 2 details (89 headings)."""
-    rng = random.Random(seed)  # noqa: S311 — seeded fixture text, not a secret
+    rng = random.Random(seed)  # noqa: S311
     out = ["---", "", "# Fabrikam platform migration", "", _prose(rng, 60), ""]
     for c in range(8):
         out += [f"## Chapter {c}: {rng.choice(_WORDS)}", "", _prose(rng, 80), ""]
@@ -146,22 +130,18 @@ def _document(seed: int = 7) -> str:
 
 
 def _transcript(seed: int = 11) -> str:
-    """~5,000 words of turns, no headings."""
-    rng = random.Random(seed)  # noqa: S311 — seeded fixture text, not a secret
+    rng = random.Random(seed)  # noqa: S311
     return "\n\n".join(f"{rng.choice(['Robin Vale', 'Sam Okafor'])}: {_prose(rng, 25)}" for _ in range(200)) + "\n"
 
 
 def _table(rows: int = 300) -> str:
-    """One markdown table, no headings, no blank lines."""
-    rng = random.Random(3)  # noqa: S311 — seeded fixture text, not a secret
+    rng = random.Random(3)  # noqa: S311
     lines = ["| id | owner | note |", "| --- | --- | --- |"]
     lines += [f"| {k} | {rng.choice(['Acme', 'Contoso', 'Zephyr'])} | {_prose(rng, 20)} |" for k in range(rows)]
     return "\n".join(lines) + "\n"
 
 
 def _walk(router: EntityRouter, ref: str) -> tuple[list[EntityRead], list[str]]:
-    """Every read reachable from the plain read through outline ids, and the bodies of the
-    reads that came back whole."""
     first = run(router.read(ref=ref))
     reads: list[EntityRead] = [first]
     leaves: list[str] = []
@@ -195,7 +175,7 @@ def test_a_long_body_reads_within_the_budget_with_a_real_lead(vault: Vault, make
     assert _bytes(out) <= READ_BYTES
     assert out.body.strip()
     assert not out.body.startswith("---")
-    assert any(line.strip() and not line.startswith("#") for line in out.body.splitlines())  # prose, not a bare title
+    assert any(line.strip() and not line.startswith("#") for line in out.body.splitlines())
     assert out.body in body
 
 
@@ -216,9 +196,8 @@ def test_a_section_read_is_lean(vault: Vault) -> None:
 
 
 def test_the_budget_counts_fields_and_links_not_only_the_body(vault: Vault) -> None:
-    """A body that alone fits is still cut when the links around it push the read over."""
     router = vault.entity_router()
-    rng = random.Random(5)  # noqa: S311 — seeded fixture text, not a secret
+    rng = random.Random(5)  # noqa: S311
     body = "\n\n".join(f"## Part {k}\n\n{_prose(rng, 40)}" for k in range(25)) + "\n"
     assert 8_000 < wire_len(body) < READ_BYTES - 1_000
     _project(router, 1, body=body)
@@ -247,7 +226,7 @@ def test_the_bytes_the_client_receives_are_what_the_budget_counts(tmp_path: Path
 
     raw = asyncio.run(call({"ref": "project/1"}))
     model = run(c.entity_router.read(ref="project/1"))
-    assert len(raw.encode()) <= _bytes(model)  # the agent wire is the budget's JSON with its outline as TSV: never more
+    assert len(raw.encode()) <= _bytes(model)
     assert len(raw.encode()) <= READ_BYTES
     first = dig(untsv(json.loads(raw)), "outline", 0, "id")
     section = json.loads(asyncio.run(call({"ref": "project/1", "section": as_str(first)})))
@@ -256,7 +235,6 @@ def test_the_bytes_the_client_receives_are_what_the_budget_counts(tmp_path: Path
 
 
 def test_a_big_extra_no_longer_crowds_out_the_body(vault: Vault) -> None:
-    """A 10 KB `extra` (an import blob) used to leave the body a sliver; it now waits for `*`."""
     router = vault.entity_router()
     run(router.create(type_="project", id_="1", title="P", fields={"extra": {"blob": "x" * 10_000}}, body=_document()))
     out = run(router.read(ref="project/1"))
@@ -266,12 +244,7 @@ def test_a_big_extra_no_longer_crowds_out_the_body(vault: Vault) -> None:
     assert _bytes(out) <= READ_BYTES
 
 
-# --- every link group keeps a share; extra waits for `*` (reads-fill-the-budget) --------
-
-
 def test_every_link_group_keeps_a_share_of_the_twenty_rows(vault: Vault) -> None:
-    """A→Z by edge let one group fill all twenty rows and hid the other's. Outgoing link fields are in
-    ``fields`` (a2kay-6cwt.21), so the groups left in ``links`` are the incoming ones."""
     router = vault.entity_router()
     target = run(router.create(type_="assessment", fields={"source_lost": "fixture"}, title="The case", body="Notes.\n")).ref
 
@@ -288,12 +261,11 @@ def test_every_link_group_keeps_a_share_of_the_twenty_rows(vault: Vault) -> None
     assert "depends_on" in edges
     assert "mention" in edges
     assert out.link_counts is not None
-    rows = sum(n for key, n in out.link_counts.items() if not key.endswith(":contained_in"))  # a child is counted, never a row
+    rows = sum(n for key, n in out.link_counts.items() if not key.endswith(":contained_in"))
     assert out.links_cut == rows - 20, "a2kay-6cwt readability run: the cut is said, not left to a sum"
 
 
 def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(vault: Vault) -> None:
-    """Outgoing mentions are in the body already; the incoming one is only in `links`."""
     router = vault.entity_router()
     targets = [_project(router, n) for n in range(10, 35)]
     body = "".join(f"See [[{t}]].\n" for t in targets)
@@ -317,7 +289,6 @@ def test_extra_is_left_out_of_a_plain_read_and_named(vault: Vault) -> None:
 
 
 def test_a_mention_is_no_row_where_a_field_or_another_row_already_links_the_same_ref(vault: Vault) -> None:
-    """a2kay-6cwt readability run 3: ``tests`` held three refs AND three mention rows named them again, 6 of the 20 rows."""
     router = vault.entity_router()
     person = run(router.create(type_="person", id_="1", title="Robin Vale", body="Notes.\n")).ref
     project = _project(router, 12)

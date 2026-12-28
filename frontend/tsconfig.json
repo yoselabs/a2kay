@@ -1,4 +1,5 @@
 {
+  "extends": "../.config/blueprint/tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2023",
     "module": "ESNext",

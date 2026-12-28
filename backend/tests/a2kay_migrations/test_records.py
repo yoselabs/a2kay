@@ -1,10 +1,3 @@
-"""The records step of ``a2kay migrate`` (``a2kay_migrations/recordings/records.py``, ADR 0054).
-
-The scenario in ``migrate_an_older_vault.feature`` drives the main path through the CLI: an inline
-transcript split out, a projection region written beside its attachment, the rest scheduled. What is
-left here are the edges it does not reach.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -146,7 +139,7 @@ def test_a_kind_file_loses_its_projection_and_the_inline_kinds_arrive(tmp_path: 
 
     assert "projection" not in YAML(typ="safe").load(doc.read_text(encoding="utf-8"))
     assert (layout.ontology_dir / "record.yml").is_file()
-    assert "record.yml" in read_ledger(layout)  # noted as shipped, so a second run has nothing to record
+    assert "record.yml" in read_ledger(layout)
     assert any("removed it from doc.yml" in s for s in said)
     assert any("added the inline kinds record" in s for s in said)
 

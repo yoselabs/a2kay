@@ -1,5 +1,3 @@
-"""The shipped task kind: what a commitment says about itself (ADR 0075, amended 2026-11-25)."""
-
 from __future__ import annotations
 
 from pathlib import Path

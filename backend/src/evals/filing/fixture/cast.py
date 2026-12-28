@@ -1,5 +1,3 @@
-"""The cast: persons and the eight conversations that already exist, minutes written."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

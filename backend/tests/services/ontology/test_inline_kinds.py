@@ -1,5 +1,3 @@
-"""Inline kinds: stored inside their owner's frontmatter, declared in YAML (ADR 0038)."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,7 +15,6 @@ _PERSON = (
 )
 
 
-#: The test-only `statement` inline kind (ontology-v2 removed it from the kernel plugin).
 _STATEMENT = (Path(__file__).parents[2] / "fixture_kinds" / "statement.yml").read_text(encoding="utf-8")
 
 
@@ -30,13 +27,13 @@ def _store(tmp_path: Path, *kinds: tuple[str, str]) -> OntologyStore:
 
 
 def test_an_inline_kind_loads_from_its_definition(tmp_path: Path) -> None:
-    assert "statement" not in _store(tmp_path / "bare").inline_kinds  # not core: the engine names it nowhere
+    assert "statement" not in _store(tmp_path / "bare").inline_kinds
     store = _store(tmp_path, ("statement", _STATEMENT))
     assert "statement" not in CORE_KINDS
     statement = store.inline_kinds["statement"]
     assert statement.key == "content"
     assert {f.name for f in statement.fields} == {"id", "content", "link", "evidence", "rejected_evidence", "citations", "attributed_to"}
-    assert "statement" not in store.schemas  # never a file kind
+    assert "statement" not in store.schemas
 
 
 def test_owning_field_carries_the_inline_kind_fields(tmp_path: Path) -> None:

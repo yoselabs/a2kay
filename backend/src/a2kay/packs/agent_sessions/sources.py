@@ -1,13 +1,3 @@
-"""The folders sessions are read from: this machine's own, and any others the config lists, each recognised by its shape.
-
-A listed folder is never read for content to learn what it is. One ``scandir`` of it (and of ``.claude`` / ``.codex`` inside it)
-says: ``projects/`` is a Claude Code home, ``claude-code-sessions/`` is Claude Desktop's metadata, ``archived_sessions/`` or
-``sessions/`` (beside no ``projects/``) is a Codex home, and a folder whose children hold ``sessions/`` is an older transcript
-repository. A folder that matches none of those is a configuration error and stops the run before any work: a typo must never
-mean sessions quietly go unarchived. A folder that cannot be listed, or lists empty (a mount that is not up reads empty), is
-*unavailable*: the other sources are archived and the job fails at the end, so the owner is told.
-"""
-
 from __future__ import annotations
 
 import os
@@ -24,15 +14,15 @@ _HOMES = (".claude", ".codex")
 
 
 class SourceError(RuntimeError):
-    """Base of what can be wrong with a configured folder."""
+    pass
 
 
 class UnrecognisedSourceError(SourceError):
-    """The folder lists, but its shape is no session folder, or two sources are one folder: fix the config."""
+    pass
 
 
 class UnavailableSourceError(SourceError):
-    """A source could not be read this run (not mounted, not there): the rest was archived, and this fails the job."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -59,7 +49,6 @@ def _listing(path: Path) -> set[str]:
 
 
 def _shape(path: Path, kids: set[str]) -> dict[str, Path]:
-    """The harness folders ``path`` itself is, from the names directly inside it."""
     found: dict[str, Path] = {}
     if "projects" in kids:
         found["claude_home"] = path
@@ -73,12 +62,6 @@ def _shape(path: Path, kids: set[str]) -> dict[str, Path]:
 
 
 def detect(entry: SourceEntry) -> Source:
-    """The :class:`Source` a listed folder is.
-
-    Raises:
-        UnavailableSourceError: the folder cannot be listed, or is empty (and ``allow_empty`` is off).
-        UnrecognisedSourceError: it lists, and matches no session folder shape.
-    """
     path = entry.path
     try:
         kids = _listing(path)
@@ -109,11 +92,6 @@ def detect(entry: SourceEntry) -> Source:
 
 
 def resolve(config: ArchiveConfig) -> tuple[list[Source], list[str]]:
-    """This machine's source, then each listed one that could be read; the second value names those that could not.
-
-    Raises:
-        UnrecognisedSourceError: a listed folder matches no shape, two sources share a name, or two are the same folder.
-    """
     sources = [local_source(config)]
     unavailable: list[str] = []
     for entry in config.sources:
@@ -137,10 +115,6 @@ def resolve(config: ArchiveConfig) -> tuple[list[Source], list[str]]:
 
 
 def discover_all(config: ArchiveConfig) -> tuple[list[Session], list[str]]:
-    """Every session of every readable source, newest first, each tagged with its machine; and what could not be read.
-
-    Two machines may hold a session of one id: they stay two sessions (never merged) and are archived apart.
-    """
     sources, unavailable = resolve(config)
     sessions: list[Session] = []
     for source in sources:

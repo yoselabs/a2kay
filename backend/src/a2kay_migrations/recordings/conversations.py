@@ -1,27 +1,3 @@
-"""The kind ``call`` renamed ``conversation`` (ADR 0063, vault format 6): a step of ``a2kay migrate``.
-
-A conversation is people talking: a call, a meeting, a chat thread or an email thread, its ``medium``. The step
-converts a vault in one idempotent pass (the shared mechanism of ``kind_rename.py``) and says in a sentence what
-it changed:
-
-- **The kind file.** ``ontology/call.yml`` becomes ``conversation.yml``: the shipped file when the vault never
-  edited its copy, else the copy renamed and retargeted (``Calls/`` -> ``Conversations/``, ``recorded_at`` ->
-  ``started_at`` in its fields, ``time`` and ``summary``) and given the fields it lacks (``medium``, ``channel``,
-  ``ended_at``). An edited ``record.yml`` gains ``email`` among a record's kinds. Every other kind file the vault
-  edited has its ``link[call...]`` retargeted (``observation.derived_from``, the ``assessment`` evidence sets).
-- **The files.** ``Calls/`` moves to ``Conversations/`` with every attachments folder in it.
-- **The notes.** ``type: call`` becomes ``type: conversation`` and ``recorded_at`` ``started_at``; ``medium`` is
-  not written (its default is ``call``). Every link anchor, ``kay://`` URI and bare ref to a call follows.
-- **The vault's records.** The retired-ids ledger, the validation baseline and the config.
-- **What looks like a conversation filed as something else.** The run that renames names each ``doc`` or ``source``
-  whose body is mail (``From:`` and ``Subject:`` lines) or whose type says chat, thread or mail, for the owner to
-  convert by hand: several people talking is a conversation with the text as its transcript record, one mail we
-  received stays a source. It converts none of them.
-
-It runs right after the kernel-kind rename, ahead of every step that reads a call (the identity, records and
-observations steps read ``conversation``).
-"""
-
 from __future__ import annotations
 
 import re
@@ -44,7 +20,6 @@ RENAMES = KindRenames(
     root_folders={"Calls": ("call", "Conversations")},
     fields={"conversation": {"recorded_at": "started_at"}},
 )
-#: The fields a conversation has that a call did not, in the order the shipped kind declares them.
 _ADDED_FIELDS = ("medium", "channel", "ended_at")
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(?P<front>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 _DOC_OR_SOURCE = re.compile(r"^type:[ \t]*['\"]?(doc|source)['\"]?[ \t]*$", re.MULTILINE)
@@ -56,7 +31,6 @@ _MAIL_SUBJECT = re.compile(r"^Subject:", re.MULTILINE)
 
 
 def migrate_conversations(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Convert the vault at ``layout`` from ``call`` to ``conversation``, saying what changed; a second run says nothing."""
     tally = rename_kinds(layout, RENAMES)
     if tally.kind_files:
         say("the kind call is conversation now: ontology/call.yml -> conversation.yml")
@@ -89,7 +63,7 @@ def migrate_conversations(layout: VaultLayout, say: Callable[[str], None]) -> No
 
 def _shipped(kind: str) -> dict[str, object]:
     doc = load(Path(str(files("a2kay.bootstrap"))) / "plugins" / "kernel" / "ontology" / f"{kind}.yml")
-    assert doc is not None  # noqa: S101 — the package ships it
+    assert doc is not None  # noqa: S101
     return doc
 
 
@@ -99,7 +73,6 @@ def _specs(doc: dict[str, object]) -> list[dict[str, object]]:
 
 
 def _add_fields(layout: VaultLayout) -> list[str]:
-    """Give an edited ``conversation.yml`` the fields a call did not have; the names added."""
     path = layout.ontology_dir / "conversation.yml"
     doc = load(path) if path.is_file() else None
     if doc is None or not isinstance(doc.get("fields"), list):
@@ -115,10 +88,9 @@ def _add_fields(layout: VaultLayout) -> list[str]:
 
 
 def _record_takes_email(layout: VaultLayout) -> bool:
-    """Add ``email`` to an edited ``record.yml``'s kinds of record; whether it did."""
     path = layout.ontology_dir / "record.yml"
     if not path.is_file() or read_ledger(layout).get(path.name) == kind_digest(path):
-        return False  # unedited: the shipped-kind step refreshes it whole
+        return False
     doc = load(path)
     kind = next((f for f in _specs(doc) if f.get("name") == "kind"), None) if doc is not None else None
     enum = kind.get("enum") if kind is not None else None
@@ -130,7 +102,6 @@ def _record_takes_email(layout: VaultLayout) -> bool:
 
 
 def _look_like_conversations(root: Path) -> list[str]:
-    """The docs and sources whose body is mail or whose type says chat, thread or mail."""
     found: list[str] = []
     for path in notes(root):
         text = read(path)

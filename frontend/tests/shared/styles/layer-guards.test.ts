@@ -1,7 +1,4 @@
 // @vitest-environment node
-// The web UI is utilities and shadcn (ADR 0099 item 6; docs/design/web-ui/ui-kit-reassessment-2026-12.md, section 4). These guards
-// FAIL on any violation; none is a ratchet. G6 (raw Base UI only in src/shared/ui) is the dependency-cruiser rule
-// `base-ui-only-in-shared-ui`, pinned in tests/architecture.test.ts.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
@@ -11,14 +8,12 @@ const walk = (): string[] => (readdirSync(src, { recursive: true, encoding: "utf
 const read = (name: string) => readFileSync(src + name, "utf8");
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"\n]*"/g, '""');
 
-/** G1: the stylesheets allowed to exist. */
 const ALLOWED_CSS = ["shared/styles/index.css", "shared/styles/theme.css", "shared/styles/base.css"];
 
 function strayStylesheets(files: string[]): string[] {
   return files.filter((f) => f.endsWith(".css") && !ALLOWED_CSS.includes(f));
 }
 
-/** The top-level blocks of a stylesheet: prelude and body, bodies not parsed. */
 function blocks(css: string): { prelude: string; body: string }[] {
   const out: { prelude: string; body: string }[] = [];
   let depth = 0;
@@ -47,9 +42,8 @@ function blocks(css: string): { prelude: string; body: string }[] {
 
 const SCOPES = [":root", ".light", ".dark"];
 const THEME_AT_RULES = /^@(theme|utility|custom-variant)\b/;
-const ELEMENT_ONLY = /^[a-z0-9*:,\s()-]+$/i; // `a`, `body`, `*`, `::selection`: no class, id or attribute
+const ELEMENT_ONLY = /^[a-z0-9*:,\s()-]+$/i;
 
-/** G2: what the Tailwind entry and the token file hold besides theme at-rules, theme scopes and an element reset. */
 function selectorOffenders(css: string): string[] {
   const bad: string[] = [];
   for (const { prelude, body } of blocks(strip(css))) {
@@ -70,7 +64,6 @@ function selectorOffenders(css: string): string[] {
   return bad;
 }
 
-/** G5: the legacy class names a `className` may no longer carry. */
 const LEGACY_CLASSES = ["btn", "tile", "sheet", "stamp", "ktile", "par", "spec"];
 
 function legacyClassUses(code: string): string[] {
@@ -82,10 +75,8 @@ function legacyClassUses(code: string): string[] {
   return strings.flatMap((s) => s.split(/\s+/)).filter((w) => LEGACY_CLASSES.includes(w));
 }
 
-/** G7: names of the Harbor-era tokens, gone for good: a colour utility or a `var()` that spells one. */
 const OLD_TOKENS =
   /var\(--(bg|ink|acc|on-acc|tile|well|line|bad)\)|\b(?:bg|text|border|ring|fill|stroke)-(bg|ink|acc|on-acc|tile|well|line|bad)\b/g;
-/** G3: a raw colour in a class: an arbitrary hex or one of Tailwind's own palette names (the theme's tokens are the colours). */
 const RAW_COLOUR =
   /\b(?:bg|text|border|ring|fill|stroke|from|to|via)-(?:\[#[0-9a-f]+\]|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3})\b/g;
 
@@ -93,11 +84,8 @@ const pages = () => walk().filter((f) => /\.tsx?$/.test(f) && !f.startsWith("gen
 const where = (files: string[], pattern: RegExp) =>
   files.flatMap((f) => [...read(f).matchAll(pattern)].map((m) => `${f}: ${m[0]}`));
 
-/** The files `shadcn add` wrote: everything under shared/ui, and nothing else lives there. */
 const kit = () => walk().filter((f) => f.startsWith("shared/ui/"));
-/** The one CLI file that carries no `data-slot`. */
 const NO_SLOT = ["shared/ui/spinner.tsx"];
-/** What the CLI's files import: React, its own helpers, Base UI, lucide. Never a page, a shared module or a stylesheet. */
 const CLI_IMPORTS = /from "(react|cn|class-variance-authority|@base-ui\/react\/[a-z-]+|lucide-react)"/;
 
 test("the scanners see what they guard", () => {

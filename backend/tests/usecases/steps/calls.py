@@ -1,6 +1,3 @@
-"""Given or When: what the actors do (STEPS.md). `{actor} calls "{tool}" with:` is the shelf's
-(`mcp_steps.steps`, imported by the conftest)."""
-
 from __future__ import annotations
 
 import ast

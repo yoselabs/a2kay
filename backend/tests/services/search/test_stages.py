@@ -1,5 +1,3 @@
-"""A find's stage timings (services/search/stages.py): one log line says where the time went (a2kay-6x01.56)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -44,8 +42,6 @@ def _stage_sum(fields: dict[str, int]) -> int:
 
 
 class _Ticks:
-    """A clock that moves 10 ms on each read, so every span lasts exactly one tick."""
-
     def __init__(self) -> None:
         self._n = itertools.count()
 
@@ -65,7 +61,7 @@ def test_the_line_carries_every_stage_and_the_stages_and_the_remainder_sum_to_th
     assert list(fields) == _EVERY_KEY
     got = (fields["embed_ms"], fields["rerank2_ms"], fields["rerank2_docs"], fields["fts_ms"], fields["rerank1_docs"])
     assert got == (10, 20, 15, 0, 0)
-    assert fields["other_ms"] == 40  # the ticks the clock moved between the spans
+    assert fields["other_ms"] == 40
     assert _stage_sum(fields) == fields["total_ms"]
 
 
@@ -113,7 +109,7 @@ def test_two_finds_at_once_keep_their_own_stage_numbers_even_across_a_worker_thr
     async def find(me: int, docs: int) -> None:
         with stages.recording():
             both_in[me].set()
-            await asyncio.gather(*(e.wait() for e in both_in))  # each is inside its recording while the other charges
+            await asyncio.gather(*(e.wait() for e in both_in))
             await asyncio.to_thread(_charge, docs)
 
     def _charge(docs: int) -> None:
@@ -150,7 +146,6 @@ def test_a_stage_that_raises_still_logs_the_line_and_the_error_goes_on(caplog: p
 def test_a_find_logs_its_line_at_info_only_when_slow(
     step_s: float, level: int, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # a2kay-x7xr: one INFO line per query was most of daemon.log; the line stays at INFO where it matters, on a slow find.
     reads = itertools.count()
     monkeypatch.setattr(stages, "CLOCK", lambda: next(reads) * step_s)
     with caplog.at_level(logging.DEBUG, logger="a2kay.startup"), stages.recording():

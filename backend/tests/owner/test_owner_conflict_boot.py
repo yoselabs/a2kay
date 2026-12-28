@@ -1,15 +1,3 @@
-"""The verb CLI fails cleanly when the vault's owner cannot take its call (serve-owner-conflict-error).
-
-When another process holds the vault's owner lock, opening the stores raises
-`OwnerConflictError` and the CLI calls that server (cli-through-the-server,
-`test_cli_cli_endpoint.py`). An owner with no CLI endpoint open is a clear stderr message
-and a non-zero exit — not an unhandled traceback. Unrelated startup failures keep their real
-error.
-
-Since the CLI migrated off `a2kit.run` (sunset Phase 6c), the boot path that opens
-the stores is `a2kay.cli.verbs.main` via `build_components`; these patch it there.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -41,12 +29,11 @@ def test_an_owner_with_no_cli_endpoint_is_a_clean_refusal(
 
     rc = verbs.main(["--vault", str(vault), "--config", str(config), "--instance", "kay-demo", "entity", "delete", "--ref", "project/1"])
 
-    assert rc == 1  # refused cleanly, non-zero — the verb never ran
+    assert rc == 1
     assert "retry" in capsys.readouterr().err
 
 
 def test_cli_does_not_swallow_unrelated_errors(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A non-conflict startup failure keeps its real error, not a clean exit."""
 
     def _raise(*_a: object, **_k: object) -> None:
         msg = "some unrelated boot failure"
@@ -54,5 +41,4 @@ def test_cli_does_not_swallow_unrelated_errors(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(verbs, "build_components", _raise)
 
-    # The shelf's CLI answers an untyped failure as a defect: logged with a trace id, exit 70, the text withheld.
     assert verbs.main(["entity", "read", "--ref", "project/p1"]) == BUG_EXIT

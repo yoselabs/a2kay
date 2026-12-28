@@ -1,19 +1,3 @@
-"""How ``update`` changes an entity's fields: one rule at every depth (fields-sets).
-
-- ``fields``: ``None`` removes the key. A mapping sent for an ``object`` field (``extra``
-  is one) is merged into the stored mapping as a JSON merge patch (RFC 7396): a key with a
-  value sets it, ``None`` removes it, a key not sent is kept. object other value replaces.
-- ``remove``: drops each member of a ``set[…]`` field that a sent member matches.
-- ``add``: appends each sent member no stored one matches; a matched inline item has the
-  sent fields replaced and keeps the rest.
-
-``add`` and ``remove`` are shaped like ``fields``: a set inside an object is reached by
-nesting (``{"relationship": {"influences": [...]}}``). They apply after ``fields``,
-``remove`` first, so removing every member and adding new ones in one write replaces a
-set. A set or a top-level mapping left with nothing is removed. Which fields are sets, and
-that ``fields`` never names one, the update verb checks before anything reaches here.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
@@ -38,7 +22,6 @@ def apply_patch(
     add: Mapping[str, object] = {},
     remove: Mapping[str, object] = {},
 ) -> None:
-    """Apply ``fields``, then ``remove``, then ``add`` to ``target`` in place."""
     for name, value in fields.items():
         spec = _spec(specs, name)
         if value is None:
@@ -52,7 +35,6 @@ def apply_patch(
 
 
 def merge_patch(stored: object, patch: object) -> object:
-    """RFC 7396: ``patch`` applied to ``stored``. A non-mapping patch replaces; ``None`` removes."""
     if not isinstance(patch, Mapping):
         return patch
     out: dict[str, object] = dict(cast("Mapping[str, object]", stored)) if isinstance(stored, Mapping) else {}
@@ -65,8 +47,6 @@ def merge_patch(stored: object, patch: object) -> object:
 
 
 def same_member(stored: object, sent: object, spec: FieldSpec, kinds: Collection[str]) -> bool:
-    """Whether ``sent`` names the member ``stored`` is: an inline item by ``id``, else its
-    key; a link by the entity it names in any spelling; anything else by equality."""
     if spec.item_key is not None:
         if not isinstance(stored, Mapping) or not isinstance(sent, Mapping):
             return False
@@ -81,8 +61,6 @@ def same_member(stored: object, sent: object, spec: FieldSpec, kinds: Collection
 
 
 def member_label(member: object, spec: FieldSpec, kinds: Collection[str]) -> str:
-    """How a result names one member: a link's ref (its text while unbound), an inline
-    item's key value, a string as itself."""
     if spec.item_key is not None and isinstance(member, Mapping):
         member = cast("Mapping[str, object]", member).get(spec.item_key)
         sub = _spec(spec.fields or (), spec.item_key)

@@ -1,17 +1,3 @@
-"""Does the running environment hold the versions ``uv.lock`` pins? (a2kay-spf5)
-
-The gate and the evals run the locked set; an install that resolves afresh runs another
-(onnxruntime 1.31.0 on the owner's Mac while the lock said 1.20.1). This names every
-installed distribution whose version the lock does not pin, so the difference is read off
-the server's startup log, its ``/healthz`` and ``a2kay status`` instead of found by a bug.
-
-Only a checkout has a ``uv.lock`` beside the code (an editable install, the owner's Mac). The
-container image installs from the lock by construction and ships none: its verdict is
-``unchecked``, not a failure. A locked package that is not installed is no difference (a dev
-tool, a marker that does not apply, an extra); a package with several locked versions (one per
-platform) matches any of them; the project itself is editable and has no locked version.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -24,7 +10,6 @@ from typing import TYPE_CHECKING, Literal, TypedDict, cast
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-#: The one command that makes the environment the locked set (justfile, tools/owner_install/owner_install.py).
 FIX = "just install-owner"
 
 
@@ -72,7 +57,6 @@ class LockDrift:
 
 
 def find_lock(module_file: Path | None = None) -> Path | None:
-    """The ``uv.lock`` of the checkout this code runs from (``<root>/src/a2kay/core/<file>``), else ``None``."""
     here = module_file if module_file is not None else Path(__file__)
     root = here.parents[3]
     lock = root / "uv.lock"
@@ -80,7 +64,6 @@ def find_lock(module_file: Path | None = None) -> Path | None:
 
 
 def installed_versions() -> dict[str, str]:
-    """Every installed distribution's version, by name as the lock spells it (lowercase, ``-``)."""
     return {
         name.lower().replace("_", "-").replace(".", "-"): dist.version
         for dist in metadata.distributions()
@@ -89,7 +72,6 @@ def installed_versions() -> dict[str, str]:
 
 
 def check(lock: Path | None, *, installed: Callable[[], Mapping[str, str]] = installed_versions) -> LockDrift:
-    """Compare ``installed`` with the pins in ``lock``; an unreadable or absent lock is ``unchecked``."""
     if lock is None:
         return LockDrift("unchecked", ())
     try:
@@ -112,5 +94,4 @@ def check(lock: Path | None, *, installed: Callable[[], Mapping[str, str]] = ins
 
 @functools.cache
 def current() -> LockDrift:
-    """This process's verdict, read once (the lock is 600 KB; the environment does not change under a running server)."""
     return check(find_lock())

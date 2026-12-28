@@ -1,6 +1,3 @@
-"""Only `a2kay init` makes a folder a vault; everything else refuses a folder that is not one
-and writes nothing there (init-only-vaults D1-D3, D7)."""
-
 from __future__ import annotations
 
 import subprocess
@@ -11,7 +8,6 @@ from tests._cli import CliRun, run_cli
 
 
 def _tree(root: Path) -> dict[str, bytes]:
-    """Every file under ``root`` with its bytes: what "unchanged" is checked against."""
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
@@ -93,7 +89,6 @@ def test_init_with_a_plugin_installs_that_plugin(tmp_path: Path) -> None:
     done = _a2kay(tmp_path, "init", "--plugin", "none", "--vault", str(folder))
 
     assert done.returncode == 0, done.stderr
-    # `none` installs no plugin kinds; core kinds (`profile`, ADR 0037) come with every vault.
     installed = {p.name for p in (folder / ".a2kay" / "ontology").glob("*.yml")}
     assert "profile.yml" in installed
     assert not installed & {"note.yml", "person.yml", "project.yml"}

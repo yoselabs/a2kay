@@ -1,10 +1,3 @@
-"""How a ranking scores against graded judgments: nDCG, recall and reciprocal rank, and a latency percentile.
-
-- **nDCG@10**: gain ``2**grade - 1``, log2 discount, normalized by the ideal ordering of every judged entity.
-- **Recall@20**: share of the answer set (grade >= ``ANSWER``) in the first 20 rows.
-- **MRR**: 1 / rank of the first answer in the first 20 rows, else 0.
-"""
-
 from __future__ import annotations
 
 import math
@@ -13,7 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-ANSWER = 2  #: a grade at or above this is part of the answer set
+ANSWER = 2
 NDCG_K = 10
 RECALL_K = 20
 

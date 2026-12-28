@@ -1,11 +1,3 @@
-"""What the web UI needs from the wire, which agents use too (mcp-wire-v2 task 7).
-
-`docs/research/mcp-feedback/ui-needs-response.md`, "Added to mcp-wire-v2 now": the roots of
-the tree, child counts on rows, ordering by title, a kind's whole field definitions, a
-title-prefix name match, the conflict carrying the read model, an HTML renderer hook beside
-the result, and the UI's calls audited as `ui`.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -45,18 +37,12 @@ def _refs(page: FindPage) -> list[str]:
     return [row.ref for row in page.items]
 
 
-# --- 7.1 the roots ------------------------------------------------------------------
-
-
 def test_parent_slash_lists_the_roots(c: Components) -> None:
     _tree(c)
     roots = run(c.graph_router.query(parent="/"))
     assert set(_refs(roots)) == {"project/acme-rollout", "project/fabrikam-pilot", "project/contoso-move", "person/ada-quill"}
     assert _refs(run(c.graph_router.query(parent="/", type_="decision"))) == []
     assert _refs(run(c.graph_router.query(parent="/", type_="project", order="title", limit=1))) == ["project/acme-rollout"]
-
-
-# --- 7.2 child counts ----------------------------------------------------------------
 
 
 def test_a_container_row_carries_its_child_count(c: Components) -> None:
@@ -79,18 +65,12 @@ def test_ancestors_and_links_carry_the_count(c: Components) -> None:
     assert row.children == 3
 
 
-# --- 7.3 order by title --------------------------------------------------------------
-
-
 def test_order_by_title_both_ways(c: Components) -> None:
     _tree(c)
     up = _refs(run(c.graph_router.query(type_="project", order="title")))
     down = _refs(run(c.graph_router.query(type_="project", order="-title")))
     assert up == ["project/acme-rollout", "project/contoso-move", "project/fabrikam-pilot"]
     assert down == list(reversed(up))
-
-
-# --- 7.4 a kind's whole field definitions --------------------------------------------
 
 
 def test_intro_kind_returns_every_part_of_a_field(c: Components) -> None:
@@ -101,7 +81,7 @@ def test_intro_kind_returns_every_part_of_a_field(c: Components) -> None:
     assert fields["options"].list is True
     assert fields["answer"].list is None
     assert fields["aliases"].inherited_from == "base"
-    assert fields["title"].inherited_from is None  # ask declares its own title
+    assert fields["title"].inherited_from is None
 
 
 def test_describe_drops_nothing_intro_kind_shows(c: Components) -> None:
@@ -110,9 +90,6 @@ def test_describe_drops_nothing_intro_kind_shows(c: Components) -> None:
     person = {f.name: f for f in run(c.ontology_router.describe(type_="person")).fields}
     inline = [f for f in person.values() if f.fields]
     assert inline, "an inline kind's nested fields are described"
-
-
-# --- 7.5 a title prefix is a name hit ------------------------------------------------
 
 
 def test_a_title_prefix_is_a_name_hit_after_the_exact_ones(c: Components) -> None:
@@ -125,8 +102,6 @@ def test_a_title_prefix_is_a_name_hit_after_the_exact_ones(c: Components) -> Non
 
 
 def test_a_code_under_a_name_is_no_name_hit(c: Components) -> None:
-    """An alias that continues the text with `:` or `/` is a code under it (`P160:S102` under
-    `P160`), not a name for it (a2kay-p0h0.16): R189's 1,288 signals each counted as a name."""
     run(c.entity_router.create(type_="project", title="AI factory", fields={"aliases": ["P160"]}, body="Notes.\n"))
     for n in (1, 2):
         run(c.entity_router.create(type_="project", title=f"Signal {n}", fields={"aliases": [f"P160:S{n}", f"P160/S{n}"]}, body="Notes.\n"))
@@ -135,9 +110,6 @@ def test_a_code_under_a_name_is_no_name_hit(c: Components) -> None:
     page = run(c.graph_router.query(text="P160"))
 
     assert [(row.title, row.match) for row in page.items if row.match == "name"] == [("AI factory", "name"), ("P160 retrospective", "name")]
-
-
-# --- 7.7 a renderer adds HTML beside the result --------------------------------------
 
 
 def _call(
@@ -170,12 +142,8 @@ def test_a_renderer_adds_html_to_meta_only(c: Components) -> None:
     assert structured(rendered) == structured(plain)
     assert _text(rendered) == _text(plain)
     assert "a2kay/html" not in (plain.meta or {})
-    # A tool the renderer does not render, and a failing call, carry no HTML.
     assert "a2kay/html" not in (_call(c, render, "find", {"type": "project"}).meta or {})
     assert "a2kay/html" not in (_call(c, render, "read", {"ref": "project/nope"}).meta or {})
-
-
-# --- 7.8 the UI's calls are audited as `ui` -------------------------------------------
 
 
 def test_a_call_from_the_ui_client_is_audited_as_ui(c: Components) -> None:

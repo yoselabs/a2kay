@@ -1,5 +1,3 @@
-"""Single-page ordering rules for the deterministic discovery catalog."""
-
 from __future__ import annotations
 
 import json

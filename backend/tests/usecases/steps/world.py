@@ -1,5 +1,3 @@
-"""Given: the world before the scenario (STEPS.md)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -49,32 +47,24 @@ def _review_failure(agent: Agent, stage: str) -> None:
 
 
 def filler(size: int) -> str:
-    """`size` characters of filler words, with no line break."""
     return (_FILLER_WORDS * (size // len(_FILLER_WORDS) + 1))[:size]
 
 
 @given(parsers.re(r"a fresh vault served over MCP(?P<git>, with its history in git)?(?P<sensitivity>, with sensitivity on)?$"))
 def _fresh(agent: Agent, git: str | None, sensitivity: str | None) -> None:
-    # Every vault is under git; the longer phrase only says the scenario reads its history. The vault
-    # enforces sensitivity only when its config.yml says so (off by default), so a scenario about
-    # private or restricted content asks for it.
     agent.fresh(sensitivity=sensitivity is not None)
     assert agent.ok("find", {})["total"] == 0
 
 
 @given(parsers.parse('a fresh vault served over MCP with the test plugin "{plugin}"'))
 def _fresh_with_plugin(agent: Agent, plugin: str) -> None:
-    # The plugin's aspects are in the vault before the server opens, as an installed plugin's are.
     agent.fresh(plugins=(plugin,))
     assert agent.ok("find", {})["total"] == 0
 
 
 @given("the search index is not built")
 def _index_cold(agent: Agent) -> None:
-    # The world builds the index before a text find, as serve's warm service has by the time an agent asks;
-    # this keeps it cold, so the find meets what a cold start shows. The first refused find starts the
-    # build; it is held until "finishes building", or a tiny vault is built before the next find asks.
-    indexes = agent.c.retrieval._indexes  # the world holds the build: the one place a test reaches it
+    indexes = agent.c.retrieval._indexes
     assert indexes is not None
     release, ensure = threading.Event(), indexes.ensure
 
@@ -90,7 +80,6 @@ def _index_cold(agent: Agent) -> None:
 
 @when("the server stops while the search index builds")
 def _stop_mid_build(agent: Agent) -> None:
-    # The held build is let go just after the shutdown begins, so the stores close while it runs.
     held = agent.extra.pop("hold_build")
     threading.Timer(0.2, held.set).start()
     agent.stop()
@@ -114,7 +103,6 @@ def _embedder_counts(agent: Agent) -> None:
 
 @when("the owner deletes the search index and keeps the embed cache")
 def _delete_index(agent: Agent) -> None:
-    # The index file is derived: losing it (damage, a rebuild) must not cost the embeddings, which the cache holds.
     layout = agent.c.layout
     agent.stop()
     for leftover in layout.search_db.parent.glob(f"{layout.search_db.name}*"):
@@ -132,7 +120,6 @@ def _empty_cache(agent: Agent) -> None:
 
 @when(parsers.parse('the embedding model is replaced by "{name}"'))
 def _model_replaced(agent: Agent, name: str) -> None:
-    # The built marker names the model: a different model is a different index, so the server's next start rebuilds.
     agent.stop()
     agent.monkeypatch.setattr(embed, "MODEL_NAME", name)
     marker = f"{name}:{embed.EMBED_DIM}:{search_index.SCHEMA_VERSION}:{search_index.FTS_CONFIG}"
@@ -141,7 +128,6 @@ def _model_replaced(agent: Agent, name: str) -> None:
 
 @when("the chunk window is narrowed")
 def _window_narrowed(agent: Agent) -> None:
-    # A new chunking is new chunk texts: those, and only those, are new to the embedder.
     agent.monkeypatch.setattr(chunk, "CHUNK_CHARS", 40)
     agent.monkeypatch.setattr(chunk, "CHUNK_OVERLAP", 5)
 
@@ -155,7 +141,6 @@ def _index_rebuilt(agent: Agent) -> None:
 @given(parsers.parse('the owner removes the test plugin "{plugin}"'))
 @when(parsers.parse('the owner removes the test plugin "{plugin}"'))
 def _remove_plugin(agent: Agent, plugin: str) -> None:
-    # Deleting a plugin's aspect files is removing it; the server reloads its ontology on the change.
     for aspect in agent.c.layout.aspects_dir.glob(f"{plugin}.*.yml"):
         aspect.unlink()
     agent.c.ontology.load()
@@ -170,7 +155,6 @@ def _install_plugin(agent: Agent, plugin: str) -> None:
 
 @given("a fresh vault served over MCP, reachable from other machines")
 def _fresh_remote(agent: Agent) -> None:
-    # Served on an address other hosts reach, so the server cannot read the client's files.
     agent.fresh()
     agent.serve(transport="http", host="0.0.0.0")
     assert agent.ok("find", {})["total"] == 0
@@ -185,8 +169,6 @@ _JUDGEMENT_RECORDS: dict[str, tuple[str, ...]] = {
 
 
 def with_provenance(args: JsonObject) -> JsonObject:
-    """A fixture judgement that names no record gets `source_lost: "fixture"` (ADR 0065): a Given sets
-    up the world and is not about provenance. A scenario about provenance sends its own `create`."""
     needs = _JUDGEMENT_RECORDS.get(str(args.get("type")))
     fields = args.get("fields")
     if needs is None or (isinstance(fields, dict) and any(name in fields for name in needs)):
@@ -210,7 +192,7 @@ def _long_entity(agent: Agent, type_: str, title: str, id_: str, docstring: str)
 def _entity_with(agent: Agent, type_: str, title: str, docstring: str) -> None:
     args: JsonObject = {"type": type_, "title": title, **json.loads(docstring)}
     if "body" not in args and "attach" not in args and agent.expects_body(type_):
-        args["body"] = f"Notes on {title}.\n"  # a Given sets up the world; a kind that expects a body gets one
+        args["body"] = f"Notes on {title}.\n"
     agent.ok("create", agent.prepare("create", with_provenance(args)))
 
 
@@ -222,7 +204,6 @@ def _local_file(agent: Agent, name: str, docstring: str) -> None:
 
 @given(parsers.parse('a local file "{name}" outside the attach folders containing:'))
 def _outside_file(agent: Agent, name: str, docstring: str) -> None:
-    # The desk is the only folder a file may be attached from; this one sits beside it.
     agent.monkeypatch.setenv(ATTACH_DIRS_ENV, str(agent.files))
     path = agent.elsewhere / name
     path.write_text(docstring + "\n")
@@ -231,7 +212,6 @@ def _outside_file(agent: Agent, name: str, docstring: str) -> None:
 
 @given(parsers.parse('a local file "{name}" in an agent scratchpad containing:'))
 def _scratchpad_file(agent: Agent, name: str, docstring: str) -> None:
-    # An agent's session scratch folder, beside the desk: only its pattern lets the server read it.
     pad = agent.elsewhere / "claude-1000" / "-home-agent-project" / "d769deaf-session" / "scratchpad"
     pad.mkdir(parents=True)
     agent.monkeypatch.setenv(ATTACH_DIRS_ENV, str(agent.files))
@@ -241,7 +221,6 @@ def _scratchpad_file(agent: Agent, name: str, docstring: str) -> None:
 
 
 def _home_file(agent: Agent, relative: str, name: str, docstring: str) -> None:
-    # A home folder of its own beside the desk, so the patterns that start at `~` can be told apart.
     home = agent.elsewhere / "home"
     agent.monkeypatch.setenv("HOME", str(home))
     agent.monkeypatch.setenv(ATTACH_DIRS_ENV, str(agent.files))

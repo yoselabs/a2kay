@@ -1,5 +1,3 @@
-"""A job child ends when the server that started it is gone (jobsdk/parent_watch.py, a2kay-erqk)."""
-
 from __future__ import annotations
 
 import os
@@ -14,8 +12,6 @@ if TYPE_CHECKING:
 
 
 def test_a_child_whose_parent_changed_exits_and_one_whose_parent_is_there_does_not() -> None:
-    # A child started by a server that was then stopped is adopted by init (pid 1) and goes on running
-    # against a spoke port nobody listens on: three 10 s attempts, then a "Job X failed" ask on every call.
     seen: list[int] = []
     looks = iter([4242, 4242, 4242, 1])
     exits: list[int] = []
@@ -32,8 +28,8 @@ def test_a_child_whose_parent_changed_exits_and_one_whose_parent_is_there_does_n
     watcher = die_with_parent(4242, poll=0.001, getppid=getppid, leave=leave)
     assert gone.wait(5)
     watcher.join(5)
-    assert exits == [75]  # once, and only after the parent changed
-    assert seen == [4242, 4242, 4242, 1]  # three looks that found it there, then the one that did not
+    assert exits == [75]
+    assert seen == [4242, 4242, 4242, 1]
 
 
 def test_a_looped_back_job_watches_its_server_and_a_standalone_one_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -44,7 +40,7 @@ def test_a_looped_back_job_watches_its_server_and_a_standalone_one_does_not(monk
     for name in (job_main.SPOKE_URL_ENV, job_main.SPOKE_TOKEN_ENV):
         monkeypatch.delenv(name, raising=False)
     assert job_main.main(["job.py"]) == 0
-    assert watched == []  # run from the CLI, there is no spoke to lose
+    assert watched == []
     monkeypatch.setenv(job_main.SPOKE_URL_ENV, "http://127.0.0.1:1/mcp/")
     monkeypatch.setenv(job_main.SPOKE_TOKEN_ENV, "token")
     assert job_main.main(["job.py"]) == 0

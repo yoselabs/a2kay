@@ -1,12 +1,3 @@
-"""A logging tap between an MCP client and a stdio server: `mcp_tap.py --calls F --out F -- <server command>`.
-
-The MCP cohort has no wrapper to log its calls, so the client's `.mcp.json` starts the server through
-this tap. It forwards every newline-delimited JSON-RPC message untouched and writes each `tools/call`
-in the format the CLI wrapper writes (see measure.py): `calls.log` gets the tool name and its JSON
-arguments, `out.log` a `=== rc=<0|1> args=<tool> <json>` block with the result text (rc 1 when the
-result is an error). Standard library only: it runs as a plain script.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -19,7 +10,6 @@ from typing import cast
 
 
 def result_text(message: dict[str, object]) -> tuple[int, str]:
-    """(rc, text) of a JSON-RPC response to `tools/call`: 1 when the result or the protocol said error."""
     if "error" in message:
         return 1, json.dumps(message["error"], ensure_ascii=False)
     result = cast("dict[str, object]", message.get("result") or {})

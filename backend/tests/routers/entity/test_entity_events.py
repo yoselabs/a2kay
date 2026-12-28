@@ -1,5 +1,3 @@
-"""EntityRouter publishes a ChangeEvent at the post-commit seam (change-events)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -57,8 +55,6 @@ def test_reparent_publishes_one_updated_event_with_the_same_uri(tmp_path: Path) 
     run(router.create(type_="project", id_="2", title="P2", body="Notes.\n"))
     run(router.create(type_="decision", fields=decider(router), id_="5", parent="project/1", title="D", body="Notes.\n"))
     seen.clear()
-    # Reparenting is id-preserving (ADR 0026/0030) and is an update (mcp-wire-v2): identity
-    # is unchanged, so the one event carries the same uri.
     run(router.update(ref="decision/5", version=latest(router, "decision/5"), parent="project/2"))
     assert [(e.op, e.uri) for e in seen] == [("updated", "kay://entity/decision/5")]
 
@@ -67,7 +63,6 @@ def test_rejected_write_publishes_nothing(tmp_path: Path) -> None:
     router, seen = _router(tmp_path)
     run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     seen.clear()
-    # A duplicate id is refused before commit → no event.
     with pytest.raises(IdExistsError):
         run(router.create(type_="project", id_="1", title="dupe", body="Notes.\n"))
     assert seen == []
@@ -76,19 +71,11 @@ def test_rejected_write_publishes_nothing(tmp_path: Path) -> None:
 def test_no_bus_is_a_noop(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     router = v.entity_router()
-    # No events bus wired → create still succeeds.
     result = run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     assert result.ref == "project/1"
 
 
 def test_an_unchanged_update_publishes_nothing_and_reports_no_change(tmp_path: Path) -> None:
-    """An agent re-sending its own output is not an edit.
-
-    Before the store, an identical `entity.update` rewrote the file, re-derived every
-    index and published an `updated` event — which a job trigger could fire on, letting a
-    regen job re-run on content it had just written itself. The verb also had no way to
-    tell its caller that nothing happened.
-    """
     router, seen = _router(tmp_path)
     run(router.create(type_="project", id_="1", title="P1", body="Notes.\n"))
     seen.clear()

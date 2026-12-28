@@ -1,8 +1,3 @@
-"""The context pack one call's reading job receives: attributed projects, people with their projects, speakers, the date.
-
-Driven against a real `JobContext` over a throwaway vault; the pack is plain data, no model call.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

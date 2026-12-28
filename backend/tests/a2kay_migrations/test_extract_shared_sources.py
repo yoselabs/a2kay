@@ -1,15 +1,3 @@
-"""The bibliography extraction step of ``a2kay migrate --extract-sources`` (``a2kay_migrations/knowledge/bibliography.py``).
-
-Driven against a vault made by ``init_vault`` with the numbered test plugin, so the step produces genuine
-``source`` entities at the ``Sources/{id}-{slug}.md`` path that plugin declares; a fake ``create`` would prove nothing.
-
-The behaviours a migration gets wrong expensively:
-
-* **dry-run is the default** - this runs against a knowledge base built over years, and must be readable before it is believed;
-* **only multiply-cited citations are promoted** - the survey measured 651 of 687 as single-owner, and promoting those
-  would be the noise the constitution forbids.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -46,7 +34,7 @@ class _World:
 
 def _world(tmp_path: Path) -> _World:
     layout = init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="kernel")
-    install_plugin(layout, plugin="numbered", force=True)  # numbered declares Sources/{id}-{slug}.md
+    install_plugin(layout, plugin="numbered", force=True)
     return _World(layout)
 
 
@@ -75,7 +63,6 @@ def test_apply_creates_the_entity_at_the_declared_path(tmp_path: Path) -> None:
 
 
 def test_a_single_owner_citation_is_never_promoted(tmp_path: Path) -> None:
-    """651 of 687 real citations look like this. They stay prose."""
     w = _world(tmp_path)
     w.cite("Researches/1-a", title="Solo", url="https://x.test/solo")
     assert w.run(apply=True) == 0
@@ -99,7 +86,6 @@ def test_the_bibliographies_are_never_edited(tmp_path: Path) -> None:
 
 
 def test_rerunning_does_not_duplicate_and_does_not_abort(tmp_path: Path) -> None:
-    """A rerun finds the source that already holds the url and leaves it alone."""
     w = _world(tmp_path)
     _shared(w)
     w.run(apply=True)

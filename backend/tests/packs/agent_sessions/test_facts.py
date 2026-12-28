@@ -1,5 +1,3 @@
-"""The facts of a session: what an analysis of many sessions needs, read in one pass, for both harnesses."""
-
 from __future__ import annotations
 
 import json
@@ -54,7 +52,7 @@ def test_a_message_split_over_lines_counts_its_usage_once(tmp_path: Path) -> Non
         "s-1",
         _line("user", entrypoint="cli", version="2.1.210", gitBranch="main", message={"role": "user", "content": "Fix the build"}),
         _assistant("m1", "claude-opus-5-5", [text], _usage(10, 5, 100, 20)),
-        _assistant("m1", "claude-opus-5-5", [tool], _usage(10, 5, 100, 20)),  # the same message, its second line
+        _assistant("m1", "claude-opus-5-5", [tool], _usage(10, 5, 100, 20)),
         _assistant("m2", "claude-sonnet-5-5", [tool], _usage(1, 2)),
     )
 
@@ -84,7 +82,7 @@ def test_commands_skills_compactions_errors_and_active_time(tmp_path: Path) -> N
         _line("user", message={"role": "user", "content": "<command-name>/compact</command-name>"}),
         _line("user", message={"role": "user", "content": "<command-name>/model</command-name>"}),
         _assistant("m1", "claude-opus-5-5", [skill], _usage(1, 1)),
-        _line("user", message={"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}),  # a tool's answer is not a turn
+        _line("user", message={"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}),
         _line("system", subtype="turn_duration", durationMs=1500),
         _line("system", subtype="turn_duration", durationMs=500),
         _line("system", subtype="compact_boundary"),
@@ -217,6 +215,6 @@ def test_facts_written_twice_with_different_content_keep_the_first(tmp_path: Pat
     store = LocalStore(tmp_path / "store")
 
     put_facts(store, "s-1", "a" * 64, b'{"remote": null}')
-    put_facts(store, "s-1", "a" * 64, b'{"remote": "github.com/acme/widgets"}')  # the repo got a remote after the first run
+    put_facts(store, "s-1", "a" * 64, b'{"remote": "github.com/acme/widgets"}')
 
     assert store.read(facts_key("s-1", "a" * 64)) == b'{"remote": null}'

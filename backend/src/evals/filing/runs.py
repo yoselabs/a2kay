@@ -1,20 +1,3 @@
-"""Prepare isolated runs of the filing eval: one folder per run, nothing shared between two.
-
-Eval 2 shared a scratch folder, and one run executed a sibling's batch file (19 wrong entities
-created and deleted). A run folder here holds everything its agent may touch:
-
-    <run>/vault/          a copy of the template vault (own git history), the seeded conversation in it
-    <run>/cfg/            its own config home: graph, search index, audit log
-    <run>/scratch/        the only place the agent writes files
-    <run>/material/       a copy of the task's material
-    <run>/kay             the CLI wrapper bound to that vault + config home; logs calls.log / out.log
-    <run>/mcp.json        (MCP cohort) the client config; the server runs behind a logging tap
-    <run>/prompt.txt      the exact prompt to give the agent
-    <run>/run.json        what the run is; <run>/baseline*.json what the vault held before the agent
-
-Nothing here calls a model: a person or an orchestrating agent runs the prompt.
-"""
-
 from __future__ import annotations
 
 import json
@@ -78,7 +61,6 @@ def _cli(repo: Path, vault: Path) -> list[str]:
 
 
 def build_template(out: Path, *, seed: int = 7, repo: Path = REPO) -> int:
-    """Create the template vault at `out` (a fresh folder): init, then the whole fixture. Returns the entity count."""
     out.mkdir(parents=True)
     subprocess.run(["git", "init", "-q"], cwd=out, check=True)
     with tempfile.TemporaryDirectory() as cfg:
@@ -90,11 +72,6 @@ def build_template(out: Path, *, seed: int = 7, repo: Path = REPO) -> int:
 
 
 def commit_housekeeping(vault: Path) -> bool:
-    """Commit what `init` leaves untracked (`.a2kay/`, `.gitignore`, `.gitattributes`), so a run's baseline is clean.
-
-    Returns whether a commit was made. Without it the agent's first commit sweeps these files in and
-    the vault's history shows them as the agent's work.
-    """
     git = ["git", "-C", str(vault), "-c", "user.name=eval", "-c", "user.email=eval@a2kay.invalid"]
     subprocess.run([*git, "add", "-A"], check=True, capture_output=True)
     if subprocess.run([*git, "diff", "--cached", "--quiet"], check=False).returncode == 0:
@@ -106,7 +83,6 @@ def commit_housekeeping(vault: Path) -> bool:
 def _seed_conversation(
     kay: Sequence[str], env: dict[str, str], *, vault: Path, material: Path, key: AnswerKey, task: TaskKey, conversation: str
 ) -> None:
-    """The call as the capture step leaves it: transcript attached, minutes pending, nothing else written."""
     cid = conversation.split("/", 1)[1]
     seed = task["seed"]
     transcript = vault / ".eval-seed-transcript.md"
@@ -169,7 +145,6 @@ def install_wrapper(run: Path, repo: Path, *, attach_scratch: bool) -> Path:
 
 
 def install_mcp(run: Path, repo: Path, *, attach_scratch: bool) -> Path:
-    """`mcp.json`: the stdio server of this run's vault, behind the tap that writes calls.log / out.log."""
     env = {"A2KAY_CONFIG_HOME": str(run / "cfg"), "A2KAY_FAKE_MODELS": "1"}
     if attach_scratch:
         env["A2KAY_ATTACH_DIRS"] = str(run / "scratch")
@@ -191,7 +166,6 @@ def prepare_run(
     key: AnswerKey | None = None,
     attach_scratch: bool = False,
 ) -> str:
-    """Make `run` (a folder that does not exist yet) ready for one agent; return the exact prompt."""
     key = key or load_key()
     if cohort not in COHORTS or index not in INDEXES:
         msg = f"cohort is one of {COHORTS}, index one of {INDEXES}"
@@ -209,7 +183,7 @@ def prepare_run(
     env = _env(run / "cfg")
     if conversation := task["conversation"]:
         _seed_conversation(kay, env, vault=run / "vault", material=material, key=key, task=task, conversation=conversation)
-    if cohort == "mcp":  # `serve` runs the vault's jobs and refuses an untrusted vault; the trust is recorded in this run's cfg
+    if cohort == "mcp":
         subprocess.run([*kay, "admin", "trust_vault"], env=env, check=True, capture_output=True)
     if index == "built":
         subprocess.run([*kay, "admin", "reindex"], env=env, check=True, capture_output=True)
@@ -238,7 +212,6 @@ def _write_baseline(run: Path) -> None:
 
 
 def run_command(run: Path) -> str:
-    """The shell line that runs this run's agent with Claude Code (any other agent: give it prompt.txt)."""
     info = json.loads((run / "run.json").read_text())
     base = f'cd {shlex.quote(str(run / "scratch"))} && claude -p "$(cat ../prompt.txt)"'
     if info["cohort"] == "mcp":

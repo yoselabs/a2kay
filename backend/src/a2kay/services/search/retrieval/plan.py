@@ -1,10 +1,3 @@
-"""What a ``find`` works out from its arguments before it reads a page: refs resolved, filters compiled, cursor bound.
-
-Split from :mod:`a2kay.services.search.retrieval`. :func:`plan_find` checks every argument against the ontology and the
-caller's visibility and returns a :class:`Plan`; the :class:`Scope` it holds is the structural half of the query (what
-narrows the entities before any text ranks them).
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -32,26 +25,17 @@ if TYPE_CHECKING:
     from a2kay.services.search.retrieval.rank import Ranked
     from a2kay.wire.models import Facets
 
-#: The columns a `find` was asked to put on each row (`fields=[…]`): each a prop or a link field.
 Columns = tuple[FacetOn, ...]
-#: Edge types the engine names itself; every other is a field of a kind (ADR 0038).
 _ENGINE_EDGES = frozenset({MENTION, CONTAINED_IN, REFERENCES})
 
 
 def ref_to_uri(ref: str | None) -> str | None:
-    """Resolve a ``type/id`` entity ref to its canonical node URI, or ``None``.
-
-    The id is canonicalized (padding-insensitive) so ``project/0136`` and ``project/136``
-    both bind the same node. A ref lacking a ``type/id`` shape raises ``InvalidArgumentError`` from
-    :func:`parse_anchor`, surfacing as an input error.
-    """
     if ref is None:
         return None
     return str(parse_anchor(ref))
 
 
 def restore(after: tuple[object, str] | None, sort: Sort) -> tuple[object, str] | None:
-    """A cursor's sort value back in the type the column holds; JSON carried it as text."""
     if after is None:
         return None
     value, uri = after
@@ -83,7 +67,6 @@ class Scope:
     within_uris: tuple[str, ...] | None = None
 
     def matching(self, graph: GraphReads) -> set[str]:
-        """Every uri this filter matches (``GraphReads.match_uris``): the candidates a text is ranked over."""
         return graph.match_uris(
             type_=self.type_,
             parent_uri=self.parent_uri,
@@ -96,7 +79,6 @@ class Scope:
         )
 
     def page(self, graph: GraphReads, *, sort: Sort, limit: int, after: tuple[object, str] | None) -> tuple[list[tuple[Node, object]], int]:
-        """One keyset page of this filter and its total (``GraphReads.query_page``)."""
         return graph.query_page(
             type_=self.type_,
             parent_uri=self.parent_uri,
@@ -113,7 +95,6 @@ class Scope:
         )
 
     def facet(self, graph: GraphReads, on: FacetOn, *, limit: int) -> list[tuple[str | None, int]]:
-        """The counts by ``on`` over this filter (``GraphReads.facet``)."""
         return graph.facet(
             on,
             type_=self.type_,
@@ -138,7 +119,6 @@ class Scope:
         return replace(self, within_uris=tuple(uris))
 
     def counting(self, visibility: Visibility) -> Scope:
-        """The same filter under ``visibility``: what is matched before the withheld are cut."""
         return replace(self, visibility=visibility)
 
 
@@ -146,8 +126,6 @@ Front = tuple["Ranked", "set[str] | None", "Tiers", "list[Facets] | None"]
 
 
 class Plan(NamedTuple):
-    """What ``page`` works out from its arguments and the graph before it reads a page: refs resolved, filters compiled."""
-
     types: str | list[str] | None
     shape: QueryShape
     matched: list[Predicate]
@@ -162,8 +140,6 @@ class Plan(NamedTuple):
     parent_uri: str | None
     backlinks_uri: str | None
     outgoing_uri: str | None
-    #: The call's own arguments the page reads again: the text (stripped; empty when none), ``where``, ``aspect``, the kinds'
-    #: schemas, the page size, the other wordings, and whether rows are compact.
     text: str
     where: Mapping[str, object] | None
     aspect: str | None
@@ -174,7 +150,6 @@ class Plan(NamedTuple):
 
 
 def _field_of(key: str) -> str:
-    """A ``where`` key's field name, before any operator suffix (``date>=`` → ``date``)."""
     for op in (">=", "<=", "!=", ">", "<"):
         if key.endswith(op):
             return key.removesuffix(op)
@@ -182,13 +157,11 @@ def _field_of(key: str) -> str:
 
 
 def _addressable(schemas: Mapping[str, EntityType]) -> set[str]:
-    """The kinds a ``type/id`` may name: every file kind and every inline kind."""
     inline = {f.node_kind for s in schemas.values() for f in s.fields if f.node_kind is not None}
     return {*schemas, *inline}
 
 
 def _edge(schemas: Mapping[str, EntityType], types: str | list[str] | None, edge: str | None, *, linked: bool) -> str | None:
-    """``edge`` checked: it narrows a link walk, and names an edge the kinds in scope know."""
     if is_empty(edge) or edge is None:
         return None
     if not linked:
@@ -211,7 +184,6 @@ def _edge(schemas: Mapping[str, EntityType], types: str | list[str] | None, edge
 
 
 def _columns(shape: QueryShape, fields: Sequence[str] | None) -> Columns:
-    """What ``fields`` asks each row to carry, or ``invalid_argument`` naming the fields it may."""
     if fields is None or is_empty(list(fields)):
         return ()
     chosen: list[FacetOn] = []
@@ -234,7 +206,6 @@ def _columns(shape: QueryShape, fields: Sequence[str] | None) -> Columns:
 
 
 def _counts(shape: QueryShape, counts: Sequence[str] | None) -> list[FacetOn]:
-    """What ``counts`` counts by, field by field, or ``invalid_argument`` naming the fields it may."""
     if counts is None or is_empty(list(counts)):
         return []
     chosen: list[FacetOn] = []
@@ -254,7 +225,6 @@ def _counts(shape: QueryShape, counts: Sequence[str] | None) -> list[FacetOn]:
 
 
 def existing(graph: GraphReads, text: str | None, kinds: set[str], argument: str, visibility: Visibility) -> str | None:
-    """The canonical uri of the entity ``text`` (a ref or a name) names; ``None`` when ``text`` is absent; refused when withheld."""
     if is_empty(text) or text is None:
         return None
     found = addressing.resolve_existing(graph, text, kinds=kinds, argument=argument, visibility=visibility)
@@ -264,7 +234,6 @@ def existing(graph: GraphReads, text: str | None, kinds: set[str], argument: str
 
 
 def linked(graph: GraphReads, predicate: Predicate, kinds: set[str], visibility: Visibility) -> Predicate:
-    """A link field's predicate with its value resolved to the entity's uri."""
     target = existing(graph, str(predicate.value), kinds, f"where.{predicate.field}", visibility)
     if target is None:
         msg = f"invalid_filter: {predicate.field} needs a ref or a name"
@@ -281,8 +250,6 @@ def _require_visible_fields(
     counts: Sequence[str] | None,
     fields: Sequence[str] | None,
 ) -> None:
-    """A field declared sensitive is no filter, order, count or column above the caller's level:
-    each would confirm or list its values (entity-sensitivity)."""
     for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), *(counts or ()), *(fields or ())]:
         if name:
             require_visible(shape.level(name), name, visibility, member="field")
@@ -312,13 +279,10 @@ def plan_find(
     cursor: str | None,
     visibility: Visibility,
 ) -> Plan:
-    """Check every argument of a ``find`` against ``schemas`` and ``visibility``, resolve its refs and compile its filters."""
     types = None if is_empty(type_) else type_
     shape = QueryShape(schemas, types)
     _require_visible_fields(shape, visibility, where=where, order=order, counts=counts, fields=fields)
     kinds = _addressable(schemas)
-    # A link field's value names an entity like an addressing argument does: a ref or a
-    # name, refused when it names none — never a text compared with the file's spelling.
     matched = [linked(graph, p, kinds, visibility) if p.kind == "link" else p for p in compile_where(shape, where)]
     predicates = [*matched, aspect_predicate(aspect, aspects, shape.type_)] if aspect is not None else matched
     sort = compile_order(shape, order)
@@ -328,7 +292,6 @@ def plan_find(
     edge_type = _edge(schemas, types, edge, linked=backlinks_uri is not None or outgoing_uri is not None)
     counts_on = _counts(shape, counts)
     columns = _columns(shape, fields)
-    # Every argument that changes which rows come back, in a fixed order: a cursor from another query is refused.
     asked = [text, types, parent_uri, backlinks_uri, outgoing_uri, edge_type, where or {}, aspect, order]
     query_print = cursor_codec.fingerprint([*asked, list(counts or ()), transitive, list(phrasings)])
     after = cursors.resolve(cursor, query_print)

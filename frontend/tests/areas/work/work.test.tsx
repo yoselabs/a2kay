@@ -5,7 +5,7 @@ import { Server } from "../../steps/server";
 import { WorkData, withBoards, withClasses, withOpenClass, withoutQueue } from "../../steps/work-data";
 import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/areas/work/work.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/work/work.feature");
 
 const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
 const all = (selector: string, root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>(selector)];

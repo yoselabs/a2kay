@@ -1,5 +1,3 @@
-"""find's contract gaps from mcp-feedback r3 §3 (a2kay-p0h0.93, .95-.97)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

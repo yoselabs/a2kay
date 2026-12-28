@@ -1,5 +1,3 @@
-"""Capability-only MCP connection advertising (ADR 0068), with an explicit operator override."""
-
 from __future__ import annotations
 
 import asyncio
@@ -21,7 +19,6 @@ if TYPE_CHECKING:
 
 
 def _vault(tmp_path: Path) -> Components:
-    # The numbered test plugin: it has the `org` kind an employer links to.
     return init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", plugin="numbered")
 
 
@@ -59,7 +56,8 @@ def test_without_a_kernel_the_pitch_still_advertises_capabilities(tmp_path: Path
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     text = resolve_instructions(_vault(tmp_path))
     assert "No owner profile" not in text
-    assert "find" in text and "read" in text
+    assert "find" in text
+    assert "read" in text
     assert "first" not in text
     assert "intro" in text
     assert len(text) <= PITCH_MAX
@@ -74,7 +72,6 @@ def test_the_pitch_teaches_no_path_conventions(tmp_path: Path, monkeypatch: pyte
 
 
 def test_the_pitch_names_the_web_link_for_a_server_that_has_a_web_address(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """a2kay-x7av: a standing instruction is followed as well as a link on each write (9 of 9 in a probe), at no cost per write."""
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     text = resolve_instructions(_vault(tmp_path), web_url="http://127.0.0.1:7842")
     assert "[type/id](http://127.0.0.1:7842/e/type/id)" in text
@@ -109,7 +106,8 @@ def test_the_served_session_carries_the_pitch(tmp_path: Path, monkeypatch: pytes
     served = asyncio.run(_init())
     assert served is not None
     assert "Robin Vale" not in served
-    assert "find" in served and "read" in served
+    assert "find" in served
+    assert "read" in served
 
 
 def test_the_pitch_says_where_a2kay_skills_come_from_and_that_the_clients_own_are_separate(
@@ -125,7 +123,7 @@ def test_the_pitch_says_where_a2kay_skills_come_from_and_that_the_clients_own_ar
 
 
 def test_the_intro_description_names_a2kay_skills_for_clients_that_drop_the_instructions(tmp_path: Path) -> None:
-    from tests.contracts._surface import tool_list  # noqa: PLC0415 — only this test reads the served tool list
+    from tests.contracts._surface import tool_list  # noqa: PLC0415
 
     intro = next(t for t in tool_list(_vault(tmp_path)) if t["name"] == "intro")
     assert "skills (a2kay's own" in as_str(intro["description"])

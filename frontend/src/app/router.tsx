@@ -24,7 +24,6 @@ const indexRoute = createRoute({
   component: OverviewPage,
 });
 const kitRoute = createRoute({ getParentRoute: () => rootRoute, path: "/kit", component: KitPage });
-// The selected entity and the board's kind live in the address (`?sel=<ref>&kind=<name>`), so a reload keeps them.
 const workRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/work",

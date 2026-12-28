@@ -1,11 +1,3 @@
-"""The real read-the-call job as a filer (a2kay-ptj9.16), driven in-process over a throwaway vault with a faked model.
-
-No model is called: `ScriptedModel` stands where the codex lane answers. Its `oracle` mode answers from the gold the way a
-perfect reader would (quotes, names as said, due words), so what the score then measures is the job's own rules: resolving
-parties, parents, dates, firmness, dedupe. Its `blank` mode hears nothing. The vault is built in a temp folder; the real
-vault is never opened.
-"""
-
 from __future__ import annotations
 
 import json
@@ -51,8 +43,6 @@ def _task_for(gold: Gold, quote: str) -> GoldTask | None:
 
 
 class ScriptedModel:
-    """What `ctx.llm` is to the job: `complete(prompt) -> str`. `oracle` answers from the gold, `blank` finds nothing."""
-
     def __init__(self, gold: Gold, mode: str = "oracle") -> None:
         self.gold = gold
         self.mode = mode
@@ -118,11 +108,10 @@ def _links(value: object) -> list[str]:
 
 
 def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[FiledTask], dict[str, object]]:
-    """Run `read-the-call` over every gold call in date order; return the filed tasks as predictions and the job's result."""
     os.environ.setdefault("A2KAY_FAKE_MODELS", "1")
     import asyncio  # noqa: PLC0415
 
-    from a2kay.app import build_components, init_vault  # noqa: PLC0415 - heavy, and only this filer needs the app
+    from a2kay.app import build_components, init_vault  # noqa: PLC0415
     from a2kay.bundled_jobs import read_the_call  # noqa: PLC0415
     from a2kay.jobsdk.ctx import JobContext  # noqa: PLC0415
     from a2kay.services.llm import LLMAdapter  # noqa: PLC0415, TC001
@@ -190,7 +179,6 @@ def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[Fi
 
 
 def job_filer(mode: str = "oracle") -> Callable[[Gold], list[FiledTask]]:
-    """The real job, faked model in `mode`, as a filer: a temp vault per run."""
 
     def filer(gold: Gold) -> list[FiledTask]:
         with tempfile.TemporaryDirectory(prefix="a2kay-commitments-eval-") as tmp:

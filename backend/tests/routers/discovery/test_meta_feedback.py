@@ -1,9 +1,3 @@
-"""MetaRouter.feedback — the in-band friction write verb (feedback-loop).
-
-An agent calls `meta.feedback(...)` the moment a verb/response is unhandy; it persists
-one indexer-skipped markdown report and records one `meta.feedback` audit row.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

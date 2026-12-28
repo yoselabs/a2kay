@@ -1,5 +1,3 @@
-"""`a2kay migrate`'s safety around the format change (cli.py): the tag before it, and what refuses to start it."""
-
 from __future__ import annotations
 
 import os
@@ -79,7 +77,7 @@ def test_a_vault_whose_state_cannot_be_read_stops_cleanly_and_writes_nothing(tmp
 def test_the_trust_record_goes_with_the_last_job_file_and_stays_while_the_owner_keeps_one(
     tmp_path: Path, owner_job: bool, record_left: bool
 ) -> None:
-    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415 — one test's need
+    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
     from a2kay.services.jobs.trust import TrustStore  # noqa: PLC0415
 
     layout = VaultLayout.resolve("trust-clear", tmp_path / "vault", tmp_path / "config")

@@ -1,12 +1,3 @@
-"""The retired-commitments step of ``a2kay migrate``
-(``a2kay_migrations/planning/retired_commitments.py``, ADR 0075 amendment, vault format 15).
-
-``action_item``, ``conversation.actions_reviewed`` and ``task.source_action`` are retired (ADR 0075 amendment, L6): an
-``action_item`` file is deleted with the vault's copy of its kind file, a conversation loses ``actions_reviewed``, and a
-task's ``source_action`` moves into ``derived_from`` and one excerpt. A legacy line is not converted into a task, nothing
-else in a file moves, and a second run finds nothing to do.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -132,7 +123,8 @@ def test_the_vault_copy_of_the_kind_file_goes_when_it_is_a_shipped_version_and_s
     copy.write_text((_FIXTURES / "action_item.yml").read_text(encoding="utf-8") + "  # mine\nextra: 1\n", encoding="utf-8")
     said = _run(layout)
     assert copy.is_file()
-    assert said and said[0].startswith("kept ontology/action_item.yml")
+    assert said
+    assert said[0].startswith("kept ontology/action_item.yml")
 
 
 def test_migrate_takes_a_format_14_vault_to_the_current_one_and_is_idempotent(tmp_path: Path) -> None:

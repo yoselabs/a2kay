@@ -1,9 +1,3 @@
-"""client-bridge: `a2kay bridge`, driven as Claude Desktop runs it.
-
-Claude Desktop starts `bridge` as a stdio program. It is exercised as a real subprocess of
-`python -m a2kay`, against a real server for the relay.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,7 +19,7 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
-_INSTANCE = "bridgetest"  # its login-item label is never loaded, so nothing real is started
+_INSTANCE = "bridgetest"
 
 
 def _env(config: Path) -> dict[str, str]:
@@ -73,7 +67,7 @@ def test_the_bridge_exits_with_the_fix_when_no_server_and_no_login_item(tmp_path
         check=False,
     )
     assert done.returncode != 0
-    assert done.stdout == ""  # stdout is the protocol channel
+    assert done.stdout == ""
     assert "a2kay owner-login-item install" in done.stderr
 
 

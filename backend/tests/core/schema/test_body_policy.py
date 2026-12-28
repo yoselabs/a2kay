@@ -1,15 +1,3 @@
-"""What a type says its body is for, and what happens when a file disagrees.
-
-a2kay is a database whose rows are markdown files: frontmatter is the typed row,
-the body is a text column. Until now no type could say whether that column meant
-anything for it, so nothing could be checked and templates could not be held to
-it — the live vault carries 231 byte-identical `# Timeline\\n\\n## \\n\\n- Created.`
-bodies because nothing ever said a timeline was supposed to have real content.
-
-Three modes. A body is never machine-written: an attachment's text is its projection
-file, not the body (ADR 0054).
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -31,9 +19,6 @@ def _findings(schema: EntityType, body: str) -> list[str]:
     return [f.check for f in (*result.warnings, *result.errors)]
 
 
-# --- what the type declares ---------------------------------------------------
-
-
 def test_a_type_that_declares_no_policy_is_optional() -> None:
     assert _type().body_policy == "optional"
 
@@ -43,15 +28,11 @@ def test_a_declared_policy_is_what_it_says() -> None:
     assert _type(body="expected").body_policy == "expected"
 
 
-# --- what validation makes of it ----------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("policy", "body"),
     [
         pytest.param("none", "Some prose.", id="a-body-on-a-type-that-declares-none"),
         pytest.param("expected", "", id="an-empty-body-on-a-type-that-expects-one"),
-        # Whitespace counts as empty.
         pytest.param("expected", "", id="whitespace-counts-as-empty-nothing"),
         pytest.param("expected", "\n", id="whitespace-counts-as-empty-newline"),
         pytest.param("expected", "   \n\t\n  ", id="whitespace-counts-as-empty-mixed"),
@@ -75,7 +56,6 @@ def test_a_body_that_keeps_the_policy_is_clean(kw: dict[str, str], body: str) ->
 
 
 def test_the_finding_blocks_by_default() -> None:
-    """A body against its kind is refused before it is written (ADR 0052)."""
     svc = ValidationService(schemas={"t": _type(body="none")})
     result = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose."))
     assert result.severity == "block"
@@ -86,9 +66,6 @@ def test_the_reason_names_the_policy_so_a_report_is_actionable() -> None:
     svc = ValidationService(schemas={"t": _type(body="none")})
     (finding,) = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose.")).errors
     assert "none" in finding.reason
-
-
-# --- when an expected body may stay empty ----------------------------------------
 
 
 _REFUSED = Condition(when={"status": "refused"}, require=("refused_because",), body="optional")

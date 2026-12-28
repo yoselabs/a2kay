@@ -1,5 +1,3 @@
-"""A file's name renders from the entity, not from a caller's slug (entity-is-fields-and-meta D7)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -29,7 +27,6 @@ def test_a_numbered_kind_is_named_by_its_title(tmp_path: Path) -> None:
 
 
 def test_a_numbered_kind_with_no_title_is_refused(tmp_path: Path) -> None:
-    """`title` is required, so a create without one never reaches the name (required-means-content)."""
     store = _store(tmp_path)
     with pytest.raises(ValidationFailedError, match="required_field"):
         store.create("project", id_="7", body="Notes.\n")
@@ -61,9 +58,6 @@ def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Pat
         store.create("doc", parent=entity_ref("project", "7"), fields={"status": "draft"})
 
 
-# --- a kind placed at the root or under a parent (ontology-v2 D9) -------------
-
-
 def test_a_journal_without_a_parent_lands_at_the_root(tmp_path: Path) -> None:
     store = _store(tmp_path)
     journal = store.create("journal", id_="2026-10-02", body="Notes.\n").entity
@@ -85,8 +79,6 @@ def test_a_nested_only_kind_still_needs_a_parent(tmp_path: Path) -> None:
         store.create("decision", fields={"title": "Use DuckDB"}, body="Notes.\n")
     assert exc.value.code == "invalid_argument"
 
-
-# --- a slug id is cut at a word, and a live collision names its parent (a2kay-6g7p.2) ---------
 
 _LONG = "The only published quality metric attached to a contract test is the pass rate"
 

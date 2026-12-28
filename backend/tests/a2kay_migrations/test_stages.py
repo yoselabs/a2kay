@@ -1,10 +1,3 @@
-"""The stage step of ``a2kay migrate`` (``a2kay_migrations/planning/stages.py``, ADR 0083, vault format 11).
-
-A project's ``stages`` list of names becomes stage entities under it, in the list's order; a note under the project (or
-naming it in ``projects``) whose ``stage`` is one of those names links the stage entity; the list is dropped. A name that
-matches nothing is reported and left; a second run finds nothing to do.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

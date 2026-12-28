@@ -1,6 +1,3 @@
-"""The id is written once (ADR 0036): in the name when the pattern has an `{id}` slot,
-otherwise in frontmatter."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

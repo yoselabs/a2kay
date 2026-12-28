@@ -8,14 +8,12 @@ import {
   BreadcrumbSeparator,
 } from "@/shared/ui/breadcrumb";
 
-/** One step of a trail: a link (already drawn, so the page chooses router or plain), or the current page when `link` is absent. */
 export interface Crumb {
   key: string;
   label: string;
   link?: ReactElement;
 }
 
-/** The trail above a page: each step a link, the last the current page. */
 export function Crumbs({ trail }: { trail: Crumb[] }) {
   return (
     <Breadcrumb aria-label="Breadcrumb" className="mb-1">

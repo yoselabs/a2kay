@@ -1,10 +1,3 @@
-"""Per-job UTC-day attempt ceilings. Reservations commit before provider invocation.
-
-The accounting table shares runs.sqlite, but run-history retention never touches it.
-A process killed during a completion leaves a charged reservation. No prompt, response,
-or guessed token/currency total is stored. Operator limits live in the machine registry.
-"""
-
 from __future__ import annotations
 
 from contextlib import closing
@@ -31,7 +24,6 @@ _REFUSALS = "CREATE TABLE IF NOT EXISTS model_budget_refusals (job TEXT NOT NULL
 
 
 def daily_limit(registry_path: Path, job: str) -> int:
-    """Read an explicit nonnegative limit; missing is zero, malformed is refused."""
     limits = _read_llm_config(registry_path).get("daily_attempt_limits", {})
     value = limits.get(job, 0) if isinstance(limits, dict) else None
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -44,12 +36,6 @@ def daily_limit(registry_path: Path, job: str) -> int:
 
 
 def spent_today(layout: VaultLayout, job: str, now: datetime) -> bool:
-    """Whether the limit refused ``job`` on ``now``'s UTC day and still would.
-
-    The scheduler starts no such run: it could only be refused again, and a refused run still
-    reads the vault and records its failure (a2kay-ypd8). A raised limit or a new UTC day lifts it.
-    A malformed limit is not spent: the run reports it.
-    """
     store = ModelAttempts(layout.runs_db, clock=lambda: now)
     if not store.refused(job):
         return False
@@ -60,13 +46,10 @@ def spent_today(layout: VaultLayout, job: str, now: datetime) -> bool:
 
 
 class ModelAttempts:
-    """Atomic reservations shared by every execution path and preserved across restarts."""
-
     def __init__(self, path: Path, *, clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self.path, self.clock = path, clock
 
     def used(self, job: str, *, day: str | None = None) -> int:
-        """Read usage without creating a database or table."""
         if not self.path.exists():
             return 0
         with closing(connect_read_only(self.path)) as conn:
@@ -77,7 +60,6 @@ class ModelAttempts:
             return row[0]
 
     def refused(self, job: str, *, day: str | None = None) -> bool:
-        """Whether an actual budget refusal remains unresolved today; idle jobs are not failures."""
         if not self.path.exists():
             return False
         with closing(connect_read_only(self.path)) as conn:
@@ -90,11 +72,9 @@ class ModelAttempts:
             return row is not None
 
     def reserve(self, job: str, limit: int) -> int:
-        """Commit one charged attempt, or refuse before the provider is called."""
         now = self.clock().astimezone(UTC)
         day = now.date().isoformat()
         with closing(connect(self.path)) as conn:
-            # Accounting must survive power loss as well as process death before the provider runs.
             conn.execute("PRAGMA synchronous=FULL")
             conn.execute(_TABLE)
             conn.execute(_REFUSALS)
@@ -120,19 +100,15 @@ class ModelAttempts:
         return cast("int", row[0])
 
     def finish(self, attempt: int, outcome: str) -> None:
-        """Mark the reserved attempt; neither failure nor success refunds it."""
         with closing(connect(self.path)) as conn:
             conn.execute("UPDATE model_attempts SET outcome = ? WHERE id = ?", (outcome, attempt))
 
 
 class BudgetedLLM:
-    """The same job-facing adapter, with a reservation before every completion."""
-
     def __init__(self, inner: LLMAdapter, *, job: str, limit: int, attempts: ModelAttempts, run_cap: int | None = None) -> None:
         self._inner, self.job, self.limit, self.attempts = inner, job, limit, attempts
         self.name = inner.name
         self.completed = False
-        # An owner's by-hand bound for this run, in place of the day's ceiling (MAX_MODEL_CALLS_ENV).
         self.run_cap, self.calls = run_cap, 0
 
     def available(self) -> bool:

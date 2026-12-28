@@ -1,6 +1,3 @@
-"""Where an entity's file goes (``services/files/placement.py``): the month folder of a kind whose id
-carries no date is read from its first time field (ADR 0055)."""
-
 from __future__ import annotations
 
 import pytest
@@ -23,7 +20,7 @@ _KIND = EntityType(
     ("date", "folder"),
     [
         ("2026-10-09", ("2026", "10")),
-        ("2026-10-31T23:30:00-05:00", ("2026", "10")),  # the month as written, not shifted to UTC
+        ("2026-10-31T23:30:00-05:00", ("2026", "10")),
         ("2026-01-01T00:10:00+03:00", ("2026", "01")),
     ],
 )

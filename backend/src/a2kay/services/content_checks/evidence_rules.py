@@ -1,5 +1,3 @@
-"""The rules that judge a record's own evidence: a call's project tag, an observation's strength, a page's stage."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -17,25 +15,17 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
     from a2kay.services.excerpts import NameIndex
 
-#: An attribution row that is evidence by itself: the attribute-calls job found the target strongly, or the owner said so.
 _BACKING_ROW = frozenset({"auto", "confirmed"})
 
 
 def unbacked_project_findings(entity: Entity, names: NameIndex | None, held: Entity | None) -> list[Finding]:
-    """``project_without_evidence``: a call names a project its own record never backs (a2kay-ba8o.35). Evidence is any
-    of: the calendar title or the transcript names the project or a company it is ``about`` (``call_evidence.score``),
-    a stakeholder of it is among the call's people or matched speakers, or an ``attributions`` row the job wrote
-    strongly or the owner confirmed. The call's own title is no evidence: the bad tags rebuilt titles from the project's name.
-
-    Judged only when a transcript of speaker turns can be read: a record not read is not a record without evidence, so a ``create``
-    that attaches the transcript in the same call is judged by the doctor. A write is judged on the projects it adds."""
-    stored = entity if entity.id else held  # a write's entity carries no id yet; the stored one names the record
+    stored = entity if entity.id else held
     if names is None or stored is None or not stored.id:
         return []
     added = sorted(link_anchors(entity.fields.get("projects")) - (link_anchors(held.fields.get("projects")) if held is not None else set()))
     record = names.record_text(short_ref(stored)) if added else None
     turns: list[Turn] = parse_turns(record.text) if record is not None and record.text is not None else []
-    if not turns:  # no transcript of speaker turns (a doc's projection is prose): nothing to judge the tag against
+    if not turns:
         return []
     present = link_anchors(entity.fields.get("people")) | {
         a for row in _rows(entity.fields.get("speakers")) for a in link_anchors(row.get("person"))
@@ -51,7 +41,7 @@ def unbacked_project_findings(entity: Entity, names: NameIndex | None, held: Ent
             continue
         known = Known(anchor, project.title or "", tuple(aliases_of(project)))
         if not call_name_keys(known):
-            continue  # a name of generic words only (``Weekly sync``) cannot be judged from text
+            continue
         stakeholders = {a for row in _rows(project.fields.get("stakeholders")) for a in link_anchors(row.get("person"))}
         if stakeholders & present:
             continue
@@ -67,8 +57,6 @@ def unbacked_project_findings(entity: Entity, names: NameIndex | None, held: Ent
 
 
 def _clients(project: Entity, names: NameIndex) -> list[Known]:
-    """The companies ``project`` is ``about``, as names a call may say: a call names the client far more often than the
-    project (``Zocdoc preparation`` for ``Zocdoc Infra TPM``)."""
     orgs = (names.entity(a) for a in sorted(link_anchors(project.fields.get("about"))) if a.startswith("org/"))
     return [Known(short_ref(org), org.title or "", tuple(aliases_of(org))) for org in orgs if org is not None]
 
@@ -78,14 +66,10 @@ def _rows(value: object) -> list[Mapping[str, object]]:
     return [cast("Mapping[str, object]", i) for i in items if isinstance(i, dict)]
 
 
-#: Strengths that claim more than someone's say-so; an observation resting on its own research's doc cannot back them.
 _STRONG = frozenset({"documented", "measured"})
 
 
 def circular_evidence(entity: Entity, names: NameIndex | None) -> list[Finding]:
-    """``circular_evidence``: an observation at ``documented`` or ``measured`` whose only ``derived_from`` is a doc
-    filed under the observation's own parent research. The doc is the same work in other words, so the strength
-    is the author's, not the record's. A source, a conversation, or a doc elsewhere is outside work and does not trigger."""
     sources = link_anchors(entity.fields.get("derived_from"))
     if names is None or entity.type != "observation" or entity.parent is None or len(sources) != 1:
         return []
@@ -103,9 +87,6 @@ def circular_evidence(entity: Entity, names: NameIndex | None) -> list[Finding]:
 
 
 def stage_findings(entity: Entity, schema: EntityType, names: NameIndex | None) -> list[Finding]:
-    """The stage rules (ADR 0083). ``stage_not_of_project``: the page's ``stage`` is a stage of a project the page
-    is not in (its parent, or a project its ``projects`` names). ``outside_stage_range``: its date falls before the
-    stage's ``starts_on`` or after its ``ends_on``; the range may be the wrong one, so it is advice."""
     anchors = link_anchors(entity.fields.get("stage"))
     if names is None or entity.type == "stage" or len(anchors) != 1:
         return []

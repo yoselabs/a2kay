@@ -1,20 +1,3 @@
-"""e2e: a committed write fires a trigger-matching job through the spoke into the core.
-
-The keystone proof of a2kay-change-events. The parent holds the single-writer
-DuckDB and serves the `0600` UDS spoke. A job declares `triggers: ["note.created"]`
-(no schedule) and creates a *project* (a different kind, so its own write can't
-re-trigger it). We subscribe the dispatcher (`scheduler.on_change`) to the change
-bus, then `create` a note through the core while the spoke serves: the write
-publishes a ChangeEvent, the dispatcher matches the trigger and fires the job off
-the loop through the loopback spawner, and the job's `ctx` write lands back in the
-core.
-
-The triggered counterpart of the scheduled run in
-`tests/usecases/jobs/a_job_reads_and_writes_through_the_spoke.feature`: success while the parent holds the DB proves
-the child opened no store of its own. We also assert the run was recorded and the
-per-run lease revoked.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -34,7 +17,6 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.net
 
-# Triggered by a note.created; writes a project (distinct kind → no self-trigger).
 _TRIGGERED_JOB = (
     '__a2kay_job__ = {"name": "on-note", "triggers": ["note.created"], "timeout_seconds": 60}\n'
     "\n"
@@ -64,14 +46,12 @@ def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Pat
             scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url=uds)
             unsubscribe = components.events.subscribe(scheduler.on_change)
             try:
-                # A committed write publishes note.created → dispatcher fires on-note.
                 await components.entity_router.create(type_="note", title="Trigger")
-                await asyncio.sleep(0.1)  # let on_change's handler discover + schedule
+                await asyncio.sleep(0.1)
                 await scheduler.drain()
             finally:
                 unsubscribe()
 
-            # The triggered job's write landed in the core (parent read).
             read = await components.entity_router.read(ref="project/779")
             assert read.title == "From Trigger"
 

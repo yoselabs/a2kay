@@ -1,5 +1,3 @@
-"""An aspect's file: its prefix, its kinds, and which aspects a set of fields attaches (ADR 0042 item 11)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -70,7 +68,7 @@ def test_clearing_every_field_of_an_aspect_detaches_it() -> None:
 
 
 def test_a_gone_plugins_aspect_stays_listed_while_its_fields_are_held() -> None:
-    schema = _person()  # the plugin is gone: no aspect fields in the kind
+    schema = _person()
     held = ["crm.contact"]
     assert attached({"crm.stage": "warm"}, schema, held=held, installed=set()) == ["crm.contact"]
     assert attached({"title": "Robin"}, schema, held=held, installed=set()) == []

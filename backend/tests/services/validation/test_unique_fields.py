@@ -1,8 +1,3 @@
-"""A kind may declare fields no two of its entities share (ontology-v2: one source per URL).
-
-Both stores answer the same way (AGENTS.md §2: two backends, one surface).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -77,13 +72,10 @@ def test_meta_schema_refuses_a_unique_field_the_kind_lacks() -> None:
     assert any("url" in r for r in validate_type_definition(raw))
 
 
-# --- a compound group: fields that together name one thing (ADR 0090) -----------------------------
-
 _NOTE = EntityType(id=IdSpec(type="slug"), name="note", file_pattern="Notes/{slug}.md", shape="leaf", unique=("url", ("title", "about")))
 
 
 def _held(*rows: dict[str, str]):
-    """The entities of the kind a store would answer with, by one field's value, as the two stores do."""
 
     def held(name: str, value: str) -> list[str]:
         return [f"kay://entity/note/{i}" for i, row in enumerate(rows, start=1) if row.get(name) == value]

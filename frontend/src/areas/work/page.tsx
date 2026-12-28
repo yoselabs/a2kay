@@ -8,7 +8,6 @@ import { CountTiles } from "./components/count-tiles";
 import { boardKinds } from "./lib/board";
 import { useWorkSearch } from "./lib/selection";
 
-/** `/ui/work`: what waits on the owner (the attention list) above the state of the work as lanes (the board). Both come from the ontology's queues and boards; nothing here is writable. */
 export function WorkPage() {
   const ontology = useOntologyUi();
   const today = new Date();

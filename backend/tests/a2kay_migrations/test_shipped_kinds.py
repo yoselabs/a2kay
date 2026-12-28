@@ -1,5 +1,3 @@
-"""The table of every shipped version of each kind file (``a2kay_migrations/ontology/shipped_kinds.py``, ADR 0088)."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,7 +17,6 @@ _FIXTURES = Path(__file__).resolve().parents[1] / "usecases" / "fixtures" / "kin
 
 
 def test_the_table_holds_the_current_version_of_every_shipped_kind_file() -> None:
-    """Fails when a kind file changed and ``uv run python tools/shipped_kind_history/shipped_kind_history.py`` was not run."""
     missing = [name for name, path in shipped_ontology(["kernel"]).items() if not was_shipped(name, kind_digest(path))]
     assert missing == [], f"run tools/shipped_kind_history/shipped_kind_history.py: the table lacks the current {missing}"
 

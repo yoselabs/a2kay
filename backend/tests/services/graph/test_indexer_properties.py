@@ -31,7 +31,6 @@ def test_a_frontmatter_field_becomes_a_queryable_property(tmp_path: Path, frontm
 
 
 def test_unquoted_yaml_dates_are_queryable_as_iso_strings(tmp_path: Path) -> None:
-    """YAML loads `2026-09-01` as a date and a timestamp as a datetime; neither is dropped."""
     fm = "id: n\nkind: note\ndue: 2026-09-01\nseen: 2026-09-01T10:00:00Z\nmet: 2026-09-01T10:00:00+03:00\nhappened:\n  - 2026-01-02\n"
     _write(tmp_path / "Notes" / "n.md", fm)
     with GraphStore.open(":memory:") as store:

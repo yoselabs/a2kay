@@ -1,9 +1,3 @@
-"""One set of attachment rules, both entity stores (attachments-behind-a-blob-store D2-D4).
-
-The same bytes, name and role attached through the vault store and the in-memory store
-return the same entry and are refused for the same reasons.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -126,7 +120,6 @@ def test_an_invalid_name_is_refused_by_both(store: EntityStore, data: bytes, nam
     ("name", "pattern"), [(".env", ".env"), ("id_rsa", "id_rsa"), ("server.pem", "*.pem"), ("credentials.json", "credentials.json")]
 )
 def test_a_secret_file_name_is_refused_by_both_before_anything_is_written(store: EntityStore, name: str, pattern: str) -> None:
-    """secret-names: before the media-type check, so `.env` is not told it is an unknown type."""
     with pytest.raises(A2KayError) as refused:
         store.attach(REF, data=b"SAMPLE=1\n", name=name)
 
@@ -146,12 +139,11 @@ def test_a_name_that_only_mentions_a_secret_attaches(store: EntityStore, name: s
 
 def test_a_note_named_like_a_secret_file_is_not_created(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
-    # A slug or a number is never a secret file's name (`.env` is no slug: invalid_id); a given id may be one.
     keys = EntityType(name="key", id=IdSpec(type="given"), file_pattern="Keys/{id}.md", shape="leaf", when_to_use="A key.")
     vault._ontology.upsert(keys)
 
     with pytest.raises(A2KayError) as refused:
-        vault.create("key", id_=".env", fields={"title": "Settings"})  # Keys/.env.md
+        vault.create("key", id_=".env", fields={"title": "Settings"})
 
     assert refused.value.code == "secret_file_name"
     assert refused.value.details["argument"] == "id"
@@ -213,7 +205,6 @@ def test_moving_a_leaf_entity_carries_its_attachments(tmp_path: Path) -> None:
     ],
 )
 def test_an_attachment_and_a_projection_never_share_a_file_by_both(store: EntityStore, first: str, second: str) -> None:
-    """ADR 0054: a projection sits beside its attachment as `{name}.md`, written by the server alone."""
     store.attach(REF, data=PDF if first.endswith(".pdf") else b"<p>brief</p>\n", name=first)
 
     with pytest.raises(A2KayError) as refused:

@@ -1,5 +1,3 @@
-"""``core/calls/call_evidence.py``: how strongly a call's words support one project, company or person (a2kay-cc0s.3)."""
-
 from __future__ import annotations
 
 import pytest
@@ -14,19 +12,18 @@ _BOB = Known("person/bob-ames", "Bob Ames")
 
 
 def _turns(*texts: str) -> list[Turn]:
-    """One turn per text, a minute apart, alternating two speakers."""
     return [Turn(at=60 * i, speaker=("me", "S1")[i % 2], text=text) for i, text in enumerate(texts)]
 
 
 @pytest.mark.parametrize(
     ("title", "texts", "tier", "mentions", "segments"),
     [
-        ("Northwind sync", [], "strong", 0, 0),  # the title names it
+        ("Northwind sync", [], "strong", 0, 0),
         (None, ["Northwind", "about Northwind", "Northwind again"], "strong", 3, 3),
-        (None, ["Northwind and Northwind", "Northwind"], "strong", 3, 2),  # three mentions in two turns
-        (None, ["Northwind Northwind Northwind Northwind"], "weak", 4, 1),  # a monologue repeating one name
+        (None, ["Northwind and Northwind", "Northwind"], "strong", 3, 2),
+        (None, ["Northwind Northwind Northwind Northwind"], "weak", 4, 1),
         (None, ["Northwind", "nothing here"], "weak", 1, 1),
-        (None, ["Northwind", "Northwind"], "weak", 2, 2),  # two mentions are not enough
+        (None, ["Northwind", "Northwind"], "weak", 2, 2),
         (None, ["nothing here", "still nothing"], "none", 0, 0),
         (None, [], "none", 0, 0),
     ],
@@ -60,11 +57,11 @@ def test_turns_may_come_in_any_order_and_the_earliest_wins() -> None:
 @pytest.mark.parametrize(
     ("candidate", "rivals", "scope", "tier"),
     [
-        (_ANNA_V, [_BOB], None, "strong"),  # the only Anna in the vault
-        (_ANNA_V, [_ANNA_K], None, "none"),  # two Annas, nothing to tell them apart
-        (_ANNA_V, [_ANNA_K], {"person/anna-vale", "person/bob-ames"}, "strong"),  # only one Anna on the project
-        (_ANNA_K, [_ANNA_V], {"person/anna-vale", "person/bob-ames"}, "none"),  # the other Anna is the project's
-        (_ANNA_V, [_ANNA_K], {"person/anna-vale", "person/anna-kerr"}, "none"),  # both Annas on the project
+        (_ANNA_V, [_BOB], None, "strong"),
+        (_ANNA_V, [_ANNA_K], None, "none"),
+        (_ANNA_V, [_ANNA_K], {"person/anna-vale", "person/bob-ames"}, "strong"),
+        (_ANNA_K, [_ANNA_V], {"person/anna-vale", "person/bob-ames"}, "none"),
+        (_ANNA_V, [_ANNA_K], {"person/anna-vale", "person/anna-kerr"}, "none"),
     ],
 )
 def test_a_first_name_counts_only_when_it_is_unique(candidate: Known, rivals: list[Known], scope: set[str] | None, tier: str) -> None:
@@ -111,9 +108,9 @@ def test_a_transcript_reads_as_turns_with_their_second_and_speaker(text: str, tu
 @pytest.mark.parametrize(
     ("strong_mentions", "strong_turns", "tier"),
     [
-        (3, 2, "weak"),  # the shipped bar: two mentions are not enough
-        (2, 2, "strong"),  # a lower bar makes the same evidence strong
-        (2, 3, "weak"),  # enough mentions, too few turns
+        (3, 2, "weak"),
+        (2, 2, "strong"),
+        (2, 3, "weak"),
     ],
 )
 def test_the_strong_bar_is_a_parameter(strong_mentions: int, strong_turns: int, tier: str) -> None:

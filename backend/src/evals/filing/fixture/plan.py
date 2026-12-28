@@ -1,5 +1,3 @@
-"""The ordered `entity create` batches of the vault, deterministic in the seed."""
-
 from __future__ import annotations
 
 import json
@@ -14,8 +12,7 @@ from evals.filing.fixture.rest import rest
 
 
 def build_plan(seed: int = 7) -> Plan:
-    """The ordered `entity create` batches of the vault, as plain dicts; deterministic in `seed`."""
-    rng = random.Random(seed)  # noqa: S311 - seeded fixture text, not a secret
+    rng = random.Random(seed)  # noqa: S311
     orgs: list[Item] = [
         {"type": "org", "title": title, "id": oid, "fields": {"relationship_type": rel}, "body": f"{title}, a placeholder company."}
         for oid, title, rel in ORGS
@@ -43,7 +40,6 @@ def build_plan(seed: int = 7) -> Plan:
         }
         for pid, title, org, status, horizon, about in PROJECTS
     ]
-    # The target's stakeholders; the MVP decoy is created last so its children are the newest.
     projects[0]["fields"]["stakeholders"] = [
         {"person": f"person/{p}", "role": r}
         for p, r in (

@@ -1,5 +1,3 @@
-"""Scheduler and discovery tests build their own job directory: the package's bundled jobs stay out of it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

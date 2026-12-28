@@ -1,6 +1,3 @@
-"""The menu-bar supervisor (STEPS.md): the real `OwnerDaemon` over a fake child, a fake
-probe and the scenario's clock. The menu bar is the supervisor's state view."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -22,8 +19,6 @@ if TYPE_CHECKING:
 
 
 class _Child:
-    """A stand-in for the spawned server: alive until it dies or is stopped."""
-
     def __init__(self, *, alive: bool) -> None:
         self.code: int | None = None if alive else 1
 
@@ -45,7 +40,6 @@ class _Supervised:
     daemon: OwnerDaemon
     dies_on_start: bool
     answering: bool = True
-    #: The stage the server answers on /healthz before it is ready, while it has one.
     stage: str | None = None
     children: list[_Child] = field(default_factory=list)
 
@@ -71,7 +65,6 @@ def _supervised_server(agent: Agent, behaviour: str) -> None:
     def probe() -> Health:
         sup = holder["it"]
         if sup.stage is not None:
-            # What the real probe reads off /healthz while the server is in a stage short of ready.
             progress = {"done": 120_000_000, "total": 2_288_800_000}
             return stage_health({"ready": False, "stage": "models", "message": sup.stage, "progress": progress})
         return Health("up", version="test") if sup.answering else Health("down", reason="probe timed out")
@@ -99,8 +92,6 @@ def _supervised_server(agent: Agent, behaviour: str) -> None:
 
 
 def _conflict_message(agent: Agent) -> str:
-    """What `a2kay serve` prints when another process owns the vault: the lock's own refusal,
-    provoked by holding the lock file through a second descriptor."""
     lock = agent.root / "conflict.lock"
     held = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:

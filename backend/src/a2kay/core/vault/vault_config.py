@@ -1,15 +1,3 @@
-"""The vault's own settings: ``.a2kay/config.yml`` (ADR 0042 item 14).
-
-Portable with the vault, written by the owner, read by the engine. Every key is optional;
-a vault with no file, or an empty one, has the defaults. A key this version does not know
-is left alone, so a newer vault opens in an older a2kay.
-
-``root`` names the vault's one root project, ``project/<slug>``. A vault that sets it is a
-repo vault in the sense that matters for placement: it holds exactly one project, the root,
-which carries the description and the one-off facts, and the kinds that live under a project
-nest under it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -24,7 +12,6 @@ from a2kay.core.typed_errors import InvalidArgumentError
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The kind a root names, and the slug that follows it.
 ROOT_KIND = "project"
 _SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _ROOT = re.compile(rf"^{ROOT_KIND}/{_SLUG}$")
@@ -38,21 +25,14 @@ class VaultConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     root: str | None = None
-    #: How the vault keeps its history (ADR 0046 section 5); `git` unless the vault says otherwise.
     storage: Literal["git", "repo", "icloud", "dropbox", "syncthing"] = "git"
-    #: Whether agents may open the vault's files (`files`) or only reach it through MCP (`mcp`, ADR 0046 section 2);
-    #: unset means `mcp`, except for a vault inside a repository, whose files an agent works with anyway.
     agent_access: Literal["mcp", "files"] | None = None
-    #: Kinds whose notes are never embedded (searched by words only); default none (ADR 0073 clause 4). Read at start.
     embed_skip: tuple[str, ...] = ()
-    #: Whether private and restricted content is withheld from a call (ADR 0077); `off` unless the vault turns it on.
-    #: The marks in files are untouched either way. Read at start.
     sensitivity: Literal["on", "off"] = "off"
 
     @field_validator("sensitivity", mode="before")
     @classmethod
     def _sensitivity_is_on_or_off(cls, value: object) -> object:
-        # YAML 1.1 spells on/off as booleans; both spellings mean the same here, and an empty key is the default.
         if value is None:
             return "off"
         if isinstance(value, bool):
@@ -79,27 +59,22 @@ class VaultConfig(BaseModel):
 
     @property
     def sensitivity_on(self) -> bool:
-        """Whether the vault enforces sensitivity (withholds private and restricted content)."""
         return self.sensitivity == "on"
 
     @property
     def mcp_only(self) -> bool:
-        """Whether agents reach the vault only through MCP; the machine's guard (``a2kay knowledge``) is generated from it."""
         return self.agent_access == "mcp" if self.agent_access is not None else self.storage != "repo"
 
     @property
     def root_id(self) -> str | None:
-        """The root project's id (its slug), or ``None`` when the vault names no root."""
         return None if self.root is None else self.root.split("/", 1)[1]
 
 
 def config_path(vault_root: Path) -> Path:
-    """Where the vault's settings live."""
     return vault_root / ".a2kay" / "config.yml"
 
 
 def read_vault_config(vault_root: Path) -> VaultConfig:
-    """The settings of the vault at ``vault_root``; the defaults when it has none. A malformed file is refused, naming it."""
     path = config_path(vault_root)
     if not path.is_file():
         return VaultConfig()

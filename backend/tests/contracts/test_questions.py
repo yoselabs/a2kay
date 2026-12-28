@@ -1,10 +1,3 @@
-"""One MCP call per question; the answer is graded against the cold vault's Manifest.
-
-Pass = no error, response within `max_bytes`, the right refs, and no canary — privacy is
-a property of every answer, not only of the probes. A question whose `needs` have not
-landed is `xfail(strict=True)` (see `_cases.CAPABILITIES`).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -21,17 +14,15 @@ pytestmark = pytest.mark.xdist_group("coldvault")
 
 
 def _refs(value: object) -> list[str]:
-    """A manifest role, resolved: the refs it names."""
     return [as_str(ref) for ref in as_list(value)]
 
 
 @pytest.mark.parametrize("q", as_params(questions()))
 def test_one_call_answers(q: Question, cold: ColdServer) -> None:
     answer = cold.ask(q.call)
-    assert answer.ok, answer.error  # an error is a failed answer, never a skip
+    assert answer.ok, answer.error
     assert answer.nbytes <= q.max_bytes, f"{answer.nbytes} B: the answer does not fit a client"
     if q.call.tool == "find":
-        # The envelope agrees with its rows whatever the question (result-aggregation audit §4).
         assert_page_invariants(answer.data(), offset=0, limit=int(str(q.call.args.get("limit", 20))))
     m = cold.manifest
     refs = answer.refs()
@@ -43,7 +34,7 @@ def test_one_call_answers(q: Question, cold: ColdServer) -> None:
         want = _refs(m.resolve(expect["refs_top"]))
         assert set(refs[: len(want)]) == set(want)
     if "refs_set" in expect:
-        assert set(refs) == set(_refs(m.resolve(expect["refs_set"])))  # all of them, and nothing else
+        assert set(refs) == set(_refs(m.resolve(expect["refs_set"])))
     if expect.get("one_row_per_ref"):
         assert len(answer.rows()) == len(refs), "one entity came back as several rows"
     if "refs_include" in expect:

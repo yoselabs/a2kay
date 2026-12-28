@@ -1,11 +1,3 @@
-"""FieldSpec.enum survives the trip to the ontology `.yml` and back (Change 2, group 2).
-
-The model IS the codec, so "round-trip" is `model_dump` → `model_validate`. What is
-pinned here is the pair of policies that a dump flag alone would not give: an absent
-`enum` is omitted from the file rather than written as `enum: null`, and a tuple comes
-back a tuple rather than the list YAML holds.
-"""
-
 from __future__ import annotations
 
 from a2kay.core.schema import EntityType, FieldSpec, IdSpec
@@ -45,8 +37,6 @@ def test_absent_enum_stays_absent() -> None:
 
 
 def test_a_field_declaration_always_states_what_it_accepts() -> None:
-    """`type` and `required` are written even at their defaults: a human reading the
-    file should not have to know this module's defaults to know what the field takes."""
     schema = EntityType(id=IdSpec(type="slug"), name="w", file_pattern="W/{slug}.md", shape="leaf", fields=(FieldSpec(name="title"),))
 
     written_field = _written(schema)["fields"][0]  # type: ignore[index]

@@ -1,11 +1,3 @@
-"""A create writes what the caller gave plus what the server writes (kinds-without-templates).
-
-A kind used to have a template that a create merged in: placeholders, a body skeleton, a
-starting `status`. The template's `title: "{{ title }}"` rendered a blank title when none
-was given, and the blank passed validation. Kinds now have no template: writing advice is
-the kind's `guidance`, a starting value is a field's `default`, which the graph records.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -49,7 +41,6 @@ def test_a_blank_title_is_refused(vault: Vault) -> None:
 
 
 def test_a_child_file_carries_no_parent_key(vault: Vault) -> None:
-    """The parent is where the file sits; a `parent:` key would be a second answer."""
     router, v = vault.entity_router(), vault
     _project(router)
     asyncio.run(router.create(type_="doc", title="Brief", parent="project/137"))
@@ -68,7 +59,6 @@ def test_a_companion_timeline_starts_empty(vault: Vault) -> None:
 
 
 def test_a_starting_value_is_the_fields_default(vault: Vault) -> None:
-    """The file holds no `status`; the graph answers the kind's default."""
     router, v = vault.entity_router(), vault
     _project(router)
     created = asyncio.run(

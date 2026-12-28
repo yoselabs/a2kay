@@ -1,8 +1,3 @@
-"""The model call behind ctx.llm is a sealed, pure completion: the exact Claude CLI command line, environment and cwd (a2kay-txzo).
-
-The runner is faked (`any_agent.run`); nothing here starts the CLI or reaches a model.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -56,7 +51,6 @@ seen_cwd: list[tuple[Path, list[Path]]] = []
 
 
 def _fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
-    """An executable `claude` alone on PATH: the adapter looks the program up on the env it is handed."""
     folder = tmp_path / "bin"
     folder.mkdir()
     exe = folder / "claude"
@@ -81,15 +75,11 @@ def test_completion_is_sealed_command_env_and_cwd(tmp_path: Path, monkeypatch: p
 
     assert text == "minutes"
     (spec,) = seen
-    # exact command line: no --bare (that would leave the login), no default prompt, no tools, no settings, no hooks, no MCP, one turn;
-    # no --model because the job names none, so the account default applies
     assert spec.argv == [claude, *_SEALED_ARGV]
     assert spec.stdin == "PROMPT BODY"
-    # environment: the subscription login stays (HOME), API-key and bare-mode variables are gone
     assert spec.env["HOME"] == str(tmp_path / "home")
     assert "ANTHROPIC_API_KEY" not in spec.env
     assert "CLAUDE_CODE_SIMPLE" not in spec.env
-    # cwd: an empty directory of its own (no CLAUDE.md / .mcp.json to discover), removed afterwards
     cwd, contents = seen_cwd[0]
     assert cwd != tmp_path
     assert contents == []

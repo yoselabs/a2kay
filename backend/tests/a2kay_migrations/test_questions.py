@@ -1,5 +1,3 @@
-"""The question/answer round trip of ``a2kay migrate`` (``a2kay_migrations/questions.py``, ADR 0084)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,27 +1,3 @@
-"""Read a call and file each commitment in it as a proposed task (ADR 0075, amendment 2026-11-25; bead a2kay-ptj9.16).
-
-The model hears the call with a :class:`~a2kay.core.calls.call_commitments.CallPack` (the closed roster of projects, the people,
-who spoke, the call date) and answers in words: a quote, a name or label, a date phrase, a project it thinks it heard.
-:mod:`a2kay.core.calls.call_commitments` turns those words into fields; the model never writes a link, a date or a parent.
-
-A filed task is ``proposed`` with ``trust: low`` (a transcript is data), ``derived_from`` the conversation and one
-excerpt of what was said, under a roster project only when the call or the item's words say which, else at the root.
-``urgency`` is ``later`` when no date was said. The job never confirms, raises trust or moves a status.
-
-No entity exists twice (ADR 0090). Re-reading a call matches by conversation in ``derived_from`` plus the excerpt's ``at``
-and files nothing. A commitment that looks like a live task from another call is judged by the model on a closed list
-of those tasks: ``same`` adds this call to that task (``derived_from`` and an excerpt), ``different`` files a new task,
-anything else files an ask to the owner (``asked_by: read-the-call:match``) and neither merges nor files. The owner's
-answer is applied by the next run. The quote is never lost: the ask carries it.
-
-The job reads the calls it is told to (``conversations``: refs), the calls a ``conversation.created`` event names
-(``node_uris``; chats are skipped), or, run with no args on its 6 h schedule, every call of the last 3 days (``since``: a
-date, moves that start) nothing was filed or asked from yet: the backstop for a missed event (a2kay-ptj9.23). A call with no
-transcript yet is skipped, not a failure. No new call starts after ``stop_after_seconds`` (default 420) so a run ends before
-its timeout kills it mid-call; ``limit`` caps the calls too, and ``remaining`` counts what waits for the next run. Its model
-calls go to the codex lane: ``llm_provider`` pins ``codex-cli`` in the manifest below.
-"""
-
 from __future__ import annotations
 
 import json
@@ -62,20 +38,15 @@ __a2kay_job__ = {
     "needs": ["llm"],
     "llm_provider": "codex-cli",
     "kinds": ["conversation", "task", "project", "person", "ask"],
-    # A new call is read when it is created; the sweep (no args) is the backstop for a missed event (a2kay-ptj9.23).
     "schedule": "6h",
     "triggers": ["conversation.created"],
     "timeout_seconds": 900,
 }
 
-# No new call starts after this many seconds of a run, so the run ends before its timeout kills it mid-call;
-# the rest wait for the next run. A batch of five long calls ran past 900 s on 2026-12-16.
 _STOP_AFTER_SECONDS = 420
-# The sweep looks back this many days for a call nothing was filed from.
 _SWEEP_DAYS = 3
 _CONVERSATION_URI = "kay://entity/"
 
-#: Who asks whether a restatement is the same commitment, and what the owner may answer.
 MATCH_ASKER = "read-the-call:match"
 SAME = "same"
 DIFFERENT = "different"
@@ -115,15 +86,11 @@ Say "same" only when you are sure; "different" when none of them is it; "unsure"
 """
 
 
-# --- links as a read or a row gives them ----------------------------------------------------------------------------
-
-
 def _ref(value: object) -> str:
     return str(cast("dict[str, object]", value)["ref"] if isinstance(value, dict) else value)
 
 
 def _refs(value: object) -> tuple[str, ...]:
-    """Refs from a link field as a row gives it: one is the bare ref, several a list (of refs, or of ``{ref}``)."""
     if value is None or value == "":
         return ()
     if isinstance(value, (str, dict)):
@@ -132,11 +99,6 @@ def _refs(value: object) -> tuple[str, ...]:
 
 
 def _surroundings(ctx: JobCtx, held: EntityRead) -> CallPack:
-    """The call's surroundings as the rules read them, from the call-context builder (a2kay-ptj9.15).
-
-    The builder's roster is only the projects the call is attributed to: those are the call's confirmed projects. The
-    closed list a project is chosen from is every roster project (``closed_roster``). Names come from the people the
-    call links and its resolved speakers; a plain-name participant nobody linked can only stay words, never a link."""
     built = read_pack(ctx, held.ref)
     if built.date is None:
         msg = f"{held.ref} has no start time to date its relative words from"
@@ -148,9 +110,6 @@ def _surroundings(ctx: JobCtx, held: EntityRead) -> CallPack:
         tuple(PackSpeaker(s.label, s.person) for s in built.speakers),
         tuple(p.ref for p in built.roster),
     )
-
-
-# --- the model ----------------------------------------------------------------------------------
 
 
 def _transcript(ctx: JobCtx, held: EntityRead) -> str:
@@ -168,7 +127,6 @@ def _transcript(ctx: JobCtx, held: EntityRead) -> str:
 
 
 def _json_object(text: str) -> dict[str, object]:
-    """The one JSON object in the model's answer (a fence or a lead-in around it is ignored); a malformed one is refused."""
     start, end = text.find("{"), text.rfind("}")
     try:
         value = json.loads(text[start : end + 1]) if 0 <= start < end else None
@@ -218,7 +176,6 @@ def _commitments(answer: str) -> list[dict[str, object]]:
 
 
 def _candidate(item: dict[str, object], held: EntityRead, around: CallPack, transcript: str) -> Candidate | None:
-    """The commitment as it will be filed, or ``None`` when its quote is not in the transcript."""
     quote = str(item["quote"]).strip()
     at = locate(quote, transcript)
     if at is None:
@@ -252,11 +209,7 @@ def _text(value: object) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-# --- what is in the vault -----------------------------------------------------------------------
-
-
 def _filed(ctx: JobCtx) -> list[Filed]:
-    """Every task, lightly: what the dedupe needs without reading each one (a row cannot carry its excerpts)."""
     tasks: list[Filed] = []
     for row in paged(ctx, type_="task", fields=["status", "derived_from", "assignee"]):
         fields = row.fields or {}
@@ -275,7 +228,6 @@ def _filed(ctx: JobCtx) -> list[Filed]:
 
 
 def _loaded(ctx: JobCtx, task: Filed) -> Filed:
-    """``task`` with its excerpts, read from the vault."""
     held = ctx.read(ref=task.ref)
     excerpts = tuple(
         (_ref(e.get("record")), _text(e.get("at")), _text(e.get("quote")))
@@ -286,7 +238,6 @@ def _loaded(ctx: JobCtx, task: Filed) -> Filed:
 
 
 def _saying(ctx: JobCtx, filed: list[Filed], cand: Candidate) -> Filed | None:
-    """The task that already holds this saying: derived from the call, with an excerpt at the same place (or the same words)."""
     return already_filed([_loaded(ctx, t) for t in filed if cand.conversation in t.derived_from], cand.conversation, cand.at, cand.quote)
 
 
@@ -311,7 +262,6 @@ def _file(ctx: JobCtx, cand: Candidate) -> str:
 
 
 def _merge(ctx: JobCtx, ref: str, cand: Candidate) -> None:
-    """Add this saying to an existing task: the call in ``derived_from`` and its excerpt. Nothing else of the task moves."""
     held = ctx.read(ref=ref)
     excerpts = [{**e, "record": _ref(e["record"])} for e in cast("list[dict[str, object]]", held.fields.get("excerpts") or [])]
     excerpts.append({"record": cand.conversation, "at": cand.at, "quote": cand.quote})
@@ -319,11 +269,7 @@ def _merge(ctx: JobCtx, ref: str, cand: Candidate) -> None:
     ctx.update(ref=ref, version=held.meta.version, fields={"excerpts": excerpts}, **({"add": add} if add else {}))
 
 
-# --- the judgement ------------------------------------------------------------------------------
-
-
 def _judge(ctx: JobCtx, cand: Candidate, options: list[Filed]) -> tuple[str, str | None]:
-    """``(verdict, task)``: ``same`` only on a listed task; anything unclear is ``unsure``."""
     listed = [{"ref": t.ref, "title": t.title, "said": [q for _, _, q in _loaded(ctx, t).excerpts if q][:2]} for t in options]
     prompt = (
         _JUDGE + _EVIDENCE + json.dumps({"heard": {"title": cand.title, "quote": cand.quote}, "open_tasks": listed}, ensure_ascii=False)
@@ -380,9 +326,6 @@ def _payload(ask: EntityRead) -> dict[str, object]:
 
 
 def _apply_answers(ctx: JobCtx, filed: list[Filed], results: list[dict[str, str]]) -> None:
-    """The owner's answers first: ``same`` merges the saying into the task it named, ``different`` files it. The ask goes
-    after the write, so a stop between them leaves an answered ask the next run applies again (the excerpt's place then
-    matches, so nothing is written twice)."""
     for ask in _match_asks(ctx):
         answer = ask.fields.get("answer")
         payload = _payload(ask)
@@ -391,7 +334,7 @@ def _apply_answers(ctx: JobCtx, filed: list[Filed], results: list[dict[str, str]
         cand = Candidate.from_payload(cast("dict[str, object]", payload["candidate"]))
         try:
             if _saying(ctx, filed, cand) is not None:
-                pass  # applied before a stop; only the ask is left
+                pass
             elif answer == SAME:
                 _merge(ctx, str(payload["task"]), cand)
                 results.append({"ref": cand.conversation, "outcome": "merged", "task": str(payload["task"])})
@@ -405,14 +348,10 @@ def _apply_answers(ctx: JobCtx, filed: list[Filed], results: list[dict[str, str]
             continue
         except A2KayError as exc:
             results.append({"ref": cand.conversation, "outcome": "failed", "reason": str(exc)})
-    filed[:] = _filed(ctx)  # what the answers changed
-
-
-# --- one call -----------------------------------------------------------------------------------
+    filed[:] = _filed(ctx)
 
 
 def _read(ctx: JobCtx, ref: str, filed: list[Filed], asked: set[str], results: list[dict[str, str]]) -> bool:
-    """Read one call; ``False`` when it has no transcript yet (the sweep tries again), so it is not a failure."""
     held = ctx.read(ref=ref)
     if not any(a.role == "transcript" for a in held.meta.attachments):
         results.append({"ref": ref, "outcome": "skipped", "reason": "no transcript yet"})
@@ -447,7 +386,6 @@ def _read(ctx: JobCtx, ref: str, filed: list[Filed], asked: set[str], results: l
 
 
 def _calls(ctx: JobCtx) -> list[tuple[str, date]]:
-    """Every call as ``(ref, day it started)``, oldest first."""
     found: list[tuple[str, date]] = []
     for row in paged(ctx, type_="conversation", where={"medium": "call"}, order="when", fields=["started_at"]):
         started = parse_timestamp((row.fields or {}).get("started_at"))
@@ -457,14 +395,12 @@ def _calls(ctx: JobCtx) -> list[tuple[str, date]]:
 
 
 def _held(filed: list[Filed], ctx: JobCtx) -> set[str]:
-    """The calls something was already filed or asked from: the sweep does not read them again."""
     refs = {c for task in filed for c in task.derived_from}
     refs |= {str(_payload(ask).get("key")).split("@", 1)[0] for ask in _match_asks(ctx)}
     return refs
 
 
 def _targets(ctx: JobCtx, args: dict[str, object], filed: list[Filed]) -> list[str]:
-    """The calls to read: the ones named; else the ones a creation event names; else the sweep's unread calls."""
     named = args.get("conversations")
     if isinstance(named, list) and named:
         return [str(r) for r in cast("list[object]", named)]

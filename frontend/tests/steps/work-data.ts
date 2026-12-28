@@ -1,5 +1,3 @@
-// The work scenarios' data: the contract's ontology (which has a queue kind with a board, and a queue kind that waits on an empty field)
-// and a small fictional set of rows behind a `find` that reads `type`, `where`, `order`, `counts`, `limit` and `cursor` the way the verb does.
 import type { FindPage, UiKind, UiModel } from "@/gen/types";
 import { sample } from "../contract";
 import type { Server } from "./server";
@@ -11,7 +9,6 @@ export interface Item {
   fields: Fields;
 }
 
-/** The names the server gives link values in `titles`: a ref -> title, for every ref a returned field holds. */
 const NAMES: Record<string, string> = { "person/robin-vale": "Robin Vale" };
 
 const task = (id: string, title: string, fields: Fields): Item => ({ ref: `task/${id}`, title, fields });
@@ -21,7 +18,6 @@ const ask = (id: string, title: string, on: string): Item => ({
   fields: { on, asked_by: "Robin Vale" },
 });
 
-/** Four tasks wait (one overdue on 2026-01-20), three are done, one dropped; two asks wait, one is answered. */
 const tasks = (): Item[] => [
   task("send-acme", "Send Acme the revised schedule", {
     status: "open",
@@ -52,14 +48,12 @@ const asks = (): Item[] => [
 const ontology = () => sample("ontology_ui") as UiModel;
 const kindOf = (model: UiModel, name: string) => model.kinds?.find((k) => k.name === name) as UiKind;
 
-/** The kind with neither a queue nor a hint for its open class: only the order of its classes is left to say which is open. */
 export const withoutQueue = (model: UiModel, name: string) => {
   const ui = { ...(kindOf(model, name).ui ?? {}) } as Record<string, unknown>;
   delete ui.queue;
   ui.options = { ...(ui.options as Record<string, unknown>), open: undefined };
   kindOf(model, name).ui = ui;
 };
-/** The kind says which class of its board field is open (`ui.options.open`). */
 export const withOpenClass = (model: UiModel, name: string, cls: string) => {
   const ui = { ...(kindOf(model, name).ui ?? {}) } as Record<string, unknown>;
   ui.options = { ...(ui.options as Record<string, unknown>), open: cls };
@@ -70,7 +64,6 @@ export const withClasses = (model: UiModel, name: string, order: string[]) => {
   const classes = field?.classes ?? {};
   if (field) field.classes = Object.fromEntries(order.map((c) => [c, classes[c] ?? []]));
 };
-/** More board kinds: copies of the first, under names of their own (`chore`, `errand`), up to `count` boards in all. */
 export const withBoards = (model: UiModel, count: number) => {
   for (const name of EXTRA.slice(0, count - 1)) model.kinds?.push({ ...structuredClone(kindOf(model, "task")), name });
 };
@@ -106,10 +99,6 @@ const matches = (item: Item, where: Where, model: UiModel, type: string): boolea
     return have === want;
   });
 
-/**
- * The server's `find` over a few rows: filtered by `where` (a value, `@class`, `null`, `field<`), ordered by `when` (the due or `on`
- * field: `when` earliest first with the undated last, `-when` latest first), counted by `counts`, and paged by `limit` and `cursor`.
- */
 function find(body: unknown, store: Record<string, Item[]>, model: UiModel): FindPage {
   const args = (body ?? {}) as {
     type?: string;
@@ -125,7 +114,7 @@ function find(body: unknown, store: Record<string, Item[]>, model: UiModel): Fin
   const when = (item: Item) => String(item.fields.due ?? item.fields.on ?? "");
   const sign = args.order === "-when" ? -1 : 1;
   const sorted = [...held].sort((a, b) => {
-    if (!when(a) || !when(b)) return when(a) ? -1 : when(b) ? 1 : 0; // the undated last, either way round
+    if (!(when(a) && when(b))) return when(a) ? -1 : when(b) ? 1 : 0;
     return sign * when(a).localeCompare(when(b));
   });
   const from = args.cursor ? Number(args.cursor) : 0;
@@ -159,7 +148,6 @@ function find(body: unknown, store: Record<string, Item[]>, model: UiModel): Fin
   return { items, total: held.length, next_cursor: next, ...(counts.length ? { counts } : {}) };
 }
 
-/** What a scenario can set up besides the default work: the rows, the ontology, and what the server holds back. */
 export class WorkData {
   store: Record<string, Item[]> = {
     task: tasks(),
@@ -171,7 +159,6 @@ export class WorkData {
   model: UiModel = ontology();
   withheld: Record<string, number> = {};
 
-  /** `n` more tasks that are open and undated, titled "Open task 1" .. "Open task n". */
   addOpenTasks(n: number): void {
     for (let i = 1; i <= n; i++)
       this.store.task?.push(task(`open-${i}`, `Open task ${i}`, { status: "open", owed_by: "Acme" }));
@@ -181,7 +168,6 @@ export class WorkData {
     this.store.ask = (this.store.ask ?? []).filter((a) => a.fields.answer);
   }
 
-  /** One of the three states a page has nothing to draw for: nothing waits, no kind declares a queue, no kind has a board. */
   setUp(setup: string): void {
     if (setup === "nothing waits") this.clearWaiting();
     if (setup === "no queue") withoutQueues(this.model);

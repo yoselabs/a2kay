@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { dayDiff, formatDuration, isoDay, parseWhen, relativeDay, relativeTime } from "@/shared/lib/time";
 
-const NOW = new Date(2026, 11, 10, 15, 30); // 10 Dec 2026, local afternoon
+const NOW = new Date(2026, 11, 10, 15, 30);
 
 it("a date or a datetime parses; anything else is no date", () => {
   expect(parseWhen("2026-12-10")?.getDate()).toBe(10);
@@ -54,8 +54,8 @@ it.each([
   [3120, "52 min"],
   [3600, "1 h"],
   [3900, "1 h 5 min"],
-  [90000, "1 d 1 h"],
-  [86400, "1 d"],
+  [90_000, "1 d 1 h"],
+  [86_400, "1 d"],
 ])("%i seconds is %s", (seconds, text) => {
   expect(formatDuration(seconds)).toBe(text);
 });
@@ -69,9 +69,9 @@ it.each([
   ["2026-12-10T15:30:00", "just now"],
   ["2026-12-10T15:18:00", "12 min ago"],
   ["2026-12-10T12:29:00", "3 h ago"],
-  ["2026-12-09T15:00:00", "yesterday"], // a day or more: the day word
+  ["2026-12-09T15:00:00", "yesterday"],
   ["2026-12-10", "today"],
-  ["2026-12-11T09:00:00", "tomorrow"], // in the future: the day word
+  ["2026-12-11T09:00:00", "tomorrow"],
   ["x", null],
 ])("a write at %s is %s", (when, text) => {
   expect(relativeTime(when, NOW)).toBe(text);

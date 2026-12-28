@@ -1,5 +1,3 @@
-"""The Action items grammar and the line key (ADR 0075): what a line says, and what makes two lines one."""
-
 from __future__ import annotations
 
 import unicodedata
@@ -38,10 +36,10 @@ def test_a_conforming_line_reads_as_state_owner_text_and_due(line: str, state: s
     "line",
     [
         "- Dario: bullet list of insights",
-        "- [ ] Send the tide report",  # no owner
+        "- [ ] Send the tide report",
         "- [] (me) no space in the box",
         "- [ ] () empty owner",
-        "- [ ] (me)",  # no text
+        "- [ ] (me)",
         "- [ ] (me) bad date 📅 tomorrow",
         "1. [ ] (me) numbered",
         "Some prose under the heading",
@@ -66,12 +64,12 @@ def test_blank_lines_and_the_heading_are_not_lines() -> None:
 
 
 _SAME = [
-    ("- [ ] (me) Send the tide report", "- [x] (me) Send the tide report"),  # state is a signal, not identity
-    ("- [ ] (me) Send the tide report", "- [ ] (others — Robin) Send the tide report"),  # owner relabel
-    ("- [ ] (me) Send the tide report", "- [ ] (me) Send the tide report 📅 2026-11-12"),  # a date added
-    ("- [ ] (me) Send the tide report", "- [ ] (me)   send  THE tide   report  "),  # case and whitespace
-    ("- [ ] (me) Send the tide report", "- [ ] (me) Send the tide report."),  # trailing punctuation
-    ("- [ ] (me) Café opening", "- [ ] (me) " + unicodedata.normalize("NFD", "Café opening")),  # NFC
+    ("- [ ] (me) Send the tide report", "- [x] (me) Send the tide report"),
+    ("- [ ] (me) Send the tide report", "- [ ] (others — Robin) Send the tide report"),
+    ("- [ ] (me) Send the tide report", "- [ ] (me) Send the tide report 📅 2026-11-12"),
+    ("- [ ] (me) Send the tide report", "- [ ] (me)   send  THE tide   report  "),
+    ("- [ ] (me) Send the tide report", "- [ ] (me) Send the tide report."),
+    ("- [ ] (me) Café opening", "- [ ] (me) " + unicodedata.normalize("NFD", "Café opening")),
 ]
 
 

@@ -1,9 +1,3 @@
-"""Per-job views of the model budget: status rows, doctor findings, the stats summary.
-
-They read the job manifests, so they live with the jobs; the attempts ledger itself
-(`a2kay.services.llm.budget`) knows no job file.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -34,7 +28,6 @@ class BudgetStatus:
 
 
 def job_budgets(layout: VaultLayout) -> list[BudgetStatus]:
-    """Read model jobs and accounting without probing a provider or creating a store."""
     store = ModelAttempts(layout.runs_db)
     day = store.clock().astimezone(UTC).date().isoformat()
     rows: list[BudgetStatus] = []
@@ -52,7 +45,6 @@ def job_budgets(layout: VaultLayout) -> list[BudgetStatus]:
 
 
 def budget_findings(rows: list[BudgetStatus]) -> list[SchemaFindingRow]:
-    """Doctor findings name the job and the explicit configuration needed to unblock it."""
     return [
         SchemaFindingRow(
             type="job",
@@ -66,7 +58,6 @@ def budget_findings(rows: list[BudgetStatus]) -> list[SchemaFindingRow]:
 
 
 def budget_summary(layout: VaultLayout) -> ModelBudgetSummary | None:
-    """Bounded aggregate for the explicitly requested stats view."""
     rows = [r for r in job_budgets(layout) if r.used or r.refused or r.error]
     if not rows:
         return None

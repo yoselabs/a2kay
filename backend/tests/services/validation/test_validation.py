@@ -29,7 +29,6 @@ def _project_schema(**overrides: Severity) -> EntityType:
     )
 
 
-# A kind placed inside its parent's folder, so `project → timeline` is a child relation.
 _TIMELINE = EntityType(
     id=IdSpec(type="given"), name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf", parents=("project",)
 )
@@ -45,7 +44,6 @@ def test_validate_entity_ok_when_all_required_present() -> None:
 
 
 def test_missing_required_field_blocks_by_default() -> None:
-    """A kind that declares a field required means it (R186#C4, flipped 2026-08-31)."""
     svc = ValidationService(schemas={"project": _project_schema()})
     res = svc.validate_entity(Entity(type="project", id="p1", body=""))
     assert res.severity == "block"
@@ -54,7 +52,6 @@ def test_missing_required_field_blocks_by_default() -> None:
 
 
 def test_per_type_override_relaxes_required_field_to_warn() -> None:
-    """A kind can still opt out — scratch kinds should not be unwritable."""
     svc = ValidationService(schemas={"project": _project_schema(required_field="warn")})
     res = svc.validate_entity(Entity(type="project", id="p1", body=""))
     assert res.severity == "warn"
@@ -63,7 +60,6 @@ def test_per_type_override_relaxes_required_field_to_warn() -> None:
 
 
 def test_a_child_relation_is_not_a_frontmatter_check() -> None:
-    """A child is a file the entity contains (ADR 0027), which validate_vault checks."""
     svc = ValidationService(schemas={"project": _project_schema(), "timeline": _TIMELINE})
     res = svc.validate_entity(Entity(type="project", id="p1", fields={"title": "x"}, body=""))
     assert not any(w.check == "required_relation" for w in res.warnings)
@@ -112,7 +108,6 @@ def test_validate_refs_flags_unresolved_with_suggestions() -> None:
 
 
 def test_validate_refs_ambiguous_stays_pending() -> None:
-    """Spec: multi-candidate matches MUST NOT auto-resolve — left in suggested_targets."""
     resolver = _StubResolver(
         known={},
         candidates={
@@ -135,9 +130,9 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
 def test_validate_vault_aggregates_summary() -> None:
     svc = ValidationService(schemas={"project": _project_schema(), "timeline": _TIMELINE})
     entities = [
-        Entity(type="project", id="p1"),  # missing title → 1 block
+        Entity(type="project", id="p1"),
         Entity(type="project", id="p2", fields={"title": "ok"}),
-        Entity(type="project", id="p3", fields={"title": "ok", "tags": "not-a-list"}),  # tags undeclared → 1 block
+        Entity(type="project", id="p3", fields={"title": "ok", "tags": "not-a-list"}),
     ]
     report = svc.validate_vault(entities)
     assert report.summary == {"required_field": 1, "undeclared_field": 1}
@@ -146,7 +141,6 @@ def test_validate_vault_aggregates_summary() -> None:
 
 
 def test_resolver_protocol_runtime_compatible() -> None:
-    """Stub satisfies the RefResolver protocol shape (structural check)."""
     resolver: RefResolver = _StubResolver(known={})
     assert callable(resolver.resolve)
 
@@ -162,7 +156,6 @@ def _source_files() -> list[Path]:
 
 
 def _produced_check_codes() -> set[str]:
-    """Every check code the source produces: a ``Finding("x", ...)`` first argument or a ``check="x"`` keyword."""
     produced: set[str] = set()
     for path in _source_files():
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -179,7 +172,6 @@ def _produced_check_codes() -> set[str]:
     return produced
 
 
-# Codes made as the prefix of a message string, where no call names them (``"unbound_link: ..."``).
 _PREFIXED = ("unbound_link", "novelty_unchecked")
 
 
@@ -192,8 +184,6 @@ def test_every_produced_check_code_is_declared_with_a_severity() -> None:
     assert declared == set(DEFAULT_SEVERITY)
 
 
-# --- the anchor matrix: what a claim kind needs to stand on (ADR 0062, 0065) ----------------------------------
-
 _ANCHORS = ("evidence", "derived_from", "source_lost", "blocks", "positions")
 _ANCHORS_OF = {
     "observation": {"derived_from", "source_lost"},
@@ -205,11 +195,6 @@ _ANCHORS_OF = {
 
 
 def _stands(kind: str, held: frozenset[str]) -> bool:
-    """Which combinations of anchor fields a write is accepted with, written out per kind.
-
-    Never both of ``derived_from`` and ``source_lost``, on any kind; then at least one of the kind's anchors:
-    an observation and a decision, a record or its loss; an assessment and an option, also their evidence;
-    a question, also what it blocks or the positions it weighs (a2kay-ba8o.31)."""
     return not {"derived_from", "source_lost"} <= held and bool(_ANCHORS_OF[kind] & held)
 
 

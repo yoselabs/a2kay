@@ -1,5 +1,3 @@
-"""The Problems digest verb of :class:`~a2kay.routers.admin.AdminRouter`: counts for the owner's web UI, cached (a2kay-lsdg.16)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,18 +26,12 @@ if TYPE_CHECKING:
     from a2kay.services.graph.store import GraphStore
     from a2kay.wire.models import ValidateVaultReport
 
-#: The owner's web UI reads the digest from the internal `api` surface, and the operator from the CLI like the other state
-#: reads; never MCP (an agent counts problems with `find`).
 _CLI_API: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class AdminProblems(verb.Router):
-    """The digest of the vault's problems: counts, each with when it was taken."""
-
-    # Set by AdminRouter.__init__ (declared here for the mixin's type checks).
     _layout: VaultLayout
     _graph: GraphStore
-    #: The doctor's whole report, set by `app` (the graph router owns the checks); unset, the digest cannot be computed.
     doctor_report: Callable[[], Awaitable[ValidateVaultReport]] | None = None
     _digest: DigestCache | None = None
 
@@ -71,7 +63,6 @@ class AdminProblems(verb.Router):
         return ProblemsDigest(findings=findings, broken_refs=broken, jobs=jobs, pending=pending, embedding=embedding)
 
     def _last_runs(self) -> dict[str, str | None]:
-        """Each job in the jobs folder with its last run's status: `None` for a job never run, `invalid` for a file that is no job."""
         found = discover_jobs(self._layout.jobs_dir)
         with RunHistoryStore.open(self._layout.runs_db) as history:
             out: dict[str, str | None] = {}

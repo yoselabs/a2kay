@@ -1,23 +1,3 @@
-"""Write reviewable minutes for pending calls; never file commitments or replace authored minutes.
-
-A recording that holds several calls is not summarised as one: the model may say so and suggest cut points, and the job
-files an ask about the conversation (``asked_by: write-call-minutes:split``, options ``one_call`` / ``split``) instead of
-minutes. A conversation with such an ask, open or answered ``split``, gets no minutes (the split itself is a later verb).
-The next run applies answers first: ``one_call`` records ``split_decision: one_call`` on the conversation (so the model is
-not asked to judge it again, and a deleted ask can never be asked again), deletes the ask and writes the minutes.
-
-A call whose attribution is still pending and whose projects (or companies, or people) tie on the deterministic
-scores gets a shortlist in the same prompt (a2kay-cc0s.7): the model picks from it or says ``none``, in a last
-``ATTRIBUTION {json}`` line. A pick that is not on the list, or an answer that breaks the schema, fails the call (it
-stays pending). A valid answer settles the attribution: the picks are linked with a ``model`` evidence row, ``none``
-links nothing.
-
-Conversation identity and attached source bytes survive every attempt. Successful writes clear
-the pending marker with the read version. Failed validation and budget refusals leave it pending.
-The ordered sweep is the backstop for missed creation events; source revisions never mark a
-completed call pending again. Every completion goes through the runtime's durable budget.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -48,23 +28,16 @@ __a2kay_job__ = {
     "name": "write-call-minutes",
     "needs": ["llm"],
     "kinds": ["conversation"],
-    # The creation trigger writes a new call's minutes at once; the sweep is only the backstop for a missed event.
     "schedule": "30m",
     "triggers": ["conversation.created"],
     "timeout_seconds": 600,
 }
 
-# No new completion starts after this many seconds of a run, so the run ends before its timeout kills it
-# mid-call: a killed completion stays charged and writes nothing. One call has taken 96 s (2026-11-12);
-# the rest of the backlog waits for the next run (a2kay-tbu5).
 _STOP_AFTER_SECONDS = 420
 
-# The owner pinned the minutes to this model (2026-11-13, a2kay-ww3h.17); the CLI's own default is never used.
 _MODEL = "claude-sonnet-5-5"
 
 _HEADINGS = {"summary", "decisions & agreements", "key facts"}
-# Refuse excessive input rather than silently lose evidence. 250 KB is about 60k tokens: inside a model's
-# context, and the first long calls (90-250 KB) were refused at the earlier 90 KB bound on 2026-11-09.
 _PROMPT_BYTES = 250_000
 _INSTRUCTIONS = """Write call minutes as Markdown with exactly these level-two headings:
 Summary, Decisions & agreements, Key facts.
@@ -76,21 +49,17 @@ Return only the three sections.
 Preserve uncertainty and distinguish calendar plans from what was said.
 Use plain names, not wikilinks or links to knowledge-base files.
 """
-#: The conversation field each kind of target is linked in (as ``attribute-calls`` does).
 _LINK_FIELDS = {"project": "projects", "org": "companies", "person": "mentions"}
 _JOB = "write-call-minutes"
 _SPLIT_TAG = "SEVERAL CALLS"
-# Offered only while the owner has not decided (`split_decision`: one call, or split: every part of a split carries it).
 _SPLIT_INSTRUCTIONS = f"""If the transcript clearly holds several separate calls (a second call began without the first
 ending: other people, another subject), write no minutes. Return only the line {_SPLIT_TAG}, then a JSON list of the parts
 in order, each {{"at": "HH:MM:SS", "topic": "a few words"}}: `at` is where the part starts in the transcript.
 """
 _EVIDENCE = "Source evidence follows as JSON:\n"
-#: Who asks the split question, and what the owner may answer.
 SPLIT_ASKER = "write-call-minutes:split"
 ONE_CALL = "one_call"
 SPLIT = "split"
-# Open split questions at once: each is a file and a commit (match_evidence caps its own at the same number).
 _MAX_OPEN_SPLITS = 25
 
 
@@ -106,8 +75,6 @@ def _pending(ctx: JobCtx) -> list[str]:
 
 
 def _newest_transcript(held: EntityRead) -> list[AttachmentInfo]:
-    """The transcript attachment produced last: a re-transcribed call keeps its older text beside it, and
-    sending both would double the prompt with near-identical text. Ties and unknown times keep the later attachment."""
     records = cast("list[dict[str, object]]", held.fields.get("records", []))
     produced = {str(r["file"]): str(r.get("produced_at") or "") for r in records if r.get("kind") == "transcript"}
     attachments = [a for a in held.meta.attachments if a.role == "transcript"]
@@ -144,7 +111,6 @@ def _prompt(ctx: JobCtx, held: EntityRead, shortlist: list[Entry] | None = None)
 
 
 def _shortlist(ctx: JobCtx, held: EntityRead, known: Callable[[], list[Known]]) -> list[Entry]:
-    """The candidates to choose from when the scores tie (kind by kind), else nothing: most calls need no shortlist."""
     if held.fields.get("attribution") != "pending":
         return []
     linked = {_ref(link) for field in _LINK_FIELDS for link in cast("list[object]", held.fields.get(field) or [])}
@@ -162,7 +128,6 @@ def _ref(value: object) -> str:
 
 
 def _attribute(held: EntityRead, picks: list[str], run: str) -> tuple[dict[str, object], dict[str, list[str]]]:
-    """The fields and links a valid answer writes: the attribution is settled; each pick is linked with its evidence."""
     fields: dict[str, object] = {"attribution": None}
     rows = cast("list[dict[str, object]]", held.fields.get("attributions") or [])
     existing = [{**row, "target": _ref(row["target"])} for row in rows]
@@ -188,7 +153,6 @@ def _draft(text: str) -> str:
 
 
 def _verdict(text: str) -> list[dict[str, str]] | None:
-    """The model's cut points when it says the recording holds several calls, else ``None``."""
     head, _, rest = text.strip().partition("\n")
     if head.strip().rstrip(":").casefold() != _SPLIT_TAG.casefold():
         return None
@@ -208,7 +172,6 @@ def _verdict(text: str) -> list[dict[str, str]] | None:
 
 
 def _transcript_text(ctx: JobCtx, held: EntityRead) -> str:
-    """The newest transcript's text, empty when there is none."""
     for attachment in _newest_transcript(held):
         data = ctx.attachment(ref=held.ref, name=attachment.name).bytes
         return data.decode("utf-8", errors="replace") if data is not None else ""
@@ -216,8 +179,6 @@ def _transcript_text(ctx: JobCtx, held: EntityRead) -> str:
 
 
 def _calendar(text: str) -> tuple[tuple[str, float, float], ...]:
-    """The calendar the recorder wrote into a transcript's front matter; empty for a transcript with none
-    (a part of an earlier split has no front matter) or one that is no recorder transcript."""
     try:
         return parse_recording(text).calendar
     except UnreadableRecording:
@@ -225,23 +186,16 @@ def _calendar(text: str) -> tuple[tuple[str, float, float], ...]:
 
 
 def _duration(held: EntityRead) -> float | None:
-    """The recording's length in seconds, when the conversation records one."""
     seconds = held.fields.get("duration_sec")
     return seconds if isinstance(seconds, int | float) else None
 
 
 def _spans(cuts: list[dict[str, str]], duration: float | None) -> list[tuple[float, float]]:
-    """Each part's begin and end in seconds. The first counts from the recording's start, whatever its first line
-    says; the last runs to the recording's end."""
     starts = [0.0, *(float(parse_offset(c["at"])) for c in cuts[1:])]
     return list(zip(starts, [*starts[1:], float("inf") if duration is None else float(duration)], strict=True))
 
 
 def _named(cuts: list[dict[str, str]], calendar: tuple[tuple[str, float, float], ...], *, duration: float | None) -> list[dict[str, str]]:
-    """The cut points with a title each: the calendar event over the part, else what the model heard.
-
-    The calendar names a part and never moves its cut (a2kay-qp1s).
-    """
     named: list[dict[str, str]] = []
     for point, (begin, end) in zip(cuts, _spans(cuts, duration), strict=True):
         event = event_during(calendar, begin, end)
@@ -250,7 +204,6 @@ def _named(cuts: list[dict[str, str]], calendar: tuple[tuple[str, float, float],
 
 
 def _speakers(text: str, parts: list[dict[str, str]]) -> list[list[str]]:
-    """Who speaks in each part; empty lists when the text cannot be cut at these points."""
     try:
         pieces = cut(text, [parse_offset(p["at"]) for p in parts[1:]])
     except InvalidArgumentError:
@@ -259,7 +212,6 @@ def _speakers(text: str, parts: list[dict[str, str]]) -> list[list[str]]:
 
 
 def _candidates(rows: Sequence[Mapping[str, object]], begin: float, end: float) -> list[str]:
-    """The attribution candidates first named in the span, as their titles with the evidence's status."""
     found: list[str] = []
     for row in rows:
         first = row.get("first_at")
@@ -271,7 +223,6 @@ def _candidates(rows: Sequence[Mapping[str, object]], begin: float, end: float) 
 
 
 def _split_asks(ctx: JobCtx) -> list[EntityRead]:
-    """Every split question, open, answered or not, with the conversation it is about."""
     rows: list[EntityRead] = []
     cursor: str | None = None
     while True:
@@ -288,8 +239,6 @@ def _about(ask: EntityRead) -> str | None:
 
 
 def _cut_parts(parts: list[dict[str, str]], started: datetime) -> list[dict[str, str]]:
-    """The ask's parts as the split verb takes them: each titled as a call is, its name and the moment it started (a weekly
-    meeting repeats its name, and a title is one conversation's), the first with no ``at``."""
     cut: list[dict[str, str]] = []
     for index, part in enumerate(parts):
         begun = started + timedelta(seconds=parse_offset(part["at"]) if index else 0)
@@ -298,8 +247,6 @@ def _cut_parts(parts: list[dict[str, str]], started: datetime) -> list[dict[str,
 
 
 def _cut(ctx: JobCtx, ask: EntityRead, outcomes: list[dict[str, str]]) -> bool:
-    """Cut the recording the owner answered ``split`` on, as the ask's parts say; the verb deletes the ask. A cut the verb
-    refuses leaves the ask answered, so the call stays blocked, and files a failure ask. True when the recording was cut."""
     target = _about(ask)
     payload = cast("dict[str, object]", ask.fields.get("payload") or {})
     parts = cast("list[dict[str, str]]", payload.get("parts") or [])
@@ -313,7 +260,7 @@ def _cut(ctx: JobCtx, ask: EntityRead, outcomes: list[dict[str, str]]) -> bool:
             raise InvalidArgumentError(msg)
         ctx.split(ref=target, version=held.meta.version, parts=_cut_parts(parts, started))
     except NotFoundError:
-        return False  # the conversation is gone: the ask has nothing left to cut
+        return False
     except A2KayError as exc:
         failure = ensure_failure_ask(ctx, "write-call-minutes", exc, ref=target)
         outcomes.append({"ref": target, "outcome": "failed", "reason": str(exc), "ask": failure})
@@ -323,12 +270,6 @@ def _cut(ctx: JobCtx, ask: EntityRead, outcomes: list[dict[str, str]]) -> bool:
 
 
 def _apply_answers(ctx: JobCtx, outcomes: list[dict[str, str]]) -> list[EntityRead]:
-    """Apply the owner's answers; return the split questions that remain (they still block their conversation).
-
-    ``one_call``: record it on the conversation, then delete the ask (in that order, so a stop between them
-    leaves an answered ask that the next run applies again). ``split``: cut the recording as the ask's parts say; until
-    it is cut the call is blocked. Each cut is an outcome.
-    """
     remaining: list[EntityRead] = []
     for ask in _split_asks(ctx):
         if ask.fields.get("answer") == SPLIT and _cut(ctx, ask, outcomes):
@@ -343,7 +284,7 @@ def _apply_answers(ctx: JobCtx, outcomes: list[dict[str, str]]) -> list[EntityRe
                 if not held.fields.get("split_decision"):
                     ctx.update(ref=target, version=held.meta.version, fields={"split_decision": ONE_CALL})
         except NotFoundError:
-            pass  # the conversation is gone: nothing to record
+            pass
         try:
             ctx.delete(ref=ask.ref, version=ask.meta.version)
         except (NotFoundError, VersionConflictError):
@@ -379,7 +320,6 @@ def _file_split_ask(ctx: JobCtx, held: EntityRead, parts: list[dict[str, str]], 
 
 
 def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -> str:
-    """One conversation's outcome: ``written``, ``unchanged``, ``asked`` (a split question filed) or ``deferred`` (no room for one)."""
     held = ctx.read(ref=ref, section="*")
     if held.fields.get("minutes") != "pending":
         return "unchanged"
@@ -417,12 +357,12 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     given = args.get("stop_after_seconds", _STOP_AFTER_SECONDS)
     stop_after = given if isinstance(given, int | float) else _STOP_AFTER_SECONDS
     results: list[dict[str, str]] = []
-    splits = _apply_answers(ctx, results)  # answers first: a `one_call` unblocks its conversation, a `split` cuts it, for this very run
+    splits = _apply_answers(ctx, results)
     blocked = {about for ask in splits if (about := _about(ask))}
     room = _MAX_OPEN_SPLITS - sum(not ask.fields.get("answer") for ask in splits)
-    refs = [r for r in _pending(ctx) if r not in blocked]  # finish pagination before writes change the index revision
+    refs = [r for r in _pending(ctx) if r not in blocked]
     prior = failure_asks(ctx, "write-call-minutes")
-    cache: list[list[Known]] = []  # the vault's candidates, read once and only when a call needs a shortlist
+    cache: list[list[Known]] = []
 
     def known() -> list[Known]:
         if not cache:

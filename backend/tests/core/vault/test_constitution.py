@@ -1,5 +1,3 @@
-"""Tests for the ingestion-constitution parser (ingestion-constitution)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -26,7 +24,6 @@ def test_parse_splits_global_from_scoped_sections() -> None:
     assert "Cross-cutting rule text." in c.global_body
     assert "statements" in c.sections
     assert "Confidence never becomes basis." in c.sections["statements"]
-    # global is isolated, not duplicated into the scoped map.
     assert GLOBAL_SCOPE not in c.sections
 
 
@@ -43,11 +40,9 @@ def test_parse_empty_or_headingless_is_empty() -> None:
 
 
 def test_comment_only_section_is_treated_as_empty() -> None:
-    """A placeholder section (only an HTML comment) does not count as a real rule."""
     c = parse("## global\n\n<!-- seeded empty, add rules here -->\n\n## statements\n\n- a real rule.\n")
-    assert c.global_body is None  # comment-only global → no global rules yet
-    assert "statements" in c.sections  # a section with real prose survives
-    # A vault whose ONLY content is placeholder comments parses to empty.
+    assert c.global_body is None
+    assert "statements" in c.sections
     assert parse("## global\n\n<!-- nothing yet -->\n").is_empty
 
 
@@ -66,7 +61,6 @@ def test_read_existing_file(tmp_path: Path) -> None:
 
 
 def test_a_comment_beside_a_rule_is_not_part_of_it() -> None:
-    """An HTML comment is a note to the file's author: a section keeps its rule and drops the note (ADR 0053)."""
     c = parse("## global\n\nName the berth first.\n\n<!-- for the author: keep this short -->\n")
     assert c.global_body == "Name the berth first."
 
@@ -78,7 +72,6 @@ def test_a_heading_naming_several_fields_scopes_one_rule_to_each_and_delivers_it
 
 
 def test_then_drops_a_rule_the_vault_repeats_from_the_plugins() -> None:
-    """a2kay-ba8o.50: a vault file that copies a kernel rule must not send it twice."""
     plugin = parse("## strength\n\n- **Decompose only on reference.** One piece.\n- **Strength describes the evidence.** A ladder.\n")
     vault = parse("## strength\n\n- **Strength describes the evidence.** A ladder.\n- Own rule.\n\n## global\n\nOwn global.\n")
     both = plugin.then(vault)

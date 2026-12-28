@@ -1,5 +1,3 @@
-"""The operator's history verbs: status, push, sync — CLI only (server-owned-history D12, D36)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -102,8 +100,6 @@ def _cli(tmp_path: Path, instance: str, *args: str) -> CliRun:
 
 
 def test_a2kay_sync_with_a_server_running_asks_the_server(tmp_path: Path) -> None:
-    # `c` is the running server: it holds the vault and serves the CLI endpoint, so the CLI
-    # calls `admin sync` there (cli-through-the-server).
     c, remote = _vault_with_remote(tmp_path, "hist-sync-served")
     other = _other_clone(tmp_path, remote)
     (other / "Notes").mkdir(exist_ok=True)
@@ -160,7 +156,6 @@ def test_a2kay_sync_without_a_server_syncs_itself_and_exits_non_zero_on_a_confli
 
 
 def test_the_history_verbs_that_write_are_on_no_network_surface(tmp_path: Path) -> None:
-    # `history_status` only reads and is on the owner API's surface (ADR 0078); a push and a sync reach the remote.
     c, _ = _vault_with_remote(tmp_path, "hist-surfaces")
     by_leaf = {v.fn.__name__: v for v in verbs_of(c, c.admin_router)}
     for leaf in ("history_push", "sync"):

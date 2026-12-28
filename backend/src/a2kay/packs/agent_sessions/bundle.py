@@ -1,9 +1,3 @@
-"""One session snapshot: a deterministic ``tar.zst`` whose file name is the sha256 of its own bytes.
-
-Deterministic means the same files build the same bytes: entries in name order, no owner, no timestamps, one compression
-thread. So a session that did not change builds the same object, and a store that already holds it takes nothing new.
-"""
-
 from __future__ import annotations
 
 import io
@@ -32,8 +26,6 @@ class Snapshot:
 
 
 class _Bounded:
-    """At most ``size`` bytes of a file: a transcript that is still being written reads as it stood when it was found."""
-
     def __init__(self, stream: IO[bytes], size: int) -> None:
         self._stream, self._left = stream, size
 
@@ -45,16 +37,11 @@ class _Bounded:
 
 
 def build_snapshot(session: Session, out_dir: Path) -> Snapshot:
-    """Write the session's snapshot into ``out_dir`` as ``<sha256>.tar.zst``.
-
-    Raises:
-        OSError: a file vanished or shrank since the session was found.
-    """
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_dir / f".{session.id}.partial"
     files = sorted(session.files, key=lambda f: f.arcname)
     body = {"format": _FORMAT, "session": session.id, "slug": session.slug, "files": [{"name": f.arcname, "size": f.size} for f in files]}
-    if session.machine is not None:  # absent for this machine, so its hashes stay what they were
+    if session.machine is not None:
         body["machine"] = session.machine
     manifest = json.dumps(body, sort_keys=True).encode()
     try:

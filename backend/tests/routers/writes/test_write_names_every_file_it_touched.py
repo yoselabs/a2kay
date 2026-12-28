@@ -1,17 +1,3 @@
-"""A verb names every file it wrote, because indexing now believes it.
-
-``Index.apply(changed, removed)`` used to be a hint — the graph re-walked the whole
-vault and found its own changed set, so a caller that under-reported cost nothing
-but time. It is now a COMPLETE statement: the walk is scoped to those paths. A file
-written but not named is a file no index knows about, with no error anywhere.
-
-Two verbs write more than the file they were asked for, and both under-reported:
-
-- ``create`` auto-emits companions (every child a kind requires exactly once).
-- reparenting (``update(parent=…)``) a CONTAINER relocates the whole directory, so every descendant's
-  indexed path stops existing.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

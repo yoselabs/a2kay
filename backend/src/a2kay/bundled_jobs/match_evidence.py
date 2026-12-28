@@ -1,40 +1,3 @@
-"""match-evidence — asks the owner whether a document bears on an assessment (evidence-verification).
-
-An assessment stays unbacked until someone links the document that proves or disproves it, and
-nobody remembers to. This job notices when a document arrives that might bear on an open
-assessment and asks the owner, one ask per (assessment, document) pair: supports, contradicts or
-unrelated.
-
-**What it matches.** A document is an entity of a kind with an evidence ``strength``
-(``source``, ``doc``, ``conversation``, ``observation``) or one carrying an attachment. An assessment is
-**open** while its status is ``open`` or ``contested`` and none of its ``evidence`` reaches
-a document of strength ``documented`` or above (ontology-v2). Two passes, unioned,
-ranked, capped:
-
-* **graph-local** — assessments the document links to or is linked from, assessments in the same
-  container, and assessments ``about`` an entity near it. Reads no text, so it works before a
-  projection has filled the body.
-* **search-widened** — the document's text, searched over assessments
-  (``ctx.search(kinds=["assessment"], mode="lex")``). What catches a contract dropped in
-  linked to nothing.
-
-A graph hit always outranks a search hit: structure is stronger evidence than word
-overlap.
-
-**What it never does.** It never writes ``evidence`` on its own. Only the owner's answer
-does, applied on the next run: ``supports`` appends the document to the assessment's
-``evidence``, ``contradicts`` to its ``counter_evidence``, ``unrelated`` to its
-``rejected_evidence`` so the pair is never asked again. Then the ask is deleted.
-
-**How much it asks.** At most 25 of its asks are open at once; it asks more as the owner
-answers.
-
-**When it runs.** On every create and update (the scheduler hands it the changed
-entities, coalesced), skipping anything that is not a document; and on a schedule, which
-applies answers and sweeps documents in random order within a time budget, for an event
-that never arrived or a body a projection filled in later.
-"""
-
 from __future__ import annotations
 
 import random
@@ -57,31 +20,21 @@ __a2kay_job__: dict[str, object] = {
 ASKER = "match-evidence"
 ASSESSMENT = "assessment"
 SUPPORTS, CONTRADICTS, UNRELATED = "supports", "contradicts", "unrelated"
-#: Which assessment field each answer appends the document to.
 _FIELD_FOR = {SUPPORTS: "evidence", CONTRADICTS: "counter_evidence", UNRELATED: "rejected_evidence"}
 _OPEN_STATUSES = frozenset({"open", "contested"})
 
-#: The strength a kind's documents have when they do not say (the kinds' own defaults).
 _DEFAULT_STRENGTH = {"source": "reported", "doc": "documented", "conversation": "documented", "observation": "asserted"}
-#: Strengths that back an assessment on their own.
 _BACKING = frozenset({"documented", "measured"})
 
-# Graph hits start here so they sort above any BM25 score: structure beats overlap.
 _GRAPH_BASE = 100.0
 _SELF_BONUS, _PARENT_BONUS, _OUTGOING_BONUS, _INCOMING_BONUS = 4.0, 3.0, 2.0, 1.0
 _CONTAINED_IN = "contained_in"
 _ABOUT = "about"
 
 _SEARCH_ROWS = 25
-# The document is the query; a long one adds cost, not information.
 _QUERY_CHARS = 4000
-# Asks per document, so one broadly worded file cannot flood the owner.
 _MAX_ASKS = 5
-# Open asks at once. On kay-vault the first sweep found 845 pairs over 169 documents —
-# 845 files and 845 commits for a queue nobody drains. The job asks more as the owner
-# answers.
 _MAX_OPEN = 25
-# How long a scheduled sweep may spend on documents.
 _SWEEP_SECONDS = 120.0
 _PAGE = 500
 
@@ -90,7 +43,6 @@ _PAGE = 500
 class _Assessment:
     uri: str
     title: str
-    #: The assessment itself, its container and what it is about: where a document near it sits.
     anchors: frozenset[str]
 
 
@@ -102,7 +54,6 @@ class _Candidate:
 
 
 def _get(obj: object, key: str) -> object:
-    """A field of a router model (direct ctx) or of its decoded dict (loopback ctx)."""
     return obj.get(key) if isinstance(obj, dict) else getattr(obj, key, None)
 
 
@@ -120,7 +71,6 @@ def _type_id(uri: str) -> tuple[str, str]:
 
 
 def _row_uri(ref: str) -> str:
-    """A ``type/id`` ref as the graph uri the edges this job reads are keyed by."""
     return f"{_URI}{ref}"
 
 
@@ -147,10 +97,9 @@ def _edges(ctx: JobCtx, edge_type: str) -> list[EdgeRow]:
 
 
 def _read(ctx: JobCtx, uri: str) -> EntityRead | None:
-    """The entity at ``uri``, or ``None`` when it is gone (an event can outlive its entity)."""
     try:
         return ctx.read(ref=uri.removeprefix(_URI), section="*")
-    except Exception:  # noqa: BLE001 — not-found arrives as a typed error direct, a spoke error over loopback
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -171,9 +120,6 @@ def _link(entity: EntityRead) -> str:
 
 def _uri(entity: EntityRead) -> str:
     return f"kay://entity/{entity.type}/{entity.id}"
-
-
-# --- what is open, rejected, asked ----------------------------------------------
 
 
 def _open_assessments(ctx: JobCtx) -> dict[str, _Assessment]:
@@ -203,7 +149,6 @@ def _open_assessments(ctx: JobCtx) -> dict[str, _Assessment]:
 
 
 def _answered_pairs(ctx: JobCtx) -> set[tuple[str, str]]:
-    """(assessment, document) pairs an assessment already holds in any of the three answer fields."""
     return {(e.source_uri, e.target_uri) for field in _FIELD_FOR.values() for e in _edges(ctx, field) if e.target_uri}
 
 
@@ -216,16 +161,12 @@ def _my_asks(ctx: JobCtx) -> list[EntityRead]:
     return found
 
 
-# --- applying answers ---------------------------------------------------------
-
-
 def _apply(ctx: JobCtx, ask: EntityRead) -> None:
     raw = ask.fields.get("payload")
     payload: dict[str, object] = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
     field = _FIELD_FOR.get(str(ask.fields.get("answer")))
     assessment = _read(ctx, str(payload.get("assessment", ""))) if payload.get("assessment") else None
     if assessment is not None and field is not None:
-        # A link already among the assessment's is no change: `add` leaves the set as it is.
         ctx.update(ref=assessment.ref, version=assessment.meta.version, add={field: [str(payload.get("link"))]})
     ctx.delete(ref=ask.ref)
 
@@ -237,11 +178,7 @@ def _apply_answers(ctx: JobCtx, asks: list[EntityRead]) -> int:
     return len(answered)
 
 
-# --- matching -------------------------------------------------------------------
-
-
 def _related(ctx: JobCtx, document: EntityRead) -> dict[str, tuple[float, str]]:
-    """Entities structurally near the document → (bonus, why), the strongest kept."""
     related: dict[str, tuple[float, str]] = {}
     me = _uri(document)
 
@@ -320,13 +257,11 @@ def _match(ctx: JobCtx, uri: str, opens: dict[str, _Assessment], skip: set[tuple
 
 
 def _changed(args: object) -> list[str]:
-    """The changed entities a triggered run was handed (`node_uris`)."""
     many = cast("dict[str, object]", args).get("node_uris") if isinstance(args, dict) else None
     return [str(u) for u in cast("list[object]", many) if u] if isinstance(many, list) else []
 
 
 def _asked(asks: list[EntityRead]) -> set[tuple[str, str]]:
-    """The (assessment, document) pairs an open ask already proposes."""
     pairs: set[tuple[str, str]] = set()
     for ask in asks:
         raw = ask.fields.get("payload")

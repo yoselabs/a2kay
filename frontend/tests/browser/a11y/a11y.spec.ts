@@ -20,7 +20,7 @@ async function shoot(page: Page, selector: string, file: string): Promise<string
       .screenshot({ path: `${OUT}/${file}`, timeout: 3000 });
     return file;
   } catch {
-    return null; // a node off screen or detached has no picture; the selector still names it
+    return null;
   }
 }
 
@@ -54,7 +54,6 @@ for (const state of STATES) {
       await page.goto(state.path);
       await page.locator("main").first().waitFor();
       await page.waitForLoadState("networkidle");
-      // The theme must have applied before axe reads colours: a run that is not dark would repeat the light one.
       await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b).*$/);
       mkdirSync(OUT, { recursive: true });
       const stem = `${state.name}-${theme}`;

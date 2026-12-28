@@ -1,11 +1,3 @@
-"""No tool and no resource surfaces a canary without an opt-in (entity-sensitivity §5.8).
-
-Every tool the server lists must have a call here, so a tool added later fails this test
-until someone says how to call it — then it is covered. Each call is made as an agent
-(an MCP principal) against the canary vault in ``_rig``, including calls that fail on
-purpose: an error payload is a response too.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,7 +28,6 @@ def _calls(rig: Rig) -> dict[str, list[dict[str, object]]]:
             {"order": "-when", "limit": 50},
             {"parent": r["restricted"]},
             {"backlinks_of": r["source"]},
-            # A field declared sensitive is no filter or facet: either would confirm or list values.
             {"type": "person", "where": {"relationship.status": "x"}},
             {"type": "person", "counts": ["relationship"]},
             {"type": "person", "counts": ["tags"]},

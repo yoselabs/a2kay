@@ -1,6 +1,4 @@
 // @vitest-environment node
-// ADR 0099: the web UI is divided into areas; areas import shared, never each other. The rules live in
-// .dependency-cruiser.cjs (the `arch` gate step runs them); this test fails if one is deleted or loosened.
 import { createRequire } from "node:module";
 import { expect, test } from "vitest";
 

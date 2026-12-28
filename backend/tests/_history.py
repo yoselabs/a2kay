@@ -1,15 +1,3 @@
-"""`RecordingHistory`: `GitHistory` with only the `git commit` replaced, for the unit path-shape tables.
-
-The refuse-list (`_screen`), the LFS hold-back decision, the trailers, the path
-relativising and the lock all run as in production; `_commit_paths` records the commit
-instead of forking git. It works on a vault with no `.git`: the vault counts as tracked and
-LFS as ready, so every write goes down the path a production vault with git-lfs takes. The
-hold-back for a missing git-lfs is covered on real git (`tests/services/history/test_history_lfs.py`).
-
-There is no repository to ask, so `log` and `read_at` know nothing and the dirty tree is
-`status` (empty unless a test hands one in).
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -35,8 +23,6 @@ class Recorded:
 
 
 class RecordingHistory(GitHistory):
-    """`GitHistory` that records each commit instead of running git."""
-
     def __init__(self, vault: Path, *, status: Iterable[git.StatusEntry] = (), retries: int = 3, retry_delay: float = 0.2) -> None:
         super().__init__(vault, retries=retries, retry_delay=retry_delay)
         self.status: list[git.StatusEntry] = list(status)

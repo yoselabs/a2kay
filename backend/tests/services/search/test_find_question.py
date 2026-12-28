@@ -1,11 +1,3 @@
-"""A question is one ranking; a lookup keeps its tiers (find-one-ranking).
-
-A question's `text` and `related` entities are fused and reranked together, so a long note that
-holds every word somewhere no longer outranks a short note that answers it. The head is ranked on
-the first page and carried in the cursor. The index is cold and the reranker is a stub, as in
-``test_find_fuzzy_tier``; a test that wants an order sets its own ``rerank.score``.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -44,7 +36,6 @@ def _counting(monkeypatch: pytest.MonkeyPatch, prefer: str = "") -> list[int]:
     return calls
 
 
-#: A long register that holds every word of the question, each in a different section.
 _SOUP = "".join(
     f"## Part {n}\n\n{word} appears here among unrelated notes about budgets and travel.\n\n"
     for n, word in enumerate(["format", "costs", "model", "fewest", "tokens"])
@@ -82,7 +73,6 @@ def test_a_question_is_reranked_once_and_walks_the_same_rows_at_any_limit(
     assert len(calls) == 1
     refs = [as_str(r["ref"]) for r in rows]
     assert sorted(refs) == [f"inbox/{i}" for i in range(1, 6)]
-    # The reranker preferred them over the text rows; a page of two that would hold no text row gives its last slot to one (a2kay-e20a).
     assert set(refs[: 1 if limit == 2 else 2]) <= {"inbox/4", "inbox/5"}
     assert limit != 2 or refs[1] in {"inbox/1", "inbox/2", "inbox/3"}
     assert [r["match"] for r in rows].count("text") == 3

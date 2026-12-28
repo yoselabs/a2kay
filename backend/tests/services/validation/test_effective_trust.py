@@ -1,5 +1,3 @@
-"""The trust a claim reads as, derived from what it cites (``services/effective_trust.py``)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -18,8 +16,6 @@ _OBS = {"nature": "said", "date": "2026-10-09"}
 
 
 class _Counting:
-    """A graph that counts the calls the walk makes to it."""
-
     def __init__(self, graph: object) -> None:
         self._graph = graph
         self.calls = 0

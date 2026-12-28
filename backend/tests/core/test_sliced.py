@@ -1,5 +1,3 @@
-"""``run_sliced``: whole-vault work cut into slices that give the loop and the write lock back between them."""
-
 from __future__ import annotations
 
 import asyncio
@@ -21,13 +19,12 @@ def test_every_item_is_worked_and_other_tasks_run_between_slices() -> None:
 
     async def main() -> None:
         task = asyncio.create_task(other())
-        # A zero budget makes every item its own slice.
         await run_sliced(range(3), lambda i: order.append(f"work{i}"), budget=0)
         await task
 
     run(main())
 
-    assert order[:2] == ["work0", "other"]  # the other task ran before the second item
+    assert order[:2] == ["work0", "other"]
     assert [o for o in order if o != "other"] == ["work0", "work1", "work2"]
 
 
@@ -51,7 +48,7 @@ def test_the_lock_is_held_for_a_slice_only_and_a_waiter_gets_it_between_slices()
 
         def work(i: int) -> None:
             order.append(f"work{i}")
-            if i == 0:  # a writer arrives while the first slice holds the lock
+            if i == 0:
                 started.append(asyncio.create_task(writer()))
 
         await run_sliced(range(3), work, hold=hold, budget=0)
@@ -59,7 +56,7 @@ def test_the_lock_is_held_for_a_slice_only_and_a_waiter_gets_it_between_slices()
 
     run(main())
 
-    assert order.index("writer") < order.index("work1")  # in after the first slice, not after the whole run
+    assert order.index("writer") < order.index("work1")
     assert order.count("enter") == order.count("exit")
     assert not lock.locked()
 
@@ -93,8 +90,8 @@ def test_a_breather_rests_after_its_work_time_and_not_before() -> None:
         now[0] += seconds
 
     breather = Breather(work=1.0, rest=0.25, clock=lambda: now[0], sleep=rest)
-    for _ in range(5):  # each item costs 0.4 s of work
+    for _ in range(5):
         now[0] += 0.4
         breather.tick()
 
-    assert rests == [0.25]  # after the third item (1.2 s of work); the next two total 0.8 s, short of another
+    assert rests == [0.25]

@@ -13,22 +13,11 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { TableBody, TableCell, TableHeader, TableRow } from "@/shared/ui/table";
 
-/** A row is 36 px of cell and 1 px of rule (`DataRow`, `DataCell`): the virtualiser needs the number, those two keep it true. */
 const ROW = 37;
 const OVERSCAN = 8;
-/** How near the end of what is loaded the owner scrolls before the next page is asked for. */
 const AHEAD = 5;
-/** What the scroller is taken to hold before it reports a size (and while it reports none: a page that is not laid out). */
 const VIEW = { width: 0, height: 640 };
 
-/**
- * The entities of one kind as a table whose columns are the kind's `summary` fields (ADR 0082) and whose 37 px rows are
- * virtualised: only the rows in view (and a few beside them) are drawn, between two spacers that hold the scroll height.
- * Scrolling to the end of what is loaded asks for the next page; the button asks too. Sorting is the server's `-when` alone.
- *
- * The kit's `Table` wraps its table in a scroller of its own, which would take the sticky header and the scroll position from
- * the list: this one owns its scroller and uses the kit's row and cell parts.
- */
 export function EntityTable({
   kind,
   rows,
@@ -54,7 +43,6 @@ export function EntityTable({
     estimateSize: () => ROW,
     overscan: OVERSCAN,
     initialRect: VIEW,
-    // A scroller with no height (not laid out) says nothing: keep the assumed window rather than draw no row at all.
     observeElementRect: (instance, report) =>
       observeElementRect(instance, (rect) => {
         if (rect.height > 0) report(rect);
@@ -66,7 +54,6 @@ export function EntityTable({
   const before = first * ROW;
   const after = Math.max(0, rows.length - 1 - last) * ROW;
 
-  // The spacers' heights are custom properties set through the CSSOM: the page's policy has no inline `style` attribute.
   useLayoutEffect(() => {
     scroller.current?.style.setProperty("--pad-before", `${before}px`);
     scroller.current?.style.setProperty("--pad-after", `${after}px`);

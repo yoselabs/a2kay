@@ -1,9 +1,3 @@
-"""Homes for the facts K was navigated by (content-homes).
-
-The migration parked attendees, verdicts and tags in `extra`, where nothing is an edge
-or a property. These pin the declared homes, and that only the store stamps `created`.
-"""
-
 from __future__ import annotations
 
 import inspect
@@ -118,7 +112,7 @@ def test_a_research_lists_its_assessments_with_status_in_one_call(tmp_path: Path
 
     assert sorted((row.title, row.summary) for row in page.items) == [
         ("Agents need lint", "status=supported"),
-        ("Small harnesses ship faster", None),  # open is the kind's default: left out
+        ("Small harnesses ship faster", None),
     ]
 
 
@@ -134,9 +128,6 @@ def test_bundled_kinds_keep_their_domain_time(tmp_path: Path) -> None:
         "source": ["date", "fetched"],
     }
     assert {kind: list(c.ontology.schemas[kind].time_fields) for kind in expected} == expected
-
-
-# --- created ------------------------------------------------------------------
 
 
 def test_no_caller_can_set_created(tmp_path: Path) -> None:

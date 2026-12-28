@@ -1,12 +1,3 @@
-"""Migrate an older vault at serve start, when that loses nothing and nothing is in the way (epic a2kay-0fw0, design 3).
-
-``a2kay serve`` calls :func:`migrate_older_vault` after the fast-forward and before the format guard. A vault recorded
-in an older format is migrated, as ``a2kay migrate`` does (tag ``HEAD``, one commit naming the format, a push), only when
-every condition holds: the vault is under git, no merge waits on a person, the tree is clean, no other a2kay serves the
-vault, the upstream is reachable and not newer than this a2kay, and the plan is lossless with no open question. Any other
-case raises :class:`~a2kay.core.typed_errors.VaultFormatError` naming what to do, and writes nothing.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -33,15 +24,10 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-#: How many files a refusal names before it says "and N more".
 SHOWN = 10
 
 
 def migrate_older_vault(layout: VaultLayout, say: Callable[[str], None] = log.info) -> bool:
-    """Migrate the vault when it records an older format and it is safe to; True when it did.
-
-    False when there is nothing to do (current, newer or not a vault: the format guard decides). Raises
-    ``VaultFormatError`` when a condition fails, ``OwnerConflictError`` when another a2kay serves the vault."""
     vault, recorded = layout.vault_root, read_format(layout.vault_root)
     if (recorded is not None and recorded >= VAULT_FORMAT) or not (layout.is_vault() or legacy_marker(layout).is_file()):
         return False
@@ -57,7 +43,7 @@ def migrate_older_vault(layout: VaultLayout, say: Callable[[str], None] = log.in
         before = git.head(vault, ambient=os.environ)
         try:
             asked = migrate_unattended(layout, recorded, say)
-        except SystemExit as exc:  # a refusal before any change: the tag could not be made
+        except SystemExit as exc:
             raise _refusal(layout, recorded, str(exc.code)) from exc
         if asked:
             raise _refusal(layout, recorded, "a step asked a question after the plan had none; the run is written but not committed")
@@ -87,7 +73,6 @@ def _require_safe(layout: VaultLayout, recorded: int | None) -> None:
     except git.GitError as exc:
         raise _refusal(layout, recorded, f"the upstream cannot be fetched, so its format is unknown ({exc})") from exc
     if theirs == VAULT_FORMAT:
-        # The fast-forward before this would have taken it: the vault has diverged, and a migration of its own would not converge.
         raise _refusal(
             layout, recorded, "the upstream is already in this format but the vault could not be fast-forwarded to it (diverged)"
         )
@@ -96,7 +81,6 @@ def _require_safe(layout: VaultLayout, recorded: int | None) -> None:
 
 
 def _raise_notice(layout: VaultLayout, recorded: int | None, before: str) -> None:
-    """Leave the next agent session one sentence: the format change, the files it touched, the commit that holds it."""
     vault = layout.vault_root
     after = git.head(vault, ambient=os.environ)
     names = git.run_git(vault, "diff", "--name-only", before, after, ambient=os.environ) if after != before else ""
@@ -104,7 +88,6 @@ def _raise_notice(layout: VaultLayout, recorded: int | None, before: str) -> Non
 
 
 def _push(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Push the migration commit, as history sync does; a failed push is said, and history sync retries it."""
     vault = layout.vault_root
     try:
         upstream = git.upstream(vault, ambient=os.environ)

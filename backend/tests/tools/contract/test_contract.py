@@ -1,10 +1,3 @@
-"""tools/contract/contract.py: the committed contract the web UI and the backend meet at (ADR 0078, epic a2kay-bde0).
-
-`contract/` holds a JSON schema of every reply the UI reads, one sample reply per call, and the
-shipped kind names. The samples are real replies over a throwaway vault, so a sample that
-validates is a real reply that validates, and a wire model that changes without
-`just contract` makes the committed files differ from what the code builds."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -21,9 +14,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from types import ModuleType
 
-ROOT = Path(__file__).resolve().parents[3]  # backend/
+ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "tools" / "contract" / "contract.py"
-COMMITTED = ROOT.parent / "contract"  # the repo's, shared with frontend/
+COMMITTED = ROOT.parent / "contract"
 
 
 def _load() -> ModuleType:
@@ -45,13 +38,12 @@ class Built(TypedDict):
     samples: dict[str, object]
 
 
-pytestmark = pytest.mark.bundled_jobs  # the shipped jobs are part of a real reply, as the script sees them
+pytestmark = pytest.mark.bundled_jobs
 contract = _load()
 
 
 @pytest.fixture(scope="module")
 def built() -> Built:
-    """Everything the contract holds, built once from the code: schema, kinds, and a real reply per call."""
     return {"schema": contract.build_schema(), "kinds": contract.build_kinds(), "samples": contract.build_samples()}
 
 
@@ -72,8 +64,6 @@ def test_a_real_reply_validates_against_its_schema_entry(built: Built) -> None:
 
 
 def test_a_private_entity_is_named_by_the_ref_asked_and_never_shown(built: Built) -> None:
-    """entity_read of a private ref (a2kay-lsdg.19): a typed refusal that carries the ref the caller sent, no title,
-    fields or body, and is shaped as the problem every refused call answers."""
     reply = cast("dict[str, object]", built["samples"]["entity_read_withheld"])
     assert reply["code"] == "private_withheld"
     assert reply["details"] == {"ref": "person/ada-quill"}
@@ -88,11 +78,10 @@ def test_the_schema_refuses_a_reply_of_the_wrong_shape(built: Built) -> None:
 
 
 def test_a_field_the_wire_can_leave_out_is_not_required(built: Built) -> None:
-    """The reply leaves out an empty value; `0`, `false` and a word out of a fixed few are sent."""
     defs = built["schema"]["$defs"]
-    assert "required" not in built["schema"]["properties"]["admin_history_status"]  # a report and a path list: each may be empty
+    assert "required" not in built["schema"]["properties"]["admin_history_status"]
     kept = {name for node in defs.values() for name in cast("list[str]", node.get("required", []))}
-    assert kept  # something is still required, or the schema checks nothing
+    assert kept
 
 
 def _at(node: object, *keys: str) -> object:
@@ -102,12 +91,10 @@ def _at(node: object, *keys: str) -> object:
 
 
 def test_a_real_reply_validates_against_the_openapis_200_schema(built: Built) -> None:
-    """The UI's valibot schemas are generated from the OpenAPI, so a real reply must fit its 200 schema: the wire leaves empty values
-    out, and the document says so. A request schema keeps what it requires, and so does the error envelope."""
     document: object = json.loads(contract.build_openapi())
     components = _at(document, "components")
     for call, reply in built["samples"].items():
-        if call in contract.REFUSALS:  # a refusal is the typed problem every refused call answers, not the 200 reply
+        if call in contract.REFUSALS:
             error = cast("dict[str, object]", _at(components, "schemas", "ErrorEnvelope"))
             jsonschema.validate(reply, {**error, "components": components})
             continue
@@ -125,7 +112,6 @@ def test_the_kinds_are_the_shipped_ones_sorted(built: Built) -> None:
 
 
 def test_the_schema_is_the_same_every_time(built: Built) -> None:
-    """The samples are the same across runs too: the committed files, written by an earlier run in another folder, equal this build."""
     assert contract.build_schema() == built["schema"]
 
 
@@ -133,11 +119,10 @@ def test_the_samples_hold_no_real_data(built: Built) -> None:
     text = json.dumps(built["samples"])
     assert "/Users/" not in text
     assert "/home/" not in text
-    assert not re.search(r"\.g[0-9a-f]{7,}", text)  # a build identity names the commit: the file would change with every commit
+    assert not re.search(r"\.g[0-9a-f]{7,}", text)
 
 
 def test_help_prints_usage_and_an_unknown_flag_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
-    """`tools/contract/contract.py --help` exits 0 and prints its usage; an unknown flag exits 2; neither writes `contract/`."""
     before = {p.name: p.read_bytes() for p in COMMITTED.iterdir() if p.is_file()}
     for argv, code in ((["--help"], 0), (["--bogus"], 2)):
         with pytest.raises(SystemExit) as exited:
@@ -147,7 +132,6 @@ def test_help_prints_usage_and_an_unknown_flag_is_refused(capsys: pytest.Capture
     assert {p.name: p.read_bytes() for p in COMMITTED.iterdir() if p.is_file()} == before
 
 
-#: Where a reply is open on purpose: JSON pointer of the schema node, and why. A new open object is a decision, not an accident.
 OPEN_OBJECTS = {
     "/properties/entity_read/properties/fields": "an entity's own fields: vault YAML of its kind, read through the ontology (ADR 0082)",
     "/properties/graph_query/properties/filter/anyOf/0": "how each argument was read: an echo of the caller's own arguments",
@@ -168,8 +152,6 @@ def _walk(node: object, path: str = "") -> Iterator[tuple[str, object]]:
 
 
 def test_no_union_of_objects_without_a_discriminator_and_no_open_object_unlisted(built: Built) -> None:
-    """A client cannot narrow `A | B` of two objects without a tag, and `additionalProperties: true` types a reply as anything
-    (a2kay-rer8). `T | null` is no union of objects."""
     loose: list[str] = []
     open_: set[str] = set()
     for path, node in _walk(built["schema"]):
@@ -182,10 +164,9 @@ def test_no_union_of_objects_without_a_discriminator_and_no_open_object_unlisted
         if node.get("additionalProperties") is True:
             open_.add(path)
     assert not loose
-    assert open_ == set(OPEN_OBJECTS)  # also fails when an entry no longer matches anything: the list stays honest
+    assert open_ == set(OPEN_OBJECTS)
 
 
 def test_a_reply_that_depends_on_the_arguments_is_not_one_opaque_schema(built: Built) -> None:
-    """`entity_read` and `graph_query` once had `{}` for a schema (a serializer annotated `-> Any` hides its model)."""
     for call in ("entity_read", "graph_query"):
         assert built["schema"]["properties"][call].get("properties"), call

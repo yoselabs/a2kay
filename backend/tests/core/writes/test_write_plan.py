@@ -1,9 +1,3 @@
-"""What an entity write sends, from what it was given and what is held (`core/writes/write_plan.py`).
-
-Pure tables over a kind built by hand. The verbs that hand the plan to the store are checked
-by the scenarios in `tests/usecases/entities/` and by `tests/routers/entity/test_entity_router.py`.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime

@@ -1,5 +1,3 @@
-"""History's boundary: every git call goes through the git_porcelain package."""
-
 from __future__ import annotations
 
 import ast
@@ -8,8 +6,6 @@ from pathlib import Path
 import pytest
 
 _SRC = Path(__file__).resolve().parents[3] / "src" / "a2kay"
-# `commits`, `sync` and `sweep` are the history package's git modules (`sync` a package of its own); `vault_clone`
-# there runs ssh-keygen, not git.
 _GIT_MODULES = {"commits", "sync", "sweep"}
 _HISTORY_HOME = ("services", "history")
 _HISTORY_MODULES = sorted(
@@ -26,7 +22,6 @@ def test_history_modules_exist() -> None:
 
 
 def test_the_history_folder_still_holds_every_git_module() -> None:
-    """A stale folder tuple matches nothing and the git modules silently stop being checked."""
     home = _SRC.joinpath(*_HISTORY_HOME)
     missing = {m for m in _GIT_MODULES if not (home / f"{m}.py").is_file() and not (home / m / "__init__.py").is_file()}
     assert not missing, f"no {sorted(missing)} under {home}"

@@ -1,6 +1,3 @@
-"""Then: what the actor sees (STEPS.md). `the call is refused with "{code}"` is the shelf's
-(`a2effect.testing.steps`, imported by the conftest)."""
-
 from __future__ import annotations
 
 import json
@@ -24,7 +21,6 @@ if TYPE_CHECKING:
 
     from tests.usecases.conftest import Agent
 
-#: The `{subject}` values (STEPS.md), and their `field "<path>"` forms.
 _SUBJECT = (
     r'the (?P<subject>result|refusal|entity "[^"]+"|tool list|output|exit code|spoke status|server status|server log'
     r'|server start count|menu bar|job "[^"]+" run count|last run of "[^"]+"|fake "[^"]+" log'
@@ -36,7 +32,6 @@ _QUOTED = re.compile(r'"([^"]*)"')
 
 
 def _subject(agent: Agent, subject: str, path: str | None) -> tuple[object, str | None]:
-    """The value the subject names, and the ref whose version `$version_read` means."""
     ref: str | None = None
     value: object
     quoted = (_QUOTED.findall(subject) or [""])[0]
@@ -79,8 +74,6 @@ def _subject(agent: Agent, subject: str, path: str | None) -> tuple[object, str 
 
 
 def _absent_is_empty(op: str, expected: str) -> bool:
-    """Whether an absent field satisfies ``<op> "<expected>"``: it is not, and does not contain,
-    anything, and it is the empty text."""
     return op in {"is not", "does not contain"} or (op == "is" and expected == "")
 
 
@@ -89,7 +82,7 @@ def _compare(agent: Agent, subject: str, path: str | None, op: str, value: str) 
     actual, ref = _subject(agent, subject, path)
     expected = agent.substitute(value, ref)
     if actual is MISSING and _absent_is_empty(op, expected):
-        return  # a reply leaves out what is empty (a2kay-wl94.22): an absent field is an empty one
+        return
     assert actual is not MISSING, f"the {subject} has no {path!r}"
     diagnostic = f"; stdout, stderr, exit code: {agent.output!r}" if subject == "exit code" else ""
     assert compare(actual, op, expected), f"the {subject} {path or ''}: {as_text(actual)!r} {op} {expected!r} is false{diagnostic}"
@@ -98,7 +91,7 @@ def _compare(agent: Agent, subject: str, path: str | None, op: str, value: str) 
 @then(parsers.re(_SUBJECT + r" has (?P<count>\d+) items?"))
 def _has_items(agent: Agent, subject: str, path: str | None, count: str) -> None:
     actual, _ = _subject(agent, subject, path)
-    actual = [] if actual is MISSING else actual  # a reply leaves out an empty list
+    actual = [] if actual is MISSING else actual
     assert isinstance(actual, list), f"the {subject} {path or ''} is not a list: {actual!r}"
     assert len(actual) == int(count), f"{len(actual)} items, not {count}: {actual!r}"
 
@@ -114,7 +107,6 @@ def _presence(agent: Agent, subject: str, path: str | None, presence: str) -> No
 def _under_budget(agent: Agent, subject: str, path: str | None, budget: str) -> None:
     actual, _ = _subject(agent, subject, path)
     assert actual is not MISSING, f"the {subject} has no {path!r}"
-    # What the client is sent: a text as itself, anything else as the compact JSON the wire carries.
     text = actual if isinstance(actual, str) else json.dumps(actual, separators=(",", ":"), ensure_ascii=False)
     size = len(text.encode("utf-8"))
     assert size < int(budget), f"the {subject} {path or ''} is {size} bytes, not under {budget}"
@@ -308,7 +300,6 @@ def _view_pages(agent: Agent, count: str, view: str) -> None:
 
 
 def _shared(result: JsonObject, pool: str, picked: object) -> list[object]:
-    """The definitions of ``result[pool]`` that the indexes in ``picked`` name."""
     out: list[object] = []
     for i in as_list(picked):
         assert isinstance(i, int), f"{pool} is indexed by position, got {i!r}"
@@ -343,7 +334,8 @@ def _exact_contract_union(agent: Agent, docstring: str) -> None:
     assert not {"kind", "user", "stats", "catalog"} & combined.keys()
     reading = agent.ok("intro", {"kinds": kinds, "purpose": "read"})
     writing = agent.ok("intro", {"kinds": kinds, "purpose": "write"})
-    assert reading["complete"] is True and writing["complete"] is True
+    assert reading["complete"] is True
+    assert writing["complete"] is True
     assert combined.get("global_rules") == writing.get("global_rules")
     expected_guidance = set(as_list(reading.get("plugin_guidance", []))) | set(as_list(writing.get("plugin_guidance", [])))
     assert set(as_list(combined.get("plugin_guidance", []))) == expected_guidance

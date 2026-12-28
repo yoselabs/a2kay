@@ -1,12 +1,3 @@
-"""GraphRouter — the MCP verbs over :class:`~a2kay.services.search.retrieval.Retrieval`.
-
-All verbs read the derived index; none mutate the vault, and none open a file. The router
-knows the wire — which arguments an agent may send and what shape comes back — while the
-query itself, its keyset cursor, and the RapidFuzz suggestion pass on broken refs belong
-to ``Retrieval``. Fuzzy matching lives there and only there; the resolver layer stays
-exact-id per ADR 0006.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -60,17 +51,14 @@ if TYPE_CHECKING:
     from a2kay.services.jobs.budgets import BudgetStatus
     from a2kay.services.validation import ValidationService
 
-#: A text page holds passages, so it is shorter than a list of rows (find-one-ranking).
 _TEXT_LIMIT = 10
 _LIST_LIMIT = 20
-#: `recent`: the default page, and the most one call returns.
 _RECENT_LIMIT = 25
 _RECENT_MAX = 200
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def _day(value: str | None, name: str) -> str | None:
-    """A ``since``/``until`` day as sent: empty is absent, anything but ``YYYY-MM-DD`` is refused."""
     if is_empty(value):
         return None
     if value is None or not _DAY.fullmatch(value):
@@ -79,16 +67,10 @@ def _day(value: str | None, name: str) -> str | None:
     return value
 
 
-MAX_OVERVIEW = 500  # the owner's graph is a filtered view: never more entities than a canvas can draw
+MAX_OVERVIEW = 500
 
-# CLI-only operator surface (lean-mcp-surface): `query` is the MCP read-path that
-# folds these; they stay available to operators but leave the agent MCP surface.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
 
-# CLI + internal-spoke surface: off the agent MCP surface (the freeze pins MCP only),
-# but kept on the HTTP ``api`` surface so in-process loopback jobs (ADR-0029) can
-# invoke these graph reads over the internal spoke (only LISTED-on-api verbs are
-# mounted there — no hidden-route mode yet).
 _SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 
@@ -109,15 +91,13 @@ class GraphRouter(GraphChecks, verb.Router):
         budget_status: Callable[[], list[BudgetStatus]] = list,
     ) -> None:
         super().__init__()
-        self._graph: GraphReads = graph  # reads only (architecture review 4)
+        self._graph: GraphReads = graph
         self._suggestions = suggestions or SchemaSuggestions(graph.connection(), graph.exclusive())
         self._validation = validation
         self._vault = vault
-        # For the `job_kinds_missing` finding (ADR 0037); `None` reports no jobs.
         self._jobs_dir = jobs_dir
         self._budget_status = budget_status
         self._retrieval = retrieval or Retrieval(graph=graph)
-        # The process-wide write guard: a cold text search builds the search sidecar first.
         self._guard = guard or WriteGuard()
 
     @verb.read(name="graph_backlinks", surfaces=_SPOKE)
@@ -133,12 +113,9 @@ class GraphRouter(GraphChecks, verb.Router):
         edges = self._graph.backlinks(uri)
         if origin is not None:
             edges = [e for e in edges if e.origin == origin]
-        # A job sees normal only (entity-sensitivity D6): a withheld source is not listed.
         visibility = base_visibility(current_call())
         levels = self._graph.levels([e.source_uri for e in edges])
         edges = [e for e in edges if visibility.admits(levels.get(e.source_uri, 0))]
-        # One row per (source, edge_type, origin): two spellings of this entity in one
-        # note — `[[Acme]]`, `[[Acme Co]]` — are two stored references and one backlink.
         seen = dict.fromkeys((e.source_uri, e.edge_type, e.origin) for e in edges)
         return [{"source_uri": s, "edge_type": t, "origin": o} for s, t, o in seen]
 
@@ -165,7 +142,6 @@ class GraphRouter(GraphChecks, verb.Router):
         """
         uri = str(kay_uri.ref(type_, id_))
         nodes = self._graph.contains(uri, transitive=transitive)
-        # A withheld child is not listed (entity-sensitivity D6), as `backlinks` leaves out a withheld source.
         visibility = base_visibility(current_call())
         levels = self._graph.levels([n.uri for n in nodes])
         return [
@@ -349,7 +325,6 @@ class GraphRouter(GraphChecks, verb.Router):
         """
         start = str(kay_uri.ref(type_, id_))
         visibility = base_visibility(current_call())
-        # Reads run beside the event loop, not on it: a big hub's walk must not freeze every other request.
         return await to_thread_joined(
             lambda: walk_graph(self._graph, start, steps=steps, edge_filter=edge_filter, limit=limit, visibility=visibility)
         )
@@ -444,22 +419,17 @@ class GraphRouter(GraphChecks, verb.Router):
             sent = {"type": type_, "parent": parent, "backlinks_of": backlinks_of, "outgoing_of": outgoing_of, "edge": edge}
             sent |= {"where": where, "aspect": aspect, "order": order, "counts": counts, "fields": fields, "limit": limit}
             sent |= {"text": text, "cursor": cursor, "sensitive": sensitive, "rows": rows, "transitive": None if transitive else False}
-            # An empty value is no default, but an empty `text` or `cursor` is refused: it is a mistake, not a choice.
             kept = {k: v for k, v in sent.items() if not is_empty(v) or (k in {"text", "cursor"} and v is not None)}
             return await self._ask_each(queries, kept)
         if limit is not None and limit < 0:
             msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
             raise InvalidArgumentError(msg, details={"argument": "limit", "value": limit})
-        # The background embedding pass waits while a find runs, the query's own embedding included (ADR 0073).
         with self._retrieval.finds.running(), stages.recording():
             visibility = await visibility_for(sensitive)
             texts = _phrasings(text)
             vectors: list[list[float] | None] = []
             if texts:
-                # The index reads (the built marker, whether a vector is wanted) run in a thread, like the rest of the find (a2kay-6x01.48).
                 wants = await self._retrieval.require_built(self._guard, texts)
-                # Embed only a word text over embedded chunks, and off the loop: an id, date or
-                # phrase is matched whole and never loads the model.
                 for phrasing, wanted in zip(texts, wants, strict=True):
                     with stages.stage("embed"):
                         vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
@@ -490,12 +460,9 @@ class GraphRouter(GraphChecks, verb.Router):
             return page
 
     async def _ask_each(self, queries: Sequence[object], defaults: Mapping[str, object]) -> FindBatchResult:
-        """``find(queries=…)``: each question an ordinary find of its own, one after another (the pipeline is
-        async; the questions share the index and the embedder, so running them side by side buys nothing).
-        A refused question refuses only itself."""
         results: list[FindPage | ItemRefusal] = []
         for ask in find_batch.plan(queries, defaults):
-            await asyncio.sleep(0)  # a whole-word question never awaits: give the loop a turn between questions
+            await asyncio.sleep(0)
             if ask.refusal is not None:
                 results.append(_refusal(ask.refusal))
                 continue
@@ -511,7 +478,6 @@ class GraphRouter(GraphChecks, verb.Router):
         """Check the whole vault: links that resolve to nothing (``broken_refs``) and
         entities that disagree with their type's schema (``schema_findings``).
         """
-        # A whole-vault walk: in a worker thread, or a vault of thousands holds the loop for seconds (a2kay-6x01.48).
         return await to_thread_joined(self._check_vault)
 
     @verb.read(name="graph_doctor", surfaces=_SPOKE)
@@ -530,7 +496,6 @@ class GraphRouter(GraphChecks, verb.Router):
         return await to_thread_joined(lambda: self._lint_every_file(report))
 
     async def lint_vault(self) -> ValidateVaultReport:
-        """The doctor's report, as `doctor` builds it, without being a call of its own: what the Problems digest refreshes from."""
         report = await to_thread_joined(self._check_vault)
         return await to_thread_joined(lambda: self._lint_every_file(report))
 
@@ -550,18 +515,13 @@ __all__ = ["GraphRouter"]
 
 
 def _refusal(exc: A2KayError) -> ItemRefusal:
-    """A question's refusal: the error its single find would have returned."""
     return ItemRefusal(code=exc.code, message=str(exc), hint=exc.hint, details=exc.details or None)
 
 
-#: An upper-case OR between words: an agent's boolean, which text search does not have (a2kay-ba8o.27).
 _READS_OR = re.compile(r"\S\s+OR\s+\S")
 
 
 def _phrasings(text: str | list[str] | None) -> list[str]:
-    """``text`` as its phrasings, the question first: stripped, blanks and repeats dropped.
-
-    A ``text`` that is only blank is refused: it would page the whole vault as if no text were asked."""
     if text is None:
         return []
     raw = [text] if isinstance(text, str) else text

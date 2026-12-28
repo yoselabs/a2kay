@@ -1,13 +1,3 @@
-"""The retrieval eval's corpus: a fictional, multilingual vault built for ranking judgments.
-
-`build_eval_vault(root)` writes markdown with plain file writes (as `tests/coldvault`
-does) and returns the `Corpus` that `queries.yml` is judged against. Anchors come from
-`anchors.yml` and carry a symbolic `key`; filler comes from `filler.py`. Same seed,
-byte-identical tree.
-
-Everything is invented (AGENTS.md §2).
-"""
-
 from __future__ import annotations
 
 import io
@@ -27,20 +17,13 @@ _STAMP = "2026-07-15T09:00:00Z"
 _LINK = re.compile(r"\{\{([a-z0-9-]+)\}\}")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SEED = 11
-#: The corpus names: the same entities and judgments, with short or real-length bodies.
 LENGTHS = ("short", "long")
 
-#: Filler entities per topic and kind: 10 topics x 26 = 260 entities.
 _PER_TOPIC = {"project": 1, "research": 1, "decision": 5, "assessment": 4, "conversation": 4, "journal": 6, "inbox": 5}
 _FILLER_PEOPLE = 20
 
 
 def build_eval_vault(root: Path, seed: int = SEED, *, length: str = "short") -> Corpus:
-    """Write the eval vault's markdown under `root` and return what it holds.
-
-    ``length`` names the corpus: ``short`` (the recorded baseline's, bodies of a few sentences) or
-    ``long`` (the same entities with bodies as long as a real note's; see ``longform.py``).
-    """
     if length not in LENGTHS:
         msg = f"retrieval eval: corpus {length!r} is not one of {LENGTHS}"
         raise ValueError(msg)
@@ -62,15 +45,12 @@ def build_eval_vault(root: Path, seed: int = SEED, *, length: str = "short") -> 
     return corpus
 
 
-# --- anchors -----------------------------------------------------------------------
-
-
 class _AnchorSpec(TypedDict):
     """One anchor of `anchors.yml`."""
 
     key: str
     type: str
-    id: str | int  # YAML reads a bare number as an int
+    id: str | int
     slug: NotRequired[str]
     parent: NotRequired[str]
     body: NotRequired[str]
@@ -127,16 +107,11 @@ def _place(type_: str, id_: str, slug: str, parent_dir: str | None, fields: dict
     return places[type_]
 
 
-# --- filler ------------------------------------------------------------------------
-
-
 def _add_filler(corpus: Corpus, seed: int) -> None:
     _FillerPass(corpus, Filler(seed)).run()
 
 
 class _FillerPass:
-    """Places seeded filler beside the anchors: fresh ids, free dates, topic homes."""
-
     def __init__(self, corpus: Corpus, filler: Filler) -> None:
         self.corpus = corpus
         self.filler = filler
@@ -144,8 +119,6 @@ class _FillerPass:
         for e in corpus.entities.values():
             if e.id.isdigit():
                 self.next_id[e.type] = max(self.next_id.get(e.type, 0), int(e.id))
-        # A filler journal's id is its date: never a date an anchor names, or a date query
-        # (`2026-08-14`) would find an unjudged journal of that day.
         self.taken_days = {d for e in corpus.entities.values() for d in _DATE.findall(f"{e.fields} {e.body}")}
         self.homes: dict[int, list[str]] = {}
         self.people: list[str] = []
@@ -162,7 +135,7 @@ class _FillerPass:
             self.corpus.add(Entity(f"filler-person-{pid}", "person", pid, path, {"title": name, "tags": ["contact"]}, body, anchor=False))
             self.people.append(f"person/{pid}")
         items = self.filler.entities(_PER_TOPIC)
-        for kind in ("project", "research"):  # containers first, so children can be placed
+        for kind in ("project", "research"):
             for item in (i for i in items if i.type == kind):
                 self.container(item)
         for item in items:
@@ -193,7 +166,7 @@ class _FillerPass:
                 item, "conversation", f"call-{day.isoformat()}-{hour:02d}00-{self.mint('conversation')}", item.title, None, more=more
             )
         elif item.type == "journal":
-            while day.isoformat() in self.taken_days:  # step back: never past LAST_DAY
+            while day.isoformat() in self.taken_days:
                 day = date.fromordinal(day.toordinal() - 1)
             self.taken_days.add(day.isoformat())
             entity = _filler_entity(item, "journal", day.isoformat(), item.title, None, more={"date": day.isoformat()})
@@ -215,11 +188,7 @@ def _filler_entity(item: FillerEntity, type_: str, id_: str, title: str, home: s
 
 
 def _slug(text: str) -> str:
-    """ASCII-only slug; a Cyrillic title leaves none, and the caller falls back."""
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-
-
-# --- writing -----------------------------------------------------------------------
 
 
 _IDS_IN_FRONTMATTER = {"conversation", "journal", "decision"}

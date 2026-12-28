@@ -1,26 +1,3 @@
-"""EntityRouter — the entity verbs over :class:`~a2kay.services.entity.store.EntityStore`.
-
-Generic CRUD over any registered type, addressed by ``ref`` (``type/id``, or a name one
-entity answers to — mcp-wire-v2 D4). The router knows the wire: which arguments an agent
-may send, what shape comes back, what is audited, and what is announced on the change
-bus. It does not know where anything is stored.
-
-Every ``Path`` operation — pattern resolution, atomic writes, the version precondition,
-id minting, attachment bytes, relocation, index refresh — belongs to the store. What
-stays here is the part that is genuinely about the verb:
-
-1. normalizing what arrived off the wire (one notion of absence, once), and resolving the
-   addressing arguments through :mod:`a2kay.services.addressing`,
-2. the graph POLICY checks — may this type sit under that parent, would deleting this
-   orphan a structural child — which are about what an entity may *be*,
-3. the create fingerprint that turns a retried create into the first one (D15),
-4. ``@audited`` (ADR 0011) and the post-commit ``ChangeEvent``.
-
-A write takes the store's critical section for its whole body (``async with
-store.write():``), not per call: a create composes, writes, attaches, emits companions
-and re-indexes, and per-call locking would let another writer land between any two.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -100,15 +77,11 @@ class EntityRouter(EntitySplits):
         retrieval: Retrieval | None = None,
     ) -> None:
         super().__init__()
-        # The one validation every router wires (ADR 0006/0008); a test or a standalone
-        # router that has no other gets the vault's own, as AdminRouter does.
         validation = validation or ValidationService(schemas=ontology, ref_resolver=graph)
         self._vault = vault_root
         self._ontology = ontology
-        self._graph: GraphReads = graph  # reads only (architecture review 4)
+        self._graph: GraphReads = graph
         self._instance = instance
-        # Documents and every write. `store` is injectable so a test can drive the verbs
-        # against an in-memory adapter with no vault on disk.
         self._store: EntityStore = store or VaultEntityStore(
             vault_root=vault_root,
             ontology=ontology,
@@ -118,16 +91,9 @@ class EntityRouter(EntitySplits):
             search=search,
             write_scope=write_scope,
         )
-        # Post-commit change bus (change-events). No bus (CLI / unit tests) → publishing
-        # is a no-op.
         self._events = events
-        # Link field values the caller names are resolved here, before the store
-        # validates and writes (links-as-values D3), so both storages receive `Link`s.
         self._links = LinkResolver(graph, ontology)
-        # What a write sends is checked against its fields before the store sees it.
         self._validation = validation
-        # The near matches a create of a `novelty` kind returns (ADR 0055); without one, the
-        # name tier alone, from the graph.
         self._retrieval = retrieval
 
     @overload
@@ -182,7 +148,6 @@ class EntityRouter(EntitySplits):
             msg = "invalid_argument: full is the whole body of one plain read: send it with a `ref` alone"
             raise InvalidArgumentError(msg, details={"argument": "full"})
         if refs is not None:
-            # An empty value is no default (one notion of absence, once, here); the options default every ref.
             sent = {"ref": ref, "section": section, "aspect": aspect, "outline": outline or None, "sensitive": sensitive}
             return await self._read_each(refs, {k: v for k, v in sent.items() if not is_empty(v)})
         if ref is None:
@@ -211,28 +176,22 @@ class EntityRouter(EntitySplits):
             visibility=visibility,
             line_keys=lambda anchor: self._line_keys(anchor, visibility),
         )
-        # The entity's own level, and the level of each sensitive field the read showed.
         shown = [f.sensitivity for f in (schema.fields if schema is not None else ()) if f.sensitivity and f.name in view.fields]
         note_exposed([(view.ref, view.sensitivity), *((view.ref, level) for level in shown)])
         return view
 
     def _line_keys(self, anchor: str, visibility: Visibility) -> frozenset[str]:
-        """The keys of the lines a conversation's Action items section holds now (what a task's origin is checked against)."""
         conversation = self._store.get(self._address(anchor, visibility))
         heading = self._schema(conversation.type).action_items
         return section_line_keys(conversation.body, heading) if heading is not None else frozenset()
 
     async def _read_each(self, refs: Sequence[object], defaults: Mapping[str, object]) -> ReadBatchResult:
-        """``read(refs=…)``: each ref an ordinary read of its own, one after another (ADR 0074). A refused
-        ref refuses only itself; a private or restricted one is withheld as a single read withholds it. The
-        reads see the vault as it is when each runs (no snapshot across refs). Once the results total
-        ``REPLY_BYTES`` the refs left are refused unread, so the reply stays a size a client can hold."""
         planned = read_batch.plan(refs, defaults)
         outcomes: list[EntityRead | ItemRefusal] = []
         sent = 0
         stopped: ItemRefusal | None = None
         for each in planned:
-            await asyncio.sleep(0)  # a read is a store read on the loop: give it a turn between refs
+            await asyncio.sleep(0)
             if each.refusal is not None:
                 outcomes.append(refusal(each.refusal, details=True))
                 continue
@@ -254,7 +213,6 @@ class EntityRouter(EntitySplits):
         return ReadBatchResult(results=outcomes)
 
     def _require_aspect(self, kind: str, aspect: str, section: str | None) -> None:
-        """Refuse an ``aspect`` that does not attach to ``kind`` (naming the ones that do) or that comes with a ``section``."""
         if section is not None:
             msg = "invalid_argument: read an aspect or a section, not both"
             raise InvalidArgumentError(msg, details={"argument": "aspect", "reason": "with_section"})
@@ -277,7 +235,7 @@ class EntityRouter(EntitySplits):
         trigger bus, or a regen job could re-fire on its own output). Still ``@audited``
         and inside the store's write scope (single-writer).
         """
-        from a2kay.core.vault import vault_paths  # noqa: PLC0415 — the overlay suffix only this spoke verb names
+        from a2kay.core.vault import vault_paths  # noqa: PLC0415
 
         reject_double_escaped(body)
         address = self._address(ref, base_visibility(current_call()))
@@ -350,7 +308,6 @@ class EntityRouter(EntitySplits):
         visibility = base_visibility(current_call())
         address = self._address(ref, visibility)
         wire_ref = address.anchor
-        # An attachment is the entity's content: withheld with it (entity-sensitivity).
         node = self._graph.get_node(str(address))
         require_visible(node.sensitivity_eff if node is not None else 0, wire_ref, visibility)
         if format_ == "link":
@@ -358,15 +315,11 @@ class EntityRouter(EntitySplits):
             return AttachmentResult(ref=wire_ref, name=located.name, media_type=located.media_type, size=located.size)
         if format_ == "text":
             return self._attachment_text(address, wire_ref, name, lines)
-        # The spoke is not the agent wire: a job is bounded by the attachment store cap.
         limit = WIRE_BYTES_LIMIT if bound == "wire" else _MAX_ATTACHMENT_BYTES
         found = self._store.read_attachment(address, name, limit=limit)
         return AttachmentResult(ref=wire_ref, name=found.name, media_type=found.media_type, size=found.size, bytes=found.data)
 
     def _attachment_text(self, address: EntityURI, wire_ref: str, name: str | None, lines: str | None) -> AttachmentResult:
-        """A window of a text attachment's lines, or of a binary's projection (ADR 0054). The whole
-        file is read on the server, up to the store cap; only the window crosses the wire
-        (attachment-text-reads)."""
         located = self._store.describe_attachment(address, name)
         mirror = self._projection_of(address, located.name)
         if mirror is not None and (mirror.status != "none" or not is_text_media(located.media_type)):
@@ -401,7 +354,6 @@ class EntityRouter(EntitySplits):
     def _projection_text(
         self, address: EntityURI, wire_ref: str, located: AttachmentRef, mirror: AttachmentProjection, lines: str | None
     ) -> AttachmentResult:
-        """A window of a binary attachment's projection, or why there is none to read yet."""
         if mirror.status != "done" or mirror.file is None:
             reason = {"pending": "is not projected yet", "failed": "could not be converted", "none": "has no converter"}[mirror.status]
             msg = f"invalid_argument: {located.name} {reason}, so it has no text yet" + (f" ({mirror.reason})" if mirror.reason else "")

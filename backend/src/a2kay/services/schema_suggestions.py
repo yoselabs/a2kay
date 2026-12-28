@@ -1,11 +1,3 @@
-"""Schema suggestions — where the vault says a field is missing.
-
-A feature over the graph's tables, not a graph primitive: it owns its SQL, over the
-connection the graph store shares (``GraphStore.connection``), and returns typed rows
-rather than dicts keyed by SQL aliases. A renamed alias fails here, in this module's
-tests, instead of on the wire (architecture review candidate 4).
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -23,43 +15,19 @@ class MentionCluster:
 
     source_type: str
     target_type: str
-    #: How many entities of ``source_type`` mention a ``target_type``.
     sources: int
-    #: How many entities of ``source_type`` exist.
     of_type: int
-    #: ``sources / of_type``.
     coverage: float
     mentions: int
-    #: ``mentions / sources`` — near 1 is a relation in disguise; higher is prose.
     per_source: float
 
 
 class SchemaSuggestions:
-    """Read-only queries that point at schema the vault is missing."""
-
     def __init__(self, conn: sqlite3.Connection, lock: AbstractContextManager[object] | None = None) -> None:
         self._conn = conn
-        #: The store's own lock (``GraphStore.exclusive``): this reads the shared connection beside a find's worker threads.
         self._lock = lock if lock is not None else contextlib.nullcontext()
 
     def mention_clusters(self, min_sources: int = 5) -> list[MentionCluster]:
-        """Body mentions grouped by node type pair, minus what is already modelled.
-
-        Finds the relations the schema has no field for. An author with nowhere to
-        put a fact writes it in a sentence, so a `(source type, target type)` pair
-        that recurs across many entities — each naming exactly ONE target — is a
-        `1`/`0..1` relation in disguise. Ordinary prose cross-referencing has the
-        same frequency but names several targets per source, which is why both
-        ratios are returned and neither is collapsed into a score: telling those
-        apart is a schema judgement, and this only says where to look.
-
-        A pair that already has a typed edge between the same two entities is
-        excluded — it IS modelled, and the body link is just restating it.
-        `contained_in` and an owner's edge to its inline items do not count as
-        modelled: both are derived (from the path, and from the owner's own
-        frontmatter), never authored, so a child mentioning its own parent is still
-        a candidate.
-        """
         with self._lock:
             rows = self._conn.execute(
                 """

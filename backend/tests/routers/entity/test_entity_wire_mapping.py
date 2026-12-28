@@ -1,11 +1,3 @@
-"""The wire speaks fields and meta, never storage (entity-is-fields-and-meta D9; mcp-wire-v2).
-
-`entity.create`/`update` take `title` and `fields`; `read` returns `title`, `fields` and a typed
-`meta`. A server-owned key inside `fields` is refused, never silently dropped, and nothing
-on the wire names a path, a slug or a frontmatter mapping. The refusals of the arguments are
-rows of `tests/routers/entity/test_entity_args.py`; what a write and a read carry is pinned here.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -43,18 +35,12 @@ def _read(router: EntityRouter, ref: str = "project/7") -> EntityRead:
     return run(router.read(ref=ref))
 
 
-# --- in -----------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("argument", ["slug", "args", "frontmatter", "path", "file_path"])
 def test_create_takes_no_storage_arguments(tmp_path: Path, argument: str) -> None:
     router, _ = _router(tmp_path)
     extra: dict[str, object] = {argument: "x"}
     with pytest.raises(TypeError):
         run(as_sent(router.create, type_="decision", fields=decider(router), parent="project/7", title="X", **extra))
-
-
-# --- out ----------------------------------------------------------------------------
 
 
 def test_fields_carry_no_title_and_no_server_owned_key(tmp_path: Path) -> None:
@@ -99,18 +85,12 @@ def test_a_read_names_no_storage(tmp_path: Path) -> None:
     assert "kay://" not in _read(router).model_dump_json()
 
 
-# --- the meta envelope (read-enrichers, replaced) -------------------------------------
-
-
 def test_the_envelope_carries_nothing_extra_when_nothing_else_applies(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
     meta = _read(router).meta
     assert meta.attachments == []
     assert meta.truncated is None
     assert set(meta.model_dump(mode="json")) == {"created", "updated", "version", "attachments"}
-
-
-# --- what the ref already says (a2kay-rded) -----------------------------------------------
 
 
 def test_a_read_leaves_out_the_kind_and_id_its_ref_says_and_reads_back_whole(tmp_path: Path) -> None:
@@ -145,9 +125,6 @@ def test_the_envelope_and_the_store_agree_on_an_attachments_projection(tmp_path:
     assert "projection" not in _read(router).fields
 
 
-# --- the refusal ----------------------------------------------------------------------
-
-
 def test_a_version_conflict_carries_the_current_entity_without_its_body(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
     stale = _read(router).meta.version
@@ -169,9 +146,6 @@ def test_a_version_sent_as_a_part_token_without_its_suffix_is_named(tmp_path: Pa
         run(router.update(ref="project/7", version=token.removesuffix("~part"), fields={"status": "mine"}))
     assert "~part" in as_str(exc.value.details["note"])
     assert "~part" in (exc.value.hint or "")
-
-
-# --- unchanged-attachments-pass ---------------------------------------------------------
 
 
 def _with_attachment(tmp_path: Path) -> EntityRouter:

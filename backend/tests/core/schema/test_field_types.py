@@ -1,5 +1,3 @@
-"""Field type grammar: links, inline kinds, ordered enums, defaults (ADR 0038)."""
-
 from __future__ import annotations
 
 import pytest
@@ -34,7 +32,7 @@ def test_link_target_and_list(type_: str, target: str | None, is_list: bool) -> 
         ("list[object]", None),
         ("list[string]", None),
         ("list[link[any]]", None),
-        ("statement", None),  # an inline kind is only ever held in a list
+        ("statement", None),
     ],
 )
 def test_node_kind(type_: str, kind: str | None) -> None:
@@ -100,7 +98,7 @@ def _check(fields: tuple[FieldSpec, ...], value: dict[str, object]) -> list[str]
         pytest.param(
             (FieldSpec(name="employer", type="list[link[org]]"), FieldSpec(name="owner", type="link[any]")),
             {"employer": ["[[acme]]"], "owner": "[[robin-vale]]"},
-            {"employer": "[[acme]]"},  # a list field needs a list
+            {"employer": "[[acme]]"},
             id="link-fields-hold-strings",
         ),
         pytest.param(

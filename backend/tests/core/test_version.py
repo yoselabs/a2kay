@@ -1,6 +1,3 @@
-"""a2kay's side of the checked write (ADR 0020): a stale version is ``version_conflict``,
-and ``force`` skips the check. The hash and the write are tested in the shelf."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -46,7 +43,6 @@ def test_force_bypasses_precondition_no_conflict_file(tmp_path: Path) -> None:
 
     write_with_precondition(path, merge=merge, if_version="stale" * 12, force=True)
     assert frontmatter_io.read(path).frontmatter["status"] == "forced"
-    # No conflict file produced.
     assert not list(tmp_path.glob("*.conflict.*"))
 
 
@@ -68,7 +64,7 @@ def test_a_version_is_8_hex_and_a_write_accepts_only_that_short_form(tmp_path: P
     full = any_frontmatter.version_of_file(path)
     assert full.startswith(short)
 
-    with pytest.raises(VersionConflictError):  # the whole hash is not a version a2kay accepts
+    with pytest.raises(VersionConflictError):
         write_with_precondition(path, merge=lambda cur: cur, if_version=full)
     with pytest.raises(VersionConflictError):
         check_precondition(path, full)
@@ -84,6 +80,6 @@ def test_a_projection_changes_the_file_but_not_its_version(tmp_path: Path) -> No
     done = {**pending, "projection": {"status": "done", "file": "a.pdf.md"}}
     frontmatter_io.write(path, _doc({"id": "1", "attachments": [done]}))
     assert version_of_file(path) == held
-    check_precondition(path, held)  # accepted: the projection is not what the caller wrote
+    check_precondition(path, held)
     frontmatter_io.write(path, _doc({"id": "2", "attachments": [done]}))
     assert version_of_file(path) != held

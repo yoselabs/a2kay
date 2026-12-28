@@ -28,7 +28,6 @@ plain code, kept exactly
 \`\`\`
 `;
 
-/** The Markdown body on a reading sheet: raw HTML stays characters, a link keeps only a safe scheme, a wikilink is a link. */
 export function BodySpecimen() {
   return (
     <Section

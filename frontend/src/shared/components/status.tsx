@@ -1,7 +1,6 @@
 import type { Shape } from "@/shared/lib/status";
 import { cn } from "@/shared/lib/utils";
 
-/** The four shapes, drawn so colour is never the only signal: a dot, a half, a diamond, a ring. */
 function Glyph({ shape }: { shape: Shape }) {
   const color = { ok: "text-ok", warn: "text-warn", bad: "text-destructive", idle: "text-idle" }[shape];
   return (
@@ -21,7 +20,6 @@ function Glyph({ shape }: { shape: Shape }) {
   );
 }
 
-/** A shape and a free label; the label stays ink. */
 export function Status({ shape, label, className }: { shape: Shape; label: string; className?: string }) {
   return (
     <span
@@ -38,7 +36,6 @@ export function Status({ shape, label, className }: { shape: Shape; label: strin
   );
 }
 
-/** The four labels the palette first drew, kept as presets to show each shape: not a vocabulary the pages use. */
 export const STATUS_PRESETS: { label: string; shape: Shape }[] = [
   { label: "on track", shape: "ok" },
   { label: "due soon", shape: "warn" },

@@ -1,4 +1,3 @@
-// Blocking, before the module: sets the theme class before first paint. Same rule as src/shared/lib/theme.ts (key a2kay-theme).
 (() => {
   var saved = null;
   try {

@@ -35,7 +35,6 @@ function KindCrumbs({ kind }: { kind: string }) {
   );
 }
 
-/** The kind's entities, newest write first (`-when`, the one order `find` documents), a page at a time. */
 function Entities({ name, kind }: { name: string; kind: UiKind }) {
   const pages = useFindPages({ type: name, order: "-when", limit: PAGE, fields: kind.summary ?? [] });
   const now = new Date();
@@ -84,7 +83,6 @@ function Entities({ name, kind }: { name: string; kind: UiKind }) {
   );
 }
 
-/** `/ui/k/<kind>`: the list of one kind. Its columns come from the ontology; an unknown kind is the typed not-found view. */
 export function KindListPage() {
   const { kind = "" } = useParams({ strict: false });
   const ontology = useOntologyUi();

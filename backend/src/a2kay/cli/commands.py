@@ -1,5 +1,3 @@
-"""The commands a2kay runs before the verb parser, and the argument split they share."""
-
 from __future__ import annotations
 
 ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offline: stop the server first)."
@@ -8,8 +6,6 @@ ADMIN_REID_HELP = "Rename entity ids and rewrite every reference to them (offlin
 STATUS_PROBE_TIMEOUT_S = 10.0
 
 
-#: The commands a2kay runs before the verb parser, and what each does: their own ``--help``
-#: says it first, and ``a2kay --help`` lists them all (a2kay-f971).
 OWN_COMMANDS: dict[str, str] = {
     "init": "Make the folder a vault.",
     "migrate": "Bring an older vault's a2kay files up to date with this version.",
@@ -30,10 +26,5 @@ OWN_COMMANDS: dict[str, str] = {
 
 
 def own_args(argv: list[str], verb: str) -> list[str]:
-    """``argv`` without its one ``verb`` token, wherever it sits (flags may come before it).
-
-    Each owner verb parses the rest strictly (``parse_args``, ``--help`` kept): a flag it does
-    not know is refused, never swallowed, since a swallowed ``--help`` runs the verb (a2kay-1k99).
-    """
     at = argv.index(verb) if verb in argv else len(argv)
     return [*argv[:at], *argv[at + 1 :]]

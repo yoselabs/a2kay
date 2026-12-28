@@ -1,5 +1,3 @@
-"""What the operator surfaces show of the sync: the history report, the pending paths and a sync's result."""
-
 from __future__ import annotations
 
 import os
@@ -20,7 +18,6 @@ if TYPE_CHECKING:
 
 
 def history_report(vault: Path, status_path: Path, *, check_push: bool = False) -> HistoryReport:
-    """What an operator surface shows: git's own readiness plus what serve last reported."""
     ready = git.readiness(vault, check_push=check_push, ambient=os.environ)
     status = read_status_for_surface(status_path)
     return HistoryReport(
@@ -39,11 +36,9 @@ def history_report(vault: Path, status_path: Path, *, check_push: bool = False) 
 
 
 def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
-    """Every dirty path, sorted by why it is not in history yet."""
     pending = PendingPaths()
     if not git.is_repo(vault):
         return pending
-    # `git status` rewrites the index when it can: it waits for a2kay's writers.
     with git_write_lock(vault):
         entries = git.status(vault, ambient=os.environ)
     for entry in entries:
@@ -61,7 +56,6 @@ def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
 
 
 def sync_result(status: HistoryStatus) -> HistorySyncResult:
-    """What `a2kay sync` prints, from the status a sync wrote."""
     hints = {
         "conflict": LOCK_HINT,
         "blocked": "a local file is in the way of the merge; move or commit it, then run `a2kay sync`",

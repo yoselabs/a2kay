@@ -1,5 +1,3 @@
-"""The owner's CLI replaces the constitution (constitution-set, a2kay-p0h0.92)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,5 +1,3 @@
-"""The fixture plan and the answer key, checked against each other (fast, in the gate; no CLI is run)."""
-
 from __future__ import annotations
 
 import json
@@ -67,16 +65,15 @@ def test_decoy_projects_and_look_alike_people_exist(plan: list[list[Item]]) -> N
     assert {"Acme Phantom Listings PoC", "Acme Phantom Listings MVP", "Contoso Ghost Listings PoC"} <= projects
     people = [i for i in flat if i["type"] == "person"]
     firsts = [p["title"].split()[0] for p in people]
-    assert max(firsts.count(f) for f in set(firsts)) >= 3  # shared first names
+    assert max(firsts.count(f) for f in set(firsts)) >= 3
     aliases = [str(a) for p in people for a in as_list(p["fields"].get("aliases", []))]
-    assert any(re.search("[А-Яа-я]", a) for a in aliases)  # a Cyrillic spelling
+    assert any(re.search(r"[А-Яа-я]", a) for a in aliases)
 
 
 def test_every_link_in_the_plan_names_something_planned(plan: list[list[Item]]) -> None:
     flat = [i for b in plan for i in b]
     ids = {f"{i['type']}/{i['id']}" for i in flat if "id" in i}
     ids |= {f"person/{i['id']}" for i in flat if i["type"] == "person"}
-    # Number-id kinds (decision, question, ...) get their ids on create; nothing in the plan links to one.
     for item in flat:
         for ref in [item.get("parent", ""), *json.dumps(item.get("fields", {})).replace('"', " ").split()]:
             if re.fullmatch(r"(person|org|project|conversation)/[\w-]+", ref):
@@ -93,7 +90,7 @@ def test_the_answer_key_names_only_what_the_vault_holds(plan: list[list[Item]]) 
     conversations = {f"conversation/{i['id']}" for i in flat if i["type"] == "conversation"}
     for name, task in key["tasks"].items():
         assert (HERE / "material" / task["material"]).read_text().strip(), name
-        assert task["conversation"] not in conversations  # the seeded call is made at prepare, not by the plan
+        assert task["conversation"] not in conversations
         assert set(task["seed"]["people"] if task.get("seed") else []) <= people
         assert set(task["speakers"].values()) <= people
         for unit in task["units"]:

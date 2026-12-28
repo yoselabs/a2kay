@@ -1,10 +1,3 @@
-"""History: the git adapter behind every write (server-owned-history D2, D5, D6, D8).
-
-Real repos under ``tmp_path``; no subprocess mocking. The vault is a git work tree the
-server owns; these tests drive :class:`GitHistory` directly with the :class:`Change` a write
-scope would hand it.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -69,23 +62,20 @@ def test_record_writes_subject_trailers_author_and_committer(tmp_path: Path) -> 
 def test_record_commits_with_no_git_identity_configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.delenv("GIT_CONFIG_COUNT")  # the suite's identity is not a2kay's
+    monkeypatch.delenv("GIT_CONFIG_COUNT")
     vault = _vault(tmp_path)
     (vault / "a.md").write_text("a\n", encoding="utf-8")
     assert GitHistory(vault).record(_change("a.md")) is not None
 
 
 def test_record_ignores_a_failing_pre_commit_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("GIT_CONFIG_COUNT")  # the suite turns hooks off; this one must run
+    monkeypatch.delenv("GIT_CONFIG_COUNT")
     vault = _vault(tmp_path)
     hook = vault / ".git" / "hooks" / "pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     hook.chmod(0o755)
     (vault / "a.md").write_text("a\n", encoding="utf-8")
     assert GitHistory(vault).record(_change("a.md")) is not None
-
-
-# --- the refuse-list ---------------------------------------------------------------
 
 
 def _rows(group: str, *rels: str) -> list[object]:
@@ -135,7 +125,6 @@ def test_refused_matches_the_basename_case_insensitively(rel: str) -> None:
             "Researches/7-x/assessments/12-per-token-credit-rates.md",
             "Researches/8-secret-scanning/docs/secret-scanning-comparison.md",
         ),
-        # secret-names: one list for every file, and it names secret files, not secret words.
         *_rows(
             "a_name_that_only_mentions_a_secret_note_or_attachment",
             "Notes/credentials.md",
@@ -163,9 +152,6 @@ def test_a_refused_path_is_not_staged_and_the_rest_commits(tmp_path: Path) -> No
     assert _files(vault, sha) == ["a.md"]
     assert ".env" not in _git(vault, "ls-files")
     assert history.health().refused == (".env",)
-
-
-# --- best effort -------------------------------------------------------------------
 
 
 def test_a_locked_index_degrades_history_and_leaves_the_lock(tmp_path: Path) -> None:
@@ -206,8 +192,6 @@ def test_a_given_up_commit_is_pending_and_the_next_commit_makes_it_first(tmp_pat
 
 
 def test_a_path_changed_again_goes_with_the_later_change(tmp_path: Path) -> None:
-    # The file holds the later change's content now: committing it under the earlier
-    # label would credit the wrong change and leave the later one with no commit.
     vault = _vault(tmp_path)
     lock = vault / ".git" / "index.lock"
     lock.write_text("", encoding="utf-8")
@@ -240,9 +224,6 @@ def test_history_stays_degraded_while_a_given_up_commit_waits(tmp_path: Path) ->
 
     assert history.health().degraded is True
     assert history.health().pending == ("a.md", "b.md")
-
-
-# --- dirty trees, log and read_at --------------------------------------------------
 
 
 def test_record_dirty_stages_what_the_selector_keeps(tmp_path: Path) -> None:
@@ -287,20 +268,10 @@ def test_null_history_records_nothing(tmp_path: Path) -> None:
     assert history.health().tracked is False
 
 
-# --- path shapes: what each shape a verb emits does in history (use-case-layer §3a-revised, 3)
-#
-# Each row runs through the recording history (refused(), _screen, trailers; no git) and,
-# marked `git`, through a real repository: the two must commit the same paths. A new kind of
-# name gets its row here.
-
-
 @dataclass(frozen=True)
 class Shape:
-    #: Files committed before the write.
     before: tuple[str, ...]
-    #: Files on disk after it.
     after: tuple[str, ...]
-    #: What the write scope hands history; `{vault}/` is the vault's absolute path.
     touched: tuple[str, ...]
     committed: tuple[str, ...]
     refused: tuple[str, ...] = ()
@@ -313,11 +284,9 @@ SHAPES: dict[str, Shape] = {
     "note in an attachments folder": Shape((), (f"{_ATT}/minutes.md",), (f"{_ATT}/minutes.md",), (f"{_ATT}/minutes.md",)),
     "note named secret-plan": Shape((), ("Notes/secret-plan.md",), ("Notes/secret-plan.md",), ("Notes/secret-plan.md",)),
     "note named token": Shape((), ("Notes/token.md",), ("Notes/token.md",), ("Notes/token.md",)),
-    # secret-names (a2kay-npdx): a name that only mentions a secret commits, attachment or note.
     "attachment named token.png": Shape((), (f"{_ATT}/token.png",), (f"{_ATT}/token.png",), (f"{_ATT}/token.png",)),
     "attachment named secret-plan.md": Shape((), (f"{_ATT}/secret-plan.md",), (f"{_ATT}/secret-plan.md",), (f"{_ATT}/secret-plan.md",)),
     "attachment named id_rsa.pub": Shape((), (f"{_ATT}/id_rsa.pub",), (f"{_ATT}/id_rsa.pub",), (f"{_ATT}/id_rsa.pub",)),
-    # A verb refuses these before writing; history still refuses them when they arrive by hand.
     "attachment named .env": Shape((), (f"{_ATT}/.env",), (f"{_ATT}/.env",), (), (f"{_ATT}/.env",)),
     "attachment named id_rsa": Shape((), (f"{_ATT}/id_rsa",), (f"{_ATT}/id_rsa",), (), (f"{_ATT}/id_rsa",)),
     "plain attachment": Shape((), (f"{_ATT}/photo.png",), (f"{_ATT}/photo.png",), (f"{_ATT}/photo.png",)),
@@ -450,20 +419,9 @@ def test_record_dirty_over_each_status_shape(
     assert result.skipped == skipped
 
 
-# --- the adapter contract on real git (use-case-layer §3a-revised, 4) ----------------
-#
-# Already proved elsewhere, so not repeated here:
-# - a failing pre-commit hook, trailers, a locked index retried then degraded, and recovery
-#   from it: the tests at the top of this file;
-# - an LFS pointer, not the bytes: test_history_lfs.py;
-# - the move trailer: test_history_write_path.py;
-# - a merge in progress: test_history_services.py;
-# - a recorder that raises: tests/core/writes/test_write_scope.py.
-
-
 @pytest.mark.git
 def test_a_post_commit_hook_never_fires(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("GIT_CONFIG_COUNT")  # the suite turns hooks off; a2kay must do it itself
+    monkeypatch.delenv("GIT_CONFIG_COUNT")
     vault = _vault(tmp_path)
     marker = tmp_path / "fired"
     hook = vault / ".git" / "hooks" / "post-commit"
@@ -477,9 +435,6 @@ def test_a_post_commit_hook_never_fires(tmp_path: Path, monkeypatch: pytest.Monk
 
 @pytest.mark.git
 def test_a_watcher_commit_beside_a_verb_commit_loses_nothing(tmp_path: Path) -> None:
-    # The watcher's `git status` holds git's index lock while a verb commits (a2kay-mzfh).
-    # The collision is forced: the status holds `index.lock` until the verb's commit is done
-    # or two seconds have passed. A verb that does not wait for it gives up its commit.
     vault = _vault(tmp_path)
     in_status = threading.Event()
     verb_done = threading.Event()
@@ -514,9 +469,6 @@ def test_a_watcher_commit_beside_a_verb_commit_loses_nothing(tmp_path: Path) -> 
 
 
 def test_a_commit_waits_for_another_process_holding_the_write_lock(tmp_path: Path) -> None:
-    # A second a2kay process (CLI, job) runs git while it holds the vault's write lock. It
-    # lets go when the commit is done or two seconds have passed; a commit that does not
-    # wait for it meets `index.lock` and gives up.
     vault = _vault(tmp_path)
     lock_file = git_write_lock.lock_path(vault)
     assert lock_file is not None

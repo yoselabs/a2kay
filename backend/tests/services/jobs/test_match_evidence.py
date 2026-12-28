@@ -1,10 +1,3 @@
-"""match-evidence — the kernel-plugin job that asks whether a document bears on an assessment.
-
-Driven against a real `JobContext` over real routers: the job's whole contract is what
-it writes back through `ctx` (asks, then an update of one assessment), so a fake ctx would
-test nothing that matters.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -50,7 +43,6 @@ class _World:
         return match_evidence.run(self.ctx, {"node_uris": list(uris)} if uris else {})
 
     def asks(self) -> list[dict[str, object]]:
-        """Each open ask as its fields plus its title."""
         reads = [self.ctx.read(ref=a.ref) for a in self.ctx.graph.query(type_="ask").items]
         return [{**r.fields, "title": r.title} for r in reads]
 

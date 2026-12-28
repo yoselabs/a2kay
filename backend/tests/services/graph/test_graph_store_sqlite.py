@@ -1,10 +1,3 @@
-"""The graph store's SQL where SQLite and DuckDB differ (sqlite-graph-and-logs D2, D3).
-
-Each test pins one statement that had to change dialect: a bare ``CAST`` turning ``P095``
-into 0, ASCII-only ``lower``, a list parameter, the binding ``UPDATE … FROM``, a time
-read back as text.
-"""
-
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -14,7 +7,7 @@ from a2kay.services.graph.store import Edge, GraphStore, Node, Predicate, Prop, 
 
 
 def _at(day: int) -> datetime:
-    return datetime(2026, 7, day)  # noqa: DTZ001 — the graph stores naive UTC on purpose
+    return datetime(2026, 7, day)  # noqa: DTZ001
 
 
 def _task(store: GraphStore, n: int, due: int | None) -> None:
@@ -52,7 +45,6 @@ def test_a_long_within_list_binds_as_one_parameter() -> None:
 
 
 def test_a_time_sort_reads_back_datetimes_and_resumes_by_keyset() -> None:
-    """graph-index "A time sort reads back a datetime"."""
     with GraphStore.open(":memory:") as store:
         for n, due in ((1, 15), (2, 1), (3, None), (4, 1), (5, 9)):
             _task(store, n, due)
@@ -104,23 +96,22 @@ def test_binding_counts_the_rows_it_bound() -> None:
 def _written(
     store: GraphStore, kind: str, id_: str, *, created: str | None = None, updated: str | None = None, due: int | None = None
 ) -> None:
-    """A node as the indexer files it: its write stamps as props, and its kind's own time (``due``) as ``when_lo``."""
     props = tuple(Prop(key, value) for key, value in (("created", created), ("updated", updated)) if value is not None)
     store.upsert_node(Node(uri=f"kay://entity/{kind}/{id_}", type=kind, id=id_, props=props, when_lo=_at(due) if due is not None else None))
 
 
 def test_activity_counts_each_kind_and_buckets_the_last_write_by_day_and_month_never_by_the_kinds_own_time() -> None:
     with GraphStore.open(":memory:") as store:
-        _written(store, "call", "a", created="2026-07-03T08:00:00Z", due=25)  # `due` is no write: it is a later day
-        _written(store, "call", "b", created="2026-07-01T08:00:00Z", updated="2026-07-03T23:30:00Z")  # the last write wins
+        _written(store, "call", "a", created="2026-07-03T08:00:00Z", due=25)
+        _written(store, "call", "b", created="2026-07-01T08:00:00Z", updated="2026-07-03T23:30:00Z")
         _written(store, "call", "c", created="2026-07-20T09:00:00Z")
         _written(store, "note", "d", updated="2026-07-03T00:00:00Z")
         _written(store, "note", "old", created="2025-01-05T09:00:00Z")
         _written(store, "note", "unstamped", due=9)
         seen = store.activity(since="2026-07-01", today="2026-07-31", visibility=FULL)
         assert seen.kinds == {"call": 3, "note": 3}
-        assert seen.days == {"2026-07-03": {"call": 2, "note": 1}, "2026-07-20": {"call": 1}}  # the year's days, not the old one
-        assert seen.months == {"2025-01": {"note": 1}, "2026-07": {"call": 3, "note": 1}}  # every month there is
+        assert seen.days == {"2026-07-03": {"call": 2, "note": 1}, "2026-07-20": {"call": 1}}
+        assert seen.months == {"2025-01": {"note": 1}, "2026-07": {"call": 3, "note": 1}}
 
 
 def test_activity_counts_a_stamp_after_today_on_today_and_drops_no_write() -> None:
@@ -142,9 +133,9 @@ def test_kind_links_count_references_between_kinds_and_roll_inline_items_up_to_t
         store.upsert_node(Node(uri="kay://entity/item/1", type="item", id="1", derived_from="kay://entity/call/b"))
         store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/p", "p"))
         store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/q", "q"))
-        store.upsert_edge(link("kay://entity/item/1", "kay://entity/project/p", "p"))  # an item in call b is call b's
-        store.upsert_edge(link("kay://entity/project/p", "kay://entity/project/q", "q"))  # within one kind
-        store.upsert_edge(link("kay://entity/call/a", "kay://entity/nowhere/x", "x"))  # a dangling reference is no link
+        store.upsert_edge(link("kay://entity/item/1", "kay://entity/project/p", "p"))
+        store.upsert_edge(link("kay://entity/project/p", "kay://entity/project/q", "q"))
+        store.upsert_edge(link("kay://entity/call/a", "kay://entity/nowhere/x", "x"))
         assert store.kind_links(visibility=FULL) == {("call", "project"): 3, ("project", "project"): 1}
 
 
@@ -157,11 +148,11 @@ def _overview_vault(store: GraphStore) -> None:
         store.upsert_node(Node(uri=f"kay://entity/{kind}/{id_}", type=kind, id=id_, title=id_.upper(), when_lo=_at(day)))
     store.upsert_node(Node(uri="kay://entity/item/1", type="item", id="1", derived_from="kay://entity/call/b"))
     store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/p", "p"))
-    store.upsert_edge(link("kay://entity/item/1", "kay://entity/project/p", "p"))  # an item in call b is call b's
+    store.upsert_edge(link("kay://entity/item/1", "kay://entity/project/p", "p"))
     store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/q", "q"))
     store.upsert_edge(link("kay://entity/note/n", "kay://entity/project/p", "p"))
-    store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/p", "p2", "contained_in"))  # structure, not a reference
-    store.upsert_edge(link("kay://entity/call/a", "kay://entity/nowhere/x", "x"))  # dangling
+    store.upsert_edge(link("kay://entity/call/a", "kay://entity/project/p", "p2", "contained_in"))
+    store.upsert_edge(link("kay://entity/call/a", "kay://entity/nowhere/x", "x"))
 
 
 def test_overview_is_the_most_linked_file_entities_and_the_references_among_them() -> None:
@@ -174,7 +165,7 @@ def test_overview_is_the_most_linked_file_entities_and_the_references_among_them
             ("kay://entity/call/b", 1),
             ("kay://entity/note/n", 1),
             ("kay://entity/project/q", 1),
-        ]  # the lone note has no link; the item counted for its call; contained_in and a dangling reference are not links
+        ]
         assert sorted(seen.edges) == [
             ("kay://entity/call/a", "kay://entity/project/p", "mention"),
             ("kay://entity/call/a", "kay://entity/project/q", "mention"),
@@ -210,7 +201,7 @@ def test_overview_filters_by_kind_window_and_degree_and_is_capped() -> None:
         _overview_vault(store)
         by_kind = store.overview(kinds=["call", "project"], since=None, until=None, min_degree=1, limit=10, visibility=FULL)
         assert {n.uri.split("/")[3] for n in by_kind.nodes} == {"call", "project"}
-        assert all("note" not in a + b for a, b, _ in by_kind.edges)  # an edge needs both ends in view
+        assert all("note" not in a + b for a, b, _ in by_kind.edges)
         windowed = store.overview(kinds=None, since="2026-07-05", until="2026-07-07", min_degree=1, limit=10, visibility=FULL)
         assert sorted(n.uri for n in windowed.nodes) == ["kay://entity/note/n", "kay://entity/project/p", "kay://entity/project/q"]
         busy = store.overview(kinds=None, since=None, until=None, min_degree=2, limit=10, visibility=FULL)
@@ -222,24 +213,21 @@ def test_overview_filters_by_kind_window_and_degree_and_is_capped() -> None:
 
 def test_kind_links_as_of_a_day_count_only_links_between_entities_that_already_existed() -> None:
     with GraphStore.open(":memory:") as store:
-        _overview_vault(store)  # call a day 3, call b day 20, project p day 5, q day 6, note n day 7
-        assert store.kind_links(visibility=FULL, until="2026-07-06") == {
-            ("call", "project"): 3
-        }  # a→p, a→q and a's containment; b and n are not there yet
-        assert store.kind_links(visibility=FULL, until="2026-06-01") == {}  # before anything
-        assert sum(store.kind_links(visibility=FULL).values()) == 5  # with no day: all of it
+        _overview_vault(store)
+        assert store.kind_links(visibility=FULL, until="2026-07-06") == {("call", "project"): 3}
+        assert store.kind_links(visibility=FULL, until="2026-06-01") == {}
+        assert sum(store.kind_links(visibility=FULL).values()) == 5
 
 
 def test_kind_alone_counts_file_entities_with_no_link_at_all_per_kind() -> None:
     with GraphStore.open(":memory:") as store:
         _overview_vault(store)
-        assert store.kind_alone(visibility=FULL) == {"note": 1}  # the lone note; every call and project links, the item counting for call b
-        assert store.kind_alone(visibility=FULL, until="2026-07-06") == {}  # a, p and q are all there is, and they link
-        assert store.kind_alone(visibility=FULL, until="2026-07-08") == {"note": 1}  # the lone note arrives on day 8
+        assert store.kind_alone(visibility=FULL) == {"note": 1}
+        assert store.kind_alone(visibility=FULL, until="2026-07-06") == {}
+        assert store.kind_alone(visibility=FULL, until="2026-07-08") == {"note": 1}
 
 
 def test_recent_nodes_keep_the_days_between_since_and_until() -> None:
-    """graph_recent since/until: both inclusive, by the day of the ``updated`` stamp; no stamp, no match."""
     with GraphStore.open(":memory:") as store:
         for n, stamp in (
             (1, "2026-07-01T23:59:59Z"),

@@ -1,5 +1,3 @@
-"""A set holds each member once; a link inside an object is a link (sets-and-nested-links)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,9 +26,6 @@ def _checks(err: pytest.ExceptionInfo[ValidationFailedError]) -> list[tuple[str,
 def _version(c: Components, ref: str) -> str:
     version: str = run(c.entity_router.read(ref=ref)).meta.version
     return version
-
-
-# --- a set holds each member once (a2kay-b8i1) -------------------------------------------------
 
 
 def test_a_create_with_one_link_twice_is_refused(c: Components) -> None:
@@ -76,9 +71,6 @@ def test_two_items_told_apart_by_id_are_not_duplicates(c: Components) -> None:
     twice = [{"id": "a", "company": acme, "until": "2020"}, {"id": "b", "company": acme}]
 
     run(c.entity_router.create(type_="person", title="Ana Lima", fields={"employment": twice}))
-
-
-# --- a link inside an object is a link (a2kay-w99n) --------------------------------------------
 
 
 def test_a_link_to_nothing_inside_an_object_is_refused(c: Components, tmp_path: Path) -> None:

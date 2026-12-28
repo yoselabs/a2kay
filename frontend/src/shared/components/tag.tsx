@@ -2,7 +2,6 @@ import type * as React from "react";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 
-/** A neutral tag: a pressed-in chip, the `#` drawn before the text and never part of it. */
 export function Tag({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <Badge

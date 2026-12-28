@@ -1,11 +1,3 @@
-"""Drop ``assessment.confidence`` (ADR 0081, vault format 10): a step of ``a2kay migrate``.
-
-How sure we are is read from the assessment's status and the strength of its evidence (ADR 0043 item 4); the field
-contradicted that and is gone from the kind. An assessment that still holds it would be refused on its next write,
-so the step deletes that one line from the front matter of each assessment. Nothing else in a file moves, and a
-second run finds nothing to do.
-"""
-
 from __future__ import annotations
 
 import re
@@ -27,7 +19,6 @@ _FIELD = re.compile(r"^confidence:[^\n]*\n?", re.MULTILINE)
 
 
 def migrate_assessments(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Delete ``confidence`` from the front matter of every assessment, and say how many it moved."""
     moved: list[Path] = []
     for path in notes(layout.vault_root):
         text = read(path)

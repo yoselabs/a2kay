@@ -1,5 +1,3 @@
-"""Lexical resolution of names: the writer's scope outward, never identity (ADR 0050)."""
-
 from __future__ import annotations
 
 from a2kay.core.vault.scope import choose

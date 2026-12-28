@@ -1,5 +1,3 @@
-"""``core/calls/call_attribution.py``: which projects, companies and people a call may be about (a2kay-cc0s.2)."""
-
 from __future__ import annotations
 
 import pytest
@@ -23,7 +21,7 @@ def _find(event: str | None, opening: str, known: list[Known], search: attributi
 @pytest.mark.parametrize(
     ("event", "opening", "via"),
     [
-        ("Sync-up - Pre kick off - Fabri Kam", "", ("title",)),  # spoken with a space, stored without one
+        ("Sync-up - Pre kick off - Fabri Kam", "", ("title",)),
         ("FABRIKAM kickoff", "", ("title",)),
         (None, "Hello. Let us start with Fabri Kam today.", ("opening",)),
         ("Fabri Kam", "and the Fabri Kam team", ("title", "opening")),
@@ -45,7 +43,7 @@ def test_an_alias_may_be_one_string_or_a_list(aliases: tuple[str, ...] | str) ->
 
 @pytest.mark.parametrize(
     "known",
-    [_NORTHWIND, Known("project/northwind", "Northwind (internal) — Rapid Delivery")],  # a bracket ends the head as a dash does
+    [_NORTHWIND, Known("project/northwind", "Northwind (internal) — Rapid Delivery")],
 )
 def test_the_head_of_a_title_names_the_project(known: Known) -> None:
     assert _find(None, "we discussed Northwind pricing", [known]) == [Candidate("project/northwind", ("opening",))]

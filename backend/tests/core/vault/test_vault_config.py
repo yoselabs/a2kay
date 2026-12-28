@@ -1,5 +1,3 @@
-"""The vault's own settings, `.a2kay/config.yml` (ADR 0042 item 14)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

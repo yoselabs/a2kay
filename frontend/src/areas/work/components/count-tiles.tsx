@@ -36,10 +36,6 @@ function CountTile({
   );
 }
 
-/**
- * The three counts above the page, each a link to its section: what needs attention (every queue, exact totals), what of it is overdue
- * (counted by the server against today), and what is open on the board of the chosen kind. A count whose reads are not all back is a dash.
- */
 export function CountTiles({ queues, board, today }: { queues: QueueKind[]; board: BoardKind | null; today: Date }) {
   const waiting = useFinds(queues.map(attentionCountArgs));
   const overdue = useFinds(queues.flatMap((q) => overdueCountArgs(q, today) ?? []));

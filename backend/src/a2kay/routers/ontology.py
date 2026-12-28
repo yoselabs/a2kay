@@ -1,14 +1,3 @@
-"""OntologyRouter — register/describe/list/update/delete types + validate one.
-
-Per the ontology-engine spec, ``describe`` is **schema-derived** — there is
-no separate description field; ``describe`` returns the schema itself. This
-prevents drift between "what the type does" and "what it says it does".
-
-Every verb goes through the shared ``OntologyStore`` so that file_pattern
-collision detection and the schema → ValidationService
-sync happen in one place.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated
@@ -19,9 +8,6 @@ from pydantic import Field
 from a2kay.core.entity import SERVER_OWNED, Entity
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, FieldSpec, InlineKind, children_of
-
-# Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
-# definition, so the model is used here, not only named in an annotation.
 from a2kay.core.schema.field_types import type_family
 from a2kay.core.typed_errors import InvalidArgumentError, OntologyInvalidError
 from a2kay.core.vault import constitution
@@ -53,12 +39,6 @@ if TYPE_CHECKING:
 
 
 def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescription:
-    """Build the schema-derived description model from an EntityType.
-
-    Deliberately NOT ``TypeDescription.model_validate(schema.model_dump())``, even
-    though the shapes nearly match. This is a projection to a different contract for
-    a different reader, not a codec.
-    """
     return TypeDescription(
         name=schema.name,
         id=IdView(type=schema.id.type),
@@ -88,12 +68,10 @@ def _describe(schema: EntityType, schemas: Iterable[EntityType]) -> TypeDescript
 
 
 def _ui_hints(schema: EntityType | InlineKind) -> dict[str, object] | None:
-    """The kind's ``ui`` hints as written (the model is the codec), or ``None`` when it declares none."""
     return schema.ui.model_dump(mode="json", exclude_defaults=True) or None if schema.ui is not None else None
 
 
 def _ui_field(spec: FieldSpec) -> UiField:
-    """A field as the UI draws it: the kind of value (a list or set noted apart), where a link points, the enum and its classes."""
     family = type_family(spec.type)
     many = family.startswith(("list[", "set["))
     base = family.removesuffix("]").split("[", 1)[1] if many else family
@@ -112,15 +90,10 @@ def _ui_field(spec: FieldSpec) -> UiField:
 
 
 def _ui_fields(schema: EntityType | InlineKind) -> list[FieldSpec]:
-    """The fields a page shows: the same set ``describe`` lists (no aspect, derived or escape field)."""
     return [f for f in schema.fields if not f.aspects and f.name not in ESCAPE_FIELDS]
 
 
 def _ui_model(schemas: Iterable[EntityType], inline: Iterable[InlineKind] = ()) -> UiModel:
-    """The whole ontology for the web UI: each kind, and for each the fields of other kinds that link to it.
-
-    An inline kind (an action item) is listed too, flagged: it has fields to find and show but no page.
-    A projection to a different contract for a different reader, not a codec (ADR 0082)."""
     kinds = sorted(schemas, key=lambda s: s.name)
     inlines = sorted(inline, key=lambda s: s.name)
     incoming: dict[str, list[UiIncoming]] = {s.name: [] for s in (*kinds, *inlines)}
@@ -159,11 +132,7 @@ def _ui_model(schemas: Iterable[EntityType], inline: Iterable[InlineKind] = ()) 
     return UiModel(kinds=listed)
 
 
-# Ontology CRUD is CLI-only on the MCP surface (lean-mcp-surface D-4): `intro`
-# exposes the ontology to agents; register/update-type redesign is deferred. The
-# methods + behavior stay for operators.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
-#: The kinds list is a read the owner's web UI menu needs (ADR 0078); the rest of the ontology verbs stay CLI-only.
 _CLI_API: tuple[verb.Surface, ...] = ("cli", "api")
 
 
@@ -178,18 +147,11 @@ class OntologyRouter(verb.Router):
         constitution_path: Path | None = None,
         write_scope: WriteScope | None = None,
     ) -> None:
-        """``validation`` must read ``store`` (``ValidationService(schemas=store)``): a type
-        written here is validated from the next call on with nothing to re-register.
-        ``constitution_path`` is the vault's own constitution (the owner's rules); ``None`` means none."""
         super().__init__()
         self._store = store
         self._validation = validation
         self._constitution_path = constitution_path
-        # Kind definitions are vault files: their writes serialize with every other write
-        # and are committed like them (server-owned-history D1).
         self._write_scope = write_scope or WriteScope()
-
-    # --- list/describe (read) --------------------------------------------
 
     @verb.read(name="ontology_list_types", surfaces=_CLI_API)
     @audited("ontology.list")
@@ -201,7 +163,8 @@ class OntologyRouter(verb.Router):
     @audited("ontology.ui")
     async def ui(self) -> UiModel:
         """Every kind as the owner's web UI draws it: fields and their types, where each link points, the time and summary
-        fields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082)."""
+        fields, the kinds that may live under it, and the fields of other kinds that link to it (ADR 0082).
+        """
         return _ui_model(self._store.schemas.values(), self._store.inline_kinds.values())
 
     @verb.read(name="ontology_describe", surfaces=_CLI)
@@ -219,8 +182,6 @@ class OntologyRouter(verb.Router):
         return described
 
     def _constitution_for(self, schema: EntityType) -> str | None:
-        """The constitution slice for ``schema``: `global` + sections whose heading
-        matches a declared field name, the installed plugins' first, then the vault's own (ADR 0056)."""
         parsed = constitution.plugin_rules(self._store.installed_plugins())
         if self._constitution_path is not None:
             parsed = parsed.then(constitution.read(self._constitution_path))
@@ -228,8 +189,6 @@ class OntologyRouter(verb.Router):
             return None
         parts = [*([parsed.global_body] if parsed.global_body else []), *parsed.scoped_to({f.name for f in schema.fields})]
         return "\n\n".join(parts) or None
-
-    # --- register/update/delete (write) ----------------------------------
 
     @verb.write(name="ontology_register", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("ontology.register")
@@ -267,8 +226,6 @@ class OntologyRouter(verb.Router):
         A patch that makes a new kind climbs the admission ladder first: see ``register``.
         """
         existing = self._store.get(type_)
-        # The merge base is the type's WRITTEN form — the same dict the `.yml` holds —
-        # so a patch keys against what `describe` showed and what a human would edit.
         merged: dict[str, object] = {**existing.model_dump(mode="json", by_alias=True), **patch, "name": type_}
         self._guard_meta_schema(merged)
         new_schema = EntityType.model_validate(merged)
@@ -304,17 +261,11 @@ class OntologyRouter(verb.Router):
         return ConstitutionSetResult(changed=True)
 
     async def _upsert(self, schema: EntityType) -> TypeDescription:
-        """Store the type and describe what the store holds — the type with its
-        inline-kind fields expanded. Validation reads the store, so it sees it too."""
         async with self._write_scope():
             self._store.upsert(schema)
         return _describe(self._store.get(schema.name), self._store.schemas.values())
 
     def _guard_meta_schema(self, definition: dict[str, object]) -> None:
-        """Block a register/update whose type definition violates the meta-schema
-        (unknown ``type`` token, malformed ``fields`` entry, non-array/empty ``enum``,
-        bad cardinality token). Change 2 (design D-3). The meta-schema is packaged, so
-        this invariant cannot be weakened by a vault."""
         reasons = validate_type_definition(definition)
         if reasons:
             msg = f"malformed_schema: {reasons[0]}"
@@ -324,19 +275,7 @@ class OntologyRouter(verb.Router):
             )
 
     def _guard_schema_consistency(self, new_schema: EntityType) -> None:
-        """Block a register/update whose *own* type has a ``file_pattern`` that
-        contradicts its cardinality (ADR 0027 D-5) or its declared ``shape`` (ADR 0052).
-        Both are self-contained: they read only the kind being written.
-
-        A *composition* entry naming a not-yet-registered child type is NOT
-        blocked here — that would forbid registering a parent before its children
-        (a supported incremental-authoring flow). Such references surface as
-        warnings via ``graph.validate_vault`` (design D-6, resolving the spec's
-        block-vs-warn clause in favor of its concrete validate_vault scenario).
-        """
         candidate = {**self._store.schemas, new_schema.name: new_schema}
-        # A declared shape the pattern contradicts is the kind's author and its file disagreeing (ADR 0052): refused
-        # here, where the kind is written, never on an entity write. A hand-edited kind file stays the doctor's warning.
         refused = {"pattern_cardinality_mismatch", "schema_shape_mismatch"}
         offending = [f for f in schema_findings(candidate) if f.type_ == new_schema.name and f.check in refused]
         if offending:
@@ -346,8 +285,6 @@ class OntologyRouter(verb.Router):
                 msg,
                 details={"type": new_schema.name, "check": first.check},
             )
-
-    # --- validation helper -----------------------------------------------
 
     @verb.read(name="ontology_validate_type", surfaces=_CLI)
     @audited("ontology.validate_type")

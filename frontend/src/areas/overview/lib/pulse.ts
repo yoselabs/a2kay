@@ -5,22 +5,12 @@ const WEEKS = 53;
 export interface PulseDay {
   date: string;
   total: number;
-  /** The kind written most that day (ties by name); `null` on a quiet day. */
   top: string | null;
-  /** Every kind written that day, most first. */
   counts: [string, number][];
-  /** Above the 90th percentile of the year's busy days. */
   hi: boolean;
-  /** After today, in the last week: drawn blank. */
   future: boolean;
 }
 
-/**
- * The year strip: 53 weeks of 7 days, Monday first, the last week being today's, in the order a column-first grid fills.
- * The calendar is UTC, as the server's day keys are: its "today" is the UTC day, so the newest key never lands after it.
- * A day after today is blank whatever the server sent.
- * Computed once from `graph_activity.days`; nothing here names a kind.
- */
 export function pulseGrid(days: Record<string, Record<string, number>>, today: Date): PulseDay[] {
   const todayKey = utcDay(today);
   const dayMs = 86_400_000;

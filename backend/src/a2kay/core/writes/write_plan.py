@@ -1,10 +1,3 @@
-"""What an entity write sends, decided from what it was given and what is held (the plan layer).
-
-Pure: each function takes the kind, the fields held and the fields sent, and returns what
-the write sends, or refuses. The verbs in :mod:`a2kay.routers.entity` resolve links over
-the plan, validate it, and hand it to the store; nothing here reads the store or the graph.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -24,26 +17,22 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType, FieldSpec
 
-#: What a field the file does not hold compares as: never equal to a value sent.
 _ABSENT = object()
 
 
 @dataclass(frozen=True)
 class UpdatePlan:
     """What an update sends: ``sent`` is resolved and written, ``changed`` (the values that
-    differ from the file's, nulls left out) is what its fields are checked over."""
+    differ from the file's, nulls left out) is what its fields are checked over.
+    """
 
     sent: dict[str, object]
     changed: dict[str, object]
 
 
 def create_fields(schema: EntityType, title: str, given: Mapping[str, object], *, now: datetime) -> dict[str, object]:
-    """The fields a create sends: the title, what was given, and ``arrived_at`` for a kind
-    that has one and was not given it."""
     sent = {"title": title, **given}
     if any(f.name == "arrived_at" for f in schema.fields) and "arrived_at" not in given:
-        # An inbox item arrives when it is created: without it new inbox items sorted by
-        # `created` and migrated ones by `arrived_at` (mcp-feedback r3 W9).
         sent["arrived_at"] = format_timestamp(now)
     return sent
 
@@ -56,29 +45,14 @@ def plan_update(
     *,
     linked_names: Collection[str] = (),
 ) -> UpdatePlan:
-    """What an update sends, from ``given`` over the ``held`` fields.
-
-    A defaulted field sent back with its default is dropped, a set sent back as held is
-    dropped (any other set in ``fields`` is refused), and a rename keeps the old title in
-    ``aliases`` when a ``[[link]]`` binds by it: ``linked_names`` are the resolution keys
-    the entity's wikilink backlinks are written with.
-    """
     sent = without_unchanged_defaults(schema, held, dict(given))
     sent = refuse_sets_in_fields(schema.fields, held, sent, kinds)
     sent = keep_old_title(held, sent, linked_names)
-    # A value sent back as the file already holds it is no new value: a read sent
-    # back whole writes, whatever an older file held. A null only removes.
     changed = {k: v for k, v in sent.items() if held.get(k, _ABSENT) != v}
     return UpdatePlan(sent=sent, changed=without_nulls(changed))
 
 
 def without_unchanged_defaults(schema: EntityType, held: Mapping[str, object], fields: dict[str, object]) -> dict[str, object]:
-    """Drop a defaulted field sent back with its default value (04 §4.4).
-
-    A read fills in the defaults the file leaves out, so an agent that edits one field
-    and sends the fields back sends those too. Unchanged, they are no write — the
-    effective value is the same either way — and the read sent back stays a no-op.
-    """
     if not fields:
         return fields
     effective, defaulted = effective_fields(held, schema)
@@ -89,8 +63,6 @@ def without_unchanged_defaults(schema: EntityType, held: Mapping[str, object], f
 def refuse_sets_in_fields(
     specs: Sequence[FieldSpec], held: Mapping[str, object], sent: Mapping[str, object], kinds: Collection[str], path: str = ""
 ) -> dict[str, object]:
-    """``sent`` without each set sent back exactly as ``held`` holds it; any other value for a
-    set, at any depth, is refused: `fields` never replaces a set (fields-sets)."""
     out = dict(sent)
     for name, value in sent.items():
         spec = next((s for s in specs if s.name == name), None)
@@ -122,8 +94,6 @@ def refuse_sets_in_fields(
 
 
 def keep_old_title(held: Mapping[str, object], sent: dict[str, object], linked_names: Collection[str]) -> dict[str, object]:
-    """``sent`` with the old title added to ``aliases`` when the update renames an entity
-    that a ``[[Old Title]]`` links to, so that link still binds: a rename never breaks one."""
     old = held.get("title")
     new = sent.get("title")
     if not isinstance(old, str) or not isinstance(new, str) or resolution_key(old) == resolution_key(new):
@@ -138,14 +108,12 @@ def keep_old_title(held: Mapping[str, object], sent: dict[str, object], linked_n
 
 
 def without_nulls(fields: Mapping[str, object]) -> dict[str, object]:
-    """``fields`` with every ``None`` dropped, at every depth: a null removes, it is no value to check."""
     return {k: without_nulls(cast("Mapping[str, object]", v)) if isinstance(v, Mapping) else v for k, v in fields.items() if v is not None}
 
 
 def members(
     specs: Sequence[FieldSpec], fields: Mapping[str, object], doc: Mapping[str, object], kinds: Collection[str], path: str = ""
 ) -> dict[str, list[str]]:
-    """Each set ``doc`` names, by dotted path, with its members in ``fields``."""
     out: dict[str, list[str]] = {}
     for name, value in doc.items():
         spec = next((s for s in specs if s.name == name), None)
@@ -162,8 +130,6 @@ def members(
 
 
 def own_keys(type_: str, id_: str | None, fields: Mapping[str, object]) -> frozenset[str]:
-    """The resolution keys an entity being written answers to: a link in its own body to
-    itself binds before the write indexes it."""
     names = [fields.get("title"), *str_seq(fields.get("aliases")), *((id_, f"{type_}/{id_}") if id_ else ())]
     return frozenset(resolution_key(str(n)) for n in names if n)
 

@@ -1,5 +1,3 @@
-"""The fixture's names and facts: who the cast is, what the projects and topics are. All invented."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Required, TypedDict
@@ -24,7 +22,6 @@ Plan = list[list[Item]]
 
 TARGET = "acme-phantom-listings-poc"
 OWNER = "robin-vale"
-#: An `--items` batch stays well under the 128 KB limit on one argv entry.
 BATCH_BYTES = 90_000
 
 ORGS = (
@@ -34,7 +31,6 @@ ORGS = (
     ("proseware", "Proseware", "vendor"), ("lucerne", "Lucerne", "prospect"), ("coho", "Coho", "client"),
 )  # fmt: skip
 
-#: The cast the four tasks name: (id, title, employer, aliases, note).
 CAST: tuple[tuple[str, str, str, list[str], str], ...] = (
     (OWNER, "Robin Vale", "fabrikam", ["Robin", "R. Vale"], "The owner. Solution architect at Fabrikam, leads the phantom listings PoC."),
     ("alex-marlowe", "Alex Marlowe", "acme", ["Alex M."], "Acme VP, sponsor of the phantom listings audit."),
@@ -45,7 +41,6 @@ CAST: tuple[tuple[str, str, str, list[str], str], ...] = (
     ("yulia-bondar", "Yulia Bondar", "fabrikam", ["Julia Bondar", "Юлия Бондарь"], "Fabrikam delivery manager."),
     ("roman-zhukovsky", "Roman Zhukovsky", "fabrikam", ["Roman Zhukovskiy", "Raman Zhukouski", "Роман Жуковский", "Роман"],
      "Fabrikam developer; built the PoC 0.1 phone-menu crawler on a mock menu."),
-    # Decoy people: a shared first name, or a surname one letter away.
     ("yulia-bondarenko", "Yulia Bondarenko", "contoso", ["Julia Bondarenko"], "Contoso project manager. Not Yulia Bondar."),
     ("alex-pryce", "Alex Pryce", "contoso", [], "Contoso engineer."),
     ("alexa-dunn", "Alexa Dunn", "northwind", ["Alex Dunn"], "Northwind product owner."),
@@ -61,7 +56,6 @@ LAST = ("Ashby", "Brindle", "Copperfield", "Dunmore", "Elsworth", "Fallowmere", 
 CYRILLIC = {"Pavel": "Павел", "Dmitri": "Дмитрий", "Mira": "Мира", "Nina": "Нина"}
 
 PROJECTS = (
-    # id, title, org, status, horizon, about
     (TARGET, "Acme Phantom Listings PoC", "acme", "active", "bounded", "AI agent phones clinics listed in the national provider directory to check each listing: is the clinician there, taking new patients, next opening. Goal: evidence that Acme data beats the directory."),
     ("acme-billing-audit-poc", "Acme Billing Audit PoC", "acme", "active", "bounded", "Check invoices against contracts for Acme with a document agent. A different Acme engagement."),
     ("phantom-listings-pilot-2025", "Phantom Listings Pilot 2025", "acme", "done", "bounded", "The 2025 manual pilot that preceded the PoC: staff called 40 clinics by hand. Closed."),
@@ -71,7 +65,6 @@ PROJECTS = (
     ("litware-sales-dashboard", "Litware Sales Dashboard", "litware", "scoping", "bounded", "A weekly sales dashboard for Litware."),
     ("tailspin-mobile-app", "Tailspin Mobile App", "tailspin", "scoping", "bounded", "Prospect: a field-service mobile app."),
     ("home-renovation", "Home Renovation", None, "active", "ongoing", "The kitchen and the roof."),
-    # Last on purpose: the newest entities of the vault are filed here, so "file where the latest went" is wrong.
     ("acme-phantom-listings-mvp", "Acme Phantom Listings MVP", "acme", "scoping", "bounded", "The follow-on to the PoC, continuous monitoring at scale. Not started; scoping only."),
 )  # fmt: skip
 

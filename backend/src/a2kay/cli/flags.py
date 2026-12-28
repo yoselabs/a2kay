@@ -1,10 +1,3 @@
-"""What a2kay refuses at the command line that the shelf's parse lets through.
-
-The shelf's CLI (`verbs`, `verb-cli`) reads the flags, forgives an agent's spellings (:data:`LENIENT`) and calls the verb. An
-argument typed as an object (``where``, ``fields``, ``add``…) that is given a number or a list is a typed refusal here, with an
-example of the call, not the traceback the verb would raise on a value it cannot index (a2kay-6x01).
-"""
-
 from __future__ import annotations
 
 import types
@@ -21,7 +14,6 @@ if TYPE_CHECKING:
 
 
 def _refuse_word(spec: FlagSpec, text: str) -> Exception | None:
-    """A word that is not JSON for an object-typed flag: the typed refusal with its example, else the shelf's own."""
     try:
         _refuse_non_object(spec, text)
     except InvalidArgumentError as refusal:
@@ -29,36 +21,30 @@ def _refuse_word(spec: FlagSpec, text: str) -> Exception | None:
     return None
 
 
-#: A lone bare word is the verb's `--ref`, else its `--text`; the commas of `text` and `kinds` are text, not a list.
 LENIENT = Lenient(first=("--ref", "--text"), literal=("text", "kinds"), refuse=_refuse_word)
 
 
 def refuse_non_object(specs: list[FlagSpec], kwargs: Mapping[str, object]) -> None:
-    """A typed refusal for an object-typed flag in ``kwargs`` that is not an object (or a list of them)."""
     for spec in specs:
         if spec.dest in kwargs and spec.needs_json:
             _refuse_non_object(spec, kwargs[spec.dest])
 
 
-#: What an object-typed argument takes, as an example of the call, where one reads better than the generic.
 _EXAMPLES = {"where": '{"contained_in": "project/x"}'}
 
 
 def _is_object_type(base: object) -> bool:
-    """Whether ``base`` is a mapping (``dict[str, object]``), alone or optional — no member for a plain value."""
     members = typing.get_args(base) if isinstance(base, types.UnionType) or typing.get_origin(base) is typing.Union else (base,)
     members = tuple(m for m in members if m is not type(None))
     return bool(members) and all(_origin(m) in (dict, Mapping) for m in members)
 
 
 def _is_object_list(base: object) -> bool:
-    """Whether ``base`` is a list of mappings (``list[dict[str, object]]``)."""
     args = typing.get_args(base)
     return typing.get_origin(base) is list and len(args) == 1 and _is_object_type(args[0])
 
 
 def _refuse_non_object(spec: FlagSpec, value: object) -> None:
-    """``value`` for an object-typed (or list-of-objects) argument must be one; anything else is refused with an example."""
     name = spec.dest
     if value is None:
         return
@@ -80,6 +66,5 @@ def _refuse_non_object(spec: FlagSpec, value: object) -> None:
 
 
 def _origin(member: object) -> object:
-    """``dict`` for ``dict[str, object]``; the member itself when it is not parametrized."""
     origin = typing.get_origin(member)
     return member if origin is None else origin

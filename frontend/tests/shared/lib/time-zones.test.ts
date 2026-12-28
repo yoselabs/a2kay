@@ -2,15 +2,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { pulseGrid } from "@/areas/overview/lib/pulse";
 import { dayDiff, isoDay, relativeDay, relativeTime, utcDay } from "@/shared/lib/time";
 
-/**
- * The one day rule, pinned per zone. How: `process.env.TZ` is set inside each test (Node re-reads it on assignment, happy-dom
- * leaves `Date` alone) and every clock is an injected `Date`, so no test waits on or reads the real time.
- *
- *   - Day keys are UTC days. `graph_activity` buckets writes by UTC day and clamps later days to today. Owner: `utcDay`, and
- *     `pulseGrid`, whose calendar is UTC (its newest cell is the server's newest key).
- *   - Wording for a due date or an instant ("today", "in 2 days", "overdue", "3 h ago") is the viewer's local calendar day.
- *     Owner: `dayDiff`, `relativeDay`, `relativeTime`; `isoDay` is the local day, for a due date filter.
- */
 const original = process.env.TZ;
 afterEach(() => {
   if (original === undefined) delete process.env.TZ;
@@ -33,7 +24,7 @@ describe.each(["Europe/Istanbul", "America/Los_Angeles", "UTC", "Pacific/Kiritim
 
   it("the newest cell is the UTC today, so the server's newest key is never in a future cell", () => {
     inZone(zone);
-    const now = new Date("2026-12-11T03:00:00Z"); // 2026-12-11 is a Friday
+    const now = new Date("2026-12-11T03:00:00Z");
     const grid = pulseGrid({ "2026-12-11": { "kind-a": 1 } }, now);
     const today = grid.find((c) => c.date === "2026-12-11");
     expect(today).toMatchObject({ total: 1, future: false });
@@ -59,7 +50,6 @@ describe.each(["Europe/Istanbul", "America/Los_Angeles", "UTC", "Pacific/Kiritim
 });
 
 describe("relative wording is the viewer's local day", () => {
-  // 23:50 UTC on the 10th is already the 11th in Istanbul (02:50), still the 10th in Los Angeles (15:50).
   it("Istanbul: a due date of the 11th is today, the 10th is yesterday, the 13th is in 2 days", () => {
     inZone("Europe/Istanbul");
     expect(relativeDay("2026-12-11", WRITE)).toBe("today");

@@ -1,15 +1,3 @@
-"""End-to-end: `a2kay serve` over a real stdio subprocess (sunset Phase 4 flip).
-
-The other serve tests drive `build_serve_server` through an in-memory
-`fastmcp.Client`. This one closes the last gap: it launches the actual
-`python -m a2kay serve` process the way a Claude Code MCP session does — a real
-stdio transport, real handshake — and proves the flipped entrypoint boots, serves
-the frozen twelve, round-trips a write→read, and preserves the typed-error
-envelope (Invariant B) over the wire. It is the regression guard for the live
-`__main__` serve flip; if the routing or the FastMCP composition broke, an
-in-memory test could still pass while real sessions fail.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -29,7 +17,6 @@ if TYPE_CHECKING:
 
     from fastmcp.client.client import CallToolResult
 
-# mcp-surface (mcp-wire-v2): exactly these eight, with no router prefix.
 _FROZEN_MCP_TOOLS = {"read", "find", "create", "update", "delete", "attachment", "intro", "feedback"}
 
 
@@ -66,18 +53,14 @@ def test_a2kay_serve_boots_and_serves_over_real_stdio(tmp_path: Path) -> None:
 
     out = asyncio.run(_drive())
 
-    # The flipped entrypoint serves exactly the frozen eight.
     assert out["tools"] == _FROZEN_MCP_TOOLS
 
-    # The write round-trips: the created title survives the real wire.
     read = out["read"]
     first = read.content[0] if read.content else None
     read_text = first.text if isinstance(first, TextContent) else ""
     assert "Smoke" in read_text
     assert structured(read)["ref"] == "project/p1"
 
-    # Invariant B holds over real stdio: a typed error is an is_error result with the
-    # machine-readable envelope in structured_content, not an opaque -32000.
     err = out["err"]
     assert err.is_error is True
     assert err.structured_content is not None

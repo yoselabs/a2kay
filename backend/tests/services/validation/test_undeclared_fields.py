@@ -1,10 +1,3 @@
-"""A key the kind does not declare is refused (strict-kind-fields).
-
-An agent could write any frontmatter key and nothing objected, so a key the ontology
-does not support looked like data. Every kind now inherits one field from the core
-`base` definition, `extra: object`, and every other key must be declared.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -69,8 +62,6 @@ def test_the_inherited_field_is_not_written_into_the_kind(tmp_path: Path) -> Non
 
 
 def test_a_server_owned_key_never_reaches_the_check(tmp_path: Path) -> None:
-    """The file carries `type`, `id`, `created`, `updated`; the parse lifts them out of the
-    fields, so the check has nothing to exempt (entity-is-fields-and-meta D2)."""
     from a2kay.core.files import frontmatter_io  # noqa: PLC0415
     from a2kay.vaultfiles.parse import parse  # noqa: PLC0415
 

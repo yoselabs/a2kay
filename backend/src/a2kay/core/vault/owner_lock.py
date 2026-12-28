@@ -1,13 +1,3 @@
-"""The one-owner rule: an exclusive ``flock`` on ``owner.lock``, held for the owner's life.
-
-One process per vault owns its writable derived state (serve-single-owner). The lock is the
-shelf's ``process-lock``: exclusive and non-blocking, released by the kernel when its holder
-dies (``kill -9`` included), re-entrant within a process until the last release, and not
-inherited by a job subprocess. This module is a2kay's seam over it: a held lock becomes
-:class:`OwnerConflictError`, the clean "one session at a time" refusal naming the vault and
-the holder's pid when it wrote one.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -20,8 +10,6 @@ from a2kay.core.typed_errors import OwnerConflictError
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The phrase every owner-conflict refusal carries. `a2kay serve` prints the refusal and exits,
-#: and the supervisor reads its log for this phrase to tell a lost vault from a crash.
 OWNER_CONFLICT_PHRASE = "is already serving vault"
 
 
@@ -34,7 +22,6 @@ class OwnerLock:
 
     @classmethod
     def acquire(cls, path: Path, *, vault: Path) -> OwnerLock:
-        """Own the vault whose lock file is ``path``, or raise :class:`OwnerConflictError`."""
         try:
             lock = ProcessLock.acquire(path)
         except LockHeldError as exc:
@@ -56,7 +43,6 @@ class OwnerLock:
         return cls(path=lock.path, _lock=lock)
 
     def release(self) -> None:
-        """Give up this handle; the lock goes when the process's last handle does."""
         self._lock.release()
 
 

@@ -1,9 +1,3 @@
-"""``/healthz`` ``search.coverage`` is a contract an operator's dashboard reads (ADR 0073, a2kay-6x01.35.5).
-
-Its keys are pinned here as literals: a rename or a dropped key must change this file in the same commit. It is always
-present and always this shape, zeroed (0%, never 100%) until the first count.
-"""
-
 from __future__ import annotations
 
 from a2kay.services.search import embed

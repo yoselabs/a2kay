@@ -1,8 +1,3 @@
-"""tools/contract/ui_vault.py: the fictional vault the web UI's real-browser lanes run against (epic a2kay-lsdg, ticket .28).
-
-The serve half (a real server, a browser) is the lane's own run; what is held here is what the lanes rely on: how many
-entities, which named ones exist, that ids come from titles, and that the private person is named and never shown."""
-
 from __future__ import annotations
 
 import asyncio
@@ -81,7 +76,7 @@ def test_the_project_has_eight_children_and_a_long_fence_and_word(seeded: tuple[
     tasks = asyncio.run(c.graph_router.query(type_="task", limit=50)).items
     dues = sorted(row.when for row in tasks if row.when)
     assert len(tasks) == 9
-    assert dues[0] < TODAY.isoformat() < dues[-1]  # overdue and ahead, relative to the day seeded
+    assert dues[0] < TODAY.isoformat() < dues[-1]
 
 
 def test_wikilinks_landed_on_the_people(seeded: tuple[Components, int]) -> None:

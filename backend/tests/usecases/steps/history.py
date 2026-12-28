@@ -1,11 +1,3 @@
-"""History, the remote and the background tasks (STEPS.md).
-
-`the vault's remote is ...` gives the vault a local bare remote and serves it with the
-history-sync service, as `serve` runs it, on the scenario's clock. An owner's `a2kay sync`
-runs on the server, on the same sync the service drives; the service's periodic work (push,
-fetch) runs only when the scenario says `the background push runs ...`, one pass each time.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -44,16 +36,12 @@ if TYPE_CHECKING:
 
 
 class _Gate:
-    """The sync service's sleep between passes: a pass runs when the scenario lets one
-    through (`the background push runs ...`)."""
-
     def __init__(self) -> None:
         self.allowed = 0
         self.passes = 0
 
     async def sleep(self, _seconds: float) -> None:
         self.passes += 1
-        # A counter a step bumps from another thread: no event to await.
         while not self.allowed:  # noqa: ASYNC110
             await asyncio.sleep(0.02)
         self.allowed -= 1
@@ -64,7 +52,6 @@ class _Gate:
 
 def _sync_service(agent: Agent) -> Callable[[SimpleNamespace], Awaitable[None]]:
     async def service(ctx: SimpleNamespace) -> None:
-        # The server's one sync, which `a2kay sync` through the server acts on too.
         sync = agent.c.admin_router.history_sync
         agent.extra["sync"] = sync
         await make_history_sync_service(sync)(ctx)
@@ -73,7 +60,6 @@ def _sync_service(agent: Agent) -> Callable[[SimpleNamespace], Awaitable[None]]:
 
 
 def _on_the_scenario_clock(agent: Agent) -> None:
-    """The server's sync runs on the scenario's clock."""
 
     def build(
         layout: VaultLayout,
@@ -94,7 +80,6 @@ def _remote(agent: Agent, state: str) -> None:
     if state == "turned off":
         agent.monkeypatch.setenv("A2KAY_HISTORY_REMOTE", "off")
     if not remote.exists():
-        # Every state but "removed" starts from a remote the vault has pushed to.
         git(agent.root, "init", "-q", "--bare", "-b", "main", str(remote))
         git(vault, "remote", "add", "origin", str(remote))
         git(vault, "push", "-q", "-u", "origin", "main")
@@ -104,13 +89,10 @@ def _remote(agent: Agent, state: str) -> None:
     elif state == "removed":
         git(vault, "remote", "remove", "origin")
     elif state == "unreachable":
-        # This scenario owns alert timing, not network behavior: random ports and real connection
-        # waits made it nondeterministic (a2kay-02xn; the classifier bug belongs to shelf-xxgk).
         for verb in ("push", "fetch"):
             agent.monkeypatch.setattr(
                 history_sync.git, verb, Mock(side_effect=history_sync.git.RemoteError("Connection refused", reason="offline"))
             )
-    # The server runs its history sync from now on, on the scenario's clock.
     gate = _Gate()
     agent.monkeypatch.setattr(history_sync, "asyncio", gate)
     agent.extra["gate"] = gate
@@ -123,9 +105,7 @@ def _remote(agent: Agent, state: str) -> None:
 
 @given("A2KAY_VAULT_REMOTE names a remote another machine pushed a vault to")
 def _vault_remote(agent: Agent) -> None:
-    # The vault a deployment clones (ADR 0066): made and pushed by another machine, with one
-    # project and one binary attachment, which goes to the remote's LFS store.
-    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
+    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415
 
     other, remote = agent.root / "first-machine", agent.root / "remote.git"
     other.mkdir()
@@ -176,7 +156,6 @@ def _background(agent: Agent, task: str, when: str, after: str | None, hours: st
     if task == "file watcher":
         _watcher_burst(agent)
     elif task == "sync":
-        # The periodic sync: it fetches and merges, and never finishes a merge on its own.
         agent.runner.run(agent.extra["sync"].sync(finish=False))
     elif after is not None:
         committed = head_commit_time(agent.vault)
@@ -194,8 +173,6 @@ def _background(agent: Agent, task: str, when: str, after: str | None, hours: st
 
 
 def _watcher_burst(agent: Agent) -> None:
-    """One debounced burst of the file watcher over what the owner wrote by hand: the
-    watcher's own handler, then its commit of the outside edit."""
     c = agent.c
     paths = agent.extra.pop("hand edits", [])
     changes = {(Change.modified, str(agent.vault / p)) for p in paths}
@@ -231,7 +208,6 @@ def _commit_format(vault: Path, value: int, message: str) -> None:
 
 @given(parsers.re(r"the vault is at format (?P<mine>\d+) and its upstream is at format (?P<theirs>\d+)"))
 def _vault_behind_its_upstream(agent: Agent, mine: str, theirs: str) -> None:
-    # Sol's state: this machine stopped at an older format, another machine migrated and pushed.
     vault, remote, other = agent.vault, agent.root / "remote.git", agent.root / "other"
     _commit_format(vault, int(mine), f"the vault at format {mine}")
     git(agent.root, "init", "-q", "--bare", "-b", "main", str(remote))
@@ -246,8 +222,6 @@ def _vault_behind_its_upstream(agent: Agent, mine: str, theirs: str) -> None:
 
 @given("another server migrates and pushes the upstream just after this server reads it")
 def _another_server_races(agent: Agent) -> None:
-    # Mac and Sol start together: this server has read the upstream at the old format, then the other
-    # one migrates its clone and pushes, before this server pushes its own (identical) migration.
     from a2kay.__main__ import main as a2kay_main  # noqa: PLC0415
     from a2kay_migrations import auto  # noqa: PLC0415
 
@@ -257,7 +231,6 @@ def _another_server_races(agent: Agent) -> None:
     def read_then_race(vault: Path) -> int | None:
         seen = real(vault)
         agent.monkeypatch.setattr(auto, "upstream_format", real)
-        # Its own date: two migrations made in the same second are one commit, and this server's push would find nothing to race.
         with pytest.MonkeyPatch.context() as env, contextlib.suppress(SystemExit):
             for var in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
                 env.setenv(var, "2026-01-01T00:00:00Z")
@@ -275,7 +248,6 @@ def _vault_without_upstream(agent: Agent, mine: str) -> None:
 
 @given(parsers.re(r'the vault is in a merge conflict on "(?P<path>[^"]+)"'))
 def _vault_in_conflict(agent: Agent, path: str) -> None:
-    # Two branches write the same file differently; the merge stops on it and git's MERGE_HEAD is the conflict lock.
     vault = agent.vault
     ident = ["-c", "user.name=Robin Vale", "-c", "user.email=robin@example.test"]
     target = vault / path
@@ -299,9 +271,8 @@ def _vault_without_git(agent: Agent) -> None:
 
 @given("another a2kay holds the vault")
 def _another_holds_the_vault(agent: Agent) -> None:
-    # A second descriptor on the owner lock, as a second process's: the first holder is this one.
     from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
-    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415 — conftest imports this module
+    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415
 
     lock = VaultLayout.resolve(INSTANCE, agent.vault, None).owner_lock
     lock.parent.mkdir(parents=True, exist_ok=True)

@@ -1,27 +1,3 @@
-"""Observations by month, by method, naming their source (ADR 0055, vault format 4): a step of ``a2kay migrate``.
-
-The step converts a vault in one idempotent pass and says in a sentence what it changed:
-
-- **The kind file.** A copy of ``observation.yml`` the vault never edited was already replaced by the shipped one
-  (the shipped-kind step); an edited one is retargeted: its patterns gain the month folders
-  (``{parent_path}/observations/{yyyy}/{mm}/{slug}.md``, and the root pattern ``Observations/{yyyy}/{mm}/{slug}.md``),
-  ``nature`` takes the five methods, ``attributed_to`` becomes a set, and the fields it lacks (``last_seen``,
-  ``about_time``, ``restates``, ``derived_from`` and ``source_lost``), ``exactly_one`` (one of the two, ADR 0062)
-  and ``novelty`` are added from the shipped kind.
-  The pattern change and the moves land in one step: a file in a month folder under the old pattern would be unplaced.
-- **The files.** Each observation outside a month folder moves into ``observations/{yyyy}/{mm}/`` beside it, the
-  month read from ``date`` (else ``created``), its attachments folder with it. Links are ``type/id``, so no link
-  changes. One with no date to read is left and named.
-- **The fields.** ``nature`` is rewritten from its old force to the method (``experience`` -> ``observed``;
-  ``assertion``, ``ask``, ``announcement`` -> ``said``; ``measurement`` -> ``measured``), the old word kept in
-  ``extra.nature_was``. A single ``attributed_to`` becomes a one-element list.
-- **Links that are no source.** A ``derived_from`` link to a kind that holds no record of the act (the research
-  it sits in, an option, another observation) moves to ``related``: the link is kept, and ``derived_from`` takes
-  only the records it now accepts, so no link is left unbound.
-- **No source.** An observation with no ``derived_from`` is not refused here: the step names each one it touched,
-  the doctor counts them (``missing``), and the next write to one asks for its source.
-"""
-
 from __future__ import annotations
 
 import io
@@ -44,7 +20,6 @@ if TYPE_CHECKING:
     from a2kay.core.vault.layout import VaultLayout
 
 KIND = "observation"
-#: The old ``nature`` values (a force) and the method each one was got by.
 NATURE_REWRITES: dict[str, str] = {
     "experience": "observed",
     "assertion": "said",
@@ -52,7 +27,6 @@ NATURE_REWRITES: dict[str, str] = {
     "announcement": "said",
     "measurement": "measured",
 }
-#: The kinds a record of an act lives in: what an observation's ``derived_from`` takes (ADR 0055).
 RECORD_KINDS = frozenset({"conversation", "source", "doc", "inbox", "journal", "experiment"})
 _LINK_KIND = re.compile(r"^(?:\[\[)?(?P<kind>[a-z_]+)/[^\s|\]]+")
 _LINK_TYPE = re.compile(r"link\[(?P<kinds>[a-z_|]+)\]")
@@ -81,7 +55,6 @@ class _Tally:
 
 
 def migrate_observations(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Convert the observations of the vault at ``layout`` to month folders, methods and lists of speakers."""
     tally = _Tally()
     _kind_file(layout, tally)
     tally.records = _record_kinds(layout)
@@ -115,9 +88,6 @@ def migrate_observations(layout: VaultLayout, say: Callable[[str], None]) -> Non
             say(f"  no source: {rel}")
 
 
-# --- the kind file -------------------------------------------------------------------------
-
-
 _EXACTLY_ONE_SOURCE = [
     {
         "fields": ["derived_from", "source_lost"],
@@ -133,7 +103,7 @@ def _kind_file(layout: VaultLayout, tally: _Tally) -> None:
     if doc is None:
         return
     shipped = _load(Path(str(files("a2kay.bootstrap"))) / "plugins" / "kernel" / "ontology" / f"{KIND}.yml")
-    assert shipped is not None  # noqa: S101 — the package ships it
+    assert shipped is not None  # noqa: S101
     if doc.get("file_pattern") == _OLD_PATTERN:
         doc["file_pattern"] = _NEW_PATTERN
         tally.kind_file.append("month folders")
@@ -163,14 +133,10 @@ def _kind_file(layout: VaultLayout, tally: _Tally) -> None:
         doc.insert(list(doc).index("fields"), "novelty", shipped["novelty"])
         tally.kind_file.append("novelty")
     if "exactly_one" not in doc and "anchors" not in doc:
-        # Frozen at this format: the shipped kind now says the same as `anchors`, but this step must not move with it.
         doc.insert(list(doc).index("fields"), "exactly_one", _EXACTLY_ONE_SOURCE)
         tally.kind_file.append("exactly_one source")
     if tally.kind_file:
         _dump(path, doc)
-
-
-# --- the notes -----------------------------------------------------------------------------
 
 
 def _note(root: Path, path: Path, tally: _Tally) -> None:
@@ -183,7 +149,7 @@ def _note(root: Path, path: Path, tally: _Tally) -> None:
         return
     try:
         front = _YAML.load(match["front"])
-    except Exception:  # noqa: BLE001 — a note this cannot read is the doctor's finding, not this step's
+    except Exception:  # noqa: BLE001
         return
     if not isinstance(front, CommentedMap) or front.get("type") != KIND:
         return
@@ -222,7 +188,6 @@ def _fields(front: CommentedMap, tally: _Tally) -> bool:
 
 
 def _relink(front: CommentedMap, records: frozenset[str]) -> bool:
-    """Move each ``derived_from`` link to a kind that is no record into ``related``; whether any moved."""
     values = _values(front.get("derived_from"))
     strays = [v for v in values if (kind := _kind_of(v)) is not None and kind not in records]
     if not strays:
@@ -239,20 +204,17 @@ def _relink(front: CommentedMap, records: frozenset[str]) -> bool:
 
 
 def _values(held: object) -> list[object]:
-    """A stored set's members, a single value as one."""
     if isinstance(held, list):
         return list(cast("list[object]", held))
     return [held] if isinstance(held, str) and held.strip() else []
 
 
 def _kind_of(value: object) -> str | None:
-    """The kind a stored link names (``[[research/x|...]]``, ``research/x``); ``None`` for a bare name."""
     found = _LINK_KIND.match(value.strip()) if isinstance(value, str) else None
     return found["kind"] if found else None
 
 
 def _record_kinds(layout: VaultLayout) -> frozenset[str]:
-    """The kinds the vault's ``derived_from`` on observation takes: the records an act lives in."""
     doc = _load(layout.ontology_dir / f"{KIND}.yml") if (layout.ontology_dir / f"{KIND}.yml").is_file() else None
     fields = doc.get("fields") if doc is not None else None
     for spec in cast("list[object]", fields) if isinstance(fields, list) else []:
@@ -264,7 +226,6 @@ def _record_kinds(layout: VaultLayout) -> frozenset[str]:
 
 
 def _move(root: Path, path: Path, front: CommentedMap, tally: _Tally) -> str | None:
-    """Move a note filed directly in an ``observations`` folder into its month folder; the new path, or ``None``."""
     if path.parent.name.casefold() != "observations":
         return None
     rel = path.relative_to(root).as_posix()
@@ -288,7 +249,6 @@ def _move(root: Path, path: Path, front: CommentedMap, tally: _Tally) -> str | N
 
 
 def _month(value: object) -> tuple[str, str] | None:
-    """``(yyyy, mm)`` of a stored date or timestamp, as written (no timezone shift)."""
     if value is None:
         return None
     text = value.isoformat() if hasattr(value, "isoformat") else str(value)
@@ -305,7 +265,6 @@ def _empty(value: object) -> bool:
 
 
 def _rewrite_baseline(path: Path, tally: _Tally) -> None:
-    """Point the validation baseline's paths at the moved files."""
     if not tally.moved or not path.is_file():
         return
     baseline = _load(path)
@@ -317,9 +276,6 @@ def _rewrite_baseline(path: Path, tally: _Tally) -> None:
     _dump(path, baseline)
 
 
-# --- the files -----------------------------------------------------------------------------
-
-
 def _notes(root: Path) -> list[Path]:
     rels = {p: p.relative_to(root) for p in root.rglob("*.md")}
     return sorted(p for p, rel in rels.items() if not any(part.startswith(".") for part in rel.parts) and not is_attachment(rel))
@@ -328,7 +284,7 @@ def _notes(root: Path) -> list[Path]:
 def _load(path: Path) -> CommentedMap | None:
     try:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001 — a file this cannot read is the loader's finding, not a reason to stop
+    except Exception:  # noqa: BLE001
         return None
     return raw if isinstance(raw, CommentedMap) else None
 

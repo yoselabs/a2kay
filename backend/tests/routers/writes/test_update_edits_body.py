@@ -1,10 +1,3 @@
-"""`update(edits=…)` changes the body by exact text, and a body write needs the whole body read
-(update-edits-body).
-
-A plain read of a long body is its lead and an outline; `update(body=…)` replaces the body whole.
-An agent that edited what it was shown and sent it back deleted every part it was not shown.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,7 +18,6 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: Twenty sections of about 1 KB each: over the 12 KB read budget, so a plain read is cut.
 _LONG = "".join(f"## Part {i}\n\n" + f"Paragraph {i}. " * 80 + "\n\n" for i in range(20))
 
 
@@ -46,9 +38,6 @@ def _version(entity: EntityRouter, section: str | None = None) -> str:
 
 def _edit(old: str, new: str, *, replace_all: bool = False) -> BodyEdit:
     return BodyEdit(old_string=old, new_string=new, replace_all=replace_all)
-
-
-# --- edits ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -84,9 +73,6 @@ def test_no_edits_or_an_empty_old_string_is_refused(tmp_path: Path, edits: list[
     entity = _entity(tmp_path)
     with pytest.raises(InvalidArgumentError):
         run(entity.update(ref="project/1", version=_version(entity), edits=edits))
-
-
-# --- a body write needs the whole body read --------------------------------------------
 
 
 def test_a_read_that_shows_the_whole_body_has_a_bare_version(tmp_path: Path) -> None:

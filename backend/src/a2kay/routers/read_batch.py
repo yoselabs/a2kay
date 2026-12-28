@@ -1,14 +1,3 @@
-"""A batch read, planned (ADR 0074): ``read(refs=[…])`` is several reads in one call.
-
-Nothing here reads the vault: :func:`plan` turns what an agent sent into one
-:class:`~a2kay.routers.entity_batch.Each` per ref, the arguments of one ordinary ``read`` (the call's own
-values under the item's), or the refusal the item already earned. The router runs each as the single
-call it is. A call-wide fault (no refs, too many, a ``ref`` beside them, a default no item takes)
-refuses the whole call.
-
-An item is a plain ref string, or an object: ``{"ref": …, "section": …}``.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -21,16 +10,11 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.routers.entity_batch import Each, invalid
 from a2kay.wire.models import Sensitive
 
-#: The most refs one call takes: each is a whole read, up to 12 KB of body.
 MAX_REFS = 20
-#: The most the results of one call may total, as the client receives them. Once the refs read so far pass it,
-#: the rest are not read: the reply stays a size a client can hold.
 REPLY_BYTES = 200_000
 
 
-#: What an item takes, said where a nested `options` is refused (ADR 0074: flat, beside the ref).
 ITEM_KEYS_HINT = "an item is flat: {ref, section, aspect, outline, sensitive}, not {ref, options: {...}}"
-#: What to do instead of a `fields` on a read, which has none (only `find` does; a2kay-ba8o.51).
 TRIM_ADVICE = (
     "; read has no `fields`: trim with outline=true (outline, no body), section=<id> (one part) or aspect=<name> "
     "(a plugin's fields alone); to change part of a body, update takes `edits`"
@@ -50,7 +34,6 @@ class _ReadItem(BaseModel):
 
 
 def plan(refs: Sequence[object], defaults: Mapping[str, object]) -> list[Each]:
-    """Each ref's :class:`Each`: ``defaults`` (the call's values beside ``refs``) under the item's own."""
     if not refs or len(refs) > MAX_REFS:
         msg = f"invalid_argument: refs takes 1 to {MAX_REFS} entries; send fewer per call, and the rest in further calls"
         raise InvalidArgumentError(msg, details={"argument": "refs", "value": len(refs)})

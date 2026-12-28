@@ -1,5 +1,3 @@
-"""The jobs verbs of :class:`~a2kay.routers.admin.AdminRouter`: list, run, status, and trust for this machine (ADR 0018, CLI-only)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -33,9 +31,6 @@ _CLI_API: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class AdminJobs(verb.Router):
-    """The owner's jobs: list, run, status, and trusting this vault's jobs."""
-
-    # Set by AdminRouter.__init__ (declared here for the mixin's type checks).
     _layout: VaultLayout
     _ontology: OntologyStore
     _leases: LeaseRegistry | None
@@ -96,8 +91,7 @@ class AdminJobs(verb.Router):
         env: dict[str, str] | None,
         registered: Sequence[str],
     ) -> JobRunResult:
-        """Run ``name`` through this process's spoke, off the loop the spoke answers on."""
-        resolve_trusted_record(self._layout, name, registered=registered)  # refuse before a spoke opens
+        resolve_trusted_record(self._layout, name, registered=registered)
         spawner = JobSpawner(self._layout, leases, registered=lambda: registered)
         async with job_spoke() as url:
             started = datetime.now(UTC)
@@ -111,9 +105,6 @@ class AdminJobs(verb.Router):
     @audited("admin.job_status")
     async def job_status(self, *, name: str) -> JobStatusReport:
         """Report the last run of the job `name`: its status, duration, result or error."""
-        # Run history is its own sidecar, never a build_components store (the
-        # DirectCtx job subprocess re-opens those). Open it transiently to read the
-        # last outcome.
         with RunHistoryStore.open(self._layout.runs_db) as history:
             row = history.last(name)
         if row is None:

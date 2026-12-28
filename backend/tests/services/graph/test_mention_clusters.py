@@ -1,17 +1,3 @@
-"""Which mentions are a missing field, and which are just prose.
-
-`body-links-are-mentions` decided a body `[[link]]` is prose and never blocks. Some
-of them are not prose: they are a relation the schema has no field for, so the
-author put it in a sentence because there was nowhere else. This report separates
-the two by reading what people actually wrote, rather than by warning them while
-they write it.
-
-The discriminator is two numbers, not one. A missing field is high `coverage`
-(most entities of the type do it) AND `per_source` near 1 (each names exactly one
-target) — a `1`/`0..1` relation in disguise. Prose cross-referencing is also high
-coverage, but names many targets per source.
-"""
-
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -60,7 +46,7 @@ def test_prose_cross_referencing_shows_many_targets_per_source(tmp_path: Path) -
     v.reindex()
     row = _cluster(SchemaSuggestions(v.graph.connection()).mention_clusters(min_sources=5), "note", "person")
     assert row is not None
-    assert row.per_source == 4.0  # the shape that is NOT a missing field
+    assert row.per_source == 4.0
 
 
 def test_an_already_modelled_pair_is_not_reported(tmp_path: Path) -> None:
@@ -95,7 +81,6 @@ def test_rows_are_ordered_so_the_missing_field_shape_rises(tmp_path: Path) -> No
     for n in range(8):
         v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
         v.write(f"Orgs/{n:03}-c{n}/README.md", f"---\ntype: org\ntitle: C{n}\n---\n")
-    # every note names exactly one person (a field), and some name many orgs (prose)
     for n in range(8):
         body = f"Owned by [[person/{n}]]. " + (" ".join(f"[[org/{k}]]" for k in range(4)) if n < 5 else "")
         _note(v, f"n{n}", body)
@@ -106,7 +91,7 @@ def test_rows_are_ordered_so_the_missing_field_shape_rises(tmp_path: Path) -> No
 
 
 def test_the_verb_returns_the_same_rows_as_the_store(tmp_path: Path) -> None:
-    from a2kay.routers.graph import GraphRouter  # noqa: PLC0415 — router import kept local to this test
+    from a2kay.routers.graph import GraphRouter  # noqa: PLC0415
     from tests._helpers import run  # noqa: PLC0415
 
     v = build_vault(tmp_path)
@@ -115,8 +100,6 @@ def test_the_verb_returns_the_same_rows_as_the_store(tmp_path: Path) -> None:
         _note(v, f"n{n}", f"Owned by [[person/{n}]].")
     v.reindex()
     router = GraphRouter(graph=v.graph, validation=v.validation(), vault=v.root)
-    # The verb returns wire rows (MentionClusterRow); the feature returns the typed
-    # clusters they are mapped from. Same data.
     clusters = SchemaSuggestions(v.graph.connection()).mention_clusters(min_sources=5)
     assert [r.model_dump() for r in run(router.mention_clusters(min_sources=5))] == [asdict(c) for c in clusters]
 
@@ -131,5 +114,5 @@ def test_the_verb_defaults_to_suppressing_the_tail(tmp_path: Path) -> None:
         _note(v, f"n{n}", f"Owned by [[person/{n}]].")
     v.reindex()
     router = GraphRouter(graph=v.graph, validation=v.validation(), vault=v.root)
-    assert run(router.mention_clusters()) == []  # 3 sources < the default 5
+    assert run(router.mention_clusters()) == []
     assert run(router.mention_clusters(min_sources=3)) != []

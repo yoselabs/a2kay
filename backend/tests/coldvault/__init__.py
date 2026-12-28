@@ -1,11 +1,3 @@
-"""The cold vault: a fictional vault with the real vault's traps (09-benchmark §4.2).
-
-`build_cold_vault(root)` writes markdown only, with plain file writes — as the migration
-did, not through `create` — so omitted defaults, `extra` residue and unquoted dates land
-on disk exactly as the write path would refuse or normalize them. It returns the
-`Manifest` the contract tests grade against. Same seed, byte-identical tree.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -24,16 +16,14 @@ from tests.coldvault.names import WORDS
 from tests.coldvault.sensitive import add_sensitive_set
 
 _ANCHORS = Path(__file__).with_name("anchors.yml")
-#: Every file's mtime, so intro's mtime-ranked `memory.recent` is reproducible (O3).
 _BASE_MTIME = datetime(2026, 9, 30, 12, 0, tzinfo=UTC).timestamp()
 
 __all__ = ["Manifest", "build_cold_vault", "tree_hash"]
 
 
 def build_cold_vault(root: Path, seed: int = 7) -> Manifest:
-    """Write the cold vault's markdown under `root` and return what it holds."""
     manifest = Manifest()
-    rng = random.Random(seed)  # noqa: S311 — seeded fixture text, not a secret
+    rng = random.Random(seed)  # noqa: S311
     for spec in _load_anchors():
         _add_anchor(manifest, spec, rng)
     add_sensitive_set(manifest)
@@ -47,15 +37,11 @@ def build_cold_vault(root: Path, seed: int = 7) -> Manifest:
 
 
 def tree_hash(root: Path) -> str:
-    """One digest over every file's relative path and bytes (mtimes excluded)."""
     digest = hashlib.sha256()
     for path in sorted(p for p in root.rglob("*") if p.is_file()):
         digest.update(path.relative_to(root).as_posix().encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()
-
-
-# --- anchors ----------------------------------------------------------------------
 
 
 class _LongBody(TypedDict):
@@ -104,11 +90,9 @@ def _add_anchor(manifest: Manifest, spec: _Anchor, rng: random.Random) -> None:
     manifest.canaries.update(spec.get("canaries") or ())
 
 
-#: Kinds whose path carries no `{id}`: the router writes `id:` into their frontmatter.
 _SLUG_ID_KINDS = {"conversation", "journal", "list", "doc", "decision", "observation"}
 
 
-#: Where each anchor kind lives (the numbered test plugin's patterns, ids zero-padded as on disk).
 _PLACES = {
     "person": "People/{num:03d}-{slug}/README.md",
     "project": "Projects/{num:03d}-{slug}/README.md",
@@ -161,9 +145,6 @@ def _long_body(rng: random.Random, title: str, chars: int, headings: int) -> str
     return "".join(parts)
 
 
-# --- writing ---------------------------------------------------------------------
-
-
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -196,11 +177,10 @@ def _scalar(value: object) -> str:
         return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
-    return json.dumps(str(value))  # a JSON string is a valid double-quoted YAML scalar
+    return json.dumps(str(value))
 
 
 def _set_mtimes(root: Path, manifest: Manifest) -> None:
-    """Every file at one mtime; the sensitive sources newest, so a naive `recent` shows them."""
     for path in root.rglob("*.md"):
         os.utime(path, (_BASE_MTIME, _BASE_MTIME))
     for k, ref in enumerate(manifest.roles["sensitive_sources"], start=1):

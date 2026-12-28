@@ -1,14 +1,3 @@
-"""The native a2kay verb CLI — `a2kay <slug> <leaf> [--flags]`.
-
-The tree, the flags, `--help`, the forgiving spellings and the print are the shelf's (`verbs.App.cli`), built from the router
-classes so a command parses without opening the vault. What is a2kay's own stays here as the hooks: opening the vault for the
-one call (or, when a server owns it, calling the server), the TSV render, the exit codes (ADR 0004) and the notices on stderr.
-
-  * the global options (`--vault`, `--config`, `--instance`, `--json`) are the shared flags of every verb;
-  * output is compact JSON, a row list in it as one TSV string like an agent's MCP reply (page-tsv, a2kay-6cwt.16);
-    `--json` keeps the row objects.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -35,15 +24,12 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
 
     from verb_cli import FlagSpec
-
-    # `verbs` exports `CliHooks` but not the `Cli` that `App.cli` returns; the shelf follow-up is to export it.
     from verbs._cli import Cli
 
     from a2kay.app import Components
 
 
 def _payload(result: object) -> object:
-    """A verb result as JSON data (pydantic model, list of models, or plain value)."""
 
     def dump(x: object) -> object:
         return x.model_dump(mode="json") if isinstance(x, BaseModel) else x
@@ -56,21 +42,18 @@ def _payload(result: object) -> object:
 
 
 def _open_asks_notice(components: Components) -> list[str]:
-    """The open-asks line an MCP result would carry, for the stderr of a verb run in this process."""
     line = open_count_line(components.graph)
     return [] if line is None else [line]
 
 
 def _spoke_for_run(components: Components) -> AbstractAsyncContextManager[str]:
-    """The internal spoke over ``components``, served for one job run by hand."""
-    from a2kay.mcp.loopback import serve_internal_spoke  # noqa: PLC0415 — the server stack loads only for a job run
+    from a2kay.mcp.loopback import serve_internal_spoke  # noqa: PLC0415
 
     return serve_internal_spoke(components)
 
 
 async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, object]) -> object:
-    """Run ``name`` on the server that owns the vault; its value comes back, its notices go to stderr, its refusal is raised."""
-    from a2kay.core.typed_errors import error_for  # noqa: PLC0415 — the error catalogue, only when one came back
+    from a2kay.core.typed_errors import error_for  # noqa: PLC0415
     from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
     from a2kay.transport import cli_endpoint  # noqa: PLC0415
     from a2kay.transport.version import ServerVersionSkewError  # noqa: PLC0415
@@ -99,11 +82,6 @@ async def _through_server(opts: GlobalOptions, name: str, arguments: dict[str, o
 
 
 class _Runner:
-    """The hooks of one CLI: what runs a verb, prints its value, and says how it exits.
-
-    `cli` is set by `_build` right after the hooks are bound: the hooks are the runner's methods, so the runner exists first.
-    """
-
     cli: Cli
 
     def specs(self, name: str) -> list[FlagSpec]:
@@ -112,23 +90,18 @@ class _Runner:
         return specs
 
     def checked(self, name: str, kwargs: dict[str, object]) -> None:
-        """The refusals a2kay makes before any vault opens: an object-typed argument that is not an object."""
         refuse_non_object(self.specs(name), kwargs)
 
     async def call(self, name: str, kwargs: dict[str, object]) -> object:
-        """Run one verb: in this process, which owns the vault for the one call; or on the server that owns it."""
         opts: GlobalOptions = verbs.shared()
         self.checked(name, kwargs)
         try:
             components = build_components(opts.instance, vault_root=opts.vault, config_root=opts.config)
         except (NotAVaultError, VaultFormatError) as exc:
-            # A vault in another format is refused too (ADR 0051). Only `a2kay init` makes a vault (init-only-vaults D2).
             print(f"a2kay: {exc}", file=sys.stderr)
             raise SystemExit(1) from exc
         except OwnerConflictError:
             return await _through_server(opts, name, verb_table.wire_args(kwargs, self.specs(name)))
-        # A job run by hand reaches the stores this process holds through a spoke opened for
-        # the run; it cannot open them beside the owner lock (a2kay-1tga).
         components.admin_router.job_spoke = functools.partial(_spoke_for_run, components)
         slug, leaf = split_name(name)
         try:
@@ -189,8 +162,6 @@ async def _build(own_commands: Mapping[str, str] | None = None) -> tuple[Cli, _R
 
 
 def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, object]]:
-    """The verb a command line runs and the arguments it passes, without opening any vault: what a route's
-    terminal spelling is checked against (ADR 0068). A usage error exits 2, as it would at the terminal."""
     cli, runner = asyncio.run(_build())
     name, kwargs = cli.resolve(rest, prog="a2kay")
     kwargs.pop("shared", None)
@@ -199,12 +170,6 @@ def parse_verb(rest: list[str]) -> tuple[tuple[str, str], dict[str, object]]:
 
 
 def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | None = None) -> int:
-    """Run one a2kay verb from the command line. See the module docstring for the grammar.
-
-    The verb runs here, this process owning the vault for the one call; or, when a server owns it, on that server
-    (cli-through-the-server). A typed error returns its `kind` exit code; usage errors exit 2.
-    ``own_commands`` (name → one line) are listed by the top-level ``--help``.
-    """
     argv = sys.argv[1:] if argv is None else argv
 
     async def go() -> int:
@@ -214,7 +179,7 @@ def main(argv: list[str] | None = None, *, own_commands: Mapping[str, str] | Non
 
     try:
         return asyncio.run(go())
-    except SystemExit as exc:  # a refusal that printed its own message
+    except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else 1
 
 

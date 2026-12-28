@@ -1,22 +1,3 @@
-"""A dangling body link is reported, never blocked.
-
-Supersedes an earlier rule. `broken_ref` used to be the sole member of
-`GATE_BLOCK`: warn at write time, block at the gate, on the reasoning that zero
-broken refs was the bar for the KB itself even if forward references had to stay
-writable. The 2026-09-18 decision reframes what a body link IS — frontmatter is
-the typed row and the body is a text column, so a `[[link]]` in prose is a
-*mention*, and a store does not enforce a foreign key on free text. It is also
-what an imported vault is made of: a migrated Obsidian vault carries thousands of
-links to notes that were never migrated.
-
-So the gate stops caring and the report keeps caring. `validate_vault` still
-names every dangling mention, with its position and suggested targets.
-
-Narrowed 2026-10-07 (no-broken-links-on-write): a2kay's own create and update now refuse a
-body that adds a link to nothing. The gate still lets one through: a file edited or imported
-outside a2kay is what it checks, and that is where an imported vault's dangling links come from.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -57,7 +38,6 @@ _README = "Projects/301-ex/README.md"
 
 
 def _project_with_body(router: EntityRouter, layout: VaultLayout, body: str) -> None:
-    """A project whose body is written outside a2kay, as an imported or hand-edited file is."""
     asyncio.run(router.create(type_="project", id_="301", title="Ex", body="Notes.\n"))
     path = layout.vault_root / _README
     path.write_text(path.read_text(encoding="utf-8") + body + "\n", encoding="utf-8")
@@ -73,7 +53,6 @@ def test_a_forward_reference_is_refused_by_a2kay(tmp_path: Path) -> None:
     "body",
     [
         pytest.param("Depends on [[project/999]], which does not exist yet.", id="that-forward-reference"),
-        # The migration case: prose naming a dozen notes that were never brought over.
         pytest.param(
             "\n".join(f"See [[never-migrated-{n}]] for context." for n in range(12)), id="an-imported-vault-full-of-dangling-mentions"
         ),
@@ -93,26 +72,19 @@ def test_a_resolvable_link_does_not_block_either(tmp_path: Path) -> None:
 
 
 def test_a_dangling_mention_is_not_a_block_check_at_all(tmp_path: Path) -> None:
-    # Not merely baselined away — it never enters the block set, so seeding a
-    # baseline has nothing to grandfather.
     router, layout, validation = _setup(tmp_path)
     _project_with_body(router, layout, "Depends on [[project/999]].")
     assert "broken_ref" not in validation.block_checks(_README, layout.vault_root)
 
 
 def test_no_check_blocks_at_the_gate_that_does_not_block_at_write(tmp_path: Path) -> None:
-    # GATE_BLOCK existed for exactly one check. With it gone the two levels agree,
-    # and a future gate-only check has to argue for itself again.
     assert frozenset() == GATE_BLOCK
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        # ALWAYS_BLOCK is a different set and keeps working.
         pytest.param("---\njust a scalar\n---\nbody\n", id="the-frontmatter-parse-block-is-untouched"),
-        # a2kay-wtj: the load was unguarded, so a ruamel ParserError escaped
-        # frontmatter_io and took down the validation gate on the first bad file.
         pytest.param("---\ntitle: [unclosed\n---\nbody\n", id="malformed-yaml-blocks-the-gate-instead-of-crashing-it"),
     ],
 )

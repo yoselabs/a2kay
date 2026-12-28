@@ -1,6 +1,3 @@
-"""The server syncs with the remote: push soon after a commit, merge what arrives, lock on a
-conflict (server-owned-history D11, D16, D18, D32-D36)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -57,9 +54,6 @@ class _Clock:
 
     def __call__(self) -> datetime:
         return self.now
-
-
-# --- the engine alone: a bare remote and a plain repository -------------------------
 
 
 def _setup(tmp_path: Path) -> tuple[Path, Path]:
@@ -151,10 +145,6 @@ def test_a_rejected_push_asks_for_a_sync_and_the_sync_pushes(tmp_path: Path) -> 
     assert _git(vault, "merge-base", "--is-ancestor", theirs, "HEAD") == ""
 
 
-# The suite turns hooks and auto-maintenance off for every git it runs; these two drop that, so
-# what is left off is what a2kay turns off itself (SERVER_COMMIT_CONFIG, git-porcelain v0.6.0).
-
-
 def test_a_server_push_runs_no_pre_push_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     vault, remote = _setup(tmp_path)
     mine = _commit(vault, "a.md")
@@ -201,9 +191,6 @@ def _run_service(service: Callable[[object], Coroutine[object, object, None]], d
             await task
 
     asyncio.run(scenario())
-
-
-# --- the whole vault: components with a remote --------------------------------------
 
 
 def _vault_with_remote(tmp_path: Path, name: str) -> tuple[Components, Path, Path]:
@@ -300,11 +287,7 @@ def test_a_merge_that_would_overwrite_a_local_file_is_blocked_and_changes_nothin
     assert _git(vault, "rev-parse", "HEAD").strip() == before
 
 
-# --- the conflict lock ---------------------------------------------------------------
-
-
 def _conflicted(tmp_path: Path, name: str) -> tuple[Components, Path, Path]:
-    """A vault whose sync conflicted on Notes/robin.md: both sides changed its body."""
     c, remote, other = _vault_with_remote(tmp_path, name)
     run(c.entity_router.create(type_="note", id_="robin", title="Robin Vale", body="Met at Acme.\n"))
     run(_sync(c).sync())
@@ -340,13 +323,13 @@ def test_while_locked_history_commits_nothing_and_nothing_is_pushed(tmp_path: Pa
     remote_before = _remote_head(remote)
     (vault / "todo.txt").write_text("call Sam Okoro\n", encoding="utf-8")
 
-    run(recover_at_boot(c.write_scope, c.history))  # a restart while locked
+    run(recover_at_boot(c.write_scope, c.history))
     status = _sync(c).push_now()
 
     assert _git(vault, "rev-parse", "HEAD").strip() == before
     assert status.state == "conflict"
     assert _remote_head(remote) == remote_before
-    assert MergeLock(vault).locked() is True  # a fresh reader — the lock is git's merge, not memory
+    assert MergeLock(vault).locked() is True
 
 
 def test_a_periodic_sync_never_finishes_the_merge_on_its_own(tmp_path: Path) -> None:
@@ -399,11 +382,7 @@ def test_aborting_the_merge_with_git_releases_the_lock(tmp_path: Path) -> None:
     run(c.entity_router.read(ref="note/robin"))
 
 
-# --- the network runs outside the write scope (unblock-the-loop D2) -------------------
-
-
 def _held(monkeypatch: pytest.MonkeyPatch, name: str, *, call_through: bool = True) -> tuple[threading.Event, threading.Event]:
-    """Hold ``git_porcelain.<name>`` open until released; returns (started, release)."""
     started, release = threading.Event(), threading.Event()
     real = getattr(git_porcelain, name)
 
@@ -419,12 +398,9 @@ def _held(monkeypatch: pytest.MonkeyPatch, name: str, *, call_through: bool = Tr
 async def _while_held(
     sync: HistorySync, started: threading.Event, release: threading.Event, write: Callable[[], Awaitable[object]]
 ) -> HistorySyncResult:
-    """Start ``sync``, run ``write`` once the held call has started, then let it finish."""
     task = asyncio.create_task(sync.sync())
     await asyncio.to_thread(started.wait, 30)
     try:
-        # Under 30 s, where the held call gives up: a write that waited for it fails here.
-        # Not tighter: a create alone takes ~1 s and much more under `just check` load.
         await asyncio.wait_for(write(), timeout=20)
     finally:
         release.set()
@@ -439,7 +415,7 @@ def test_a_write_during_a_slow_fetch_does_not_wait_for_it(tmp_path: Path, monkey
     result = run(_while_held(_sync(c), started, release, lambda: c.entity_router.create(type_="note", id_="robin", title="Robin Vale")))
 
     vault = c.layout.vault_root
-    assert result.merge == "merged"  # the sync merged on top of the update's commit
+    assert result.merge == "merged"
     assert c.graph.get_node("kay://entity/note/robin") is not None
     assert c.graph.get_node("kay://entity/note/fabrikam") is not None
     assert _git(vault, "ls-files", "Notes/robin.md").strip() == "Notes/robin.md"
@@ -484,7 +460,6 @@ def test_a_sync_reindex_parses_only_what_the_merge_changed(tmp_path: Path, monke
 
 
 def test_a_failed_sync_leaves_a_log_line_naming_the_reason_and_the_retry(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """a2kay-ufyu: a Mac sat unpushed for about 25 minutes and its log held no sync line to say why."""
     vault, _remote = _setup(tmp_path)
     _commit(vault, "a.md")
     _git(vault, "remote", "set-url", "origin", "https://127.0.0.1:9/nowhere.git")
@@ -499,8 +474,6 @@ def test_a_failed_sync_leaves_a_log_line_naming_the_reason_and_the_retry(tmp_pat
 
 
 def test_a_start_up_fetch_that_times_out_does_not_hold_a_later_commit_back_for_a_fetch_interval(tmp_path: Path) -> None:
-    """a2kay-ufyu: the Mac's first sync after a restart timed out; a commit made soon after reached the remote only
-    when a person ran `a2kay sync`. The service must recover on the push schedule, in minutes."""
     vault, remote = _setup(tmp_path)
     other = tmp_path / "other"
     _git(tmp_path, "clone", "-q", str(remote), str(other))
@@ -527,11 +500,11 @@ def test_a_start_up_fetch_that_times_out_does_not_hold_a_later_commit_back_for_a
 
     async def scenario() -> None:
         task = asyncio.create_task(service(None))
-        await until(lambda: len(calls) >= 1)  # the start-up sync has failed
+        await until(lambda: len(calls) >= 1)
         await until(lambda: engine.needs_sync is False and read_status(tmp_path / "history-status.json").state == "offline")
         _publish(other, "theirs.md")
         _commit(vault, "mine.md")
-        clock.now += timedelta(minutes=2)  # past the push backoff, far short of the ten-minute fetch interval
+        clock.now += timedelta(minutes=2)
         await until(lambda: _remote_head(remote) == _git(vault, "rev-parse", "HEAD").strip())
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):

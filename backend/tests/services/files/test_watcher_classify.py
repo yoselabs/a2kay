@@ -1,5 +1,3 @@
-"""What the FS watcher reacts to, judged on the path relative to the vault."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

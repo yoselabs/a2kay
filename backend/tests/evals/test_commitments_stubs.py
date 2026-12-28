@@ -1,5 +1,3 @@
-"""The shipped gold and the stubs: the harness runs offline and the scorer can tell a wrong filer (a2kay-ptj9.17)."""
-
 from __future__ import annotations
 
 import re
@@ -22,8 +20,8 @@ def test_gold_covers_every_kind_of_item() -> None:
     assert len(gold.calls) >= 10
     assert {t.firmness for t in tasks} == {"unaccepted", "hedged", "firm"}
     assert any(t.due_approximate for t in tasks)
-    assert any(len(t.calls) > 1 for t in tasks)  # restatements across calls
-    assert any(t.assignee is None and t.firmness == "firm" for t in tasks)  # an unmatched speaker
+    assert any(len(t.calls) > 1 for t in tasks)
+    assert any(t.assignee is None and t.firmness == "firm" for t in tasks)
     assert any(t.project is None for t in tasks)
     assert any(t.due is None for t in tasks)
     assert any(o.startswith("org/") for t in tasks for o in t.owed_to)

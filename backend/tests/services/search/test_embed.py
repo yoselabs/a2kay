@@ -1,9 +1,3 @@
-"""a2kay's embedding model on the shelf's GGUF backend (services/search/embed.py), without its weights.
-
-What the model embeds (the prompts, the 768-d unit vectors, the long embedder, a clean exit)
-needs the real weights: those checks are the `models` eval (`src/evals/models/`, `just eval models`).
-"""
-
 from __future__ import annotations
 
 import threading
@@ -16,7 +10,6 @@ from a2kay.services.search import embed
 
 
 def test_a_missing_model_surfaces_as_a_missing_asset(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The real embed path, not the suite's fake: it loads nothing, the repo is absent (offline, no download)."""
     from anyembed import LlamaCppEmbedder  # noqa: PLC0415
 
     monkeypatch.delenv(embed.FAKE_MODELS_ENV)
@@ -28,8 +21,6 @@ def test_a_missing_model_surfaces_as_a_missing_asset(monkeypatch: pytest.MonkeyP
 
 
 class _OneAtATime:
-    """The fake embedder with the real one's lock (``LlamaCppEmbedder`` runs one call at a time); a batch blocks until released."""
-
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.in_batch = threading.Event()
@@ -65,7 +56,7 @@ def test_a_query_that_arrives_during_a_batch_reports_its_wait_and_one_that_arriv
     assert embed.activity.batch_in_flight
     query = threading.Thread(target=embed.embed_query, args=("find",))
     query.start()
-    time.sleep(0.15)  # the query is parked behind the batch
+    time.sleep(0.15)
     fake.release.set()
     batch.join(5)
     query.join(5)

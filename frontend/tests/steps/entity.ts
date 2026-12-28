@@ -1,5 +1,3 @@
-// What the Entity page's scenarios read: named entities built over the contract's own `entity_read` sample, and a `find` that
-// answers the way the verb does (by `backlinks_of`/`edge`/`type`, by `parent`, by `limit` and `cursor`). Fictional names only.
 import { sample } from "../contract";
 
 type Json = Record<string, unknown>;
@@ -17,7 +15,6 @@ const mention = (text: string, ref: string | null, title?: string, extra: Json =
   ...extra,
 });
 
-/** The entities a scenario can ask the server to read, by name. Each is an `entity_read` reply. */
 export const FIXTURES: Record<string, Json> = {
   ancestors: { ...base, ancestors: [programme] },
   meeting: {
@@ -125,7 +122,6 @@ const page = (all: Json[], body: Body, extra: Json = {}) => {
   };
 };
 
-/** The entities inside a container: a decision, a task, then more of each; the page also counts them by kind. */
 function inside(held: number, body: Body) {
   const rows = Array.from({ length: held }, (_, n): Json => {
     const decision = n % 2 === 0;
@@ -150,7 +146,6 @@ function inside(held: number, body: Body) {
   return page(rows, body, { counts });
 }
 
-/** A `find` of what the server holds: entities inside the container, and entities that link in, by `<kind>.<field>` or `mention`. */
 export function holding(state: { inside: number; links: Record<string, number> }) {
   return (raw: unknown) => {
     const body = (raw ?? {}) as Body;

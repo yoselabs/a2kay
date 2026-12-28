@@ -317,7 +317,7 @@ export const Facets = v.pipe(v.object({
 export type Facets = v.InferInput<typeof Facets>;
 export type FacetsOutput = v.InferOutput<typeof Facets>;
 
-export const FindPage = v.pipe(v.object({
+export const FindPage = v.object({
   counts: v.optional(v.union([v.array(v.pipe(v.object({
   field: v.optional(v.string()),
   truncated: v.optional(v.union([v.boolean(), v.null()]), null),
@@ -344,7 +344,7 @@ export const FindPage = v.pipe(v.object({
   withheld: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
   withheld_kinds: v.optional(v.union([v.record(v.string(), v.pipe(v.number(), v.integer())), v.null()]), null),
   words: v.optional(v.union([v.record(v.string(), v.pipe(v.number(), v.integer())), v.null()]), null)
-}), v.description('A ``find`` page: the rows, the cursor, how many match in all, and the counts by field.\n\n``total`` counts the entities that match (with ``text``: the ``name`` and ``text`` rows).\n``related`` counts the ``related`` rows this page carries after them: similar entities\nfrom a capped pool, never a population, so never part of ``total``. ``withheld`` counts\nthe private matches left out because the call did not opt in; restricted ones are never\ncounted (entity-sensitivity D7). ``undeclared`` names, per ``where`` field, the kinds in\nscope with entities that do not declare it, so none of theirs could match. ``filter``,\non a page that matched nothing (``total`` 0), says how each argument was read. ``semantic``,\non a text page, says the meaning leg is ``off`` (no chunk embedded yet) or ``partial`` (some\nnot yet): the ranking is then mostly keywords. It is absent once every chunk is embedded.\n``rerank: warming`` says the related rows keep the fused order because serve is still loading the\nrerank models (a2kay-6x01.43); it is absent once they are loaded. ``rerank: off`` says no reranker ran, so no related row\nwas checked against the floor. ``weak`` counts the related rows the reranker rated under it; each is kept\nand marked ``weak: true`` (a2kay-ba8o.61).'));
+});
 export type FindPage = v.InferInput<typeof FindPage>;
 export type FindPageOutput = v.InferOutput<typeof FindPage>;
 
@@ -947,11 +947,11 @@ export const SearchHit = v.pipe(v.object({
 export type SearchHit = v.InferInput<typeof SearchHit>;
 export type SearchHitOutput = v.InferOutput<typeof SearchHit>;
 
-export const SearchPage = v.pipe(v.object({
+export const SearchPage = v.object({
   items: v.optional(v.array(SearchHit)),
   next_cursor: v.optional(v.union([v.string(), v.null()]), null),
   total: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null)
-}), v.description('One hit per entity, best first. ``total`` counts the name and text matches,\nhowever many ``limit`` kept; the related tail is never counted.'));
+});
 export type SearchPage = v.InferInput<typeof SearchPage>;
 export type SearchPageOutput = v.InferOutput<typeof SearchPage>;
 

@@ -1,21 +1,3 @@
-"""ValidationService — single source of validation truth.
-
-Per ADR 0006/0008, every router that writes goes through the same validator
-instance. The service exposes:
-
-- ``validate_entity(type_, frontmatter, body)`` — schema-level checks.
-- ``validate_refs(entity)`` — link-level checks; requires a ``RefResolver``.
-- ``validate_vault(filter?)`` — fan out over the whole vault.
-
-The service holds an in-memory ``dict[str, EntityType]`` and a ``RefResolver``
-protocol; the graph index (Group 4) implements the resolver. Routers only see
-the methods above — never instantiate validators directly.
-
-The package is the API: one module per kind of check (``field_checks``, ``rule_checks``,
-``schema_checks``, ``link_checks``, ``input_checks``), the severity policy, the ratchet baseline,
-the result types, and the service that runs them.
-"""
-
 from __future__ import annotations
 
 from a2kay.core.entity import Entity

@@ -1,11 +1,3 @@
-"""Shared entity reader (a2kay-mcp-resources).
-
-`resolve_entity_path` is the one path-resolution unit shared by `entity.read`
-and the `kay://entity/{type}/{id}` MCP resource, so the verb and the resource
-cannot diverge. `read_entity_markdown` returns the entity's canonical on-disk
-markdown verbatim.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -29,7 +21,6 @@ def test_resolve_and_read_returns_canonical_markdown(tmp_path: Path) -> None:
     path = resolve_entity_path(c.layout.vault_root, c.ontology.schemas, c.graph, "note", "alpha")
     assert path.exists()
     markdown = read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "note", "alpha")
-    # Byte-for-byte the file on disk.
     assert markdown == path.read_text(encoding="utf-8")
     assert "hello body" in markdown
     assert "type: note" in markdown

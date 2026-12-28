@@ -1,10 +1,3 @@
-"""The error catalogue (error-catalogue D3, D4; self-correcting-errors).
-
-Every typed error a2kay raises is one class with one code; the codes are exactly the
-catalogue's, none twice; the consumer subset — what an agent can receive from an entity
-verb — is the one the spec names. A class declared without a code cannot be defined.
-"""
-
 from __future__ import annotations
 
 import gc
@@ -15,7 +8,6 @@ from a2effect import codes
 from a2kay.core import typed_errors as te
 from tests._helpers import as_map
 
-#: The catalogue, as design D4 lists it. The consumer subset first, then operator codes.
 CONSUMER = frozenset(
     {
         "not_found",
@@ -52,7 +44,6 @@ CONSUMER = frozenset(
         "unknown_argument",
         "index_building",
         "internal_error",
-        # entity-sensitivity: what an agent meets when it names withheld content.
         "private_withheld",
         "restricted",
         "consent_declined",
@@ -85,7 +76,6 @@ OPERATOR = frozenset(
 )
 CATALOGUE = CONSUMER | OPERATOR
 
-#: What may be retried: the same call succeeds unchanged or after a re-read.
 RETRYABLE = frozenset({"version_conflict", "llm_failed", "git_failed", "index_building"})
 
 
@@ -95,8 +85,6 @@ def test_every_code_is_in_the_catalogue_and_none_is_missing() -> None:
 
 
 def test_the_consumer_subset_is_the_specs() -> None:
-    # D-C2's sixteen, `title_required` named `id_required`, plus the codes main already
-    # returned as reasons and the two the boundary needs.
     owners = {
         "not_found",
         "unknown_type",
@@ -157,7 +145,6 @@ def test_a_typed_error_without_a_code_cannot_be_defined() -> None:
         class NoCodeError(te.A2KayError):
             kind = "input"
 
-    # A refused class remains in __subclasses__ until collection; do not poison later catalogue reads.
     gc.collect()
 
 

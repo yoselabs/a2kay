@@ -1,6 +1,3 @@
-"""A job declares the kinds it needs (ADR 0037): missing one, it is skipped and reported,
-never started to fail mid-run."""
-
 from __future__ import annotations
 
 import asyncio

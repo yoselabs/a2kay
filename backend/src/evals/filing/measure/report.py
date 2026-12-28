@@ -1,5 +1,3 @@
-"""One run measured: `RunReport`, and `measure_run`, which counts what the run left."""
-
 from __future__ import annotations
 
 import json
@@ -45,7 +43,7 @@ class RunReport:
     first_find_hit: bool | None = None
     new_by_kind: Counter[str] = field(default_factory=Counter)
     parent: Counter[str] = field(default_factory=Counter)
-    provenance: dict[str, tuple[int, int]] = field(default_factory=dict)  # kind -> (covered, total)
+    provenance: dict[str, tuple[int, int]] = field(default_factory=dict)
     with_excerpts: int = 0
     minutes_written: bool | None = None
     speakers_right: bool | None = None
@@ -59,7 +57,6 @@ def _first_create(calls: list[Call]) -> int | None:
 
 
 def _first_find_hit(calls: list[Call], parent: str) -> bool | None:
-    """Did the first find by words show the right parent? None when the run never searched by words."""
     for call in calls:
         if normalize_verb(call.args) == "find" and classify_find(call.args) == "text":
             return parent in call.output or parent.split("/", 1)[-1] in call.output
@@ -116,7 +113,6 @@ def _deleted_in_history(vault: Path, base_head: str | None) -> int:
 
 
 def measure_run(run_dir: Path, key: AnswerKey) -> RunReport:
-    """Everything one run left, counted. `run_dir/run.json` says what the run was; the key says what was right."""
     info = json.loads((run_dir / "run.json").read_text())
     task = key["tasks"][info["task"]]
     report = RunReport(run_dir.name, info["task"], info["cohort"], info["index"])
@@ -173,6 +169,3 @@ def _minutes_section(report: RunReport, after: dict[str, Entity], seeded: str, t
     if wanted:
         got = {str(s.get("label")): refs_of(s.get("person")) for s in conv.listed("speakers") if isinstance(s, dict)}
         report.speakers_right = all(f"person/{person}" in got.get(label, []) for label, person in wanted.items())
-
-
-# --- groups and the table -------------------------------------------------------------------------------------------

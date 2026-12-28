@@ -5,15 +5,9 @@ export interface KindTile {
   group: string;
   shape: string;
   count: number;
-  /** The last day anything of this kind was written, among the days `graph_activity` holds; `null` when none is in them. */
   lastWrite: string | null;
 }
 
-/**
- * The Overview's kind tiles, read from the ontology and the activity counts (design section 1; ADR 0082: no kind is named).
- * Order: groups as the ontology first shows them, inside a group the biggest first, ties by name. A kind with no entity is
- * folded into `empty` (same order); an `inline` kind has no page of its own and is left out.
- */
 export function kindTiles(
   kinds: UiKind[],
   counts: Record<string, number>,

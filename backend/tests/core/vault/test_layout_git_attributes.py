@@ -1,6 +1,3 @@
-"""`.gitattributes`: attachment folders go through LFS, text names do not
-(attachments-behind-a-blob-store D1; vault-layout "Git bootstrap files ship in the vault")."""
-
 from __future__ import annotations
 
 import subprocess
@@ -39,7 +36,7 @@ def test_text_attachments_keep_git_default_diff_merge_and_line_endings(tmp_path:
 
 def test_attributes_current_tells_a_stale_file(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    assert layout.attributes_current() is False  # no file yet
+    assert layout.attributes_current() is False
 
     layout.gitattributes_path.write_text("*.psd binary\n", encoding="utf-8")
     assert layout.attributes_current() is False

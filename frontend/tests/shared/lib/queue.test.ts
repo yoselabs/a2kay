@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 import type { UiKind } from "@/gen/types";
 import { attentionCountArgs, attentionWhere, overdueCountArgs, queueKinds } from "@/shared/lib/queue";
 
-// Fictional kinds: the queue is read from whatever the ontology says (ADR 0082).
 const kind = (name: string, ui: unknown, extra: Partial<UiKind> = {}): UiKind => ({
   name,
   storage: "file",
@@ -13,7 +12,7 @@ const status = { status: "state", waiting: "live", owner: "who", due: "by" };
 const kinds = [
   kind("kind-a", { queue: status }),
   kind("kind-b", { queue: { empty: "answer" } }),
-  kind("kind-c", { queue: { status: "state" } }), // no waiting class: not a queue
+  kind("kind-c", { queue: { status: "state" } }),
   kind("kind-d", { queue: { empty: "" } }),
   kind("kind-e", { queue: "yes" }),
   kind("kind-f", null),

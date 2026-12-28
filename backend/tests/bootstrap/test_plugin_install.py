@@ -1,5 +1,3 @@
-"""Plugin-aware installer: kernel default, k layering, clean-slate, marker."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -43,10 +41,8 @@ _KERNEL_KINDS = {
     "journal",
     "org",
 }
-#: Installed on every vault whatever the plugin (ADR 0037).
 _CORE = {"ask", "profile"}
-# Core kinds stored inline in their owner (ADR 0038): a definition file, never a file kind.
-_CORE_INLINE: set[str] = set()  # `statement` moved to the kernel plugin (a2kay-dhl.4)
+_CORE_INLINE: set[str] = set()
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
@@ -81,7 +77,6 @@ def test_kernel_project_and_research_are_slug_soft(tmp_path: Path) -> None:
 
 
 def test_a_person_names_its_employers_and_the_profile_agrees_on_the_type(tmp_path: Path) -> None:
-    """`employer` is one type across kernel kinds (ADR 0042 item 14): the core profile and the kernel person share it."""
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     store = OntologyStore(dir_=layout.ontology_dir)
@@ -99,12 +94,9 @@ def test_a_plugin_over_the_kernel_overrides_its_file_patterns(tmp_path: Path) ->
     assert kinds >= _KERNEL_KINDS
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
-    # The numbered test plugin overrides research/project with padded numeric ids.
     assert store.get("research").file_pattern == "Researches/{id:03}-{slug}/readme.md"
     assert store.get("project").file_pattern == "Projects/{id:03}-{slug}/README.md"
-    # org is a kernel kind; the plugin's override of it still applies.
     assert store.get("org").file_pattern == "Orgs/{id:03}-{slug}/README.md"
-    # The folder holds the id, so the numbered kind declares no frontmatter id field.
     assert not any(f.name == "id" for f in store.get("research").fields)
 
 
@@ -139,7 +131,6 @@ def test_clean_slate_installs_only_the_core_kinds(tmp_path: Path) -> None:
         "skipped": [],
     }
     assert {p.stem for p in layout.ontology_dir.glob("*.yml")} == _CORE | _CORE_INLINE
-    # No plugin jobs either: a power user builds the rest via register.
     assert list(layout.jobs_dir.glob("*.py")) == []
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
@@ -225,7 +216,6 @@ def test_plugin_kinds_merges_bases() -> None:
 
 
 def test_no_shipped_kind_carries_statements(tmp_path: Path) -> None:
-    """ontology-v2 replaced inline statements with first-class assessments."""
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     store = OntologyStore(dir_=layout.ontology_dir)
@@ -235,7 +225,6 @@ def test_no_shipped_kind_carries_statements(tmp_path: Path) -> None:
 
 
 def _fake_plugins(base: Path, monkeypatch: pytest.MonkeyPatch, manifests: dict[str, str]) -> None:
-    """A bootstrap tree whose ``plugins/`` holds only these manifests (folder -> plugin.yml text)."""
     for folder, text in manifests.items():
         (base / "plugins" / folder / "ontology").mkdir(parents=True)
         (base / "plugins" / folder / "plugin.yml").write_text(text, encoding="utf-8")

@@ -1,5 +1,3 @@
-"""A kind's route is data (ask, verb, args); each surface renders it in the spelling it can run (ADR 0068)."""
-
 from __future__ import annotations
 
 import pytest
@@ -36,7 +34,6 @@ def test_a_route_renders_in_each_surfaces_spelling(route: RouteSpec, mcp: str, c
 
 
 def test_a_route_survives_the_kinds_yaml_round_trip() -> None:
-    """The model is the codec: what a kind file writes is what loads."""
     dumped = _LIVE.model_dump(mode="json")
     assert dumped == {
         "ask": "Decisions in force",

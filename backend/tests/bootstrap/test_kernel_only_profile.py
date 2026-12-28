@@ -1,6 +1,3 @@
-"""A kernel-only vault serves `intro` from a hand-written `Profile/me.md`, and reconcile
-does not flag it: `profile` is a core kind, registered whatever the plugin (ADR 0037)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -24,12 +21,13 @@ def _kernel_vault_with_identity(tmp_path: Path):
 def test_intro_works_on_kernel_only_vault_with_handwritten_profile(tmp_path: Path) -> None:
     c = _kernel_vault_with_identity(tmp_path)
     out = run(c.meta_router.intro())
-    # intro assembles from the kernel; a kernel-plugin vault still has one.
     assert out is not None
-    assert out.catalog is not None and "kernel" in [card.name for card in out.catalog.items]
+    assert out.catalog is not None
+    assert "kernel" in [card.name for card in out.catalog.items]
     assert out.user is None
     user = run(c.meta_router.intro(view="user")).user
-    assert user is not None and user.name
+    assert user is not None
+    assert user.name
 
 
 def test_reconcile_does_not_flag_handwritten_profile(tmp_path: Path) -> None:

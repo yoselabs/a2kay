@@ -1,5 +1,3 @@
-"""The steps of ``a2kay migrate`` (``a2kay_migrations/migrate.py``): shipped-kind and seed refresh, and the removed-concept list."""
-
 from __future__ import annotations
 
 from importlib.resources import files
@@ -19,7 +17,6 @@ if TYPE_CHECKING:
 
 
 def _init(tmp_path: Path, *, refresh: list[str] | None = None, dry_run: bool = False) -> tuple[VaultLayout, list[str]]:
-    """Make the vault if it is not one yet, then migrate it (or only plan the migration)."""
     said: list[str] = []
     layout = init_vault("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     (plan_migration if dry_run else migrate_vault)(layout, said.append, refresh_ontology=refresh)
@@ -39,7 +36,6 @@ def test_a_stale_shipped_copy_the_vault_never_edited_is_refreshed_without_being_
     layout, _ = _init(tmp_path)
     copy = layout.ontology_dir / f"{kind}.yml"
     shipped = copy.read_text(encoding="utf-8")
-    # An older shipped version: the ledger holds its digest, as an init of that version would have written.
     copy.write_text(shipped.replace(removed, ""), encoding="utf-8")
     layout.shipped_ledger.write_text(f"{kind}.yml: {kind_digest(copy)}\n", encoding="utf-8")
 
@@ -82,7 +78,6 @@ def test_a_run_interrupted_between_steps_leaves_the_vault_unstamped_and_a_rerun_
         patched.setattr("a2kay_migrations.migrate.migrate_provenance", die)
         with pytest.raises(RuntimeError, match="killed"):
             migrate_vault(layout, lambda _s: None)
-    # An early step's edit is on disk; the stamp, the last step, is not: the vault still says it needs migrating.
     assert org.read_text(encoding="utf-8") == shipped
     assert read_format(layout.vault_root) == 1
 
@@ -113,7 +108,6 @@ _OLD_PROMPT = "# copilot\n\nA statement is a claim with a register of packs.\n"
 def test_an_unedited_seed_the_ledger_knows_is_refreshed_without_being_asked(tmp_path: Path) -> None:
     layout, _ = _init(tmp_path)
     shipped = layout.prompt_path.read_text(encoding="utf-8")
-    # An older stub, as an init of that version recorded it.
     layout.prompt_path.write_text(_OLD_PROMPT, encoding="utf-8")
     layout.shipped_ledger.write_text(f"prompt.md: {seed_digest(_OLD_PROMPT)}\n", encoding="utf-8")
 
@@ -170,7 +164,6 @@ def test_a_deleted_seed_is_not_brought_back(tmp_path: Path) -> None:
 
 
 def test_nothing_init_ships_teaches_a_removed_concept() -> None:
-    """Every kind, aspect, seed, job and stub `init` can write states today's design (CONTEXT.md, ADR 0042 and 0043)."""
     shipped = Path(str(files("a2kay.bootstrap")))
     jobs = Path(str(files("a2kay.bundled_jobs")))
     texts = {
@@ -179,8 +172,6 @@ def test_nothing_init_ships_teaches_a_removed_concept() -> None:
         for p in root.rglob("*")
         if p.suffix in {".yml", ".md", ".py"}
     }
-    # import-calls reads the call recorder's own published format, whose key really is `recorded_at`:
-    # it names the recorder's file, not a kind this design removed.
     texts.pop("bundled_jobs/import_calls.py")
     assert texts, "found no shipped files"
     texts["prompt.md (stub)"] = PROMPT_STUB
@@ -230,9 +221,7 @@ def test_a_dry_run_shows_the_diff_of_each_file_it_would_change_when_asked(tmp_pa
 
 
 def test_a_note_a_live_server_writes_while_a_dry_run_works_is_not_called_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # a2kay-usu5: the plan diffed the vault as it stood after the copy against the trial,
-    # so every file the server wrote in between read as removed.
-    from a2kay_migrations import migrate as migrate_module  # noqa: PLC0415 — the seam is this module's own step runner
+    from a2kay_migrations import migrate as migrate_module  # noqa: PLC0415
 
     layout, _ = _init(tmp_path)
     real_steps = migrate_module.migrate_vault

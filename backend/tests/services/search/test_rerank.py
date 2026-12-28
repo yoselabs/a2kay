@@ -1,10 +1,3 @@
-"""a2kay's reranker on onnxruntime (services/search/rerank.py), without its weights.
-
-What the model ranks needs the real weights: that check is the `models` eval (`src/evals/models/`,
-`just eval models`). The suite's `rerank.score` and `rerank.load` are fakes (`tests/conftest.py`);
-these drive `LocalReranker` itself.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -24,7 +17,6 @@ if TYPE_CHECKING:
 
 
 def test_a_missing_model_surfaces_as_a_missing_asset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The real load, offline over an empty Hugging Face cache: no download, a loud refusal."""
     monkeypatch.setenv("HF_HOME", str(tmp_path))
     monkeypatch.delenv("HF_HUB_CACHE", raising=False)
     with pytest.raises(SearchAssetMissingError) as err:
@@ -49,15 +41,11 @@ class _Enc:
 
 
 class _FakeTokenizer:
-    """One token per word of the pair, the question first; no padding of its own."""
-
     def encode_batch(self, pairs: list[tuple[str, str]]) -> list[_Enc]:
         return [_Enc([len(w) for w in f"{q} {p}".split()]) for q, p in pairs]
 
 
 class _FakeSession:
-    """A logit that depends on a row's real tokens only, as a masked model's does; records each batch's width."""
-
     def __init__(self) -> None:
         self.widths: list[int] = []
 
@@ -81,7 +69,6 @@ PASSAGES = ["a bb ccc " * n for n in (9, 1, 5, 2, 12, 3, 7)]
 
 
 def test_a_passages_score_does_not_depend_on_its_neighbours_in_the_batch() -> None:
-    """Sorting by length and padding per batch change no score: each equals the passage scored alone."""
     reranker, _ = _reranker(batch=3)
     together = reranker.score("which one", PASSAGES)
     alone = [reranker.score("which one", [p])[0] for p in PASSAGES]
@@ -100,7 +87,6 @@ def test_a_batch_is_padded_to_its_own_longest_pair_and_short_pairs_batch_togethe
     [("x86_64", "avx512_vnni"), ("AMD64", "avx512_vnni"), ("arm64", "arm64"), ("aarch64", "arm64"), ("ARM64", "arm64")],
 )
 def test_the_first_stage_graph_is_picked_by_the_cpu_family(machine: str, variant: str) -> None:
-    """x86-64 reads the VNNI build, Apple Silicon and ARM Linux the arm64 one; a single-graph model ignores the family."""
     assert rerank.MODELS["mmarco-mminilm"].graph_file(machine) == f"onnx/model_qint8_{variant}.onnx"
     assert rerank.MODELS[rerank.DEFAULT].graph_file(machine) == "onnx/model_int8.onnx"
 
@@ -115,8 +101,6 @@ def test_the_graph_is_picked_for_this_machine_by_default(monkeypatch: pytest.Mon
 def test_the_tokenizer_parses_once_ahead_of_the_session_and_the_session_open_does_not_parse_it_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Serve parses the tokenizers before it is ready (a parse holds the GIL for most of a second); the warm-up
-    that opens the session after ready must find it parsed, so it holds the event loop for nothing."""
     import huggingface_hub  # noqa: PLC0415
     import onnxruntime  # noqa: PLC0415
 
@@ -137,6 +121,6 @@ def test_the_tokenizer_parses_once_ahead_of_the_session_and_the_session_open_doe
 
     rerank.load_tokenizers([rerank.DEFAULT])
     assert parses == [1]
-    reranker.load()  # what the warm-up does after ready
+    reranker.load()
     reranker.load_tokenizer()
     assert parses == [1]

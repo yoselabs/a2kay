@@ -1,5 +1,3 @@
-"""``services/retrieval``: what a miss says (a2kay-6cwt readability run 2)."""
-
 from __future__ import annotations
 
 import pytest
@@ -38,7 +36,6 @@ def test_rows_that_are_only_weak_guesses_at_words_nobody_knows_are_not_sent(
 
 
 def test_a_note_says_which_way_out_the_unknown_words_leave() -> None:
-    """Dropping every word leaves no query: when none is known the note says to check the spelling."""
     assert "check the spelling" in miss_note("qwplk vorbax", [], {"qwplk": 0, "vorbax": 0}, rows=False)
     assert "drop those words" in miss_note("harbor zzqxv flarb", [], {"harbor": 1, "zzqxv": 0, "flarb": 0}, rows=False)
     assert "drop that word" in miss_note("harbor zzqxv", [], {"harbor": 1, "zzqxv": 0}, rows=False)
@@ -92,7 +89,6 @@ def test_a_passage_that_says_nothing_the_title_does_not_is_no_passage(title: str
     ("tier", "width"), [("text", PASSAGE_CHARS), ("partial", PASSAGE_CHARS), ("name", PASSAGE_CHARS), ("related", 100)]
 )
 def test_a_related_row_gets_a_shorter_passage_than_a_match(tier: str, width: int) -> None:
-    """a2kay-ztek: a related passage is the chunk nearest the question, with no match to keep, so it is the cheaper window."""
     assert passage_width(tier) == width
     assert PASSAGE_CHARS == 120
 
@@ -108,17 +104,11 @@ def _ranked(*matches: Match) -> Ranked:
 @pytest.mark.parametrize(
     ("limit", "head", "counted", "uris"),
     [
-        # a2kay-e20a: the one text match is 8th; a page of 5 shows none of it.
         (5, ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "t"], ["t"], ["r1", "r2", "r3", "r4", "t", "r5", "r6", "r7"]),
-        # A counted row on the page already: nothing moves.
         (5, ["r1", "t", "r2", "r3", "r4", "r5"], ["t"], ["r1", "t", "r2", "r3", "r4", "r5"]),
-        # A counted row the head left out (beyond its depth) is brought in.
         (3, ["r1", "r2", "r3", "r4"], ["t"], ["r1", "r2", "t", "r3", "r4"]),
-        # Nothing counted: nothing to promise.
         (5, ["r1", "r2", "r3"], [], ["r1", "r2", "r3"]),
-        # A page of one keeps the best row: the rule needs a page to share.
         (1, ["r1", "t"], ["t"], ["r1", "t"]),
-        # Several counted rows: the best one, not all.
         (2, ["r1", "r2", "t1", "t2"], ["t1", "t2"], ["r1", "t1", "r2", "t2"]),
     ],
     ids=["match behind the page", "match on the page", "match outside the head", "no match", "page of one", "best of several"],

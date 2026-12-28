@@ -1,5 +1,3 @@
-"""The rules that turn what a model said about a call into task fields (ADR 0075, amendment 2026-11-25)."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -38,7 +36,7 @@ def pack(*, confirmed: tuple[str, ...] = ()) -> CallPack:
     ("words", "today", "expected"),
     [
         ("by Friday", MONDAY, Due(FRIDAY)),
-        ("Friday", FRIDAY, Due(date(2026, 2, 13))),  # said on a Friday: the next one, never today
+        ("Friday", FRIDAY, Due(date(2026, 2, 13))),
         ("by Monday", MONDAY, Due(date(2026, 2, 9))),
         ("next Friday", MONDAY, Due(date(2026, 2, 13))),
         ("next Monday", date(2026, 2, 4), Due(date(2026, 2, 9))),
@@ -47,13 +45,13 @@ def pack(*, confirmed: tuple[str, ...] = ()) -> CallPack:
         ("in two weeks", MONDAY, Due(date(2026, 2, 16))),
         ("in 3 days", MONDAY, Due(date(2026, 2, 5))),
         ("in February", MONDAY, Due(date(2026, 2, 28), approximate=True)),
-        ("in February", date(2028, 1, 31), Due(date(2028, 2, 29), approximate=True)),  # a leap year
-        ("in January", MONDAY, Due(date(2027, 1, 31), approximate=True)),  # the month is behind: next year's
+        ("in February", date(2028, 1, 31), Due(date(2028, 2, 29), approximate=True)),
+        ("in January", MONDAY, Due(date(2027, 1, 31), approximate=True)),
         ("by March 14", MONDAY, Due(date(2026, 3, 14))),
         ("14th of March", MONDAY, Due(date(2026, 3, 14))),
         ("2026-03-01", MONDAY, Due(date(2026, 3, 1))),
         ("next week", MONDAY, Due(date(2026, 2, 13), approximate=True)),
-        ("this week", date(2026, 2, 7), Due(date(2026, 2, 7), approximate=True)),  # a Saturday: no earlier than the call
+        ("this week", date(2026, 2, 7), Due(date(2026, 2, 7), approximate=True)),
         ("end of the month", MONDAY, Due(date(2026, 2, 28), approximate=True)),
         ("next month", date(2026, 12, 3), Due(date(2027, 1, 31), approximate=True)),
         ("when it is ready", MONDAY, None),
@@ -71,7 +69,7 @@ def test_resolve_due(words: str | None, today: date, expected: Due | None) -> No
     [
         ("P20", ("person/ada-example", None)),
         ("p20", ("person/ada-example", None)),
-        ("P39", (None, "P39")),  # a label nobody matched is text, never a link
+        ("P39", (None, "P39")),
         ("Bo Sample", ("person/bo-sample", None)),
         ("ada", ("person/ada-example", None)),
         ("Cy Placeholder", (None, "Cy Placeholder")),
@@ -87,19 +85,19 @@ def test_resolve_party(said: str | None, expected: tuple[str | None, str | None]
 @pytest.mark.parametrize(
     ("chosen", "words", "confirmed", "expected"),
     [
-        (ACME.ref, "send the Acme Portal plan", (), ACME.ref),  # the words name it
-        (ACME.ref, "send the Acme plan", (), ACME.ref),  # an alias names it
-        (ACME.ref, "send the plan", (ACME.ref,), ACME.ref),  # the call's one confirmed project
-        (ACME.ref, "send the plan", (ACME.ref, FABRIKAM.ref), None),  # two confirmed, none named: unsure
-        (ACME.ref, "send the plan", (FABRIKAM.ref,), None),  # the model disagrees with the call
+        (ACME.ref, "send the Acme Portal plan", (), ACME.ref),
+        (ACME.ref, "send the Acme plan", (), ACME.ref),
+        (ACME.ref, "send the plan", (ACME.ref,), ACME.ref),
+        (ACME.ref, "send the plan", (ACME.ref, FABRIKAM.ref), None),
+        (ACME.ref, "send the plan", (FABRIKAM.ref,), None),
         (ACME.ref, "send the plan", (), None),
-        ("project/zephyr-billing", "Zephyr Billing invoice", ("project/zephyr-billing",), None),  # off the roster
-        (None, "Acme Portal", (ACME.ref,), ACME.ref),  # the model chose none, the call has one project (a2kay-ptj9.4)
+        ("project/zephyr-billing", "Zephyr Billing invoice", ("project/zephyr-billing",), None),
+        (None, "Acme Portal", (ACME.ref,), ACME.ref),
         (None, "send the plan", (ACME.ref,), ACME.ref),
-        (None, "send the plan", (ACME.ref, FABRIKAM.ref), None),  # two projects: root
-        (None, "send the plan", (), None),  # none: root
-        (None, "send the plan", ("project/zephyr-billing",), None),  # one project, off the roster: root
-        (ACME.ref, "the Acmeville plan", (), None),  # whole words only
+        (None, "send the plan", (ACME.ref, FABRIKAM.ref), None),
+        (None, "send the plan", (), None),
+        (None, "send the plan", ("project/zephyr-billing",), None),
+        (ACME.ref, "the Acmeville plan", (), None),
     ],
 )
 def test_choose_parent(chosen: str | None, words: str, confirmed: tuple[str, ...], expected: str | None) -> None:
@@ -127,9 +125,8 @@ FILED = Filed(
 
 
 def test_already_filed_matches_by_conversation_and_place_or_quote() -> None:
-    assert already_filed([FILED], CONVERSATION, "00:10", "send the plan") is FILED  # the same place, words that overlap
+    assert already_filed([FILED], CONVERSATION, "00:10", "send the plan") is FILED
     assert already_filed([FILED], CONVERSATION, None, "I'll  send the plan.") is FILED
-    # two commitments in one speaker turn share a place: the second is not the first (a2kay-ptj9.4)
     assert already_filed([FILED], CONVERSATION, "00:10", "other words") is None
     assert already_filed([FILED], CONVERSATION, "00:11", "something else") is None
     assert already_filed([FILED], "conversation/other", "00:10", "I'll send the plan.") is None
@@ -143,6 +140,5 @@ def test_near_lists_live_tasks_of_other_calls_that_share_words() -> None:
     single = Filed("task/5", "Update the rollout schedule", "open", derived_from=(other,), assignee=ADA.ref)
     assert near("Send the Acme rollout plan", None, [FILED, done, live, unrelated, single], other) == [FILED]
     assert near("Send the Acme rollout plan", None, [FILED, done, live, unrelated, single], CONVERSATION) == [live]
-    # one shared word is enough only with the same assignee
     assert near("Rollout checklist", ADA.ref, [single], CONVERSATION) == [single]
     assert near("Rollout checklist", BO.ref, [single], CONVERSATION) == []

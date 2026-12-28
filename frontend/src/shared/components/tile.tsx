@@ -2,7 +2,6 @@ import type * as React from "react";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 
-/** The fired slab: a card with a lit top edge and a darker foot. */
 export function Tile({ className, ...props }: React.ComponentProps<typeof Card>) {
   return (
     <Card
@@ -13,7 +12,6 @@ export function Tile({ className, ...props }: React.ComponentProps<typeof Card>)
   );
 }
 
-/** Where reading happens: a flat, pale card with one hairline and no depth. */
 export function Sheet({ className, ...props }: React.ComponentProps<typeof Card>) {
   return (
     <Card
@@ -24,7 +22,6 @@ export function Sheet({ className, ...props }: React.ComponentProps<typeof Card>
   );
 }
 
-/** A small caption above a block, with an optional count on the right. */
 export function Caption({ children, count }: { children: React.ReactNode; count?: number }) {
   return (
     <p className="mb-2.5 flex justify-between font-bold text-muted-foreground text-xs uppercase tracking-widest">

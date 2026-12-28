@@ -1,17 +1,3 @@
-"""e2e: each session's audited rows carry ITS session, not a process-wide one.
-
-The owner bridge puts MANY sessions on ONE serve process sharing ONE
-``AuditEmitter``. If the caller were baked at emitter construction, every session's
-audit row would carry the same value — accountability would collapse into "the server
-did it". The principal names the client (``mcp:<client>``) and the session id sits
-beside it, so two concurrent sessions' ``entity.create`` rows carry two DISTINCT,
-non-null session ids.
-
-Driven on one event loop (a2kay uses ``asyncio.run``, no pytest-asyncio). We read
-the audit rows straight off the shared store (``c.audit``) since ``admin.audit_log``
-is a CLI-only surface, not an agent-surface tool.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -55,13 +41,10 @@ def test_concurrent_sessions_carry_distinct_principals(tmp_path: Path) -> None:
                 wa, wb = await asyncio.gather(_create(ca, "601"), _create(cb, "602"))
                 assert not wa.is_error, wa.content
                 assert not wb.is_error, wb.content
-            # Read while the store is still open — serve teardown closes it (Invariant D).
             rows.extend(c.audit.query(verb="entity.create"))
 
     asyncio.run(scenario())
 
-    # Two writes on two sessions → two distinct, non-null session ids (not one
-    # process-wide value, not None), each under an MCP principal.
     sessions = {r.session_id for r in rows}
     assert None not in sessions, sessions
     assert len(sessions) == 2, sessions

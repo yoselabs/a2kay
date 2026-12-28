@@ -1,9 +1,3 @@
-"""AdminRouter.feedback_list — CLI-only retrieval of the feedback loop (feedback-loop).
-
-Rung 1: list the `.a2kay/feedback/` folder, filtered, most-recent first. It must be
-off the agent MCP surface (agents write feedback, operators read it).
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -37,7 +31,7 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, FeedbackStore]:
 def test_feedback_list_filters_by_kind_most_recent_first(tmp_path: Path) -> None:
     admin, store = _setup(tmp_path)
     base = datetime(2026, 7, 22, 14, 0, 0, tzinfo=UTC)
-    store._clock = lambda: base  # advance the injected clock between writes
+    store._clock = lambda: base
     store.write(situation="older ux", friction="f", kind="ux", instance="kay-test", a2kay_version="0.1.0")
     store._clock = lambda: base + timedelta(minutes=1)
     store.write(situation="a bug", friction="f", kind="bug", instance="kay-test", a2kay_version="0.1.0")
@@ -54,8 +48,6 @@ def test_feedback_list_is_cli_only_off_the_mcp_surface(tmp_path: Path) -> None:
     admin, _store = _setup(tmp_path)
     descriptors = {d.name: d for d in verbs_of(admin)}
     tool = descriptors["admin_feedback_list"]
-    # `expose` lists only remote surfaces (cli is stripped); CLI-only ⇒ empty, so it is
-    # off both the agent MCP surface and the internal HTTP api.
     assert "mcp" not in tool.expose
     assert tool.expose == ()
 

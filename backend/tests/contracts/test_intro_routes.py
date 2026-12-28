@@ -1,12 +1,3 @@
-"""Every route a kind declares runs, in both spellings (ADR 0068, mcp-wire-v2 D12.5).
-
-A kind's YAML may declare `routes: [{ask, verb, args}]`: the calls its owner vouches for. `intro(kinds=[…])`
-shows each in the caller's spelling, `find(type="inbox", …)` over MCP and `a2kay find --type inbox …` at a
-terminal. On the cold vault the MCP spelling is parsed as written and made through the MCP client, and the
-CLI spelling goes through the CLI's own parser; none may fail. A route an agent copies and that then errors
-would be worse than no route.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -29,7 +20,6 @@ pytestmark = pytest.mark.xdist_group("coldvault")
 
 
 def parse_call(text: str) -> Call:
-    """``find(type="inbox", where={"status": "@open"})`` as a tool and its arguments."""
     node = ast.parse(text, mode="eval").body
     assert isinstance(node, ast.Call), text
     assert isinstance(node.func, ast.Name), text
@@ -42,7 +32,6 @@ def parse_call(text: str) -> Call:
 
 
 def _declared(cold: ColdServer) -> dict[str, list[RouteSpec]]:
-    """Every kind of the cold vault that declares routes."""
     schemas = cold.components.ontology.schemas
     return {name: list(schema.routes) for name, schema in sorted(schemas.items()) if schema.routes}
 

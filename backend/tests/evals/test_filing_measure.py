@@ -1,11 +1,10 @@
-"""The measurement parsers, on logs shaped like the ones the wrapper and the MCP tap write (fast, in the gate)."""
-
 from __future__ import annotations
 
 import json
 import subprocess
 import sys
 from collections import Counter
+from itertools import starmap
 from pathlib import Path
 
 import pytest
@@ -63,7 +62,7 @@ def test_load_calls_takes_exact_arguments_from_calls_log_when_counts_agree() -> 
     out = "=== rc=0 args=entity create --body a\nb\nok\n"
     calls = load_calls(out, "entity\0create\0--body\0a\nb\0\n")
     assert calls[0].args == ["entity", "create", "--body", "a\nb"]
-    assert load_calls(out, "")[0].args[0] == "entity"  # logs disagree: keep what out.log has
+    assert load_calls(out, "")[0].args[0] == "entity"
 
 
 @pytest.mark.parametrize(
@@ -139,7 +138,6 @@ def test_classify_error_names_the_class_of_a_failure(rc: int, output: str, expec
 
 
 def test_a_refusal_the_vault_prints_with_rc_zero_is_still_a_refusal() -> None:
-    # The CLI exits 0 on a batch answer that holds a refusal only when it is JSON; the text form carries rc != 0.
     assert classify_error(Call(["create"], 0, "Input error (validation_failed): validation_failed: wrong_type:decided_by")) == (
         "refusal",
         "validation_failed",
@@ -147,16 +145,18 @@ def test_a_refusal_the_vault_prints_with_rc_zero_is_still_a_refusal() -> None:
 
 
 def test_recoveries_counts_failures_followed_by_a_later_success_of_the_same_verb() -> None:
-    calls = [
-        Call(a, rc, o)
-        for a, rc, o in (
-            (["entity", "update", "--ref", "a/b"], 2, "Input error (invalid_argument): attachment_path_not_allowed: x"),
-            (["entity", "update", "--ref", "a/b"], 0, "{}"),
-            (["entity", "delete", "--ref", "a/b"], 77, "Not allowed (referenced_required): referenced_required: a/b"),
-            (["find", "--bogus"], 2, "usage: x\nx: error: unrecognized arguments: --bogus"),
-            (["find", "--text", '"x"'], 0, "{}"),
+    calls = list(
+        starmap(
+            Call,
+            (
+                (["entity", "update", "--ref", "a/b"], 2, "Input error (invalid_argument): attachment_path_not_allowed: x"),
+                (["entity", "update", "--ref", "a/b"], 0, "{}"),
+                (["entity", "delete", "--ref", "a/b"], 77, "Not allowed (referenced_required): referenced_required: a/b"),
+                (["find", "--bogus"], 2, "usage: x\nx: error: unrecognized arguments: --bogus"),
+                (["find", "--text", '"x"'], 0, "{}"),
+            ),
         )
-    ]
+    )
     assert recoveries(calls) == (3, 2)
 
 
@@ -249,7 +249,6 @@ _KEY: AnswerKey = {
 
 
 def _run_folder(tmp_path: Path) -> Path:
-    """A baseline vault holding a pending conversation and one numbered decision; then the agent's work on top."""
     run = tmp_path / "run"
     vault = run / "vault"
     conv = vault / "Conversations/2026/10/2026-10-09_15-00-00Z.md"
@@ -257,7 +256,6 @@ def _run_folder(tmp_path: Path) -> Path:
     _write(vault / "Projects/p/decisions/0020-old.md", "---\ntitle: Old\ntype: decision\n---\nold\n")
     run.joinpath("run.json").write_text(json.dumps({"task": "t", "cohort": "cli", "index": "built", "base_head": None}))
     run.joinpath("baseline.json").write_text(json.dumps(hash_tree(vault)))
-    # what the agent did: numbered kinds carry no `id`, the number leads the file name; minutes written, pending cleared
     _write(vault / "Projects/p/decisions/0021-one-off-poc.md", "---\ntitle: One-off PoC\ntype: decision\n---\nOne-off.\n")
     _write(vault / "Projects/p/questions/22-verified.md", "---\ntitle: What is verified\ntype: question\n---\nverified?\n")
     _write(conv, "---\ntitle: Call\ntype: conversation\n---\n## Summary\nDone.\n")

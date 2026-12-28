@@ -1,5 +1,3 @@
-"""Tests for discovery section assemblers (ADR 0015 / a2kay-discovery)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -15,12 +13,9 @@ if TYPE_CHECKING:
     from tests.conftest import Vault
 
 
-# --- copilot ----------------------------------------------------------------
-
-
 def test_copilot_is_not_the_stock_stub_but_is_the_owners_text(vault: Vault) -> None:
     layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
-    assert layout.prompt_path.exists()  # a fresh vault is seeded with the stock text, which says only "call intro"
+    assert layout.prompt_path.exists()
     assert discovery.copilot_section(layout).text is None
     layout.prompt_path.write_text("", encoding="utf-8")
     assert discovery.copilot_section(layout).text is None
@@ -44,21 +39,18 @@ def test_copilot_truncates_at_l0(vault: Vault) -> None:
 
 
 def test_l0_drops_whole_rules_and_never_cuts_one_mid_sentence(vault: Vault) -> None:
-    """a2kay-6x01.4: the vault's second rule reached agents as "resolves only while glo…"."""
     rules = [f"- Rule {n}: " + "a link label names its target and never its kind or status, " * 3 + "ever." for n in range(1, 6)]
     vault.layout.constitution_path.write_text("## global\n\n" + "\n".join(rules) + "\n", encoding="utf-8")
 
     section, whole = discovery.constitution_section(vault.layout, ()), discovery.constitution_section(vault.layout, (), detail=True)
-    assert section is not None and whole is not None
+    assert section is not None
+    assert whole is not None
     l0 = section.vault_rules or ""
     shown = [line for line in l0.splitlines() if line.startswith("- ")]
     assert shown, "at least one whole rule fits"
     assert all(line in rules for line in shown), "every rule shown is whole"
     assert f"{5 - len(shown)} more paragraph(s) or rule(s) — call with detail=True" in l0
     assert (whole.vault_rules or "").count("- Rule") == 5
-
-
-# --- user -------------------------------------------------------------------
 
 
 def _write_profile(layout: VaultLayout, name: str, body: str) -> None:
@@ -72,7 +64,7 @@ def test_user_missing_when_no_profile(vault: Vault) -> None:
     section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
     assert section.status == "missing"
     assert section.text is None
-    assert "source" not in type(section).model_fields  # the section names no file
+    assert "source" not in type(section).model_fields
 
 
 def test_user_falls_back_to_kernel(vault: Vault) -> None:
@@ -95,9 +87,6 @@ def test_user_keeps_the_authored_profile_when_a_legacy_summary_exists(vault: Vau
     assert (layout.vault_root / "Profile" / "me.distilled.md").read_bytes() == before
 
 
-# --- skills -----------------------------------------------------------------
-
-
 def test_skills_empty_when_no_skill_entity(vault: Vault) -> None:
     assert discovery.skills_section(vault.graph, visibility=FULL).skills == []
 
@@ -117,15 +106,11 @@ def test_skills_lists_only_active_skill_entities_by_name(vault: Vault) -> None:
     assert section.total == 2
 
 
-# --- ontology / stats -----------------------------------------------
-
-
 def test_ontology_lists_each_type_once(vault: Vault) -> None:
     _l, ontology, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     lines = discovery.ontology_section(ontology)
     names = [line.name for line in lines]
     assert len(names) == len(set(names)) == len(ontology.names())
-    # Each intro type line carries its when_to_use trigger (lean-ontology D-4).
     assert all(line.when_to_use for line in lines)
 
 
@@ -146,7 +131,6 @@ def test_stats_empty_vault_reports_zero(vault: Vault) -> None:
 
 
 def test_unindexed_files_count_markdown_that_is_no_entity(vault: Vault) -> None:
-    """discovery-handshake: two entities and three markdown files that match no kind -> 3."""
     layout, _o, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     run(entity.create(type_="project", id_="1", title="Fabrikam move", body="Notes.\n"))
     run(entity.create(type_="org", id_="2", title="Fabrikam"))
@@ -155,6 +139,3 @@ def test_unindexed_files_count_markdown_that_is_no_entity(vault: Vault) -> None:
     for name in ("one", "two", "three"):
         (loose / f"{name}.md").write_text(f"# {name}\n\nA stray note.\n", encoding="utf-8")
     assert discovery.stats_section(layout, graph, visibility=FULL).unindexed_files == 3
-
-
-# --- stub helper ------------------------------------------------------------

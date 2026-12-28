@@ -1,34 +1,3 @@
-"""The server syncs the vault with its remote (server-owned-history D11, D12, D16, D18, D32-D36).
-
-What leaves the machine: a push of the current branch about 30 seconds after the last
-commit, one at a time. What arrives: at start, about every 10 minutes, after a push the
-remote rejected, and whenever the owner asks (`a2kay sync`, the menu bar's "Sync now"), a
-sync fetches, commits any hand edit still waiting for the watcher, merges the remote branch
-(a fast-forward, or a merge commit by principal ``sync``), re-indexes what the merge
-changed and pushes. It holds the write scope while it commits and merges, so no verb writes
-mid-merge. It never rebases and never forces.
-
-Failures are named, never swallowed:
-
-- ``offline`` — the network. Retried with backoff; alerts only once commits have waited
-  more than 24 hours.
-- ``auth`` — credentials refused. Not retried (it would fail the same way); alerts at once.
-- ``blocked`` — a local file the merge would overwrite. Nothing changes; alerts.
-- ``format`` — the vault's recorded format (ADR 0051) is not the one this a2kay reads: a pull that
-  would bring a newer format in is stopped before anything is written, and a vault already in a
-  newer one is not synced. Nothing changes; alerts with what to do (update a2kay, or ``a2kay migrate``).
-- ``conflict`` — the merge conflicted. It is left in progress with markers in the files and
-  the whole knowledge base is locked (:class:`MergeLock`): every verb refuses, history
-  commits nothing, nothing is pushed. A person resolves the files in the vault folder — by
-  hand or with an AI that has file access — and runs `a2kay sync`, which finishes the merge
-  once no marker is left. A periodic sync never finishes it on its own.
-
-The state is written to a small JSON file in the instance's derived root (never the
-vault), because the processes that report it — ``admin health``, ``admin history_status``,
-``a2kay status``, the menu bar — are not the serve process that holds it. The same root
-holds the sync request file through which `a2kay sync` reaches a running server.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -96,7 +65,6 @@ def history_sync_for(
     after_merge: Callable[[], Awaitable[object]] | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> HistorySync:
-    """The sync for a vault layout, honouring ``A2KAY_HISTORY_REMOTE``."""
     return HistorySync(
         layout.vault_root,
         instance=layout.instance,
@@ -112,16 +80,12 @@ def history_sync_for(
 
 
 def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
-    """``A2KAY_HISTORY_REMOTE``: ``auto`` (default) syncs when there is an upstream; ``off``
-    keeps history local and contacts no remote (D15)."""
 
     value = (environ if environ is not None else dict(os.environ)).get("A2KAY_HISTORY_REMOTE", "auto").strip().lower()
     return "off" if value == "off" else "auto"
 
 
 class HistorySync:
-    """Keeps one vault's history in step with its upstream."""
-
     def __init__(
         self,
         vault: Path,
@@ -148,18 +112,13 @@ class HistorySync:
         self._reindex = reindex
         self._after_merge = after_merge
         self._health = health
-        # The last status survives a restart, so a merge left conflicted still knows its files.
         self._m = Memory(status=read_status(status_path))
 
     @property
     def needs_sync(self) -> bool:
-        """True when a push was rejected because the remote moved: the next tick syncs."""
         return self._m.needs_sync
 
-    # --- what the service asks ---------------------------------------------------
-
     def wants_push(self) -> bool:
-        """True when there are commits to push and nothing a retry cannot fix is in the way."""
         if self.mode == "off" or self._m.auth_blocked or self._m.needs_sync or not self._ready() or self.lock.locked():
             return False
         if self._m.next_attempt is not None and self.clock() < self._m.next_attempt:
@@ -169,23 +128,13 @@ class HistorySync:
     def mark_pending(self) -> HistoryStatus:
         return self._set("pending", unpushed=self._ahead())
 
-    # --- operations ---------------------------------------------------------------
-
     async def sync(self, *, finish: bool = True, fetch_timeout: float = 120) -> HistorySyncResult:
-        """Fetch, merge what the remote has, re-index it and push (D11).
-
-        While the knowledge base is locked, ``finish`` (an owner's explicit sync) completes
-        the merge once no conflicted file holds a marker; without it (the periodic sync)
-        nothing changes.
-        """
         if (early := self._early(locked_too=False)) is not None:
             return self._done(early)
         if self.lock.locked() and not finish:
             return self._done(self._set("conflict"))
         lfs = False
         if not self.lock.locked():
-            # The network runs outside the write scope (unblock-the-loop D2): a fetch can
-            # take minutes, and every verb would wait on it. It writes only under `.git`.
             try:
                 lfs = await asyncio.to_thread(self._fetch, fetch_timeout)
             except (git.RemoteError, FormatRefusedError) as exc:
@@ -194,8 +143,6 @@ class HistorySync:
             if self.lock.locked():
                 outcome = await asyncio.to_thread(self._finish)
             else:
-                # A hand edit the watcher has not batched yet would otherwise be overwritten
-                # or merged unrecorded (D33).
                 if not read_only():
                     await asyncio.to_thread(self._history.record_dirty, EXTERNAL_EDIT, principal="fs", select=edited_by_hand)
                 outcome = await asyncio.to_thread(self._merge_locally, lfs=lfs)
@@ -208,15 +155,11 @@ class HistorySync:
         return self._done(self._set(self._m.status.state, merge=outcome.state, conflicted=()))
 
     async def _after(self, outcome: git.MergeResult) -> None:
-        """Re-index what the merge brought, check it for duplicates, push. A read-only server stops after the re-index:
-        it fast-forwarded, and never pushes."""
         if outcome.changed and self._reindex is not None:
             await self._reindex()
         if read_only():
             return
         if outcome.changed and self._after_merge is not None:
-            # Before the push, so a duplicate the merge made never reaches the remote (ADR 0090). A failure here is the
-            # check's, never the sync's: the merge stands and the push goes on.
             try:
                 await self._after_merge()
             except Exception:
@@ -224,7 +167,6 @@ class HistorySync:
         await asyncio.to_thread(self.push_now)
 
     def push_now(self) -> HistoryStatus:
-        """One push attempt now. Clears an ``auth`` block: the operator may have fixed it."""
         if (early := self._early()) is not None:
             return early
         self._m.auth_blocked = False
@@ -234,7 +176,6 @@ class HistorySync:
         try:
             with remote_lock(self.vault):
                 if self._history.lfs_ready():
-                    # No LFS hook is installed: the objects go up here, before the ref (D6).
                     remote, _branch = split_upstream(git.upstream(self.vault, ambient=os.environ))
                     git.lfs_push(self.vault, remote, "HEAD", config=SERVER_COMMIT_CONFIG, ambient=os.environ)
                 git.push(self.vault, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
@@ -245,22 +186,12 @@ class HistorySync:
         self._m.next_attempt = None
         return self._set("ok", unpushed=0)
 
-    # --- internals ----------------------------------------------------------------
-
     def _fetch(self, fetch_timeout: float) -> bool:
-        """Fetch, then download the LFS objects the remote branch needs; True when LFS is in use.
-
-        The LFS download comes before the merge so git's checkout never downloads: a
-        download failing inside a checkout makes git restore the tree, and that restore can
-        fail too, leaving a dirty tree the conflict lock cannot see (D6). A failed download
-        raises ``RemoteError`` like a failed fetch, and nothing is merged.
-        """
         with remote_lock(self.vault):
             upstream = git.upstream(self.vault, ambient=os.environ)
             remote, _branch = split_upstream(upstream)
             git.fetch(self.vault, remote, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
             lfs = upstream is not None and self._history.lfs_ready()
-            # Before anything is merged: a pull that brings a newer format in is stopped here (ADR 0051).
             if (problem := self._upstream_format_problem()) is not None:
                 raise FormatRefusedError(problem)
             if lfs:
@@ -268,16 +199,9 @@ class HistorySync:
             return lfs
 
     def _merge_locally(self, *, lfs: bool) -> git.MergeResult:
-        """Merge what was fetched and fill LFS pointers: local only, under the write scope.
-
-        Lock order is scope, then remote lock, then the git write lock; a push takes only the
-        remote lock and a verb's commit the scope, then the git write lock, so there is no cycle. A verb that committed during the fetch is
-        merged with like any other local commit.
-        """
         with remote_lock(self.vault), git_write_lock(self.vault):
             outcome = self._merge()
             if lfs and outcome.state not in ("conflict", "blocked"):
-                # A clone made before LFS was configured holds pointer files; fill them.
                 git.lfs_checkout(self.vault, ambient=os.environ)
             return outcome
 
@@ -335,16 +259,10 @@ class HistorySync:
         return None
 
     def _local_format_problem(self) -> str | None:
-        """Why the vault itself is in a newer format than this a2kay reads, else ``None``.
-
-        Only a newer record stops history: an older or missing one is the serve start's refusal (it never runs on it),
-        and a bare repository without a record is not a vault this check can speak for.
-        """
         recorded = read_format(self.vault)
         return format_problem(recorded) if recorded is not None and recorded > VAULT_FORMAT else None
 
     def _upstream_format_problem(self) -> str | None:
-        """Why merging the fetched upstream would bring in a newer format than this a2kay reads, else ``None``."""
         upstream = git.upstream(self.vault, ambient=os.environ)
         if upstream is None:
             return None
@@ -363,10 +281,8 @@ class HistorySync:
             self._m.auth_blocked = True
             return self._set("auth", last_error=str(exc), unpushed=self._ahead())
         if reason == "rejected":
-            # The remote moved on: the next tick syncs, which merges and pushes again.
             self._m.needs_sync = True
             return self._set("pending", unpushed=self._ahead())
-        # offline, or anything git would answer differently next time: back off and retry.
         self._m.offline_since = self._m.offline_since or now
         self._m.failures += 1
         factor: int = 2 ** min(self._m.failures, 10)
@@ -394,8 +310,6 @@ class HistorySync:
         return tuple(alerts)
 
     def _done(self, status: HistoryStatus) -> HistorySyncResult:
-        """Stamp the end of one sync, so a waiting `a2kay sync` knows its request was served.
-        Wall-clock time, never the injected clock: another process compares it with its own."""
         stamped = replace(status, synced_at=datetime.now(UTC).isoformat())
         self._write(stamped)
         return sync_result(stamped)
@@ -443,7 +357,6 @@ class HistorySync:
 
 
 def head_commit_time(vault: Path) -> datetime | None:
-    """When ``HEAD`` was committed, or None on an empty or missing repository."""
     out = git.try_git(vault, "log", "-1", "--format=%cI", ambient=os.environ).strip()
     return datetime.fromisoformat(out) if out else None
 
@@ -454,7 +367,6 @@ def make_history_sync_service(
     tick: float = 5.0,
     commit_time: Callable[[], datetime | None] | None = None,
 ) -> Callable[[object], Coroutine[object, object, None]]:
-    """Build the sync service as one of serve's services: ``async def service(ctx)``."""
     last_commit = commit_time or (lambda: head_commit_time(sync.vault))
 
     async def service(_ctx: object) -> None:
@@ -476,7 +388,6 @@ def make_history_sync_service(
                     else:
                         await asyncio.to_thread(sync.mark_pending)
             except Exception:
-                # The service outlives any one failure; the next tick tries again.
                 log.exception("history sync service: tick failed")
             await asyncio.sleep(tick)
 

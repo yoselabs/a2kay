@@ -9,7 +9,6 @@ import { Badge } from "@/shared/ui/badge";
 import { type FieldRow, fieldRows, statusContext, statusField, summaryLine } from "../lib/entity-fields";
 import { kindOf } from "../lib/entity-links";
 
-/** The sentence under a title: the soft ink, a line a reader can follow. */
 export function Lede({ children }: { children: ReactNode }) {
   return (
     <p data-slot="lede" className="mb-3.5 max-w-[60ch] text-[15.5px] text-soft">
@@ -18,7 +17,6 @@ export function Lede({ children }: { children: ReactNode }) {
   );
 }
 
-/** A small pressed-in chip: a fact about the entity that is not a field. */
 function Chip({ children, ...props }: React.ComponentProps<"span">) {
   return (
     <Badge
@@ -32,7 +30,6 @@ function Chip({ children, ...props }: React.ComponentProps<"span">) {
   );
 }
 
-/** How private the entity is, as a chip with a lock. */
 function Lock({ level }: { level: string }) {
   return (
     <Chip data-slot="lock">
@@ -42,7 +39,6 @@ function Lock({ level }: { level: string }) {
   );
 }
 
-/** The values of one row: a `ui.together` group reads `a to b (c)`, a field alone is its value. */
 function RowValue({ row, now, context }: { row: FieldRow; now: Date; context: ReturnType<typeof statusContext> }) {
   const parts = row.fields.map((field, n) => ({
     slot: row.slots[n] ?? 0,
@@ -78,7 +74,6 @@ function RowValue({ row, now, context }: { row: FieldRow; now: Date; context: Re
   return <>{out}</>;
 }
 
-/** The fields the entity holds, one row each, laid out by the ontology (design section 2). */
 function FieldPanel({ kind, values, now }: { kind: UiKind | undefined; values: Record<string, unknown>; now: Date }) {
   const rows = fieldRows(kind, values);
   if (!rows.length) return null;
@@ -95,7 +90,6 @@ function FieldPanel({ kind, values, now }: { kind: UiKind | undefined; values: R
   );
 }
 
-/** The header tile: who the entity is (stamp, kind, ref, status, title, summary line) and the field panel beside it. */
 export function EntityHeader({ entity, kind, now }: { entity: EntityRead; kind: UiKind | undefined; now: Date }) {
   const values = entity.fields ?? {};
   const status = statusField(kind, values);
@@ -133,7 +127,6 @@ export function EntityHeader({ entity, kind, now }: { entity: EntityRead; kind: 
 
 const stamp = (when: string | null | undefined) => (when ? when.slice(0, 16).replace("T", " ") : null);
 
-/** The footer line: when it was created and last changed, its version, and the names of its attachments. */
 export function EntityFooter({ entity }: { entity: EntityRead }) {
   const meta = entity.meta ?? {};
   const files = (meta.attachments ?? []).map((file) => file.name).filter(Boolean);

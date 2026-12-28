@@ -1,12 +1,3 @@
-"""jobsdk args-over-stdin dispatch (jobs-on-demand-args D-1/D-2).
-
-The harness reads the child's stdin once at startup, parses it as JSON (empty →
-no args), and dispatches by ``run``'s signature: a ``run(ctx, args)`` job gets
-the parsed object (or ``{}`` when none was sent), a ``run(ctx)`` job is called
-exactly as before regardless of what was piped in. Arguments arrive over stdin,
-never the environment.
-"""
-
 from __future__ import annotations
 
 import io
@@ -20,16 +11,12 @@ from a2kay.jobsdk import main as jobsdk
 if TYPE_CHECKING:
     from pathlib import Path
 
-# A two-arg job: echoes back the args it was handed (and their type name).
 _ARGS_JOB = "__a2kay_job__ = {'name': 'echo'}\ndef run(ctx, args):\n    return {'args': args, 'type': type(args).__name__}\n"
 
-# A one-arg job: must be called run(ctx) untouched even if args are piped in.
 _LEGACY_JOB = "__a2kay_job__ = {'name': 'legacy'}\ndef run(ctx):\n    return 'no-args'\n"
 
-# The same opt-in, spelled with *args (a2kay-z4c). Python allows it; the reader must too.
 _VAR_ARGS_JOB = "__a2kay_job__ = {'name': 'star'}\ndef run(ctx, *args):\n    return {'args': args[0] if args else None}\n"
 
-# `*args` alone, with no `ctx` before it — still two positional slots available.
 _ONLY_VAR_ARGS_JOB = "__a2kay_job__ = {'name': 'onlystar'}\ndef run(*args):\n    return {'count': len(args)}\n"
 
 
@@ -69,13 +56,6 @@ def test_legacy_one_arg_job_is_called_unchanged(tmp_path: Path, monkeypatch: pyt
 
 
 def test_a_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`def run(ctx, *args)` is the same opt-in, spelled differently (a2kay-z4c).
-
-    The signature reader counted only POSITIONAL_ONLY and POSITIONAL_OR_KEYWORD, so this
-    job reported "wants no args", ran, and had its arguments dropped — success status,
-    no warning, no argument. AGENTS.md §2: a reader over source accepts every spelling
-    the language allows.
-    """
     job = _write(tmp_path, "star", _VAR_ARGS_JOB)
     payload = _run_standalone(monkeypatch, job, tmp_path, '{"path": "raw/x.pdf"}')
     assert payload["status"] == "success", payload
@@ -90,7 +70,6 @@ def test_a_bare_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: pyt
 
 
 def test_args_come_from_stdin_not_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # A job that reads the env would find nothing; args must arrive via stdin.
     job = _write(
         tmp_path,
         "envcheck",

@@ -9,7 +9,7 @@ import { Server } from "../../steps/server";
 import { WorkData } from "../../steps/work-data";
 import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/areas/overview/overview.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/overview/overview.feature");
 
 const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
 const region = (name: string) => screen.findByRole("region", { name });
@@ -36,7 +36,6 @@ const problemOf = (label: string) => {
   return { status, value: status.closest("dt")?.nextElementSibling };
 };
 
-// Data the scenarios vary: always the contract sample with something changed, never a body written by hand.
 const activity = sample("graph_activity") as ActivityResult;
 const withQuietDays = (quiet: number): ActivityResult => {
   const days: Record<string, Record<string, number>> = { ...activity.days, "2026-01-16": { project: 30 } };
@@ -76,7 +75,6 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   const open = (path: string) => world.open(path);
   const shows = (snippet: string) => waitFor(() => expect(document.body.textContent).toContain(snippet));
   const absent = (snippet: string) => expect(document.body.textContent).not.toContain(snippet);
-  // An outline's phrases are written out in it (a shared `Step` does not match there), so these are plain functions.
   const tilesRead = (names: string) =>
     waitFor(() =>
       expect(tiles().map((t) => text(t.querySelector("[data-slot=kind-name]")))).toEqual(names.split(", ")),
@@ -93,7 +91,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   const shape = (label: string, wanted: string) =>
     waitFor(() => expect(problemOf(label).status.getAttribute("data-shape")).toBe(wanted));
   const noBanner = async () => {
-    await shape("Broken links", "ok"); // the problems have loaded
+    await shape("Broken links", "ok");
     expect(document.querySelector("[data-slot=banner]")).toBeNull();
   };
   const reads = (label: string, wanted: string) => waitFor(() => expect(text(problemOf(label).value)).toBe(wanted));
@@ -214,7 +212,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     ({ When, Then, And }) => {
       When(`the owner opens the page "/ui/"`, () => open("/ui/"));
       Then("there is no problem banner", async () => {
-        await shape("Broken links", "ok"); // the problems have loaded
+        await shape("Broken links", "ok");
         expect(document.querySelector("[data-slot=banner]")).toBeNull();
       });
       And(`the problem "Broken links" has the "ok" shape`, () => shape("Broken links", "ok"));
@@ -341,7 +339,6 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       When(`the owner opens the page "/ui/"`, () => open("/ui/"));
       Then(`the page shows "entities"`, () => shows("entities"));
       And(`the page does not show "need your attention"`, async () => {
-        // The counts are asked and answered before the line is judged: a count still in flight would leave the line bare for the wrong reason.
         await waitFor(() => expect(server.asked("graph_query")).toHaveLength(vars.setup === "no queue" ? 0 : 2));
         for (let n = 0; n < 3; n++) await new Promise((resolve) => setTimeout(resolve, 0));
         absent("need your attention");

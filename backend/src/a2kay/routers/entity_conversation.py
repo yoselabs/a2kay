@@ -1,6 +1,3 @@
-"""The conversation rules of :class:`~a2kay.routers.entity.EntityRouter`: a transcript kept whole, a span that does not clash,
-and the owner's review of an action item."""
-
 from __future__ import annotations
 
 import hashlib
@@ -43,10 +40,7 @@ if TYPE_CHECKING:
 
 
 class EntityConversations(EntityDeletes):
-    """What a conversation's transcript, span and action items are held to."""
-
     def _replace_transcript(self, address: EntityURI, text: str) -> bool:
-        """Keep ``text`` as the conversation's transcript attachment, replacing the one held; whether it differs (ADR 0065)."""
         data = transcripts.stored(text)
         name = transcripts.name_of(address.id)
         held = self._store.get(address)
@@ -56,8 +50,6 @@ class EntityConversations(EntityDeletes):
         return not same
 
     def _refuse_shorter_transcript(self, address: EntityURI, current: Entity, text: str) -> None:
-        """Refuse a replacement transcript shorter than the one on file, naming both lengths: a fuller export is
-        longer, so a shorter text is a mistake. No argument excuses it: the tool list is at its byte budget."""
         name = transcripts.name_of(address.id)
         if not any(a.name == name for a in (current.meta.attachments if current.meta else [])):
             return
@@ -74,8 +66,6 @@ class EntityConversations(EntityDeletes):
     def _refuse_span_clash(
         self, address: EntityURI, current: Entity, sent: Mapping[str, object], *, filed: bool, visibility: Visibility
     ) -> None:
-        """A conversation's update, held to ADR 0065: a fuller version (its span or its text changes) contains the span
-        it replaces, and a changed span, channel or thread does not land on another conversation of the chat."""
         if address.type != transcripts.KIND:
             return
         merged = {k: v for k, v in {**current.fields, **sent}.items() if v is not None}

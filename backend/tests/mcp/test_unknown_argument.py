@@ -1,9 +1,3 @@
-"""An argument the tool does not have says the client's tool list is stale (mcp-surface).
-
-Removing `update.unset` froze every agent whose client had cached the old schema: each call
-sent `unset` and failed with pydantic's "Unexpected keyword argument" and no next step.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -50,8 +44,6 @@ def test_a_removed_argument_is_unknown_and_says_to_reconnect(tmp_path: Path) -> 
 
 
 def test_a_tool_the_server_lacks_names_the_tools_it_has(tmp_path: Path) -> None:
-    """A client that lists `intro` yet gets `Unknown tool` has a list of another server or a prefixed one: the
-    refusal says which names this server routes (a2kay-ba8o.54)."""
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
 
     async def _call() -> CallToolResult:

@@ -110,20 +110,10 @@ layer_config = "backend/pyproject.toml [tool.importlinter]"
 glossary_file = "CONTEXT.md"
 mcp_root = "backend/"
 
-# Owner rows waived to 2027-01-31 under the owner's delegation of 2026-12-20 (blueprint 0.44.5 upgrade). Each is a decision for the owner to confirm or fix before the date.
-# The two waivers below expire 2027-01-31. To remove layout.service-structure: finish the source layout problems blueprint lists
-# (including dividing core/), then delete the waiver. To remove stack.node.spelling: pin typos in mise, commit its
-# config, `blueprint gate render`, fix what `frontend::spell` finds, delete the waiver.
-[[tool.blueprint.waivers]]
-id = "layout.service-structure"
-reason = "owner delegation 2026-12-20 + follow-up: evals now lives in backend/src/evals and the large tests are split and grouped; remaining source layout problems, including core/, are a later change"
-since = "2026-12-20"
-until = "2027-01-31"
-decided_by = "agent"
+[[module]]
+path = ".a2kay/jobs"
+stack = "python"
 
-[[tool.blueprint.waivers]]
-id = "stack.node.spelling"
-reason = "owner delegation 2026-12-20 + follow-up: unproven-standard typos profile for node; the python side spells with codespell"
-since = "2026-12-20"
-until = "2027-01-31"
-decided_by = "agent"
+[[module]]
+path = "tools"
+stack = "python"

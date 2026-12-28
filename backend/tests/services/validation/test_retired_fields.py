@@ -1,5 +1,3 @@
-"""A retired field stays readable and is refused on write; the refusal says what to write instead (L6, ADR 0075)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

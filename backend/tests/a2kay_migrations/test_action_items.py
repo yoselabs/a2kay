@@ -1,10 +1,3 @@
-"""The Action items step of ``a2kay migrate`` (``a2kay_migrations/recordings/action_items.py``, ADR 0075, vault format 8).
-
-A conversation's Action items section is brought into the grammar the write rule enforces, so no
-item is lost to a refusal and none is dropped by the migration: every line becomes an item, and
-a guess (an owner not named, a line that was prose) is flagged for the owner.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -27,33 +20,26 @@ _NOTE = "Conversations/2026/10/2026-10-06_10-00-00Z.md"
 @pytest.mark.parametrize(
     ("line", "expected", "flag"),
     [
-        # already in the grammar: untouched, not flagged
         ("- [ ] (me) Send the tide report", "- [ ] (me) Send the tide report", None),
         ("- [x] (others — Ana Ortiz) Book the boat 📅 2026-11-02", "- [x] (others — Ana Ortiz) Book the boat 📅 2026-11-02", None),
         ("", "", None),
         ("_(none)_", "_(none)_", None),
-        # a box with no owner
         ("- [ ] Send the tide report", "- [ ] (others) Send the tide report", "owner not named"),
         ("- [x] Send the tide report", "- [x] (others) Send the tide report", "owner not named"),
         ("- [] Send the tide report", "- [ ] (others) Send the tide report", "owner not named"),
-        # a plain bullet, a star, a number
         ("- Send the tide report", "- [ ] (others) Send the tide report", "owner not named"),
         ("* Send the tide report", "- [ ] (others) Send the tide report", "owner not named"),
         ("1. Send the tide report", "- [ ] (others) Send the tide report", "owner not named"),
         ("  - Send the tide report", "- [ ] (others) Send the tide report", "owner not named"),
-        # a name before a colon is the owner, still to be checked (it may be the vault's owner)
         ("- Ana Ortiz: send the tide report", "- [ ] (others — Ana Ortiz) send the tide report", "owner taken from the sentence"),
         (
             "- Dario: bullet list of insights. Quinn: progress slide",
             "- [ ] (others — Dario) bullet list of insights.\n- [ ] (others — Quinn) progress slide",
             "split into 2 items; owner taken from the sentence; owner taken from the sentence",
         ),
-        # prose is kept as an item, flagged
         ("Send the tide report on Friday", "- [ ] (others) Send the tide report on Friday", "was prose"),
-        # a date that is no date loses the emoji, keeps the words
         ("- [ ] (me) Send it 📅 tomorrow", "- [ ] (me) Send it (due: tomorrow)", "date was not a date"),
         ("- [ ] (me) Send it 📅", "- [ ] (me) Send it", "date was not a date"),
-        # none, said in other ways
         ("None.", "_(none)_", None),
         ("none", "_(none)_", None),
         ("- None", "_(none)_", None),
@@ -200,7 +186,6 @@ _AMBIGUOUS = Owner(names=(("robin", "vale"),), rivals=frozenset({"robin"}))
 @pytest.mark.parametrize(
     ("line", "expected", "flag"),
     [
-        # the owner's names: whole, initials, a slash list, a trailing date
         ("- Robin: send it", "- [ ] (me) send it", None),
         ("- Robin V.: send it", "- [ ] (me) send it", None),
         ("- Robin Vale: send it", "- [ ] (me) send it", None),
@@ -208,19 +193,15 @@ _AMBIGUOUS = Owner(names=(("robin", "vale"),), rivals=frozenset({"robin"}))
         ("- Robin / Ilya / Mira: find the study", "- [ ] (me + Ilya + Mira) find the study", None),
         ("- Mira / Ilya: find the study", "- [ ] (others — Mira + Ilya) find the study", "owner taken from the sentence"),
         ("- Robin, 2026-10-19 evening: clean the deck", "- [ ] (me) clean the deck (2026-10-19 evening)", None),
-        # a word that is no person
         ("- Open: whether to meet before the call", "- [ ] (others) Open: whether to meet before the call", "owner not named"),
         ("- Everyone: add inputs", "- [ ] (others) Everyone: add inputs", "owner not named"),
-        # another person's name is never me; the owner named in the text stays out of the label
         ("- Mira: artefacts from Robin", "- [ ] (others — Mira) artefacts from Robin", "owner taken from the sentence"),
         ("- Ilya: send it (asked by Robin)", "- [ ] (others — Ilya) send it (asked by Robin)", "owner taken from the sentence"),
-        # two Name: parts are two items
         (
             "- Mira: bullet list of insights. Robin: progress slide, milestones slide",
             "- [ ] (others — Mira) bullet list of insights.\n- [ ] (me) progress slide, milestones slide",
             "split into 2 items; owner taken from the sentence",
         ),
-        # nested parentheses in an owner are in the grammar
         ("- [ ] (others — Acme (Ana/Mira)) Send the deck", "- [ ] (others — Acme (Ana/Mira)) Send the deck", None),
     ],
 )
@@ -300,9 +281,6 @@ def test_a_target_note_under_a_speaker_label_is_no_item_and_leaves_the_section(t
     assert [i.text for i in parse_section(text[text.index("## Action items") :]).items] == ["send the deck"]
 
 
-# --- a bare first name is settled by who took part -------------------------------------------------------------------
-
-
 def _people_vault(tmp_path: Path) -> VaultLayout:
     layout = _vault(tmp_path)
     _put(layout, "Profile/me.md", "---\ntitle: Robin Vale\n---\nMe.\n")
@@ -319,11 +297,8 @@ def _call(extra: str, items: str) -> str:
 @pytest.mark.parametrize(
     ("extra", "line", "owner", "flag", "tier"),
     [
-        # the only participant it fits is the owner: me, sure
         ("participants: [Robin Vale, Mira Okoye]\n", "- Robin: send it", "me", None, "high"),
-        # a person in the people edge counts too, with or without a participant name
         ("people: ['[[person/robin-vale|Robin Vale]]']\n", "- Robin: send it", "me", None, "high"),
-        # the only one is someone else: named, flagged
         (
             "participants: [Robin Vale, Mira Okoye]\n",
             "- Mira: send it",
@@ -331,7 +306,6 @@ def _call(extra: str, items: str) -> str:
             None,
             "medium",
         ),
-        # a silent attendee is a participant
         (
             "participants: [Mira Okoye]\npeople: ['[[person/robin-quill|Robin Quill]]']\n",
             "- Robin: send it",
@@ -339,7 +313,6 @@ def _call(extra: str, items: str) -> str:
             "could be the owner assigned in absence",
             "medium",
         ),
-        # the owner is an alias of the name and nobody at the table fits: assumed me, low
         ("participants: [Mira Okoye]\n", "- Robin: send it", "me", "assumed: not a participant", "low"),
         ("", "- Robin: send it", "me", "assumed: not a participant", "low"),
     ],

@@ -1,12 +1,3 @@
-"""SpokeClient — the loopback ctx's TCP transport (sunset).
-
-Unit-level: the version handshake (pure), the ``type_``/``id_`` → wire-alias
-mapping, success decoding, and typed-error → :class:`JobSpokeError`, all against
-a fake FastMCP client (no socket). The real UDS round-trip through a live
-internal server + lease auth is covered by the re-homed e2e (``test_spoke`` /
-``test_job_loopback_e2e``).
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -26,8 +17,6 @@ from a2kay.services.jobs.spoke_client import (
 )
 from tests._helpers import dig
 
-# --- the version handshake (Invariant A) -----------------------------------
-
 
 def test_check_version_missing_server_version_tolerated() -> None:
     check_version("0.1.0", None)
@@ -37,9 +26,6 @@ def test_check_version_major_mismatch_raises_clear_message() -> None:
     with pytest.raises(JobVersionError) as exc:
         check_version("0.1.0", "1.4.2")
     assert "incompatible major version" in str(exc.value)
-
-
-# --- a fake FastMCP client (async surface, no socket) -----------------------
 
 
 class _FakeResult:
@@ -78,7 +64,7 @@ def _client_with(monkeypatch: pytest.MonkeyPatch, fake: _FakeClient) -> SpokeCli
         pytest.param(
             "entity_create",
             {"type_": "note", "id_": "x", "title": "T"},
-            {"type": "note", "id": "x", "title": "T"},  # type_/id_ mapped to the wire alias
+            {"type": "note", "id": "x", "title": "T"},
             id="maps-type-id-onto-wire-aliases",
         ),
         pytest.param(
@@ -129,9 +115,6 @@ def _returning(data: object, structured: dict[str, object]) -> _FakeResult:
 @pytest.mark.parametrize(
     ("result", "verb", "kwargs", "expected"),
     [
-        # A verb returning a pydantic model surfaces as `.data` = a reconstructed
-        # model + `.structured_content` = the clean dict; the adapter must hand the
-        # dict to ctx re-hydration, not the model.
         pytest.param(
             _returning(_Root(id="200", title="Spoke"), {"id": "200", "title": "Spoke"}),
             "entity_read",
@@ -139,8 +122,6 @@ def _returning(data: object, structured: dict[str, object]) -> _FakeResult:
             {"id": "200", "title": "Spoke"},
             id="model-return-decodes-to-the-clean-dict",
         ),
-        # `.data` of a verb with an output schema is a dataclass; ctx rehydration needs the dict, or a job
-        # reads `hit.ref` on a dict (match-evidence, 2026-11-10).
         pytest.param(
             _returning(_Page(items=[{"ref": "project/9"}]), {"items": [{"ref": "project/9"}]}),
             "search_search",
@@ -148,8 +129,6 @@ def _returning(data: object, structured: dict[str, object]) -> _FakeResult:
             {"items": [{"ref": "project/9"}]},
             id="dataclass-return-decodes-to-the-clean-dict",
         ),
-        # A verb that returns one model or a batch has a union output: structured_content wraps it as
-        # {"result": {...}} while `.data` is the model itself, so the wrapper must come off.
         pytest.param(
             _returning(_Deleted(ref="ask/1", dangling_referrers=[]), {"result": {"ref": "ask/1", "dangling_referrers": []}}),
             "entity_delete",
@@ -157,8 +136,6 @@ def _returning(data: object, structured: dict[str, object]) -> _FakeResult:
             {"ref": "ask/1", "dangling_referrers": []},
             id="dataclass-return-under-a-result-wrapper-is-unwrapped",
         ),
-        # A verb returning a list surfaces as `.data` = the bare list (structured
-        # wraps it as {"result": [...]}); the adapter keeps the list.
         pytest.param(
             _returning([{"a": 1}, {"a": 2}], {"result": [{"a": 1}, {"a": 2}]}),
             "graph_broken_refs",
@@ -242,7 +219,7 @@ def test_an_error_without_an_envelope_is_jobspokeerror_with_prose(monkeypatch: p
 
 
 def test_incompatible_serve_version_refused_on_connect(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _FakeClient(version="2.0.0")  # a major ahead of a2kay 0.x
+    fake = _FakeClient(version="2.0.0")
     client = _client_with(monkeypatch, fake)
     with pytest.raises(JobVersionError):
         client.invoke("entity_read", ref="note/x")
@@ -250,8 +227,6 @@ def test_incompatible_serve_version_refused_on_connect(monkeypatch: pytest.Monke
 
 
 def test_client_version_is_the_running_a2kay(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A same-major server never trips the handshake — pins that the client side
-    # of the check is a2kay's own __version__, not a hardcoded string.
     fake = _FakeClient(version=a2kay.__version__)
     client = _client_with(monkeypatch, fake)
     try:

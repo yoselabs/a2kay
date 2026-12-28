@@ -1,14 +1,3 @@
-"""The adopt-inbox sweep (attachment-inbox, design D5/D6).
-
-Driven against a **real** `JobContext` over a real `EntityRouter`, not a fake ctx:
-the whole point of the sweep is that it produces a genuine quarantined entity with
-genuine attached bytes through the same `attach` ingress a session uses, so a
-fake `create` would test nothing that matters.
-
-Every byte lands under `tmp_path`; `A2KAY_INBOX_DIR` and `A2KAY_VAULT` are set per
-test via monkeypatch, never inherited from the developer's shell.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -40,7 +29,6 @@ def _results(out: dict[str, object]) -> list[dict[str, object]]:
     return maps(out["results"])
 
 
-# Old enough to be settled without making the tests sleep.
 _SETTLED = 3600
 
 
@@ -93,9 +81,6 @@ def _world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, inbox: str | None
     return _World(ctx, layout.vault_root, inbox_dir or tmp_path / "absent", audit, router=router, v=v)
 
 
-# --- configuration is optional ----------------------------------------------
-
-
 def test_unset_inbox_is_a_clean_no_op(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch, inbox=None)
     assert w.sweep() == {"adopted": 0, "applied": 0, "skipped": "no inbox configured"}
@@ -105,9 +90,6 @@ def test_missing_inbox_directory_is_a_clean_no_op(tmp_path: Path, monkeypatch: p
     w = _world(tmp_path, monkeypatch)
     monkeypatch.setenv("A2KAY_INBOX_DIR", str(tmp_path / "does-not-exist"))
     assert w.sweep() == {"adopted": 0, "applied": 0, "skipped": "no inbox configured"}
-
-
-# --- what is skipped ---------------------------------------------------------
 
 
 def test_partial_transfers_and_placeholders_are_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -135,7 +117,6 @@ def test_an_unsettled_file_waits_for_a_later_sweep(tmp_path: Path, monkeypatch: 
     assert out["adopted"] == 0
     assert [r["reason"] for r in _results(out)] == ["not_settled"]
 
-    # Once it settles, the very same file is adopted.
     old = time.time() - _SETTLED
     os.utime(fresh, (old, old))
     assert w.sweep()["adopted"] == 1
@@ -171,9 +152,6 @@ def test_a_zero_byte_stub_waits_where_it_is(tmp_path: Path, monkeypatch: pytest.
     assert stub.is_file()
 
 
-# --- adoption ----------------------------------------------------------------
-
-
 def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     src = w.drop("KDL-panel.pdf", b"%PDF-1.4 panel")
@@ -193,12 +171,9 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
     assert len(sha) == 64
     assert fields["arrived_at"]
 
-    # The bytes rode in as the entity's attachment.
     assert [a.name for a in inbox.meta.attachments] == ["KDL-panel.pdf"]
     assert w.ctx.attachment(ref=inbox.ref, name="KDL-panel.pdf").bytes == b"%PDF-1.4 panel"
 
-    # Nothing else in the vault was created or modified: the inbox file and the ask
-    # about it. Auto-linking is the wrong-link hazard the design forbids.
     all_entities = sorted(p for p in w.vault.rglob("*.md") if ".a2kay" not in p.parts)
     asks = sorted((w.vault / "Asks").glob("*.md"))
     assert all_entities == sorted([*files, *asks])
@@ -214,7 +189,6 @@ def test_adoption_is_audited(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_a_taken_file_moves_to_imported_and_is_never_deleted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The folder is synced: a delete would propagate to the owner's phone, a move inside it does not."""
     w = _world(tmp_path, monkeypatch)
     src = w.drop("scan.png", b"PNG")
     out = w.sweep()
@@ -238,9 +212,6 @@ def test_a_file_is_moved_only_after_its_item_is_committed(tmp_path: Path, monkey
     assert not (w.inbox / "Imported").exists()
 
 
-# --- dedup -------------------------------------------------------------------
-
-
 def test_re_running_the_sweep_adopts_nothing_new(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.png", b"PNG")
@@ -253,7 +224,6 @@ def test_re_running_the_sweep_adopts_nothing_new(tmp_path: Path, monkeypatch: py
 
 
 def test_a_sync_conflict_copy_is_deduplicated_by_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`report (1).pdf` beside `report.pdf` is certain in a synced folder."""
     w = _world(tmp_path, monkeypatch)
     w.drop("report.pdf", b"%PDF-1.4 same")
     w.drop("report (1).pdf", b"%PDF-1.4 same")
@@ -271,7 +241,7 @@ def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatc
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.png", b"FIRST")
     assert w.sweep()["adopted"] == 1
-    w.drop("scan.png", b"SECOND")  # same name, replaced content
+    w.drop("scan.png", b"SECOND")
     assert w.sweep()["adopted"] == 1
     assert len(w.adopted()) == 2, "different bytes are different inbox items"
     assert sorted(p.name for p in (w.inbox / "Imported").iterdir()) == ["scan (2).png", "scan.png"], "a taken name is never overwritten"
@@ -279,9 +249,6 @@ def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatc
 
 def _inbox_items(w: _World) -> list[EntityRead]:
     return [w.ctx.read(ref=row.ref) for row in w.ctx.graph.query(type_="inbox").items]
-
-
-# --- the ask -------------------------------------------------------------------
 
 
 def _the_ask(w: _World) -> EntityRead:
@@ -319,8 +286,6 @@ def test_an_answer_with_a_link_absorbs_the_inbox_and_the_ask_is_gone(tmp_path: P
 
 
 def test_an_answer_linking_nothing_is_asked_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # write-values-fit-their-field: the inbox item's update refuses a link to no entity, so the
-    # sweep puts the question back to the owner instead of failing on it every run.
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.pdf", b"%PDF-1.4 scan")
     w.sweep()

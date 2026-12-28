@@ -1,23 +1,3 @@
-"""Precision and recall of the call-attribution engine per evidence tier, against an answer key (a2kay-cc0s.1).
-
-Pure: a key and saved predictions in, numbers out; no vault, no model.
-
-- **The key** is JSON lines, ``{"call": ref, "projects": [refs], "companies": [...], "people": [...]}``. Only the
-  fields a line has are labelled for that call: a call with ``projects`` only scores no company or person. An empty
-  list is an answer (the owner said: none). A call listed twice keeps its last line.
-- **Predictions** are what ``capture`` wrote: per call, every candidate with its raw evidence (title hit, mentions,
-  distinct turns). The tier is computed here, through the engine's own ``call_evidence.tier``, so a different strong
-  bar is a re-score, not a re-capture.
-
-The unit is a (call, target) pair, for the calls and kinds the key labels:
-
-- ``strong`` and ``weak``: precision = right pairs at that tier / pairs at that tier; recall = right pairs at that
-  tier / every labelled pair. ``strong+weak`` is the two together: what the job links or asks about.
-- ``none``, per call: the calls where the engine finds nothing of that kind at strong or weak, against the calls the
-  key leaves empty.
-- A labelled pair the engine misses is either a candidate it scored ``none`` or never a candidate at all.
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,7 +8,6 @@ from a2kay.core.calls.call_evidence import STRONG_MENTIONS, STRONG_TURNS, tier
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: A key field and the ref prefix of the targets it labels.
 KINDS: Final = {"projects": "project/", "companies": "org/", "people": "person/"}
 TIERS: Final = ("strong", "weak", "strong+weak", "none")
 SLICES: Final = ("title names it", "transcript only", "no project")
@@ -99,14 +78,11 @@ class Report(TypedDict):
 
 
 class Bar(NamedTuple):
-    """The strong bar by mentions alone: at least ``mentions`` mentions over at least ``turns`` distinct turns."""
-
     mentions: int = STRONG_MENTIONS
     turns: int = STRONG_TURNS
 
 
 def load_gold(path: Path) -> Gold:
-    """The key at ``path``: per call, each labelled kind's set of refs; a call's last line wins."""
     gold: Gold = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -116,13 +92,11 @@ def load_gold(path: Path) -> Gold:
 
 
 def load_predictions(path: Path) -> Predictions:
-    """Saved predictions at ``path``, by call."""
     rows: list[Prediction] = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     return {row["call"]: row for row in rows}
 
 
 def _tiers(prediction: Prediction | None, prefix: str, bar: Bar) -> dict[str, str]:
-    """Each candidate of one kind and its tier under ``bar``."""
     found: dict[str, str] = {}
     for c in prediction["candidates"] if prediction else []:
         if c["ref"].startswith(prefix):
@@ -145,7 +119,6 @@ def _rates(predicted: int, correct: int, labelled: int) -> Rates:
 
 
 def _pair_counts(calls: list[tuple[set[str], dict[str, str]]]) -> PairCounts:
-    """Strong, weak and strong+weak over (labelled refs, tiers) per call."""
     labelled = sum(len(truth) for truth, _ in calls)
 
     def rates(accepted: set[str]) -> Rates:
@@ -201,7 +174,6 @@ def _score_kind(kind: str, gold: Gold, predictions: Predictions, bar: Bar) -> Ki
 
 
 def score(gold: Gold, predictions: Predictions, bar: Bar | None = None) -> Report:
-    """Every labelled kind's numbers, under ``bar`` (the engine's own by default)."""
     bar = bar or Bar()
     kinds = [kind for kind in KINDS if any(kind in labels for labels in gold.values())]
     return {
@@ -216,7 +188,6 @@ def _pct(value: float | None) -> str:
 
 
 def render(report: Report) -> str:
-    """The report as Markdown, the caveat beside the numbers."""
     bar = report["bar"]
     lines = [
         "# Call attribution eval",

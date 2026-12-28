@@ -1,11 +1,3 @@
-"""Retire ``no_excerpt: translated`` (ADR 0081, vault format 10): a step of ``a2kay migrate``.
-
-A translation is no reason a quote cannot be given: an excerpt carries its own ``lang`` and ``translation`` now, and
-``translated`` left the closed set of ``no_excerpt`` reasons (ADR 0072). An entity that still holds it would be refused on
-its next write, so the step rewrites that one line in the front matter to ``paraphrased``, the nearest reason left.
-Nothing else in a file moves, and a second run finds nothing to do.
-"""
-
 from __future__ import annotations
 
 import re
@@ -26,7 +18,6 @@ _RETIRED = re.compile(r"^(no_excerpt:[ \t]*)(['\"]?)translated\2[ \t]*$", re.MUL
 
 
 def migrate_excerpts(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Rewrite ``no_excerpt: translated`` to ``paraphrased`` in every note, and say how many it moved."""
     moved: list[Path] = []
     for path in notes(layout.vault_root):
         text = read(path)

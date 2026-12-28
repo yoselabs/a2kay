@@ -1,5 +1,3 @@
-"""A job's configuration: per-job TOML plus a private secrets file, validated lazily (ADR 0035, epic a2kay-7mxq)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

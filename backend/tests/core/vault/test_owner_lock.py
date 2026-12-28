@@ -1,11 +1,3 @@
-"""The one-owner rule is an explicit lock file (serve-single-owner, sqlite-graph-and-logs D6).
-
-`owner.lock` in the instance's derived-data dir, held with `flock` for the owner's
-lifetime. A second process refuses with `OwnerConflictError` (code `owner_conflict`). The
-lock's own rules (killed holder, re-entrancy, close-on-exec) are the shelf's `process-lock`
-and are tested there; these pin a2kay's seam over it.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -36,7 +28,6 @@ _HOLDER = textwrap.dedent(
 
 
 def _hold(lock_path: Path, vault: Path) -> Child:
-    """A second process that holds the lock until its stdin closes."""
     holder = start_child(
         [sys.executable, "-c", _HOLDER, str(lock_path), str(vault)],
         stdin=subprocess.PIPE,
@@ -66,12 +57,10 @@ def held(tmp_path: Path) -> Iterator[Child]:
 
 
 def test_a_second_process_refuses_with_owner_conflict(tmp_path: Path, held: Child) -> None:
-    """serve-single-owner "A second server refuses"."""
     with pytest.raises(OwnerConflictError) as caught:
         OwnerLock.acquire(tmp_path / "owner.lock", vault=tmp_path / "vault")
     assert caught.value.code == "owner_conflict"
     assert "already serving" in str(caught.value)
     assert caught.value.details["vault"] == str(tmp_path / "vault")
     assert caught.value.details["pid"] == held.pid
-    # launchd restarts a killed server, so the hint names the supported way to pause it.
     assert "a2kay owner-login-item stop" in str(caught.value.hint)

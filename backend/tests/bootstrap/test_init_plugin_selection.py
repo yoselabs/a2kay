@@ -1,5 +1,3 @@
-"""`a2kay init` honors plugin selection (default kernel, env, none); reopening never re-selects."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -40,9 +38,9 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
         "inbox",
         "journal",
         "org",
-        "ask",  # core kinds, on every vault (ADR 0037)
+        "ask",
         "profile",
-        "note",  # test-only, installed by `init_and_build` (tests/fixture_kinds)
+        "note",
     } == kinds
     assert "org" in kinds
 
@@ -56,7 +54,6 @@ def test_a_numbered_plugin_installs_layered_over_the_kernel(tmp_path: Path) -> N
 def test_clean_slate_boots_with_only_the_core_kinds(tmp_path: Path) -> None:
     c = init_and_build("k-none", vault_root=tmp_path / "v", config_root=tmp_path / "c", plugin="none")
     assert _kinds(c) == {"ask", "profile"}
-    # The vault still booted: routers + stores wired against the core ontology.
     assert c.entity_router is not None
 
 
@@ -67,9 +64,7 @@ def test_env_var_selects_plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_marker_wins_over_reselection(tmp_path: Path) -> None:
-    """Once provisioned, a later build with a different plugin does not re-select."""
     v, cfg = tmp_path / "v", tmp_path / "c"
     init_and_build("k-marker", vault_root=v, config_root=cfg, plugin="numbered")
     c2 = init_and_build("k-marker", vault_root=v, config_root=cfg, plugin="none")
-    # the first plugin's kinds persist — the marker'd vault is authoritative, no wipe to clean-slate.
     assert "profile" in _kinds(c2)

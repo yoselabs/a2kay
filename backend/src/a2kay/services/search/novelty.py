@@ -1,15 +1,3 @@
-"""Near matches for a create of a kind that declares ``novelty`` (ADR 0055).
-
-The write has already landed when this runs: the server never merges, never chooses an update
-over a create, and never refuses on similarity. What it adds is the net under the rule the agent
-was given ("``query`` the title first"): the entities of the kind that share the new one's speaker,
-an ``about`` target or its parent (a union, since most observations carry only one of the three),
-ranked by how much their titles say the same words (the name tier, always) and by the search index
-(the text tier, when it is built). A candidate with the same speaker whose title overlaps at least
-:data:`~a2kay.services.content_checks.NEAR_DUPLICATE` also earns a ``near_duplicate`` warning, the
-same rule the doctor lists; a cold index earns ``novelty_unchecked``.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -27,9 +15,7 @@ if TYPE_CHECKING:
     from a2kay.services.search.retrieval import Retrieval
     from a2kay.wire.models import SearchMatch
 
-#: How many candidates a create returns, best first.
 MAX_CANDIDATES = 5
-#: How many text hits the text tier reads before it keeps the ones in the pool.
 _TEXT_HITS = 20
 _ABOUT = "about"
 _UNCHECKED = "novelty_unchecked: search index not built; matched by title words only, `find` before trusting none"
@@ -40,7 +26,8 @@ _PARENT = "parent"
 class NearMatches:
     """What a create says about its near matches: ``full`` the ones that earn the agent's attention (the
     same speaker, titles overlapping at least :data:`NEAR_DUPLICATE`), else ``nearest`` and the ``count``
-    of those found: a weak match is worth a number and its best, not five rows (a2kay-wl94.3)."""
+    of those found: a weak match is worth a number and its best, not five rows (a2kay-wl94.3).
+    """
 
     full: list[Candidate] = field(default_factory=list)
     nearest: Nearest | None = None
@@ -49,9 +36,6 @@ class NearMatches:
 
 
 def rank(title: str | None, pool: dict[str, tuple[str | None, set[str]]], text: dict[str, float]) -> list[tuple[str, float, SearchMatch]]:
-    """``(uri, score, match)`` for each pool member worth showing, best first: the better of the
-    title-word overlap (``name``) and the text tier's score scaled to the best hit (``text``).
-    ``pool`` maps a uri to its title and what it shares; a member that matches neither way is left out."""
     ranked: list[tuple[str, float, SearchMatch]] = []
     for uri, (other, _shares) in pool.items():
         name, found = title_overlap(title, other), text.get(uri, 0.0)
@@ -63,7 +47,6 @@ def rank(title: str | None, pool: dict[str, tuple[str | None, set[str]]], text: 
 
 
 def _report(strong: list[Candidate], found: list[Candidate], notes: list[str]) -> NearMatches:
-    """The close ones in full; with none, the count of what was found and the best of it."""
     if strong:
         return NearMatches(full=strong, notes=notes)
     nearest = Nearest(ref=found[0].ref, title=found[0].title, score=found[0].score) if found else None
@@ -73,8 +56,6 @@ def _report(strong: list[Candidate], found: list[Candidate], notes: list[str]) -
 def _sharing(
     entity: Entity, novelty: NoveltySpec, graph: GraphReads, *, visibility: Visibility, skip: frozenset[str]
 ) -> dict[str, set[str]]:
-    """The entities of the kind that share the new one's speaker, an ``about`` target or its parent, each with what
-    it shares; the new one itself and ``skip`` (as refs) are left out."""
     mine = str(entity.ref)
     out_edges = graph.outgoing(mine)
     shares: dict[str, set[str]] = {}
@@ -106,8 +87,6 @@ def candidates(
     visibility: Visibility,
     skip: frozenset[str] = frozenset(),
 ) -> NearMatches:
-    """The near matches a create of ``entity`` reports, and the warnings they earn. ``skip``: uris that are
-    not matches (as refs), the siblings of the same batch call (a2kay-ba8o.15)."""
     novelty: NoveltySpec | None = schema.novelty
     if novelty is None:
         return NearMatches()

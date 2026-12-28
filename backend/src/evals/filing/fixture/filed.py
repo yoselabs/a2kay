@@ -1,5 +1,3 @@
-"""What is filed under the projects: observations, and questions, options, decisions, assessments, docs and journals."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -28,7 +26,6 @@ def observations(rng: random.Random, people: list[Item]) -> list[Item]:
     named = [p for p in people if p["id"] != "yulia-bondarenko"]
     items: list[Item] = []
     seen: set[tuple[str, str]] = set()
-    # Near-duplicate titles on purpose: the same speaker and topic recur across sibling projects.
     plan = [(p[0], 14 if p[0] == TARGET else 10) for p in PROJECTS[:-1]] + [("acme-phantom-listings-mvp", 14)]
     for proj, count in plan:
         for _ in range(count):
@@ -54,14 +51,12 @@ def observations(rng: random.Random, people: list[Item]) -> list[Item]:
                     "body": f"## Observed\n{who['title']} {verb} {topic} on {date[:10]}: roughly {rng.randrange(5, 95)} percent of the sample.\n\n## Why it matters\nShapes the plan for {topic}.\n\n## Caveats\nOne source.",
                 }
             )
-    # Pad to a size where listing by `-when` cannot hold the vault in a screen (the l0 eval's point).
     return items
 
 
 def children(rng: random.Random) -> list[list[Item]]:
-    """Questions, options, decisions, assessments, docs and journals under every project."""
     batch: list[Item] = []
-    days = rng.sample(range(1, 29), 20)  # a journal id is its date, unique across parents
+    days = rng.sample(range(1, 29), 20)
     lost: dict[str, object] = {"source_lost": "Fixture: no record kept."}
     for proj in (p[0] for p in PROJECTS):
         parent = f"project/{proj}"

@@ -25,7 +25,6 @@ import { Section, Specimen } from "./section";
 const BUTTONS = ["default", "secondary", "outline", "ghost", "link", "destructive"] as const;
 const BADGES = ["default", "secondary", "outline", "destructive", "ghost"] as const;
 
-/** Each shadcn component of src/shared/ui once, with its variants. */
 export function Parts() {
   return (
     <Section

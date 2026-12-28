@@ -1,5 +1,3 @@
-"""The retrieval corpus and the entities its ranking judgments name."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -27,7 +25,6 @@ class Entity:
 
     @property
     def parent(self) -> str | None:
-        """The key of the anchor this entity sits under, if any."""
         parent = self.fields.get("_parent")
         return parent if isinstance(parent, str) else None
 

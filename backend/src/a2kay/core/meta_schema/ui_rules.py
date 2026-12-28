@@ -1,5 +1,3 @@
-"""What a kind's ``ui`` hints may name: every field exists and has the type the hint needs (ADR 0082)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -10,12 +8,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-#: The names a list's `sort` may use besides the kind's own fields: the columns every entity has.
 _SORT_COLUMNS = frozenset({"when", "created", "updated", "title", "id"})
 
 
 def ui_reasons(raw: dict[str, object]) -> list[str]:
-    """Every field a ``ui`` hint names is one the kind declares, of the type the hint needs (ADR 0082)."""
     fields: dict[object, dict[str, object]] = {f.get("name"): f for f in declared_fields(raw)}
     reasons = _ui_field_reasons(fields)
     ui = raw.get("ui")
@@ -40,7 +36,6 @@ def ui_reasons(raw: dict[str, object]) -> list[str]:
 
 
 def _ui_field_reasons(fields: dict[object, dict[str, object]]) -> list[str]:
-    """A ``duration`` format sits on a number field."""
     return [
         f"fields.{name}.ui:{name!r} is {field.get('type', 'string')!r}, but a duration format needs a number field"
         for name, field in fields.items()
@@ -49,7 +44,6 @@ def _ui_field_reasons(fields: dict[object, dict[str, object]]) -> list[str]:
 
 
 def _ui_together_reasons(together: object, known: Callable[[str, object], bool]) -> list[str]:
-    """Each field of a ``together`` group is declared by the kind, and in one group only."""
     reasons: list[str] = []
     seen: set[object] = set()
     for group in cast("list[object]", together) if isinstance(together, list) else ():
@@ -63,8 +57,6 @@ def _ui_together_reasons(together: object, known: Callable[[str, object], bool])
 def _ui_options_reasons(
     options: dict[str, object], fields: dict[object, dict[str, object]], known: Callable[[str, object], bool]
 ) -> list[str]:
-    """``board`` names an enum field; ``open`` a class of that field (the one a board shows first), so it needs a ``board``;
-    ``sort`` a field or a column every entity has."""
     reasons: list[str] = []
     board = options.get("board")
     if board is not None and known("options.board", board):
@@ -85,14 +77,11 @@ def _ui_options_reasons(
 
 
 def _classes_of(field: dict[str, object] | None) -> dict[str, object] | None:
-    """The ``classes`` a field declares, or ``None`` when it is not a field or has none to name."""
     held = field.get("classes") if field is not None else None
     return cast("dict[str, object]", held) if isinstance(held, dict) else None
 
 
 def _ui_queue_reasons(queue: dict[str, object], fields: dict[object, dict[str, object]], known: Callable[[str, object], bool]) -> list[str]:
-    """A queue waits by a class (``status`` and ``waiting``) or while a field is empty (``empty``), never both nor neither;
-    the fields it names exist, and ``due`` is a datetime."""
     reasons: list[str] = []
     by_class = "status" in queue or "waiting" in queue
     if by_class == ("empty" in queue):

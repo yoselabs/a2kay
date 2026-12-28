@@ -1,9 +1,3 @@
-"""Resolve a conversation's ``me`` speaker without guessing (ADR 0076, vault format 9).
-
-Only empty assignments on an existing ``me`` label are filled. Other tracks and held
-assignments stay as authored; each still-unmatched label is named in the report, except machine labels (``S1``, ``others``).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
@@ -23,7 +17,6 @@ if TYPE_CHECKING:
 
 
 def migrate_speakers(layout: VaultLayout, say: Callable[[str], None]) -> None:
-    """Fill unassigned ``me`` speakers with the unique owner person, and report the unresolved labels."""
     owner = owner_person(layout)
     linked = 0
     files: list[Path] = []
@@ -52,7 +45,6 @@ def migrate_speakers(layout: VaultLayout, say: Callable[[str], None]) -> None:
 
 
 def _fill_me(items: list[object], owner: str | None) -> tuple[int, list[str]]:
-    """Assign existing, empty ``me`` rows; return how many changed and every label still unmatched."""
     linked = 0
     unresolved: list[str] = []
     for item in items:

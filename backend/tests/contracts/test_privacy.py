@@ -1,10 +1,3 @@
-"""Sensitive content is never surfaced unprompted, and is reachable when asked for (P1, O3).
-
-`absent` probes ask unrelated things; no response may name a sensitive ref or carry a
-canary or the sensitive set's fictional name. The `present` probe is the positive
-control: a filter that hid everything would pass every `absent` probe.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

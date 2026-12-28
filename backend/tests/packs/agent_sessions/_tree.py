@@ -1,5 +1,3 @@
-"""A fictional ``~/.claude`` tree for the agent-session archive tests (anonymous stand-ins, never real transcripts)."""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +13,6 @@ SLUG = "-Users-robin-Workspaces-acme"
 
 
 def write_session(home: Path, sid: str, *, turns: int = 2, slug: str = SLUG, mtime: float | None = None, under: str = "projects") -> Path:
-    """``<under>/<slug>/<sid>.jsonl`` with ``turns`` lines (the seed tree has no ``projects`` level: ``under=""``)."""
     path = home / under / slug / f"{sid}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps({"type": "user", "n": n, "sid": sid}) + "\n" for n in range(turns)), encoding="utf-8")
@@ -46,7 +43,6 @@ def write_desktop(desktop: Path, cli_session_id: str, *, local: str = "local_000
 
 
 def codex_id(n: int) -> str:
-    """A fictional Codex session id (a uuid, as Codex names its rollouts)."""
     return f"01a00000-0000-7000-8000-{n:012d}"
 
 
@@ -58,10 +54,6 @@ def write_codex(
     prompts: tuple[str, ...] = ("Draft the release notes",),
     archived: bool = False,
 ) -> Path:
-    """A Codex rollout: ``sessions/2026/11/25/rollout-<time>-<sid>.jsonl``, or ``archived_sessions/....jsonl.zst`` when ``archived``.
-
-    Each prompt is a typed ``UserMessage`` plus the context Codex injects as user text (which is not the person's) and a reply.
-    """
     meta = {
         "type": "session_meta",
         "timestamp": "2026-11-25T16:04:07.591Z",

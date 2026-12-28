@@ -1,5 +1,3 @@
-"""The weekly spot check: a clean sample passes, and a rotted, truncated or source-divergent object is named."""
-
 from __future__ import annotations
 
 import random
@@ -29,7 +27,7 @@ def _verify(tmp_path: Path, store: LocalStore, home: Path | None = None, *, samp
     sessions = None
     if home is not None:
         sessions = {s.id: s for s in discover_sessions(claude_home=home, desktop_dir=None, seed_dir=None)}
-    return run_verify(store, sample=sample, scratch=tmp_path / "scratch", rng=random.Random(1), sources=sessions)  # noqa: S311 - a seeded sample, not a secret
+    return run_verify(store, sample=sample, scratch=tmp_path / "scratch", rng=random.Random(1), sources=sessions)  # noqa: S311
 
 
 def _object_file(tmp_path: Path, key: str) -> Path:
@@ -43,7 +41,7 @@ def test_a_clean_sample_passes_and_is_compared_to_its_sources(tmp_path: Path) ->
 
     assert (report.in_store, report.sampled, report.ok, report.corrupt) == (3, 3, 3, [])
     assert report.compared_to_source == 3
-    assert not list((tmp_path / "scratch").iterdir())  # downloads are not kept
+    assert not list((tmp_path / "scratch").iterdir())
 
 
 def test_the_sample_is_capped(tmp_path: Path) -> None:
@@ -84,7 +82,7 @@ def test_a_source_edited_in_place_at_the_same_size_is_moved_not_corrupt(tmp_path
     home, store = _archived(tmp_path, "a")
     transcript = next(home.rglob("a.jsonl"))
     raw = transcript.read_bytes()
-    transcript.write_bytes(raw[:-2] + b"x\n")  # same size, other bytes
+    transcript.write_bytes(raw[:-2] + b"x\n")
 
     report = _verify(tmp_path, store, home)
 

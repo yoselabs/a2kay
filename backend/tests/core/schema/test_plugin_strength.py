@@ -1,5 +1,3 @@
-"""The plugins' evidence kinds declare `strength` with a default (ADR 0038)."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,7 +21,6 @@ def test_a_doc_is_documented_unless_it_says_otherwise() -> None:
 
 
 def test_a_source_ranks_one_tier_below_a_doc() -> None:
-    """source-and-decision-kinds: a citation ranks one tier below a possessed doc."""
     for plugin in ("kernel",):
         field = _strength(plugin, "source")
         assert field["type"] == _LADDER

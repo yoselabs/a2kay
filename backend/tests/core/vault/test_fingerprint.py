@@ -1,5 +1,3 @@
-"""What makes two creates the same create (ADR 0090: identical = same canonical content)."""
-
 from __future__ import annotations
 
 import pytest

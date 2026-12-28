@@ -1,11 +1,3 @@
-"""Runner: a2kay's side of args over stdin and rlimits on the job subprocess.
-
-The mechanism (args checked before spawning, piped over stdin, limits applied between
-fork and exec, a child over its file-size cap failing cleanly) is `any_proc.run`'s and
-tested there. Here: a refused payload is `job_args_invalid` with nothing spawned, args
-reach a job's ``run(ctx, args)``, and a job's ``resource_limits`` block reaches the OS.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -66,7 +58,7 @@ def test_invalid_args_are_refused_before_spawning(tmp_path: Path, args: object) 
     with pytest.raises(JobInvalidError) as refused:
         run_job(layout, "j", args=args)  # type: ignore[arg-type]
     assert refused.value.details["check"] == "job_args_invalid"
-    assert not sentinel.exists()  # never spawned
+    assert not sentinel.exists()
 
 
 def test_standalone_path_still_works_with_no_args(tmp_path: Path) -> None:
@@ -83,15 +75,10 @@ def test_standalone_path_still_works_with_no_args(tmp_path: Path) -> None:
 
 
 def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
-    # A job reads its own getrlimit and reports the soft caps; they must match the
-    # per-job resource_limits override the runner applied via preexec_fn.
     layout = _layout(tmp_path)
     write_job(
         layout,
         "limits",
-        # A distinctly non-default file-size cap (100 MiB, ≠ the 512 MiB default)
-        # large enough that DirectCtx's DuckDB opens still succeed, plus a small
-        # nproc headroom the job reads back via getrlimit: the user's running count plus 64.
         "import resource\n"
         "__a2kay_job__ = {\n"
         "    'name': 'limits', 'timeout_seconds': 60,\n"

@@ -1,5 +1,3 @@
-"""Where a vault lives against how it says it is stored (ADR 0046 section 5)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

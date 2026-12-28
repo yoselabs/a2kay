@@ -1,11 +1,3 @@
-"""A hand edit moves `updated` (entity-is-fields-and-meta D3).
-
-`updated` means "last changed", whoever changed it. a2kay's own writes stamp it; an edit
-made in Obsidian or by hand did not, so `updated` lied about every entity a person
-touched. The watcher's reconcile now stamps each entity a hand edit changed, at the time
-the batch observed it, and the external-edit commit carries the stamp with the edit.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -79,8 +71,6 @@ def test_a_file_with_no_created_gets_one(tmp_path: Path) -> None:
 
 
 def test_the_stamp_does_not_stamp_itself(tmp_path: Path) -> None:
-    """The stamp is a write the watcher sees too. The index already holds it, so the
-    echo finds no divergence: nothing is stamped and no event is published."""
     c = _components(tmp_path)
     _edit_by_hand(c)
     run(_batch(c))
@@ -92,7 +82,6 @@ def test_the_stamp_does_not_stamp_itself(tmp_path: Path) -> None:
 
 
 def test_a_pulled_file_is_not_stamped(tmp_path: Path) -> None:
-    """A file `git pull` brought in is clean: someone else's edit, not a local one."""
     c = _components(tmp_path)
     _edit_by_hand(c)
     _git(c.layout.vault_root, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qam", "as if pulled")

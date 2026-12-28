@@ -1,11 +1,3 @@
-"""``VaultEntityStore`` — the entity store over the vault's markdown files.
-
-The file storage's adapter of :class:`~a2kay.services.entity.store.EntityStore`: every
-``Path``, pattern resolution, template loading, composition, atomic writes, the
-``if_version`` precondition, id minting, attachment bytes and relocation live here or
-in this package, and nowhere above it (ADR 0036).
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -75,12 +67,6 @@ if TYPE_CHECKING:
 
 
 def _readable[Method: "Callable[..., object]"](method: Method) -> Method:
-    """A verb's entity whose file does not parse fails ``entity_unreadable`` (error-catalogue D6).
-
-    This store is the only code that parses entity files for a verb, so the parse error
-    stops here: ``FrontmatterError`` stays inside ``core/files/frontmatter_io`` and never
-    crosses the store boundary as an untyped ``ValueError``. The file is not touched.
-    """
 
     @functools.wraps(method)
     def wrapped(self: object, ref: EntityURI, *args: object, **kwargs: object) -> object:
@@ -95,8 +81,6 @@ def _readable[Method: "Callable[..., object]"](method: Method) -> Method:
 
 
 class VaultEntityStore:
-    """:class:`EntityStore` over a real vault directory."""
-
     def __init__(
         self,
         *,
@@ -116,19 +100,11 @@ class VaultEntityStore:
         self._instance = instance
         self._placement = EntityPlacement(vault_root, ontology, graph)
         self._attachments = AttachmentStore(vault_root)
-        # The derived read models, refreshed as one. A write names the paths it touched;
-        # which models exist is decided here, once.
         self._indexes = IndexSet.of(vault_root, ontology, graph, search)
-        # The one write scope (server-owned-history D1): it serializes writes at the single
-        # set of store handles (ADR-0029 / job-spoke) and commits what each write touched. This
-        # store reports every path it writes, moves or removes to it. Standalone
-        # construction gets its own, with no history.
         self._scope = write_scope or WriteScope()
         self._attachment_ops = AttachmentOps(
             placement=self._placement, attachments=self._attachments, scope=self._scope, indexes=self._indexes, read=self._read
         )
-
-    # --- the critical section ---------------------------------------------
 
     def write(self) -> AbstractAsyncContextManager[None]:
         return self._write_scope()
@@ -137,8 +113,6 @@ class VaultEntityStore:
     async def _write_scope(self) -> AsyncGenerator[None]:
         async with self._scope():
             yield
-
-    # --- reads ------------------------------------------------------------
 
     def _schema(self, type_: str) -> EntityType:
         return require_type(self._ontology.schemas, type_)
@@ -156,7 +130,6 @@ class VaultEntityStore:
         return self._entity(ref, path, doc)
 
     def record_text(self, ref: EntityURI) -> RecordText | None:
-        """What the record at ``ref`` offers to quote from (ADR 0065): its transcript, or a written projection."""
         path, doc = self._read(ref)
         entries = attachment_entries(doc.frontmatter.get("attachments"))
         return record_text_of(ref.type, entries, self._attachments.dir_for(path))
@@ -170,10 +143,6 @@ class VaultEntityStore:
         return True
 
     def recover_entities(self, type_: str) -> list[Entity]:
-        """Read this kind's files, including a write whose index refresh failed.
-
-        Match paths before opening documents: unrelated entities cost no YAML reads.
-        """
         placement = self._schema(type_).placement
         found: list[Entity] = []
         for rel in indexable_rels(self._vault):
@@ -191,8 +160,6 @@ class VaultEntityStore:
                 entity = self._entity(entity.ref, path, self._stored(reader, path))
             found.append(entity)
         return found
-
-    # --- writes -----------------------------------------------------------
 
     def locate(self, ref: EntityURI) -> str:
         return self._placement.rel(self._placement.existing_path(ref.type, ref.id))
@@ -222,19 +189,13 @@ class VaultEntityStore:
         args = self._placement.build_args(schema, id_=resolved_id, title=title_text, parent=parent, fields=fields)
         refuse_unplaceable_month(schema, args)
         path = self._placement.path_for(schema, args)
-        # A note is a file like any other: one named like a secret file would never commit.
         refuse_secret_name(self._placement.rel(path), argument="id")
         ref = entity_ref(type_, resolved_id)
-        # An id collision is by (type, id) — independent of the name, which may differ.
-        # All three matter: the path and the same-id file catch what the index has never
-        # seen, the node catches an entity whose file the pattern would place elsewhere.
         if path.exists() or self._placement.id_on_disk(schema, args) or self._graph.get_node(str(ref)) is not None:
             msg = f"id_exists: {type_}/{resolved_id}"
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
 
         now = datetime.now(UTC)
-        # What the caller wrote, then what the server writes — nothing else
-        # (kinds-without-templates).
         doc = Document(frontmatter=render_link_fields(dict(fields)), body=body or "")
         if schema.handle is not None and parent is not None:
             doc.frontmatter["handle"] = self._placement.mint_handle(parent)
@@ -249,9 +210,6 @@ class VaultEntityStore:
         frontmatter_io.write(path, doc)
         emitted = emit_companions(self._placement, self._ontology, self._vault, schema, parent_dir=path.parent, now=now)
         WriteScope.touched(self._placement.rel(path), *emitted, entity=str(ref))
-        # Every file this wrote, not just the one it was asked for: `apply` takes a
-        # COMPLETE statement of what moved, and a companion left out of it is a file on
-        # disk that no index knows about.
         reader = self._applied(changed=[self._placement.rel(path), *emitted])
         companions = [e for rel in emitted if (e := self._entity_at(rel)) is not None]
         return CreateOutcome(entity=self._entity(ref, path, self._stored(reader, path)), companions=companions, warnings=warnings)
@@ -304,12 +262,6 @@ class VaultEntityStore:
         on_change: Callable[[dict[str, object]], None] | None = None,
         dry_run: bool = False,
     ) -> SaveOutcome:
-        """Read-patch-write one entity's file: comments, key order and keys the patch does
-        not name survive (D5). Stamps ``updated`` only when the patch changes something.
-
-        ``on_change`` is a second patch applied only to a write that changes something —
-        the anchoring of links already in the file (links-as-values D7a), which must never
-        turn a no-op into a write."""
         path = self._placement.existing_path(ref.type, ref.id)
 
         def patched(current: Document, *, changing: bool = False) -> Document:
@@ -319,11 +271,6 @@ class VaultEntityStore:
                 on_change(fm)
             return current.with_frontmatter(render_link_fields(fm), body=body)
 
-        # The no-op probe, and it has to read the version BEFORE patching: `merge_into`
-        # (what `with_frontmatter` calls) merges into the base map IN PLACE, so patching
-        # the document we are comparing against would leave it equal to itself and every
-        # write would report that it changed nothing. A stale `parent:` key is not a
-        # change by itself; it leaves on the next real write.
         current = frontmatter_io.read(path)
         sits_under = self._entity(ref, path, current).parent
         before = version.compute_version(current)
@@ -334,20 +281,14 @@ class VaultEntityStore:
 
         def merge(doc: Document) -> Document:
             before = unwritten(ref.type, doc, self._ontology.schemas)
-            # `patched` merges into the document's lists in place: the entity as stored must not move with it. The stored
-            # one has an address, so a rule can read its record (a call's transcript, a2kay-ba8o.35).
             before = before.model_copy(update={"id": ref.id, "fields": copy.deepcopy(dict(before.fields))})
             out = patched(doc, changing=True)
-            # System-managed timestamp (entity-crud): bump `updated`, keep `created`.
             render_stamps(out.frontmatter, created=None, updated=datetime.now(UTC))
             warnings[:] = self._validate_or_raise(ref.type, out, parent=sits_under, held=before)
             duplicate_value(self._schema(ref.type), out.frontmatter, self._holders(ref.type), ref)
             return out
 
         if dry_run:
-            # Every check the write makes, none of its effects: the precondition, then the merged document validated.
-            # A fresh read, as the write merges into: the probe above patched `current` in place, so merging into it
-            # would hold the stored copy equal to the patched one and hide every rule on what the write adds (a2kay-ba8o.72).
             self._check_precondition(ref, path, if_version, force=force)
             merge(frontmatter_io.read(path))
             return SaveOutcome(entity=self._entity(ref, path, current), changed=True, warnings=warnings)
@@ -362,18 +303,6 @@ class VaultEntityStore:
 
     @_readable
     def stamp_external_edit(self, ref: EntityURI, at: datetime) -> None:
-        """Record that someone changed this entity's file outside a2kay, at ``at``.
-
-        ``updated`` moves to ``at`` — the time the edit was observed, not the file's
-        mtime, which a checkout resets — and a file with no ``created`` gets one
-        (entity-is-fields-and-meta D3). Nothing else in the file changes and nothing is
-        validated: the edit is the owner's. The indexes are refreshed here, so the
-        watcher's echo of this write finds no divergence and stamps nothing.
-
-        Touches no path on the write scope: the caller's external-edit batch commits the
-        file with the edit it records. On this store only — a memory store has no
-        out-of-band writers.
-        """
         path = self._placement.existing_path(ref.type, ref.id)
         doc = frontmatter_io.read(path)
         fm = dict(doc.frontmatter)
@@ -388,11 +317,10 @@ class VaultEntityStore:
         self._check_precondition(ref, old_path, if_version, force=force)
         old_rel = self._placement.rel(old_path)
         old_inbox_items = schema.placement.match(old_rel) or {}
-        new_args: dict[str, object] = {**old_inbox_items, "id": ref.id}  # id preserved; only the location may change
+        new_args: dict[str, object] = {**old_inbox_items, "id": ref.id}
         new_handle: int | None = None
         if parent is not None:
             new_args["parent_path"] = self._placement.parent_path_of(parent)
-            # Another parent is another place to be numbered in: the id stays, the handle is minted anew.
             if schema.handle is not None and new_args["parent_path"] != old_inbox_items.get("parent_path"):
                 new_handle = self._placement.mint_handle(parent)
         new_path = self._placement.path_for(schema, new_args)
@@ -401,13 +329,9 @@ class VaultEntityStore:
         old_descendants = [self._placement.rel(p) for p in sorted(old_path.parent.rglob("*.md"))] if is_container else []
         self._placement.relocate(schema, old_path, new_path)
         if not is_container:
-            # A leaf's attachments sit in a sibling folder named after it; they travel too,
-            # or the manifest would name files left behind at the old place.
             self._move_leaf_attachments(old_path, new_path, entity=str(ref))
         rewrite_declared_type(self._placement, self._ontology, new_path)
         if new_path != old_path:
-            # A move is a change: stamping `updated` changes the version, so a writer holding the
-            # one from before the move is refused instead of passing its check (mcp-feedback r3 W4).
             moved_doc = frontmatter_io.read(new_path)
             stamped = dict(moved_doc.frontmatter)
             if new_handle is not None:
@@ -416,20 +340,14 @@ class VaultEntityStore:
             frontmatter_io.write(new_path, moved_doc.with_frontmatter(stamped))
         new_rel = self._placement.rel(new_path)
         if is_container:
-            # The whole folder travelled: stage both folders so every child and every
-            # attachment is recorded as moved, and name the entity file's relocation.
             WriteScope.touched(self._placement.rel(old_path.parent), self._placement.rel(new_path.parent), entity=str(ref))
         WriteScope.moved(old_rel, new_rel, entity=str(ref))
-        # A container carries its whole directory, so every descendant's path changed
-        # too — naming only the container's own file would leave every child indexed at
-        # a path that no longer exists.
         moved = [self._placement.rel(p) for p in sorted(new_path.parent.rglob("*.md"))] if is_container else []
         removed = [old_rel, *old_descendants]
         reader = self._applied(removed=removed, changed=[self._placement.rel(new_path), *moved])
         return MoveOutcome(entity=self._entity(ref, new_path, self._stored(reader, new_path)))
 
     def _check_precondition(self, ref: EntityURI, path: Path, if_version: str | None, *, force: bool) -> None:
-        """The delete/move precondition; a stale one carries the entity as it is now."""
         try:
             version.check_precondition(path, if_version, force=force)
         except VersionConflictError as exc:
@@ -446,9 +364,6 @@ class VaultEntityStore:
 
     @_readable
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None:
-        """Delete an entity: its note and attachments directory leave the disk, and the
-        removal is a commit, so history and the remote keep them (server-owned-history D10).
-        """
         path = self._placement.existing_path(ref.type, ref.id)
         self._check_precondition(ref, path, if_version, force=force)
         rel = self._placement.rel(path)
@@ -457,7 +372,7 @@ class VaultEntityStore:
             WriteScope.touched(self._placement.rel(attachments), entity=str(ref))
             shutil.rmtree(attachments)
         path.unlink()
-        with contextlib.suppress(OSError):  # a container's folder, now empty; git keeps no folders
+        with contextlib.suppress(OSError):
             path.parent.rmdir()
         WriteScope.touched(rel, entity=str(ref))
         if retired := self._placement.retire(ref.type, ref.id, numeric=self._schema(ref.type).id.type == "number"):
@@ -465,21 +380,12 @@ class VaultEntityStore:
         self._indexes.apply(removed=[rel])
 
     def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, object] = {}, body: str = "") -> OverlayOutcome:
-        """Write a derived sibling of an entity — the ``*.distilled.md`` overlay.
-
-        Anchored on an existing entity (missing → ``not_found``) and written at its stem
-        plus ``suffix``, so it can only append and never clobber the kernel. Deliberately
-        refreshes no index: overlays are indexer-skipped, and a derived write must never
-        reach the trigger bus or a regen job could re-fire on its own output.
-        """
         anchor = self._placement.existing_path(ref.type, ref.id)
         overlay = anchor.with_name(anchor.stem + suffix)
         doc = Document(frontmatter=dict(fields), body=plain_quotes(body))
         frontmatter_io.write(overlay, doc)
         WriteScope.touched(self._placement.rel(overlay), entity=str(ref))
         return OverlayOutcome(version=version.compute_version(doc), location=self._placement.rel(overlay))
-
-    # --- attachments ------------------------------------------------------
 
     @_readable
     def attach(
@@ -498,18 +404,10 @@ class VaultEntityStore:
     def record_projection(
         self, ref: EntityURI, name: str, *, sha256: str | None, projection: AttachmentProjection, text: str | None
     ) -> bool:
-        """Write attachment ``name``'s projection file and record ``projection`` on its entry (ADR 0054).
-
-        Server-written and event-free: the job that converted the file calls it, and nothing
-        else may write a projection. ``sha256`` is the hash of the bytes the job converted; an
-        entry that now holds other bytes, or is gone, is left for the next run and False is
-        returned. ``text`` is the projection's Markdown, ``None`` when there is none to write.
-        """
         return self._attachment_ops.record_projection(ref, name, sha256=sha256, projection=projection, text=text)
 
     @_readable
     def read_projection(self, ref: EntityURI, name: str) -> str:
-        """The text of attachment ``name``'s projection file; ``not_found`` when it is not on disk."""
         return self._attachment_ops.read_projection(ref, name)
 
     @_readable
@@ -520,10 +418,7 @@ class VaultEntityStore:
     def read_attachment(self, ref: EntityURI, name: str | None, *, limit: int = WIRE_BYTES_LIMIT) -> AttachmentBytes:
         return self._attachment_ops.read_attachment(ref, name, limit=limit)
 
-    # --- internals --------------------------------------------------------
-
     def _holders(self, type_: str) -> Callable[[str, str], list[str]]:
-        """Who of ``type_`` holds a value in a field, by the graph's property index."""
 
         def held(name: str, value: str) -> list[str]:
             return [n.uri for n in self._graph.query_nodes(type_=type_, where={name: value}, limit=5)]
@@ -531,8 +426,6 @@ class VaultEntityStore:
         return held
 
     def _validate_or_raise(self, type_: str, doc: Document, *, parent: EntityURI | None = None, held: Entity | None = None) -> list[str]:
-        """Refuse a document its kind or a content rule blocks; a list item is also held to the item fields
-        of the list it sits in. The label rule reads the linked entities' names from this store."""
         above = self._entity_above(parent) if type_ == ITEM_KIND else None
         entity = unwritten(type_, doc, self._ontology.schemas, parent)
         return refuse_blocked(
@@ -545,17 +438,11 @@ class VaultEntityStore:
         return self.get(parent) if parent is not None and self.exists(parent) else None
 
     def _applied(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> VaultReader:
-        """Refresh the derived models after a write, and hand back the reader they read the files through.
-
-        The reader holds every changed file as the models parsed it, after the write: the write's own answer
-        is made from it, not from one more read of the same file.
-        """
         reader = VaultReader(self._vault)
         self._indexes.apply(changed=changed, removed=removed, reader=reader)
         return reader
 
     def _stored(self, reader: VaultReader, path: Path) -> Document:
-        """The file at ``path`` as ``reader`` read it after the write (read afresh only when it could not be)."""
         doc = reader.document(self._placement.rel(path))
         return frontmatter_io.read(path) if doc is None else doc
 

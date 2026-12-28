@@ -7,7 +7,7 @@ import { FIXTURES, holding } from "../../steps/entity";
 import { Server } from "../../steps/server";
 import { freshBrowser, World } from "../../steps/world";
 
-const feature = await loadFeature("tests/areas/entity/entity.feature"); // relative to frontend/, vitest's cwd
+const feature = await loadFeature("tests/areas/entity/entity.feature");
 
 const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
 const all = (selector: string, root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>(selector)];

@@ -1,11 +1,3 @@
-"""A damaged derived store is set aside and rebuilt (graph-index, sqlite-graph-and-logs D5).
-
-The graph and search sidecars are derived from the vault, so a damaged file is never
-repaired: it is moved aside and indexed again. Damage found while serving is not fixed in
-that process, so the store is marked and the next start rebuilds it. Damage is SQLite
-corruption — never a busy or locked file.
-"""
-
 from __future__ import annotations
 
 import sqlite3
@@ -28,7 +20,6 @@ AT = datetime(2026, 10, 2, 12, 0, 0, tzinfo=UTC)
 
 
 def _corruption(tmp_path: Path) -> sqlite3.DatabaseError:
-    """A real SQLite "not a database" error, as a damaged file raises it."""
     bad = tmp_path / "fictional-damage.sqlite"
     bad.write_bytes(b"fictional bytes, not a database" * 200)
     conn = sqlite3.connect(bad)
@@ -85,7 +76,6 @@ def test_a_marked_store_is_rebuilt_on_start(tmp_path: Path) -> None:
 
 
 def test_a_graph_file_that_is_not_a_database_is_set_aside_on_start(tmp_path: Path) -> None:
-    """graph-index "A graph file that is not a database is set aside on start"."""
     _vault_root, graph_db = _vault(tmp_path)
     for companion in graph_db.parent.glob("graph.sqlite-*"):
         companion.unlink()
@@ -109,8 +99,6 @@ def test_corruption_found_while_indexing_on_start_rebuilds(tmp_path: Path, monke
 
 
 def test_graph_damage_met_inside_the_boot_refresh_rebuilds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The boot catch-up refreshes through the indexes, which report damage as their typed
-    error; the graph is still set aside and indexed again in the same start."""
     vault_root, graph_db = _vault(tmp_path)
     note = vault_root / "Notes" / "hello.md"
     note.write_text(note.read_text(encoding="utf-8") + "\nedited while no server ran\n", encoding="utf-8")

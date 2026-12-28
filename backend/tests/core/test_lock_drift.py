@@ -1,5 +1,3 @@
-"""The running environment against uv.lock: which installed distributions are not the locked version."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -52,7 +50,6 @@ def _installed(**versions: str):
     return lambda: {name.replace("_", "-"): v for name, v in versions.items()}
 
 
-# (what is installed, the verdict, what the report names)
 _CASES = [
     pytest.param({"onnxruntime": "1.20.1"}, "ok", [], id="the locked version"),
     pytest.param({"onnxruntime": "1.31.0"}, "drift", ["onnxruntime 1.31.0 installed, 1.20.1 locked"], id="another version"),
@@ -118,7 +115,7 @@ def test_the_wire_form_is_what_healthz_carries(lock: Path) -> None:
 def test_find_lock_is_the_checkout_beside_the_code(tmp_path: Path) -> None:
     src_file = tmp_path / "repo" / "src" / "a2kay" / "core" / "lock_drift.py"
     src_file.parent.mkdir(parents=True)
-    assert find_lock(src_file) is None  # an image or a wheel: no uv.lock beside the code
+    assert find_lock(src_file) is None
     _ = (tmp_path / "repo" / "uv.lock").write_text("")
     _ = (tmp_path / "repo" / "pyproject.toml").write_text("")
     assert find_lock(src_file) == tmp_path / "repo" / "uv.lock"

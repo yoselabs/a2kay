@@ -1,10 +1,3 @@
-"""RunHistoryStore — durable single-writer run history (job-scheduler).
-
-One append-only row per job run, replacing the process-local ``_LAST_RUN`` dict.
-The store is the single source of truth for both ``job_status`` and the
-scheduler's "is this job due?" check, so it must survive a serve restart.
-"""
-
 from __future__ import annotations
 
 import sqlite3

@@ -1,5 +1,3 @@
-"""admin.run_job threads args to the job, and stays CLI-only (jobs-on-demand-args D-4)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -34,7 +32,6 @@ def test_run_job_threads_args_standalone(tmp_path: Path) -> None:
         "__a2kay_job__ = {'name': 'echo', 'timeout_seconds': 60}\ndef run(ctx, args):\n    return {'title': args.get('title')}\n",
     )
     run(admin.trust_vault())
-    # Release the parent's DuckDB handles so the job subprocess can open them.
     graph.close()
     audit.close()
     report = run(admin.run_job(name="echo", args={"title": "hello"}))

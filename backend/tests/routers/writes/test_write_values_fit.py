@@ -1,11 +1,3 @@
-"""A value a write sends fits its field (write-values-fit-their-field).
-
-The 2026-10-06 cold-agent review wrote an int into a ``datetime`` field, a scalar into a
-``list[link]`` field and a misspelled-kind ref into a link field, and every write was taken.
-Each test maps to a scenario of the change's specs; the first three replay the reviewer's
-calls over the real MCP server.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,8 +24,6 @@ _TIME_FORMS = "YYYY, YYYY-MM, YYYY-MM-DD or an ISO instant"
 
 
 class World:
-    """A vault with an inbox item, a decision 188 under a project, and a kind of every type."""
-
     def __init__(self, tmp_path: Path) -> None:
         self.c: Components = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
         self.c.ontology.upsert(
@@ -86,7 +76,6 @@ class World:
         return path.read_text(encoding="utf-8")
 
     def hand_edit(self, lines: str) -> None:
-        """The owner adds frontmatter lines to the inbox item by hand; the watcher indexes it."""
         (path,) = (self.vault / "Inbox").glob("1-*.md")
         path.write_text(path.read_text(encoding="utf-8").replace("---\n", f"---\n{lines}", 1), encoding="utf-8")
         run(self.c.admin_router.reconcile())
@@ -125,9 +114,6 @@ def _only(findings: list[dict[str, object]], check: str) -> dict[str, object]:
     return finding
 
 
-# --- the reviewer's three calls, over MCP -------------------------------------------
-
-
 def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
     before = w.inbox_text()
     res = w.mcp("update", {"ref": "inbox/1", "version": w.version("inbox/1"), "fields": {"arrived_at": 12345}})
@@ -138,7 +124,6 @@ def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
     finding = _only(maps(dig(error, "details", "findings")), "wrong_type")
     assert finding["field"] == "arrived_at"
     assert _TIME_FORMS in as_str(finding["expected"])
-    # Lean (a2kay-6x01.6): the one field's spec rides on the finding; the kind is named, never echoed whole.
     assert finding["spec"] == {"name": "arrived_at", "type": "datetime"}
     assert KindField.model_validate(finding["spec"]).required is False
     assert (dig(error, "details", "kind"), dig(error, "details", "contract")) == ("inbox", 'intro(kinds=["inbox"], purpose="write")')
@@ -165,9 +150,6 @@ def test_a_misspelled_kind_is_refused_with_what_it_meant_over_mcp(w: World) -> N
     assert finding["text"] == "decisin/188"
     assert "decision" in as_str(finding["reason"])
     assert [c["ref"] for c in maps(finding["candidates"])] == ["decision/188"]
-
-
-# --- validation-service: a value a write sends fits its field's declared type --------
 
 
 @pytest.mark.parametrize("when", ["2026", "2026-07", "2026-07-09", "2026-07-09T10:00:00Z"])
@@ -216,11 +198,7 @@ def test_a_files_old_value_does_not_block_an_unrelated_update(w: World) -> None:
     assert "sha256: 12345" in w.inbox_text()
 
 
-# --- id-links: a link field value resolves when it is written ------------------------
-
-
 def test_an_explicit_ref_to_an_entity_not_created_yet_waits_and_names_the_nearest(w: World) -> None:
-    """a2kay-6x01.11: a forward link is the documented flow; the warning carries what it may have meant."""
     written = w.update("inbox/1", absorbed_into="decision/1888")
     (warning,) = [x for x in written.warnings if x.startswith("unbound_link: absorbed_into")]
     assert "not created yet" in warning
