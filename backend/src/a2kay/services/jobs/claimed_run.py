@@ -3,13 +3,16 @@ from __future__ import annotations
 import logging
 import os
 import socket
+import sqlite3
 import time
 from typing import TYPE_CHECKING, Protocol
 
 from any_llm import ProviderName
 from any_llm.select import DEFAULT_PROVIDER
+from git_porcelain import GitError
 from ruamel.yaml import YAML
 
+from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.jobs.claims import SyncPointUnreachableError
 from a2kay.services.jobs.history import JobRunResult
 
@@ -35,8 +38,8 @@ class SyncReport(Protocol):
     def pushed(self) -> bool: ...
 
 
-def server_name() -> str:
-    return os.environ.get("A2KAY_SERVER", "").strip() or socket.gethostname()
+def server_name(*, hostname: Callable[[], str] = socket.gethostname) -> str:
+    return os.environ.get("A2KAY_SERVER", "").strip() or hostname()
 
 
 def calls_agent(meta: JobMeta, registry_path: Path) -> bool:
@@ -126,7 +129,7 @@ class ClaimedRun:
     async def _sync_before(self) -> SyncReport | None:
         try:
             report = await self._sync() if self._sync is not None else None
-        except Exception as exc:
+        except (GitError, OSError, sqlite3.Error, DerivedStoreDamagedError) as exc:
             raise SyncPointUnreachableError(str(exc)) from exc
         if report is not None and report.state not in _NO_SYNC_POINT and report.state not in _REACHABLE:
             msg = f"sync state {report.state}"
@@ -138,7 +141,7 @@ class ClaimedRun:
             report = await self._sync() if self._sync is not None else None
             if report is not None and report.pushed:
                 await self._release(claim)
-        except Exception:
+        except (GitError, OSError, sqlite3.Error, DerivedStoreDamagedError, SyncPointUnreachableError):
             log.exception("job %s on %s kept its claim after an unconfirmed push", claim.job, self._server)
 
     async def _release(self, claim: Claim) -> None:
