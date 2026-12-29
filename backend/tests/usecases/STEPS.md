@@ -262,6 +262,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the shared-record job "{name}" is claimed by another server` | implemented | two server objects over a shared in-memory claim store; the peer holds the named job, whose default claim declaration is True, including free jobs |
 | `the coordinated job is requested through "{path}"` | implemented | requests the held shared-record job through standalone, loopback or scheduled dispatch with a fake execution boundary |
 | `the coordinated job reports its holder without recording a run` | implemented | manual skipped report or scheduler holder log, and no run history |
+| `a triggered job blocked by "{blocker}" retries with "{schedule}" scheduling` | implemented | holder or unreachable sync point; retains concurrent and later changes until a budget-allowed tick, with no schedule or a recent run |
+| `the owner sees the waiting reason until the retained inputs run` | implemented | job_status exposes the in-memory reason before retry, including without history, and clears it after execution |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
 | `the HTTP server restarts` | implemented | closes the sessions and stops the server of `over HTTP from this process`, then starts it again on the same vault and config home; the agent connects anew |
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |

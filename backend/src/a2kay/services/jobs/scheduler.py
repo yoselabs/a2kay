@@ -88,6 +88,7 @@ class JobScheduler:
         self._tick_seconds = tick_seconds
         self._in_flight: set[str] = set()
         self._pending: dict[str, dict[str, None]] = {}
+        self._retry: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
         self._stopping = False
         self._executor = ThreadPoolExecutor(max_workers=max(1, max_concurrent), thread_name_prefix="a2kay-job")
@@ -103,17 +104,20 @@ class JobScheduler:
         registered = self._registered() if self._registered is not None else None
         for record in discover_all(self._layout.jobs_dir):
             meta = record.meta
-            if not record.valid or meta is None or meta.schedule is None:
+            if not record.valid or meta is None:
                 continue
             if registered is not None and missing_kinds(meta, registered):
                 continue
             name = meta.name
             if name in self._in_flight:
                 continue
-            if not schedule_is_due(meta.schedule, self._history.last_run_at(name), now):
+            if name not in self._retry and (
+                meta.schedule is None or not schedule_is_due(meta.schedule, self._history.last_run_at(name), now)
+            ):
                 continue
             if self._spent(meta, now):
                 continue
+            self._retry.discard(name)
             self._schedule(name, loop)
 
     def _spent(self, meta: JobMeta, now: datetime) -> bool:
@@ -137,24 +141,23 @@ class JobScheduler:
         for name in jobs_for_event(records, event, registered=registered):
             if event.principal == f"job:{name}":
                 continue
-            if self._spent(metas[name], now):
+            if self._spent(metas[name], now) and name not in self._retry:
                 continue
             self._schedule(name, loop, uris=[event.uri])
 
     def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, uris: list[str] | None = None) -> None:
         if self._stopping:
             return
-        if name in self._in_flight:
-            pending = self._pending.setdefault(name, {})
-            for uri in uris or ():
-                if len(pending) < _MAX_PENDING:
-                    pending[uri] = None
-            if not pending:
-                del self._pending[name]
+        pending = self._pending.setdefault(name, {})
+        for uri in uris or ():
+            if len(pending) < _MAX_PENDING:
+                pending[uri] = None
+        if not pending:
+            del self._pending[name]
+        if name in self._in_flight or name in self._retry:
             return
         self._in_flight.add(name)
-        args: dict[str, object] | None = {"node_uris": list(uris)} if uris else None
-        task = loop.create_task(self._dispatch(name, args=args))
+        task = loop.create_task(self._dispatch(name, uris=list(self._pending.pop(name, {}))))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -169,24 +172,39 @@ class JobScheduler:
     def close(self) -> None:
         self._executor.shutdown(wait=False)
 
-    async def _dispatch(self, name: str, *, args: dict[str, object] | None = None) -> None:
+    async def _dispatch(self, name: str, *, uris: list[str]) -> None:
         loop = asyncio.get_running_loop()
         started = self._now()
+        meta: JobMeta | None = None
+
+        async def run() -> JobRunResult:
+            args: dict[str, object] | None = {"node_uris": uris} if uris else None
+            return await loop.run_in_executor(self._executor, self._run_blocking, name, args)
+
         try:
-
-            async def run() -> JobRunResult:
-                return await loop.run_in_executor(self._executor, self._run_blocking, name, args)
-
             meta = next(r.meta for r in discover_all(self._layout.jobs_dir) if r.meta is not None and r.meta.name == name)
             result = await self._job_flow.run(meta, run, watch=True)
+            if result.status == "skipped":
+                self._retain_for_retry(name, uris)
             self._record_result(result, started=started)
         except Exception:
             log.exception("scheduled job %s failed to dispatch", name)
         finally:
             self._in_flight.discard(name)
-            pending = self._pending.pop(name, None)
-            if pending:
-                self._schedule(name, loop, uris=list(pending))
+            if name not in self._retry and name in self._pending:
+                if meta is not None and self._spent(meta, self._now()):
+                    self._retry.add(name)
+                else:
+                    self._schedule(name, loop)
+
+    def _retain_for_retry(self, name: str, uris: list[str]) -> None:
+        pending = dict.fromkeys(uris)
+        for uri in self._pending.pop(name, {}):
+            if len(pending) < _MAX_PENDING:
+                pending[uri] = None
+        if pending:
+            self._pending[name] = pending
+        self._retry.add(name)
 
     def _record_result(self, result: JobRunResult, *, started: datetime) -> None:
         name = result.name

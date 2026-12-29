@@ -69,6 +69,10 @@ class ClaimedRun:
         self._server = server if server is not None else server_name()
         self._clock = clock
         self._observed: dict[str, tuple[str, float]] = {}
+        self._waiting: dict[str, str] = {}
+
+    def waiting_reason(self, name: str) -> str | None:
+        return self._waiting.get(name)
 
     async def _take(self, meta: JobMeta, *, watch: bool) -> Claim:
         claim = await self._claims.take(meta.name, self._server)
@@ -88,6 +92,7 @@ class ClaimedRun:
         return claim
 
     def _skipped(self, meta: JobMeta, reason: str) -> JobRunResult:
+        self._waiting[meta.name] = reason
         return JobRunResult(name=meta.name, status="skipped", duration_ms=0, error=reason)
 
     async def run(
@@ -98,10 +103,12 @@ class ClaimedRun:
         watch: bool = False,
     ) -> JobRunResult:
         if not meta.claim:
+            self._waiting.pop(meta.name, None)
             return await run()
         claim = await self._prepare(meta, watch=watch)
         if isinstance(claim, JobRunResult):
             return claim
+        self._waiting.pop(meta.name, None)
         try:
             return await run()
         finally:

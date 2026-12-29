@@ -858,6 +858,7 @@ export interface JobStatusReport {
   name?: string;
   result?: unknown;
   status?: string | null;
+  waiting_reason?: string | null;
 }
 
 export interface JobSummary {

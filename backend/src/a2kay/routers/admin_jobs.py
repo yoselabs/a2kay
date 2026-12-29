@@ -118,13 +118,24 @@ class AdminJobs(verb.Router):
     @verb.read(name="admin_job_status", cache=False, surfaces=_CLI_API)
     @audited("admin.job_status")
     async def job_status(self, *, name: str) -> JobStatusReport:
-        """Report the last run of the job `name`: its status, duration, result or error."""
+        """Report the last run of the job `name` and its current in-memory waiting reason.
+
+        ``found`` says whether a run was recorded; ``waiting_reason`` also appears before the first run
+        and clears when the next execution starts.
+        """
+        waiting_reason = self.job_flow.waiting_reason(name)
         with RunHistoryStore.open(self._layout.runs_db) as history:
             row = history.last(name)
         if row is None:
-            return JobStatusReport(name=name, found=False)
+            return JobStatusReport(name=name, found=False, waiting_reason=waiting_reason)
         return JobStatusReport(
-            name=row.name, found=True, status=row.status, duration_ms=row.duration_ms, result=row.result, error=row.error
+            name=row.name,
+            found=True,
+            status=row.status,
+            duration_ms=row.duration_ms,
+            result=row.result,
+            error=row.error,
+            waiting_reason=waiting_reason,
         )
 
     @verb.write(name="admin_trust_vault", surfaces=_CLI, destructive=True, idempotent=True)
