@@ -27,7 +27,8 @@ class JobSpawner:
     ) -> JobRunResult:
         registered = self._registered() if self._registered is not None else None
         record = resolve_trusted_record(self._layout, name, registered=registered)
-        token = self._leases.mint(scopes=_JOB_SCOPES, subject=f"job:{name}", claims={"run_id": uuid.uuid4().hex[:12]})
+        job = record.meta.name if record.meta is not None else record.path.stem
+        token = self._leases.mint(scopes=_JOB_SCOPES, subject=f"job:{job}", claims={"run_id": uuid.uuid4().hex[:12]})
         try:
             env = _child_env(
                 self._layout,
