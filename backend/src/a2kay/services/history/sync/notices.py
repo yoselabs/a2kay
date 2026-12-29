@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from hashlib import sha256
 from typing import TYPE_CHECKING, Protocol
@@ -8,8 +9,9 @@ import git_porcelain as git
 from atomic_io import atomic_write_text
 from pydantic import BaseModel, ConfigDict
 
+from a2kay.core.vault.vault_paths import is_indexable
+from a2kay.services.git_blobs import Blobs
 from a2kay.services.history.sync import snapshots
-from a2kay.vaultfiles.walk import iter_indexable
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -81,45 +83,75 @@ def _token(data: bytes | None) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _matches(data: bytes | None, token: str, notice: Notice) -> bool:
-    held = snapshots.record(data)
-    return held is not None and held.fields.get("payload") == {"merge_notice": token, **notice.model_dump(mode="json")}
-
-
 async def file_pending(vault: Path, entities: AskWriter, history: History) -> None:
-    for journal in sorted(_directory(vault).glob("*.json")):
-        pending = Pending.model_validate_json(journal.read_text(encoding="utf-8"))
-        if not git.is_ancestor(vault, pending.merge, "HEAD", ambient=os.environ):
+    journals = sorted(_directory(vault).glob("*.json"))
+    if not journals:
+        return
+    with Blobs(vault, os.environ) as blobs:
+        for journal in journals:
+            await _file_journal(vault, journal, entities, history, blobs)
+
+
+async def _file_journal(vault: Path, journal: Path, entities: AskWriter, history: History, blobs: Blobs) -> None:
+    pending = Pending.model_validate_json(await asyncio.to_thread(journal.read_text, encoding="utf-8"))
+    if not git.is_ancestor(vault, pending.merge, "HEAD", ambient=os.environ):
+        return
+    committed = _committed_payloads(vault, _notice_paths(vault, pending.merge, committed=True), blobs)
+    for index, notice in enumerate(pending.notices):
+        token = f"{pending.merge}:{index}"
+        payload = {"merge_notice": token, **notice.model_dump(mode="json")}
+        if payload in committed:
             continue
-        for index, notice in enumerate(pending.notices):
-            token = f"{pending.merge}:{index}"
-            committed = snapshots.snapshot(vault, "HEAD", os.environ)
-            if any(_matches(data, token, notice) for path, data in committed.items() if path.endswith(".md")):
-                continue
-            held_paths = {str(path.relative_to(vault)) for path in iter_indexable(vault) if _token(path.read_bytes()) == token}
-            if not held_paths:
-                _ = await entities.create(
-                    type_="ask",
-                    title=f"Sync kept another value for {notice.path}",
-                    fields={
-                        "asked_by": "sync-merge",
-                        "options": ["acknowledged"],
-                        "payload": {"merge_notice": token, **notice.model_dump(mode="json")},
-                    },
-                    body=(
-                        f"{notice.reason}. The complete other version is saved with this question. "
-                        "A missing version means the file was deleted.\n"
-                    ),
-                )
-                held_paths = {str(path.relative_to(vault)) for path in iter_indexable(vault) if _token(path.read_bytes()) == token}
-            if not held_paths:
-                msg = f"sync ask was not written; dropped value remains in {journal}"
-                raise ValueError(msg)
-            _ = history.record_dirty(
-                "sync: preserve dropped value", principal="sync", select=lambda entry, selected=held_paths: entry.path in selected
+        held_paths = _held_paths(vault, token)
+        if not held_paths:
+            _ = await entities.create(
+                type_="ask",
+                title=f"Sync kept another value for {notice.path}",
+                fields={"asked_by": "sync-merge", "options": ["acknowledged"], "payload": payload},
+                body=(
+                    f"{notice.reason}. The complete other version is saved with this question. "
+                    "A missing version means the file was deleted.\n"
+                ),
             )
-            committed = snapshots.snapshot(vault, "HEAD", os.environ)
-            if not any(_matches(committed.get(path), token, notice) for path in held_paths):
-                msg = f"sync ask was not committed; dropped value remains in {journal}"
-                raise ValueError(msg)
-        journal.unlink()
+            held_paths = _held_paths(vault, token)
+        if not held_paths:
+            msg = f"sync ask was not written; dropped value remains in {journal}"
+            raise ValueError(msg)
+        _ = history.record_dirty(
+            "sync: preserve dropped value", principal="sync", select=lambda entry, selected=held_paths: entry.path in selected
+        )
+        if payload not in _committed_payloads(vault, held_paths, blobs):
+            msg = f"sync ask was not committed; dropped value remains in {journal}"
+            raise ValueError(msg)
+        committed.append(payload)
+    await asyncio.to_thread(journal.unlink)
+
+
+def _notice_paths(vault: Path, token: str, *, committed: bool = False) -> set[str]:
+    reader = git.RealRepo(vault, ambient=os.environ)
+    scope = ("HEAD",) if committed else ("--untracked", "--no-exclude-standard")
+    result = reader.try_run(vault, "grep", "-I", "-l", "-z", "-F", "-e", token, *scope, "--", "*.md")
+    if result.rc not in {0, 1}:
+        msg = f"cannot inspect sync asks: {result.err}"
+        raise ValueError(msg)
+    paths = {path for path in result.raw.decode("utf-8", "surrogateescape").split("\0") if path}
+    return {path.partition(":")[2] for path in paths} if committed else {path for path in paths if is_indexable(path)}
+
+
+def _held_paths(vault: Path, token: str) -> set[str]:
+    return {path for path in _notice_paths(vault, token) if _token((vault / path).read_bytes()) == token}
+
+
+def _committed_payloads(vault: Path, paths: set[str], blobs: Blobs) -> list[dict[str, object]]:
+    tree = git.RealRepo(vault, ambient=os.environ).tree("HEAD")
+    if tree is None:
+        msg = "cannot read committed sync asks"
+        raise ValueError(msg)
+    payloads: list[dict[str, object]] = []
+    for path in paths & tree.files.keys():
+        mode, oid = tree.files[path]
+        held = snapshots.record(blobs.read(oid)) if mode in {"100644", "100755"} else None
+        payload = held.fields.get("payload") if held is not None else None
+        if isinstance(payload, dict):
+            payloads.append(payload)
+    return payloads
