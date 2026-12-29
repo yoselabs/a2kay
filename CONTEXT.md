@@ -427,6 +427,18 @@ waiting, merge the remote branch (a fast-forward, or a merge commit by principal
 what arrived, push. It runs at start, every ~10 minutes, after a rejected push, and on `a2kay sync`
 or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
+Opt-in record sync (`A2KAY_SYNC_MERGE=records`) plans from base, published and late file contents
+and their writers before changing the checkout. A result equal to either side keeps that side's
+bytes; mixed fields use the published document's comment-preserving writer. Only a clash that drops
+a person's edit becomes an ask; those bytes are journaled before advancement. Dropped job results
+and their job-only follow-ups are discarded silently, including paid results. A job runs again if
+it still has work. Successful model answers remain in the local runs database: the same job,
+provider, model and prompt reuse the saved answer without another paid attempt; changed inputs
+or an explicitly rejected answer need a new attempt. Writer metadata compares each commit to its
+first parent; sync merges add no authorship. A merge that leaves a link to a deleted record,
+inconsistent attachment bytes or a person's subsequent edits to a dropped job's new record waits
+for the owner. Conflicting binary bytes are also journaled and filed as asks.
+
 ### CLI endpoint
 The running server's **door for the `a2kay` command**: every verb, operator ones included, on a
 loopback port whose URL the server writes to `cli.url`, opened by no token: Host/Origin protection
@@ -445,6 +457,9 @@ While a merge of the remote **waits on a person**, the knowledge base is locked:
 (reads too — the files hold conflict markers), history commits nothing and nothing is pushed. The
 lock is git's own merge in progress, so it survives a restart. The owner fixes the markers in the
 vault folder and runs `a2kay sync`. ADR 0040.
+
+Record sync keeps its owner lock in the git directory as `record-merge-owner`, without conflict
+markers in vault files. The owner reconciles the sides and runs `a2kay sync` to retry the plan.
 
 ### a2kay skill
 An instruction set an agent loads by name, stored as a `skill` entity (ADR 0091). Its id is its name (at most 64

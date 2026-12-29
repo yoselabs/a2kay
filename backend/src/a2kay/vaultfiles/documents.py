@@ -6,6 +6,7 @@ from a2kay.core import version
 from a2kay.core.files import frontmatter_io
 from a2kay.core.files.document import Document
 from a2kay.core.files.frontmatter_io import FrontmatterError as DocumentError
+from a2kay.core.files.frontmatter_io import dump
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -38,4 +39,4 @@ def write(path: Path, doc: Document) -> None:
     frontmatter_io.write(path, doc)
 
 
-__all__ = ["Document", "DocumentError", "parse", "read", "read_fields", "write", "write_document"]
+__all__ = ["Document", "DocumentError", "dump", "parse", "read", "read_fields", "write", "write_document"]

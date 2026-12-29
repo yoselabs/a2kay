@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal
 import git_porcelain as git
 from atomic_io import atomic_write_text
 
+from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.core.vault.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL, read_only
 from a2kay.core.writes.write_scope import WriteScope
@@ -20,6 +21,7 @@ from a2kay.services.history.commits import (
     NullHistory,
     edited_by_hand,
 )
+from a2kay.services.history.sync import adapter
 from a2kay.services.history.sync.lock import LOCK_EXEMPT, LOCK_HINT, MergeLock
 from a2kay.services.history.sync.report import history_report, pending_paths, sync_result
 from a2kay.services.history.sync.status import (
@@ -134,7 +136,7 @@ class HistorySync:
         if self.lock.locked() and not finish:
             return self._done(self._set("conflict"))
         lfs = False
-        if not self.lock.locked():
+        if not self.lock.locked() or (self.lock.record_lock() and not git.merge_in_progress(self.vault)):
             try:
                 lfs = await asyncio.to_thread(self._fetch, fetch_timeout)
             except (git.RemoteError, FormatRefusedError) as exc:
@@ -147,7 +149,7 @@ class HistorySync:
                     await asyncio.to_thread(self._history.record_dirty, EXTERNAL_EDIT, principal="fs", select=edited_by_hand)
                 outcome = await asyncio.to_thread(self._merge_locally, lfs=lfs)
         if outcome.state == "conflict":
-            return self._done(self._set("conflict", conflicted=outcome.conflicted, merge="conflict"))
+            return self._done(self._set("conflict", conflicted=outcome.conflicted, last_error=outcome.error, merge="conflict"))
         if outcome.state == "blocked":
             return self._done(self._set("blocked", last_error=outcome.error, merge="blocked"))
         self._m.needs_sync = False
@@ -159,11 +161,13 @@ class HistorySync:
             await self._reindex()
         if read_only():
             return
-        if outcome.changed and self._after_merge is not None:
+        if (outcome.changed or record_merge_on()) and self._after_merge is not None:
             try:
                 await self._after_merge()
             except Exception:
                 log.exception("the check after a merge failed")
+                if record_merge_on():
+                    raise
         await asyncio.to_thread(self.push_now)
 
     def push_now(self) -> HistoryStatus:
@@ -215,6 +219,11 @@ class HistorySync:
         ):
             msg = f"read-only: {upstream} and this vault have each moved on; a read-only server never merges"
             return git.MergeResult("blocked", error=msg)
+        if (record_merge_on() or self.lock.record_lock()) and not (
+            git.is_ancestor(self.vault, upstream, "HEAD", ambient=os.environ)
+            or git.is_ancestor(self.vault, "HEAD", upstream, ambient=os.environ)
+        ):
+            return adapter.merge(self.vault, upstream)
         return git.merge(
             self.vault,
             upstream,
@@ -231,6 +240,11 @@ class HistorySync:
             return self._finish_held()
 
     def _finish_held(self) -> git.MergeResult:
+        if self.lock.record_lock() and not git.merge_in_progress(self.vault):
+            outcome = self._merge()
+            if outcome.state not in {"conflict", "blocked"}:
+                self.lock.clear_record_lock()
+            return outcome
         return git.finish_merge(
             self.vault,
             self.lock.conflicted(),
@@ -336,7 +350,11 @@ class HistorySync:
             unpushed_since=self._m.offline_since.isoformat() if self._m.offline_since else None,
             conflicted=(previous.conflicted if conflicted is None else conflicted) if state == "conflict" else (),
             merge=merge if merge is not None else previous.merge,
-            last_error=last_error if state in ("offline", "auth", "blocked", "format") else None,
+            last_error=(
+                last_error
+                if state in ("offline", "auth", "blocked", "format") or (state == "conflict" and self.lock.record_lock())
+                else None
+            ),
             degraded=bool(health and health.degraded),
             refused=health.refused if health else (),
             checked_at=self.clock().isoformat(),

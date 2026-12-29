@@ -17,6 +17,7 @@ from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.vault.attachments import attachments_dir
+from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.core.vault.vault_format import VAULT_FORMAT, read_format
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL
 from a2kay.core.writes.write_scope import WriteScope
@@ -32,6 +33,7 @@ from a2kay.services.files import verify as attachment_verify
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history.commits import GitHistory, History
 from a2kay.services.history.sync import history_report, history_sync_for, pending_paths
+from a2kay.services.history.sync.notices import file_pending
 from a2kay.services.history.sync.support import remote_lock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs.claimed_run import ClaimedRun
@@ -220,11 +222,16 @@ class AdminRouter(AdminProblems, AdminJobs):
             scope=self._write_scope,
             history=self._history,
             reindex=self.reconcile,
-            after_merge=self.check_duplicates,
+            after_merge=self._after_history_merge,
         )
 
     async def _sync_jobs(self) -> HistorySyncResult:
         return await self.history_sync.sync(finish=False, fetch_timeout=15)
+
+    async def _after_history_merge(self) -> object:
+        if record_merge_on() and self.entities is not None:
+            await file_pending(self._layout.vault_root, self.entities, self._history)
+        return await self.check_duplicates()
 
     @verb.write(name="admin_check_duplicates", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.check_duplicates")

@@ -57,7 +57,9 @@ def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
 
 def sync_result(status: HistoryStatus) -> HistorySyncResult:
     hints = {
-        "conflict": LOCK_HINT,
+        "conflict": (
+            f"{status.last_error}; reconcile and commit the two sides by hand, then sync again" if status.last_error else LOCK_HINT
+        ),
         "blocked": "a local file is in the way of the merge; move or commit it, then run `a2kay sync`",
         "offline": "the remote is unreachable; the server keeps retrying",
         "auth": "the remote refused the credentials; fix them, then run `a2kay sync`",
