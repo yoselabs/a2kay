@@ -2,25 +2,29 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import override
+from typing import TYPE_CHECKING, override
 
 import pytest
 
 from a2kay.bundled_jobs.write_call_minutes import (
-    _INSTRUCTIONS,
-    _MODEL,
     _SPLIT_TAG,
+    _attribute,
     _candidates,
     _draft,
     _named,
     _prompt,
     _speakers,
     _verdict,
+    _write,
 )
 from a2kay.core.calls.call_shortlist import Entry
-from a2kay.core.typed_errors import InvalidArgumentError
-from a2kay.wire.models import AttachmentInfo, AttachmentResult, EntityMeta, EntityRead
+from a2kay.core.typed_errors import InvalidArgumentError, VersionConflictError
+from a2kay.services.llm.budget import BudgetedLLM, ModelAttempts
+from a2kay.wire.models import AttachmentInfo, AttachmentResult, EntityMeta, EntityRead, WriteResult
 from tests._helpers import FakeCtxBase
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _EMPTY = "## Summary\nA harbor call.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\n_(none)_\n"
 
@@ -102,9 +106,11 @@ def test_a_single_transcript_is_sent_as_before() -> None:
 
 
 def test_the_prompt_asks_for_no_action_items_section() -> None:
-    assert "Action items" not in _INSTRUCTIONS
-    assert "- [ ]" not in _INSTRUCTIONS
-    assert "Decisions & agreements" in _INSTRUCTIONS
+    ctx, held = _call({"a.md": "words"}, {})
+    prompt = _prompt(ctx, held)
+    assert "Action items" not in prompt
+    assert "- [ ]" not in prompt
+    assert "Decisions & agreements" in prompt
 
 
 def test_a_long_call_within_the_bound_is_sent_whole() -> None:
@@ -192,4 +198,72 @@ def test_a_shortlist_adds_its_candidates_and_schema_to_the_prompt_and_no_shortli
     assert "ATTRIBUTION" not in plain
     assert "- project/acme: Acme harbor: Berth the cranes.\n- project/berth: Acme berth\n" in listed
     assert '{"pick": "none"}' in listed
-    assert _MODEL == "claude-sonnet-5-5"
+
+
+@pytest.mark.parametrize("changed", ["name", "sha256", "minutes", "conflicts"])
+def test_minutes_recheck_the_source_and_pending_state_and_bound_conflicts(tmp_path: Path, changed: str) -> None:
+    source, held = _call({"call.md": "[00:04] me: Check the tide."}, {})
+    held.fields["minutes"] = "pending"
+    fresh = held.model_copy(deep=True)
+    fresh.meta.version = "v2"
+    if changed in {"name", "sha256"}:
+        setattr(fresh.meta.attachments[0], changed, "changed")
+    elif changed == "minutes":
+        fresh.fields["minutes"] = None
+
+    class Model:
+        name = "demo"
+        calls = 0
+
+        def available(self) -> bool:
+            return True
+
+        def complete(self, prompt: str, *, model: str | None = None) -> str:
+            assert model == "claude-sonnet-5-5"
+            self.calls += 1
+            return _EMPTY
+
+    class Ctx(_Ctx):
+        writes = 0
+
+        @override
+        def read(self, **kwargs: object) -> EntityRead:
+            return held if self.writes == 0 else fresh
+
+        @override
+        def update(self, **kwargs: object) -> WriteResult:
+            self.writes += 1
+            msg = "edited meanwhile"
+            raise VersionConflictError(msg)
+
+    ctx = Ctx(source.data)
+    provider = Model()
+    ctx.llm = BudgetedLLM(provider, job="write-call-minutes", limit=1, attempts=ModelAttempts(tmp_path / "runs.sqlite"))
+    if changed == "minutes":
+        assert _write(ctx, held.ref, 1, list) == "unchanged"
+    else:
+        with pytest.raises(VersionConflictError, match="edited meanwhile"):
+            _write(ctx, held.ref, 1, list)
+        assert fresh.fields["minutes"] == "pending"
+    assert ctx.writes == (3 if changed == "conflicts" else 1)
+    assert provider.calls == 1
+    assert fresh.body == ""
+
+
+@pytest.mark.parametrize("pending", [False, True])
+def test_attribution_uses_current_links_and_rows_and_only_pending_records(pending: bool) -> None:
+    _, held = _call({"call.md": "words"}, {})
+    held.fields = {
+        "attribution": "pending" if pending else None,
+        "projects": [{"ref": "project/linked"}],
+        "attributions": [{"target": "project/rejected", "method": "model", "status": "rejected", "run": "old"}],
+    }
+    fields, add = _attribute(held, ["project/linked", "project/rejected", "project/new"], "new")
+    if pending:
+        assert add == {"projects": ["project/new"]}
+        assert fields["attributions"] == [
+            {"target": "project/rejected", "method": "model", "status": "rejected", "run": "old"},
+            {"target": "project/new", "method": "model", "status": "auto", "run": "new"},
+        ]
+    else:
+        assert fields == add == {}

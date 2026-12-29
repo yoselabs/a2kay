@@ -5,7 +5,7 @@ statement: Each job needs an explicit machine-local UTC-day completion-attempt l
 concerns: [job-runtime, llm-adapter]
 status: accepted
 decided_by: owner
-updated: 2026-11-13
+updated: 2026-12-29
 ---
 
 # 0078 — Model jobs reserve each daily attempt before calling
@@ -17,7 +17,15 @@ The owner approved an explicit daily attempt limit with default zero for future 
 
 - The operator sets `llm.daily_attempt_limits.<job-name>` to a nonnegative integer in the
   machine's `registry.yml`. Missing means zero; malformed values refuse model work.
-- One attempt is one `ctx.llm.complete` invocation. Each explicit retry reserves another attempt.
+- Before reserving, `ctx.llm.complete` looks for a kept answer keyed by the SHA-256 of JSON
+  `[job, provider, model, prompt]`. A hit returns it without spending a daily attempt or a
+  per-run model call, even with a zero or exhausted limit. Answers commit with full SQLite
+  synchronization in the same machine-local `runs.sqlite` before the job receives them,
+  then the attempt is finished. They stay outside the vault and its git history.
+  A job rejects an unusable answer with `ctx.llm.reject(prompt, model=...)`: the rejected row
+  stays on disk until a fresh answer replaces it. Write failures never reject an answer.
+- One attempt is one provider completion on a kept-answer miss. Each explicit retry of a miss
+  reserves another attempt.
   A reservation commits before the provider is called. Failure and process interruption retain
   the charge. Provider-internal HTTP retries or harness turns are within that invocation;
   this policy does not claim to count them, tokens, or dollars.
@@ -65,3 +73,5 @@ The owner approved an explicit daily attempt limit with default zero for future 
   write; a refused job waits for the next UTC day.
 - 2026-11-13: a2kay-zog5. The owner asked to run past the ceiling for development; a bounded per-run
   `--max-model-calls` instead of an unbounded force flag.
+- 2026-12-29: a2kay-j7kh.1. Keep paid answers locally so retrying a failed write does not buy
+  the same completion again; unusable answers can be rejected explicitly.
