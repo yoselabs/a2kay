@@ -75,7 +75,7 @@ class ClaimedRun:
         self._waiting: dict[str, str] = {}
 
     def waiting_reason(self, name: str) -> str | None:
-        return self._waiting.get(name)
+        return self._waiting.get(name) if record_merge_on() else None
 
     async def _take(self, meta: JobMeta, *, watch: bool) -> Claim:
         claim = await self._claims.take(meta.name, self._server)

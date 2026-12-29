@@ -15,6 +15,7 @@ import git_porcelain as git
 from a2kay.core.secret_names import SECRET_NAME_PATTERNS, secret_pattern
 from a2kay.core.vault import vault_paths
 from a2kay.core.vault.layout import gitattributes_current
+from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.services.history.write_lock import git_write_lock
 
 if TYPE_CHECKING:
@@ -184,6 +185,8 @@ class GitHistory:
         return DirtyResult(commit=commit, refused=refused_now, skipped=tuple(skipped))
 
     def _edited_trailers(self, paths: Iterable[str]) -> tuple[tuple[str, str], ...]:
+        if not record_merge_on():
+            return ()
         trailers: list[tuple[str, str]] = []
         remaining = _EDITED_TRAILERS_CAP_BYTES
         for path in paths:

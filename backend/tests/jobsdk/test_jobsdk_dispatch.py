@@ -99,7 +99,11 @@ def test_a_job_module_is_registered_while_it_loads_so_a_dataclass_in_it_can_reso
 
 
 @pytest.mark.parametrize("paid", [None, False, True])
-def test_direct_context_passes_paid_capability_into_verb_calls(tmp_path: Path, paid: bool | None) -> None:
+@pytest.mark.parametrize("setting", ["off", "records"])
+def test_direct_context_passes_paid_capability_into_verb_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, paid: bool | None, setting: str
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
     (tmp_path / "vault").mkdir()
     _git(tmp_path / "vault", "init", "-q", "-b", "main")
     init_vault("t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
@@ -108,4 +112,7 @@ def test_direct_context_passes_paid_capability_into_verb_calls(tmp_path: Path, p
     )
     ctx.create(type_="person", id_="robin", title="Robin Vale")
     trailers = _git(tmp_path / "vault", "show", "-s", "--format=%(trailers:only,unfold)")
-    assert f"A2kay-Job-Paid: {'yes' if paid else 'no'}" in trailers
+    if setting == "records":
+        assert f"A2kay-Job-Paid: {'yes' if paid else 'no'}" in trailers
+    else:
+        assert "A2kay-Job-Paid" not in trailers

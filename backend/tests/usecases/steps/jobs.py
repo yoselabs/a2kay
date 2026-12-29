@@ -526,8 +526,7 @@ def _triggered_job(layout: VaultLayout, name: str, interval: str | None) -> None
     target_fixture="retried_job",
 )
 def _retry_triggered_job(agent: Agent, blocker: str, schedule: str) -> _RetriedJob:
-    layout = agent.c.layout
-    name = "retained-inputs"
+    layout, name = agent.c.layout, "retained-inputs"
     interval = None if schedule == "none" else schedule
     _triggered_job(layout, name, interval)
     calls: list[dict[str, object] | None] = []
@@ -600,7 +599,7 @@ def _retry_triggered_job(agent: Agent, blocker: str, schedule: str) -> _RetriedJ
                 await scheduler.tick()
                 await scheduler.drain()
                 assert len(calls) == 1
-                return _RetriedJob(waiting, finished, "island" if blocker == "holder" else "sync state offline")
+                return _RetriedJob(waiting, finished, "island" if blocker == "holder" else "10 minutes")
             finally:
                 scheduler.close()
 

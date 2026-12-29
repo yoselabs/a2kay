@@ -386,7 +386,14 @@ def test_skips_retry_without_history_and_log_again_after_a_run(
 
 
 @pytest.mark.parametrize("claim", [True, False])
-def test_a_triggered_free_job_obeys_its_claim_declaration(tmp_path: Path, claim: bool) -> None:
+@pytest.mark.parametrize("setting", [None, "off", "records"])
+def test_a_triggered_free_job_obeys_its_claim_declaration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: bool, setting: str | None
+) -> None:
+    if setting is None:
+        monkeypatch.delenv("A2KAY_SYNC_MERGE", raising=False)
+    else:
+        monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
     layout = _layout(tmp_path)
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
     job = layout.jobs_dir / "file-asks.py"
@@ -415,11 +422,12 @@ def test_a_triggered_free_job_obeys_its_claim_declaration(tmp_path: Path, claim:
                 assert synced == []
                 if claim:
                     assert await claims.release(held)
-                    scheduler.on_change(_change())
-                    await scheduler.drain()
-                    assert spawner.calls == []
                     await scheduler.tick()
                     await scheduler.drain()
+                    assert len(spawner.calls) == (1 if setting == "records" else 0)
+                    if setting != "records":
+                        scheduler.on_change(_change())
+                        await scheduler.drain()
                     assert len(spawner.calls) == 1
                     assert synced == ["sync", "sync"]
             finally:
@@ -485,7 +493,8 @@ def test_two_schedulers_take_over_only_after_the_watchers_timeout(tmp_path: Path
     asyncio.run(go())
 
 
-def test_skipped_trigger_inputs_are_deduplicated_and_bounded_until_the_next_tick(tmp_path: Path) -> None:
+def test_skipped_trigger_inputs_are_deduplicated_and_bounded_until_the_next_tick(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
     layout = _layout(tmp_path)
     _write_triggered_job(layout, "file-asks", triggers="project.*")
     spawner = _StubSpawner()

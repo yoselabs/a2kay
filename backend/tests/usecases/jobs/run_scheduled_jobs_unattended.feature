@@ -30,7 +30,8 @@ Feature: Run scheduled jobs unattended
 
   @bug:a2kay-vr4s.2
   Scenario Outline: A scheduled shared-record job leaves the interval available when another server holds it
-    Given the shared-record job "<job>" is claimed by another server
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And the shared-record job "<job>" is claimed by another server
     When the coordinated job is requested through "scheduled"
     Then the coordinated job reports its holder without recording a run
 
@@ -79,6 +80,7 @@ Feature: Run scheduled jobs unattended
 
   @bug:a2kay-vr4s.4
   Scenario Outline: A skipped trigger keeps its inputs until an allowed tick and reports why it waits
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
     When a triggered job blocked by "<blocker>" retries with "<schedule>" scheduling
     Then the owner sees the waiting reason until the retained inputs run
 

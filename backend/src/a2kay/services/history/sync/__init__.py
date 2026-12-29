@@ -219,7 +219,7 @@ class HistorySync:
         ):
             msg = f"read-only: {upstream} and this vault have each moved on; a read-only server never merges"
             return git.MergeResult("blocked", error=msg)
-        if (record_merge_on() or self.lock.record_lock()) and not (
+        if record_merge_on() and not (
             git.is_ancestor(self.vault, upstream, "HEAD", ambient=os.environ)
             or git.is_ancestor(self.vault, "HEAD", upstream, ambient=os.environ)
         ):

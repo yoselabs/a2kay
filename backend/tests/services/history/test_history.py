@@ -229,7 +229,12 @@ def test_history_stays_degraded_while_a_given_up_commit_waits(tmp_path: Path) ->
     assert history.health().pending == ("a.md", "b.md")
 
 
-def test_record_dirty_stages_what_the_selector_keeps(tmp_path: Path) -> None:
+@pytest.mark.parametrize("setting", [None, "off", "Records", "records ", "records"])
+def test_record_dirty_stages_what_the_selector_keeps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str | None) -> None:
+    if setting is None:
+        monkeypatch.delenv("A2KAY_SYNC_MERGE", raising=False)
+    else:
+        monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
     vault = _vault(tmp_path)
     (vault / "seed.md").write_text("edited in an editor\n", encoding="utf-8")
     (vault / "new.md").write_text("new\n", encoding="utf-8")
@@ -246,12 +251,18 @@ def test_record_dirty_stages_what_the_selector_keeps(tmp_path: Path) -> None:
     assert result.refused == (".envrc",)
     trailers = _git(vault, "show", "-s", "--format=%(trailers:only,unfold)", result.commit)
     assert "A2kay-Principal: fs" in trailers
+    if setting != "records":
+        assert _git(vault, "show", "-s", "--format=%B", result.commit) == "external edit\n\nA2kay-Principal: fs\n\n"
+        return
     for rel in ("new.md", "seed.md"):
         edited_at = datetime.fromtimestamp((vault / rel).stat().st_mtime, UTC).isoformat()
         assert f"A2kay-Edited-At: {rel} {edited_at}" in trailers
 
 
-def test_record_dirty_stamps_only_present_selected_files_and_preserves_other_trailers(tmp_path: Path) -> None:
+def test_record_dirty_stamps_only_present_selected_files_and_preserves_other_trailers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
     stamp = datetime(2026, 12, 1, 10, tzinfo=UTC)
     for rel in ("Acme plan.md", "skipped.md"):
         path = tmp_path / rel
@@ -281,7 +292,8 @@ def test_record_dirty_stamps_only_present_selected_files_and_preserves_other_tra
     )
 
 
-def test_record_dirty_commits_thousands_of_long_names_with_bounded_edit_trailers(tmp_path: Path) -> None:
+def test_record_dirty_commits_thousands_of_long_names_with_bounded_edit_trailers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
     vault = _vault(tmp_path)
     for index in range(2500):
         (vault / f"{index:04d}-{'é' * 60}.md").write_text("Notes\n", encoding="utf-8")
@@ -304,6 +316,7 @@ def test_record_dirty_commits_thousands_of_long_names_with_bounded_edit_trailers
     [FileNotFoundError(errno.ENOENT, "gone"), PermissionError(errno.EACCES, "denied"), OSError(errno.EIO, "I/O")],
 )
 def test_record_dirty_omits_only_the_timestamp_when_stat_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: OSError) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
     for rel in ("unreadable.md", "readable.md"):
         (tmp_path / rel).write_text("Notes\n", encoding="utf-8")
     history = RecordingHistory(tmp_path, status=[git.StatusEntry(" M", "unreadable.md"), git.StatusEntry(" M", "readable.md")])

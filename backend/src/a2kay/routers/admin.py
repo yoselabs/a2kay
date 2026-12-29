@@ -37,7 +37,7 @@ from a2kay.services.history.sync.notices import file_pending
 from a2kay.services.history.sync.support import remote_lock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs.claimed_run import ClaimedRun
-from a2kay.services.jobs.claims import GitClaims
+from a2kay.services.jobs.claims import GitClaims, InMemoryClaims
 from a2kay.services.jobs.runner import execute_job_subprocess
 from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.search.warm import embed_batch
@@ -118,9 +118,11 @@ class AdminRouter(AdminProblems, AdminJobs):
         job_sync: Callable[[], Awaitable[HistorySyncResult]] | None = None,
         job_execute: JobExecutor = execute_job_subprocess,
     ) -> None:
+        if job_claims is None:
+            job_claims = GitClaims(layout.vault_root, lock=remote_lock(layout.vault_root)) if record_merge_on() else InMemoryClaims()
         super().__init__(
             job_flow=ClaimedRun(
-                claims=job_claims if job_claims is not None else GitClaims(layout.vault_root, lock=remote_lock(layout.vault_root)),
+                claims=job_claims,
                 sync=job_sync if job_sync is not None else self._sync_jobs,
                 registry_path=layout.registry_path,
             ),
