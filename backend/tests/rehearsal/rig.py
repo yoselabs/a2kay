@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from asyncio import run
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, override, runtime_checkable
+from typing import TYPE_CHECKING
 
 import pytest
 from git_porcelain.testing import git
@@ -10,26 +10,17 @@ from git_porcelain.testing import git
 from a2kay.core.calls.call_context import Call, as_job
 from a2kay.core.files import frontmatter_io
 from a2kay.core.typed_errors import VaultLockedError
-from a2kay.services.jobs import claims as claims_module
-from a2kay.services.jobs.claims import Claim, ClaimStore, InMemoryClaims, SyncPointUnreachableError
 from a2kay.services.jobs.history import JobRunResult
 from a2kay.services.jobs.manifest import JobMeta
 
 if TYPE_CHECKING:
-    import builtins
-    from collections.abc import Callable
     from pathlib import Path
 
     from a2kay.app import Components
-    from a2kay.services.jobs.claims import Claims
     from a2kay.wire.models import HistorySyncResult
 
 
 class MergeRuleUnmetError(AssertionError):
-    pass
-
-
-class ClaimsRuleUnmetError(AssertionError):
     pass
 
 
@@ -39,55 +30,6 @@ class OfflineRuleUnmetError(AssertionError):
 
 class SyncClaimCacheUnmetError(AssertionError):
     pass
-
-
-@runtime_checkable
-class OutageError(Protocol):
-    outage: bool
-
-
-def standin_outage(message: str) -> SyncPointUnreachableError:
-    error = SyncPointUnreachableError(message)
-    if isinstance(error, OutageError):
-        error.outage = True
-    return error
-
-
-class StandInClaims(InMemoryClaims):
-    reachable = True
-
-    @override
-    async def take(self, job: str, holder: str) -> Claim:
-        if not self.reachable:
-            message = "rehearsal clone is offline; shared-store stand-in unreachable"
-            raise standin_outage(message)
-        return await super().take(job, holder)
-
-    @override
-    async def release(self, claim: Claim) -> bool:
-        if not self.reachable:
-            message = "rehearsal clone is offline"
-            raise standin_outage(message)
-        return await super().release(claim)
-
-    @override
-    async def list(self) -> builtins.list[Claim]:
-        if not self.reachable:
-            message = "rehearsal clone is offline"
-            raise standin_outage(message)
-        return await super().list()
-
-    @override
-    async def take_over(self, observed: Claim, holder: str) -> Claim | None:
-        if not self.reachable:
-            message = "rehearsal clone is offline"
-            raise standin_outage(message)
-        return await super().take_over(observed, holder)
-
-
-def claims_for(vault: Path, store: ClaimStore) -> Claims:
-    factory: Callable[[Path], Claims] | None = getattr(claims_module, "GitClaims", None)
-    return factory(vault) if factory is not None else StandInClaims(store)
 
 
 def head(c: Components) -> str:
@@ -145,9 +87,6 @@ class Rig:
 
     def offline(self, c: Components) -> None:
         git(c.layout.vault_root, "remote", "set-url", "origin", str(self.remote.parent / "unreachable.git"))
-        claims = c.admin_router.job_flow._claims
-        if isinstance(claims, StandInClaims):
-            claims.reachable = False
         assert git(self.remote, "rev-parse", "main").strip()
         other = self.right if c is self.left else self.left
         assert git(other.layout.vault_root, "remote", "get-url", "origin").strip() == str(self.remote)
@@ -155,9 +94,6 @@ class Rig:
 
     def reconnect(self, c: Components) -> None:
         git(c.layout.vault_root, "remote", "set-url", "origin", str(self.remote))
-        claims = c.admin_router.job_flow._claims
-        if isinstance(claims, StandInClaims):
-            claims.reachable = True
 
     def diverged(self) -> None:
         left, right = head(self.left), head(self.right)

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from git_porcelain.testing import git
 
-from tests.rehearsal.rig import ClaimsRuleUnmetError, OfflineRuleUnmetError, Rig, SyncClaimCacheUnmetError, execute, head, meta
+from tests.rehearsal.rig import OfflineRuleUnmetError, Rig, SyncClaimCacheUnmetError, execute, head, meta
 from tests.rehearsal.scheduled_jobs import SchedulerProbe
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ async def compete(rig: Rig) -> tuple[list[str], list[str]]:
     return ran, [result.status, report.status]
 
 
-def test_online_claim_factory_runs_once_shared_store_standin_is_not_real_server_evidence(rig: Rig) -> None:
+def test_online_servers_run_the_same_claiming_job_once(rig: Rig) -> None:
     ran, statuses = run(compete(rig))
     assert ran == ["harbor"]
     assert statuses == ["success", "skipped"]
@@ -61,18 +61,9 @@ def test_online_claim_factory_runs_once_shared_store_standin_is_not_real_server_
         assert rig.fields(c)["website"] == "https://acme.invalid"
 
 
-@pytest.mark.parametrize("rig", ["native"], indirect=True)
-def test_native_server_wiring_runs_the_same_claiming_job_once(rig: Rig) -> None:
-    ran, statuses = run(compete(rig))
-    if len(ran) != 1:
-        message = f"native wiring executed on {ran}, statuses={statuses}"
-        raise ClaimsRuleUnmetError(message)
-    assert statuses == ["success", "skipped"]
-
-
 @pytest.fixture
-def scheduled(rig: Rig, provider: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[SchedulerProbe]:
-    probe = SchedulerProbe(rig, provider, monkeypatch)
+def scheduled(rig: Rig, provider: str) -> Iterator[SchedulerProbe]:
+    probe = SchedulerProbe(rig, provider)
     try:
         yield probe
     finally:

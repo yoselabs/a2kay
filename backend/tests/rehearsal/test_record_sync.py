@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import base64
 from asyncio import run
-from datetime import UTC, datetime, timedelta, tzinfo
-from types import SimpleNamespace
+from time import sleep
 
 import pytest
 from git_porcelain.testing import git
 
 from a2kay.core.files import frontmatter_io
-from a2kay.services.files import store as file_store
 from a2kay.vaultfiles.identity import identify
 from tests.rehearsal.rig import MergeRuleUnmetError, Rig, documents, execute, head, person_update
 
@@ -46,23 +44,15 @@ def test_different_fields_of_one_record_are_both_kept(rig: Rig) -> None:
         require(not documents(c, "ask"), "independent field edits unexpectedly asked")
 
 
-@pytest.mark.parametrize(
-    "stamp_delta",
-    [
-        0,
-        60,
-    ],
-)
-def test_identical_edits_are_accepted_without_asking(rig: Rig, monkeypatch: pytest.MonkeyPatch, stamp_delta: int) -> None:
-    stamp = datetime(2027, 1, 1, tzinfo=UTC)
-    for i, (c, person) in enumerate(((rig.left, "harbor-person"), (rig.right, "island-person"))):
-        now = stamp + timedelta(seconds=stamp_delta * i)
-
-        def frozen_now(_tz: tzinfo | None, *, at: datetime = now) -> datetime:
-            return at
-
-        monkeypatch.setattr(file_store, "datetime", SimpleNamespace(now=frozen_now))
-        person_update(c, {"country": "Harborland"}, person)
+def test_identical_edits_with_different_timestamps_are_accepted_without_asking(rig: Rig) -> None:
+    person_update(rig.left, {"country": "Harborland"}, "harbor-person")
+    left_stamp = run(rig.left.entity_router.read(ref="org/1")).meta.updated
+    sleep(1.1)
+    person_update(rig.right, {"country": "Harborland"}, "island-person")
+    right_stamp = run(rig.right.entity_router.read(ref="org/1")).meta.updated
+    assert left_stamp is not None
+    assert right_stamp is not None
+    assert left_stamp != right_stamp
     rig.diverged()
     rig.converge()
     for c in (rig.left, rig.right):

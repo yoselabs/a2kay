@@ -9,19 +9,15 @@ from git_porcelain.testing import git
 
 import tests._vault
 from a2kay.app import build_components
-from a2kay.core.vault.layout import VaultLayout
-from a2kay.routers.admin import AdminRouter
-from a2kay.services.jobs import claims as claims_module
-from a2kay.services.jobs.claims import ClaimStore
-from tests.rehearsal.rig import Rig, claims_for, head
+from tests.rehearsal.rig import Rig, head
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
     from pathlib import Path
 
 
 @pytest.fixture
-def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[Rig]:
+def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Rig]:
     monkeypatch.setenv("A2KAY_SYNC_MERGE", os.environ.get("REHEARSAL_SYNC_MERGE", "records"))
     remote, seed = tmp_path / "remote.git", tmp_path / "seed"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
@@ -38,20 +34,6 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixture
         initial.close()
     git(seed, "remote", "add", "origin", str(remote))
     git(seed, "push", "-qu", "origin", "main")
-    shared = ClaimStore()
-    native = getattr(request, "param", "factory") == "native"
-
-    def injecting[**P](constructor: Callable[P, None]) -> Callable[P, None]:
-        def with_claims(*args: P.args, **kwargs: P.kwargs) -> None:
-            layout = kwargs["layout"]
-            assert isinstance(layout, VaultLayout)
-            kwargs["job_claims"] = claims_for(layout.vault_root, shared)
-            constructor(*args, **kwargs)
-
-        return with_claims
-
-    if not native and not hasattr(claims_module, "GitClaims"):
-        monkeypatch.setattr(AdminRouter, "__init__", injecting(AdminRouter.__init__))
     servers = []
     try:
         for name in ("harbor", "island"):

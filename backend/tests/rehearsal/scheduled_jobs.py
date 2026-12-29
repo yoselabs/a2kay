@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from git_porcelain.testing import git
 
+from a2kay.services.jobs.claimed_run import ClaimedRun
 from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
 from a2kay.services.jobs.manifest import JobMeta, discover_all
 from a2kay.services.jobs.scheduler import JobScheduler
@@ -14,20 +15,42 @@ from tests.rehearsal.rig import Rig, execute, head, meta
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    import pytest
+
+class ObservedClaimedRun(ClaimedRun):
+    def __init__(self, probe: SchedulerProbe) -> None:
+        server = probe.rig.right
+        original = server.admin_router.job_flow
+        super().__init__(
+            claims=original._claims,
+            sync=original._sync,
+            registry_path=server.layout.registry_path,
+            server=original._server,
+            clock=lambda: probe.seconds,
+        )
+        self.probe = probe
+
+    @override
+    async def run(self, meta: JobMeta, run: Callable[[], Awaitable[JobRunResult]], *, watch: bool = False) -> JobRunResult:
+        assert watch
+        assert meta == self.probe.meta
+        self.probe.attempts.append(self.probe.seconds)
+        result = await super().run(meta, run, watch=watch)
+        self.probe.reports.append((self.probe.seconds, result))
+        return result
 
 
 class SchedulerProbe:
-    def __init__(self, rig: Rig, provider: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(self, rig: Rig, provider: str) -> None:
         self.rig = rig
         self.seconds = 0.0
         self.ran: list[float] = []
         self.attempts: list[float] = []
         self.reports: list[tuple[float, JobRunResult]] = []
         self.samples: list[tuple[float, int]] = []
-        self.errors: list[Exception] = []
         self._loop: asyncio.AbstractEventLoop | None = None
         self.meta = meta(provider=provider).model_copy(update={"schedule": "1d", "timeout_seconds": 900})
+        flow = ObservedClaimedRun(self)
+        rig.right.admin_router.job_flow = flow
         path = rig.left.layout.jobs_dir / f"{self.meta.name}.py"
         path.parent.mkdir(parents=True, exist_ok=True)
         source = (
@@ -44,23 +67,6 @@ class SchedulerProbe:
         assert len(records) == 1
         assert records[0].valid
         assert records[0].meta == self.meta
-        flow = rig.right.admin_router.job_flow
-        monkeypatch.setattr(flow, "_clock", lambda: self.seconds)
-        real_run = flow.run
-
-        async def observed_run(job: JobMeta, run: Callable[[], Awaitable[JobRunResult]], *, watch: bool = False) -> JobRunResult:
-            assert watch
-            assert job == self.meta
-            self.attempts.append(self.seconds)
-            try:
-                result = await real_run(job, run, watch=watch)
-            except Exception as exc:
-                self.errors.append(exc)
-                raise
-            self.reports.append((self.seconds, result))
-            return result
-
-        monkeypatch.setattr(flow, "run", observed_run)
         self.history = RunHistoryStore.open(rig.right.layout.runs_db)
         self.scheduler = JobScheduler(
             layout=rig.right.layout,
@@ -102,9 +108,9 @@ class SchedulerProbe:
             assert task.done()
             assert not task.cancelled()
             assert task.exception() is None
-        assert self.errors == [], "scheduler swallowed a rig or product exception"
         assert len(self.attempts) == before + expected
-        assert len(self.reports) == len(self.attempts)
+        assert len(self.reports) == len(self.attempts), "scheduler swallowed an exception before the flow reported"
+        assert all(result.status in {"success", "skipped"} for _, result in self.reports)
         assert not self.scheduler._in_flight
         assert not self.scheduler._tasks
         if self.ran:
