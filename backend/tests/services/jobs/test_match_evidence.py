@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.bundled_jobs import match_evidence
 from a2kay.jobsdk.ctx import JobContext
 from tests._helpers import as_str, dig, latest, run
@@ -9,8 +11,6 @@ from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
     from a2kay.app import Components
 
@@ -185,6 +185,31 @@ def test_open_asks_are_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
     assert capped == 2
     assert len(w.asks()) == 2, "an answer makes room for one more"
+
+
+@pytest.mark.parametrize("reactive", [False, True])
+def test_full_queue_applies_answers_without_reading_candidates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reactive: bool) -> None:
+    w = _world(tmp_path)
+    uri = w.doc()
+    for i in range(match_evidence._MAX_OPEN):
+        w.ctx.create(type_="ask", title=f"Evidence question {i}", fields={"asked_by": "match-evidence"})
+    w.ctx.create(type_="ask", title="Already answered", fields={"asked_by": "match-evidence", "answer": "unrelated"})
+    query = w.ctx.graph.query
+
+    def asks_only(**kwargs: object) -> object:
+        assert kwargs.get("type_") == "ask", "the full queue must not read assessments or documents"
+        return query(**kwargs)
+
+    def no_edges(**kwargs: object) -> object:
+        pytest.fail("the full queue must not read edges")
+
+    monkeypatch.setattr(w.ctx.graph, "query", asks_only)
+    monkeypatch.setattr(w.ctx.graph, "edges", no_edges)
+    out = w.job(uri) if reactive else w.job()
+    assert out["applied"] == 1
+    assert out["asked"] == 0
+    assert "waiting" in str(out).lower()
+    assert "owner" in str(out).lower()
 
 
 def test_an_unlinked_document_matches_on_its_text(tmp_path: Path) -> None:

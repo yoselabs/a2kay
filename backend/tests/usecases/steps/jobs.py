@@ -10,6 +10,7 @@ import socket
 import sqlite3
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
+from pathlib import Path
 from typing import TYPE_CHECKING, Self, override
 
 import httpx
@@ -20,6 +21,7 @@ from pytest_bdd import given, parsers, then, when
 from a2kay.core.events import ChangeEvent
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, VersionConflictError
 from a2kay.core.vault.layout import VaultLayout
+from a2kay.jobsdk import main as jobsdk
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.jobsdk.main import _resolve_llm
 from a2kay.services.jobs import manifest as job_manifest
@@ -33,11 +35,10 @@ from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.llm.budget import BudgetedLLM, ModelAttempts
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 from a2kay.wire.models import HistorySyncResult, JobRunReport
-from tests._helpers import dig, maps
+from tests._helpers import as_map, dig, maps
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
-    from pathlib import Path
     from types import ModuleType, SimpleNamespace
 
     from mcp_steps import JsonObject
@@ -233,7 +234,7 @@ def _edit_during_completion(agent: Agent, docstring: str) -> None:
 
 @given(parsers.parse('the job "{name}" runs with:'))
 @when(parsers.parse('the job "{name}" runs with:'))
-def _job_runs(agent: Agent, name: str, docstring: str) -> None:
+def _job_runs(agent: Agent, name: str, docstring: str, *, sdk: bool = False) -> None:
     agent.session()
     agent.monkeypatch.setenv("A2KAY_VAULT", str(agent.vault))
     c = agent.c
@@ -250,12 +251,32 @@ def _job_runs(agent: Agent, name: str, docstring: str) -> None:
             job=name,
             llm=llm,
         )
-        out = module.run(ctx, args) if takes_args else module.run(ctx)
+        out = _run_sdk(agent, module, ctx, args) if sdk else module.run(ctx, args) if takes_args else module.run(ctx)
     except A2KayError as exc:
         agent.last = None
         agent.error = {"code": exc.code, "message": str(exc)}
         return
     agent.last, agent.error = out, None
+
+
+def _run_sdk(agent: Agent, module: ModuleType, ctx: JobContext, args: dict[str, object]) -> JsonObject:
+    assert module.__file__ is not None
+    agent.monkeypatch.setattr(jobsdk, "read_args", lambda: args)
+
+    def direct(*_a: object, **_k: object) -> JobContext:
+        return ctx
+
+    agent.monkeypatch.setattr(jobsdk, "_build_direct_ctx", direct)
+    return as_map(
+        jobsdk.run_job_file(
+            Path(module.__file__), instance=agent.c.layout.instance, vault_root=agent.vault, config_root=agent.c.layout.config_root
+        )["result"],
+    )
+
+
+@when(parsers.parse('the job "{name}" runs through its SDK with:'))
+def _sdk_runs(agent: Agent, name: str, docstring: str) -> None:
+    _job_runs(agent, name, docstring, sdk=True)
 
 
 @when(parsers.re(r'a caller reaches the spoke with (?:lease "(?P<token>[^"]+)"|the lease the last run of "(?P<job>[^"]+)" returned)'))

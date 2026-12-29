@@ -158,12 +158,13 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
 
     def _invoke_run(ctx: JobCtx) -> object:
         model_job = "llm" in (meta.get("needs") or [])
-        prior: list[EntityRead] = failure_asks(ctx, meta["name"]) if model_job else []
-        ready = [a for a in prior if _payload_code(a) == "no_provider"]
+        full_run = not isinstance(args, dict) or "node_uris" not in args
+        prior: list[EntityRead] = failure_asks(ctx, meta["name"]) if model_job or full_run else []
+        ready = [a for a in prior if model_job and _payload_code(a) == "no_provider"]
         resolve_failure_asks(ctx, ready)
         with failure_run():
             result: object = run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)
-            if model_job and isinstance(ctx.llm, BudgetedLLM) and ctx.llm.completed:
+            if (model_job and isinstance(ctx.llm, BudgetedLLM) and ctx.llm.completed) or (not model_job and full_run):
                 resolve_failure_asks(ctx, prior)
         return result
 

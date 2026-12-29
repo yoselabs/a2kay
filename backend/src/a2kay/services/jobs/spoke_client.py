@@ -88,7 +88,7 @@ class SpokeClient:
             return self._client
         msg = (
             f"could not open the a2kay spoke session at {self._url} after "
-            f"{_CONNECT_ATTEMPTS} attempts ({_CONNECT_TIMEOUT_S:g}s each): {last}"
+            f"{_CONNECT_ATTEMPTS} attempts ({_CONNECT_TIMEOUT_S:g}s each): {str(last) or type(last).__name__}"
         )
         raise JobSpokeError(msg)
 

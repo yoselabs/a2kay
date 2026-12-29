@@ -4,7 +4,7 @@ Feature: Read an attachment as Markdown
   the server, so an agent reads a deck or a PDF in windows and search finds what it says (ADR 0054).
 
   Background:
-    Given a fresh vault served over MCP
+    Given a fresh vault served over MCP, with sensitivity on
     And a local file "pier-brief.html" containing:
       """
       <html><body><h1>Pier brief</h1><p>Berth four opens in May.</p></body></html>
@@ -174,3 +174,38 @@ Feature: Read an attachment as Markdown
       """
     Then the call is refused with "attachment_name_collision"
     And "doc/pier-brief" has 1 attachment
+
+  @bug:a2kay-dqi8
+  Scenario: A deleted entity in a reactive batch does not prevent the next projection
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
+      """
+    And the job "project-attachment" runs with:
+      """
+      {"node_uris": ["kay://entity/ask/deleted", "kay://entity/source/pier-brief"]}
+      """
+    Then the entity "source/pier-brief" field "meta.attachments.0.projection.status" is "done"
+
+  @bug:a2kay-dqi8
+  Scenario Outline: Withheld content leaves an owner question and the public attachment is still projected
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Private brief", "id": "private-brief", "fields": {"sensitivity": "<level>"}}
+      """
+    And the agent calls "create" with:
+      """
+      {"type": "source", "title": "Pier brief", "id": "pier-brief", "attach": {"local_file": "pier-brief.html"}}
+      """
+    And the job "project-attachment" runs with:
+      """
+      {"node_uris": ["kay://entity/source/private-brief", "kay://entity/source/pier-brief"]}
+      """
+    Then the entity "source/pier-brief" field "meta.attachments.0.projection.status" is "done"
+    And the entity "ask/1" field "fields.payload.code" is "<code>"
+    And the entity "ask/1" field "fields.about" is not set
+
+    Examples:
+      | level      | code             |
+      | private    | private_withheld |
+      | restricted | restricted       |

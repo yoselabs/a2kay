@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+from a2kay.core.typed_errors import NotFoundError, PrivateWithheldError, RestrictedError
+from a2kay.services.jobs.failure_asks import ensure_failure_ask
+
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import AttachmentInfo
@@ -56,8 +59,14 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
         ref = uri.removeprefix("kay://entity/")
         if "/" not in ref:
             return []
-        attachments = ctx.read(ref=ref).meta.attachments
-        return [_one(ref, a) for a in attachments if a.projection is not None and a.projection.status == "pending"]
+        try:
+            attachments = ctx.read(ref=ref).meta.attachments
+            return [_one(ref, a) for a in attachments if a.projection is not None and a.projection.status == "pending"]
+        except NotFoundError:
+            return []
+        except (RestrictedError, PrivateWithheldError) as exc:
+            ensure_failure_ask(ctx, "project-attachment", exc)
+            return []
 
     uris = _changed(args)
     if uris:

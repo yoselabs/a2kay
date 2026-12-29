@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import SimpleNamespace
+from typing import override
 
 import pytest
+from anyio import ClosedResourceError
 from pydantic import BaseModel
 
 import a2kay
@@ -233,3 +235,15 @@ def test_client_version_is_the_running_a2kay(monkeypatch: pytest.MonkeyPatch) ->
         client.invoke("entity_read", ref="note/x")
     finally:
         client.close()
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), ClosedResourceError()])
+def test_empty_connection_errors_name_the_exception(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    class Refused(_FakeClient):
+        @override
+        async def __aenter__(self) -> _FakeClient:
+            raise error
+
+    client = _client_with(monkeypatch, Refused())
+    with pytest.raises(JobSpokeError, match=rf"after 3 attempts \(10s each\): {type(error).__name__}"):
+        client.invoke("entity_read", ref="note/demo")
