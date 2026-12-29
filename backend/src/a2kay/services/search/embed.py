@@ -36,7 +36,7 @@ def embed_threads() -> int:
 
 
 def _llama(**kwargs: Any) -> Llama:  # pyrefly: ignore[explicit-any]
-    from llama_cpp import Llama  # noqa: PLC0415
+    from llama_cpp import Llama
 
     if not kwargs.get("vocab_only"):
         kwargs |= {"n_threads": embed_threads(), "n_threads_batch": embed_threads()}

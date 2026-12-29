@@ -81,8 +81,8 @@ class LocalReranker:
             return self._tokenizer
 
     def _parse_tokenizer(self) -> tuple[Tokenizer, int]:
-        from huggingface_hub import hf_hub_download  # noqa: PLC0415
-        from tokenizers import Tokenizer  # noqa: PLC0415
+        from huggingface_hub import hf_hub_download
+        from tokenizers import Tokenizer
 
         m = self.model
         path = hf_hub_download(m.repo, m.tokenizer, cache_dir=hub_cache_dir(), local_files_only=self._offline)
@@ -106,8 +106,8 @@ class LocalReranker:
             return self._loaded
 
     def _open(self) -> tuple[Tokenizer, InferenceSession, frozenset[str], int]:
-        import onnxruntime as ort  # noqa: PLC0415
-        from huggingface_hub import hf_hub_download  # noqa: PLC0415
+        import onnxruntime as ort
+        from huggingface_hub import hf_hub_download
 
         m = self.model
         graph = Path(hf_hub_download(m.repo, m.graph_file(), cache_dir=hub_cache_dir(), local_files_only=self._offline))

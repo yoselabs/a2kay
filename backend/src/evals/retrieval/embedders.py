@@ -71,8 +71,8 @@ class _Candidate:
     def _ensure(self) -> tuple[_Tokenizer, _Network, str]:
         if self._loaded is None:
             os.environ.setdefault("HF_HUB_OFFLINE", "1")
-            import torch  # noqa: PLC0415
-            from transformers import AutoModel, AutoTokenizer  # noqa: PLC0415
+            import torch
+            from transformers import AutoModel, AutoTokenizer
 
             device = "mps" if torch.backends.mps.is_available() else "cpu"
             dtype = torch.float16 if device == "mps" else torch.float32
@@ -83,7 +83,7 @@ class _Candidate:
         return self._loaded
 
     def _encode(self, texts: list[str]) -> list[list[float]]:
-        import torch  # noqa: PLC0415
+        import torch
 
         tok, net, device = self._ensure()
         out: list[list[float]] = []
