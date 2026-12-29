@@ -5,15 +5,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-import git_porcelain as git
-
 from a2kay.services.history.sync.notices import Notice
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    import git_porcelain as git
     from git_porcelain.tree_merge import TreeMerge
 
+    from a2kay.services.git_blobs import Blobs
     from a2kay.services.history.sync.records import MergePlan
 
 
@@ -45,11 +45,17 @@ class _Sides:
         compared = values if self.special else tuple(entry[0] if entry else None for entry in values)
         return compared[1] != compared[2] and compared[0] not in {compared[1], compared[2]}
 
-    def notice(self, reader: git.RealRepo, path: str, source: str) -> Notice:
+    def notice(self, reader: git.RealRepo, path: str, source: str, blobs: Blobs | None) -> Notice:
         content = (
             None
             if self.late is None
-            else (self.late[1].encode() if self.late[0] == "160000" else reader.run(reader.path, "cat-file", "blob", self.late[1]).raw)
+            else (
+                self.late[1].encode()
+                if self.late[0] == "160000"
+                else blobs.read(self.late[1])
+                if blobs is not None
+                else reader.run(reader.path, "cat-file", "blob", self.late[1]).raw
+            )
         )
         return Notice(
             path=path,
@@ -62,13 +68,12 @@ class _Sides:
 
 
 def prepare(
-    vault: Path,
+    reader: git.RealRepo,
     merged: TreeMerge,
     plan: MergePlan,
     histories: Sequence[Sequence[git.Commit]],
-    ambient: Mapping[str, str],
+    blobs: Blobs | None = None,
 ) -> tuple[TreeMerge, dict[str, bytes | None], list[Notice], set[str]]:
-    reader = git.RealRepo(vault, ambient=ambient)
     states = _states(reader, merged)
     resolutions = dict(plan.resolutions)
     entries: dict[str, Entry] = {}
@@ -85,7 +90,7 @@ def prepare(
         if sides.chosen != states[3].get(path):
             entries[path] = sides.chosen
         if sides.clash and _human(histories[1], source[2]):
-            notices.append(sides.notice(reader, path, source[2]))
+            notices.append(sides.notice(reader, path, source[2], blobs))
     artifacts = _side_files(merged, states, decided)
     entries.update(dict.fromkeys(artifacts))
     decided.update(artifacts)
