@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import combinations
 from typing import TYPE_CHECKING
@@ -30,6 +31,54 @@ def _problems(_record: Record) -> Collection[str]:
 
 def _merge(base: Record | None, published: Side, late: Side) -> Outcome:
     return merge_record(base, published, late, set_fields=frozenset({"tags"}), problems=_problems)
+
+
+@pytest.mark.parametrize("writer", [Writer.FREE_JOB, Writer.PAID_JOB])
+@pytest.mark.parametrize("human", [None, Writer.PERSON, Writer.HAND])
+def test_same_job_drops_the_late_whole_record_and_offers_any_person_edit(writer: Writer, human: Writer | None) -> None:
+    base = Record({"left": 0, "right": 0}, "")
+    published = replace(_side(Record({"left": 1, "right": 0}, ""), writer), job_names=frozenset({"extract"}))
+    late = replace(_side(Record({"left": 0, "right": 1}, ""), writer), job_names=frozenset({"extract"}))
+    if human is not None:
+        late = replace(late, writers=late.writers | {human})
+    outcome = _merge(base, published, late)
+    assert outcome.record == published.record
+    assert outcome.dropped == frozenset({SideName.LATE})
+    assert bool(outcome.asks) == (human is not None)
+    if outcome.asks:
+        assert outcome.asks[0].record == late.record
+
+
+@pytest.mark.parametrize("published_writer", [Writer.FREE_JOB, Writer.PAID_JOB])
+@pytest.mark.parametrize("late_writer", [Writer.FREE_JOB, Writer.PAID_JOB])
+@pytest.mark.parametrize("clash", [False, True])
+def test_different_jobs_merge_independent_fields_but_redo_a_clashing_late_job(
+    published_writer: Writer, late_writer: Writer, *, clash: bool
+) -> None:
+    base = Record({"left": 0, "right": 0}, "")
+    published = replace(_side(Record({"left": 1, "right": 0}, ""), published_writer), job_names=frozenset({"extract"}))
+    late = replace(_side(Record({"left": 2 if clash else 0, "right": 1}, ""), late_writer), job_names=frozenset({"summarize"}))
+    outcome = _merge(base, published, late)
+    assert outcome.record == (published.record if clash else Record({"left": 1, "right": 1}, ""))
+    assert bool(outcome.redo) == clash
+    assert not outcome.reapply_paid_answer
+    assert not outcome.asks
+    if clash:
+        assert outcome.redo[0].job_run == late.job_run
+
+
+@pytest.mark.parametrize("human_side", [None, SideName.PUBLISHED, SideName.LATE])
+def test_concurrent_job_creations_keep_published_unless_a_person_wrote_either_side(human_side: SideName | None) -> None:
+    published = _side(Record({"title": "sent"}, ""), Writer.PAID_JOB)
+    late = _side(Record({"title": "late"}, ""), Writer.FREE_JOB)
+    if human_side == SideName.PUBLISHED:
+        published = replace(published, writers=published.writers | {Writer.PERSON})
+    if human_side == SideName.LATE:
+        late = replace(late, writers=late.writers | {Writer.HAND})
+    outcome = _merge(None, published, late)
+    assert outcome.record == published.record
+    assert outcome.needs_owner == (human_side is not None)
+    assert bool(outcome.asks) == (human_side is not None)
 
 
 @pytest.mark.parametrize("writer", tuple(Writer))
@@ -142,10 +191,11 @@ def test_rule_6_job_clashes_choose_whole_records_using_mixed_writer_precedence(
     dropped = SideName.PUBLISHED if late_wins else SideName.LATE
     assert outcome.dropped == frozenset({dropped})
     loser = published if late_wins else late
-    assert bool(outcome.redo) == (Writer.FREE_JOB in loser.writers)
+    only_jobs = published_writers <= {Writer.FREE_JOB, Writer.PAID_JOB} and late_writers <= {Writer.FREE_JOB, Writer.PAID_JOB}
+    assert bool(outcome.redo) == (only_jobs or Writer.FREE_JOB in loser.writers)
     if outcome.redo:
         assert outcome.redo[0].job_run == loser.job_run
-    assert bool(outcome.reapply_paid_answer) == (not late_wins and Writer.PAID_JOB in late_writers)
+    assert bool(outcome.reapply_paid_answer) == (not only_jobs and not late_wins and Writer.PAID_JOB in late_writers)
     assert not outcome.needs_owner
 
 

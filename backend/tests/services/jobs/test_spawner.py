@@ -7,12 +7,15 @@ import pytest
 from a2kay.core.typed_errors import TrustRequiredError
 from a2kay.core.vault.layout import VaultLayout
 from a2kay.core.writes.leases import LeaseRegistry
+from a2kay.services.jobs.history import JobRunResult
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from pathlib import Path
+
+    from a2kay.services.jobs.manifest import JobRecord
 
 _INBOX_TMPL = (
     "import os\n"
@@ -87,6 +90,24 @@ def test_each_run_gets_its_own_run_id_on_its_lease(tmp_path: Path) -> None:
     runs = [c.get("run_id") for c in leases.claims]
     assert all(isinstance(r, str) and r for r in runs)
     assert len(set(runs)) == 2
+
+
+@pytest.mark.parametrize(
+    ("needs", "provider", "paid"), [(False, None, False), (True, "openai-compatible", False), (True, "codex-cli", True), (True, None, True)]
+)
+def test_lease_records_model_capability(tmp_path: Path, *, needs: bool, provider: str | None, paid: bool) -> None:
+    layout = _layout(tmp_path)
+    layout.jobs_dir.mkdir(parents=True)
+    meta = {"name": "probe", "needs": ["llm"] if needs else [], "llm_provider": provider}
+    (layout.jobs_dir / "probe.py").write_text(f"__a2kay_job__ = {meta!r}\ndef run(ctx): return None\n")
+    _trust(layout)
+    leases = _RecordingRegistry()
+
+    def execute(record: JobRecord, name: str, env: dict[str, str], *, args: dict[str, object] | None = None) -> JobRunResult:
+        return JobRunResult(name=name, status="success", duration_ms=0)
+
+    JobSpawner(layout, leases, execute=execute).run("probe", spoke_url="http://spoke/mcp/")
+    assert leases.claims[0]["job_paid"] is paid
 
 
 def test_lease_is_revoked_when_the_job_times_out(tmp_path: Path) -> None:

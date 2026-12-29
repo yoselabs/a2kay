@@ -5,8 +5,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.core.calls.call_context import Call, as_job
 from a2kay.core.typed_errors import NotFoundError, ValidationFailedError
-from a2kay.services.audit.middleware import AuditEmitter, audited
+from a2kay.services.audit.middleware import AuditEmitter, audited, resolve_call
 from a2kay.services.audit.store import AuditStore
 
 if TYPE_CHECKING:
@@ -48,6 +49,14 @@ class _Stub:
 def _emitter(tmp_path: Path) -> tuple[AuditEmitter, AuditStore]:
     store = AuditStore.open(tmp_path / "audit.jsonl")
     return AuditEmitter(store=store, instance="kay-test"), store
+
+
+@pytest.mark.parametrize("paid", [None, False, True])
+def test_direct_job_calls_keep_model_capability(paid: bool | None) -> None:
+    with as_job(Call(principal="job:probe", job_run="run-1", job_paid=paid)):
+        call = resolve_call(None, "entity.create")
+    assert call.job_paid is paid
+    assert call.principal == "job:probe"
 
 
 def test_a_cancelled_verb_is_not_logged_as_a_bug(tmp_path: Path) -> None:

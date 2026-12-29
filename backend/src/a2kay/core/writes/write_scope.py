@@ -141,6 +141,8 @@ def _change_for(opened: _Open) -> Change:
             trailers.append(("A2kay-Session", call.session_id))
         if call.job_run:
             trailers.append(("A2kay-Job-Run", call.job_run))
+    if principal.startswith("job:") or (call is not None and call.job_run):
+        trailers.append(("A2kay-Job-Paid", "no" if call is not None and call.job_paid is False else "yes"))
     trailers.extend(("A2kay-Path", f"{old} -> {new}") for old, new in opened.moves)
     return Change(
         paths=tuple(opened.paths), label=_label(opened, call.verb if call else None), principal=principal, trailers=tuple(trailers)

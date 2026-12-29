@@ -25,6 +25,7 @@ def derive_side(path: str, base: Record | None, commits_oldest_first: Sequence[R
     written_at: datetime | None = None
     field_times: dict[str | Field, datetime | None] = {}
     job_run: str | None = None
+    job_names: set[str] = set()
     for commit in commits_oldest_first:
         changed = _changed_fields(previous, commit.record)
         previous = commit.record
@@ -36,8 +37,10 @@ def derive_side(path: str, base: Record | None, commits_oldest_first: Sequence[R
             continue
         run = trailers.get("A2kay-Job-Run") or None
         if principal.startswith("job:") or run is not None:
-            writer = Writer.PAID_JOB
+            writer = Writer.FREE_JOB if trailers.get("A2kay-Job-Paid") == "no" else Writer.PAID_JOB
             job_run = run
+            if principal.startswith("job:"):
+                job_names.add(principal.removeprefix("job:"))
         else:
             writer = Writer.HAND if principal == "fs" else Writer.PERSON
         writers.add(writer)
@@ -45,7 +48,7 @@ def derive_side(path: str, base: Record | None, commits_oldest_first: Sequence[R
         if at is not None and (written_at is None or at > written_at):
             written_at = at
         field_times.update(dict.fromkeys(changed, at))
-    return Side(previous, frozenset(writers), written_at, field_times, job_run)
+    return Side(previous, frozenset(writers), written_at, field_times, job_run, frozenset(job_names))
 
 
 def _changed_fields(before: Record | None, after: Record | None) -> set[str | Field]:

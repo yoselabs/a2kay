@@ -23,6 +23,9 @@ def _commit(hour: int, record: Record | None, principal: str = "cli", *trailers:
         ("mcp:demo", (), {Writer.PERSON}, None),
         ("fs", (), {Writer.HAND}, None),
         ("job:demo", (), {Writer.PAID_JOB}, None),
+        ("job:demo", (("A2kay-Job-Paid", "no"),), {Writer.FREE_JOB}, None),
+        ("job:demo", (("A2kay-Job-Paid", "yes"),), {Writer.PAID_JOB}, None),
+        ("job:demo", (("A2kay-Job-Paid", "invalid"),), {Writer.PAID_JOB}, None),
         ("cli", (("A2kay-Job-Run", "run-1"),), {Writer.PAID_JOB}, "run-1"),
         ("sync", (), set(), None),
     ],
@@ -35,6 +38,19 @@ def test_writer_classification(principal: str, trailers: tuple[tuple[str, str], 
     assert side.record == record
     assert side.writers == frozenset(writers)
     assert side.job_run == job_run
+
+
+def test_job_names_include_each_job_that_changed_the_record_but_not_noops() -> None:
+    side = derive_side(
+        "note.md",
+        Record({}, "base"),
+        [
+            _commit(10, Record({}, "one"), "job:extract"),
+            _commit(12, Record({}, "two"), "job:summarize"),
+            _commit(18, Record({}, "two"), "job:noop"),
+        ],
+    )
+    assert side.job_names == frozenset({"extract", "summarize"})
 
 
 def test_each_field_keeps_its_own_write_time_and_body_has_a_distinct_key() -> None:

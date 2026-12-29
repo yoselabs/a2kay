@@ -99,11 +99,12 @@ class JobContext:
         llm: JobLLM | None = None,
         config_factory: Callable[[], BaseModel] | None = None,
         job: str = "direct",
+        job_paid: bool | None = None,
     ) -> None:
         self._entity = entity_router
         self._meta = meta_router
         self._search = search_router
-        self._job = Call(principal=f"job:{job}", job_run=uuid.uuid4().hex[:12])
+        self._job = Call(principal=f"job:{job}", job_run=uuid.uuid4().hex[:12], job_paid=job_paid)
         self.graph = GraphFacade(graph_router, self._job)
         self._llm = llm
         self._config = _LazyConfig(config_factory)

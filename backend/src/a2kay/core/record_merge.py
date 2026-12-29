@@ -43,6 +43,7 @@ class Side:
     written_at: datetime | None
     field_times: Mapping[str | Field, datetime | None] = field(default_factory=dict)
     job_run: str | None = None
+    job_names: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,8 @@ def merge_record(
     set_fields: Collection[str],
     problems: Callable[[Record], Collection[str]],
 ) -> Outcome:
+    if base is not None and published.record != late.record and published.job_names & late.job_names:
+        return _whole(published, late, prefer_published=True)
     if (decision := _resolve_presence(base, published, late)) is not None:
         return decision
     sent, unsent = published.record, late.record
@@ -119,7 +122,11 @@ def _resolve_presence(base: Record | None, published: Side, late: Side) -> Outco
     if sent == unsent:
         return Outcome(sent)
     if base is None and sent is not None and unsent is not None and not _same_content(sent, unsent):
-        return Outcome(sent, asks=(Ask(SideName.PUBLISHED, sent), Ask(SideName.LATE, unsent)), needs_owner=True)
+        return (
+            _whole(published, late)
+            if _only_jobs(published) and _only_jobs(late)
+            else Outcome(sent, asks=(Ask(SideName.PUBLISHED, sent), Ask(SideName.LATE, unsent)), needs_owner=True)
+        )
     if sent is None or unsent is None:
         if sent == base:
             return Outcome(unsent)
@@ -171,27 +178,33 @@ def _has_job(published: Side, late: Side) -> bool:
     return bool((published.writers | late.writers) & {Writer.FREE_JOB, Writer.PAID_JOB})
 
 
+def _only_jobs(side: Side) -> bool:
+    return bool(side.writers) and side.writers <= {Writer.FREE_JOB, Writer.PAID_JOB}
+
+
 def _late_newer(published_time: datetime | None, late_time: datetime | None) -> bool:
     sent, unsent = parse_timestamp(published_time), parse_timestamp(late_time)
     return sent is not None and unsent is not None and unsent > sent
 
 
-def _whole(published: Side, late: Side, *, always_ask: bool = False) -> Outcome:
+def _whole(published: Side, late: Side, *, always_ask: bool = False, prefer_published: bool = False) -> Outcome:
     sent_class, late_class = _class(published), _class(late)
     if sent_class == late_class == Writer.PERSON:
         late_wins = _late_newer(published.written_at, late.written_at)
     else:
         late_wins = late_class == Writer.PERSON and sent_class == Writer.FREE_JOB
+    late_wins &= not prefer_published
     winner, loser = (late, published) if late_wins else (published, late)
     dropped = SideName.PUBLISHED if late_wins else SideName.LATE
     ask = always_ask or bool(loser.writers & {Writer.PERSON, Writer.HAND})
     marker = JobMarker(dropped, loser.job_run)
+    redo_job = (_only_jobs(published) and _only_jobs(late)) or prefer_published
     return Outcome(
         winner.record,
         dropped=frozenset({dropped}),
         asks=(Ask(dropped, loser.record),) if ask else (),
-        redo=(marker,) if Writer.FREE_JOB in loser.writers else (),
-        reapply_paid_answer=(marker,) if dropped == SideName.LATE and Writer.PAID_JOB in loser.writers else (),
+        redo=(marker,) if redo_job or Writer.FREE_JOB in loser.writers else (),
+        reapply_paid_answer=(marker,) if not redo_job and dropped == SideName.LATE and Writer.PAID_JOB in loser.writers else (),
     )
 
 

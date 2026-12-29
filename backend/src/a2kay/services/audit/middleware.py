@@ -86,13 +86,19 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     if ctx is None:
         job = acting_job()
         if job is not None:
-            return Call(principal=job.principal, verb=verb, job_run=job.job_run)
+            return Call(principal=job.principal, verb=verb, job_run=job.job_run, job_paid=job.job_paid)
         return Call(principal=CLI_PRINCIPAL, verb=verb)
     token = _spoke_token()
     lease = leases.resolve(token) if leases is not None and token else None
     if lease is not None:
         run = lease.claims.get("run_id")
-        return Call(principal=lease.subject, verb=verb, job_run=run if isinstance(run, str) else None)
+        paid = lease.claims.get("job_paid")
+        return Call(
+            principal=lease.subject,
+            verb=verb,
+            job_run=run if isinstance(run, str) else None,
+            job_paid=paid if isinstance(paid, bool) else None,
+        )
     bridged = _bridge_headers()
     session_id = bridged.get(BRIDGE_SESSION_HEADER.lower()) or _session_id(ctx)
     try:
