@@ -33,6 +33,31 @@ def _merge(base: Record | None, published: Side, late: Side) -> Outcome:
     return merge_record(base, published, late, set_fields=frozenset({"tags"}), problems=_problems)
 
 
+@pytest.mark.parametrize("fuller_late", [False, True])
+def test_new_records_keep_containing_text_without_a_question(fuller_late: bool) -> None:
+    short = Record({"title": "Demo"}, "## Transcript\nWords.\n")
+    full = replace(short, body=short.body + "## Minutes\nComplete minutes.\n")
+    sent, late = (short, full) if fuller_late else (full, short)
+    result = _merge(None, _side(sent, Writer.PAID_JOB), _side(late, Writer.HAND))
+    assert result.record == full
+    assert not result.asks
+
+
+@pytest.mark.parametrize("human", [False, True])
+def test_new_record_kind_fallback_keeps_newest_and_preserves_lost_person_content(human: bool) -> None:
+    sent = _side(Record({"status": "done"}, "## Transcript\nWords.\n"), Writer.PAID_JOB, _LATE)
+    late = _side(Record({"outcome": "missing"}, "## Minutes\nOne-sided minutes.\n"), Writer.HAND if human else Writer.FREE_JOB)
+
+    def problems(record: Record) -> Collection[str]:
+        return ("incompatible fields",) if len(record.fields) == 2 else ()
+
+    result = merge_record(None, sent, late, set_fields=(), problems=problems)
+    assert result.record == sent.record
+    assert bool(result.asks) == human
+    if human:
+        assert result.asks[0].record == late.record
+
+
 @pytest.mark.parametrize("writer", [Writer.FREE_JOB, Writer.PAID_JOB])
 @pytest.mark.parametrize("human", [None, Writer.PERSON, Writer.HAND])
 def test_same_job_drops_the_late_whole_record_and_offers_any_person_edit(writer: Writer, human: Writer | None) -> None:
@@ -77,7 +102,7 @@ def test_concurrent_job_creations_keep_published_unless_a_person_wrote_either_si
         late = replace(late, writers=late.writers | {Writer.HAND})
     outcome = _merge(None, published, late)
     assert outcome.record == published.record
-    assert outcome.needs_owner == (human_side is not None)
+    assert not outcome.needs_owner
     assert bool(outcome.asks) == (human_side is not None)
 
 
@@ -264,10 +289,10 @@ def test_rule_9_concurrent_creation_requires_owner_only_for_different_content() 
     published = Record({"title": "sent"}, "")
     late = Record({"title": "late"}, "")
     outcome = _merge(None, _side(published), _side(late))
-    assert outcome.needs_owner
+    assert not outcome.needs_owner
     assert outcome.record == published
     assert not outcome.dropped
-    assert {ask.side for ask in outcome.asks} == {SideName.PUBLISHED, SideName.LATE}
+    assert {ask.side for ask in outcome.asks} == {SideName.LATE}
     assert _merge(None, _side(published), _side(published)) == Outcome(published)
     assert _merge(None, _side(None), _side(late)) == Outcome(late)
 

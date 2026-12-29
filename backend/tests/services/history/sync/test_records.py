@@ -159,16 +159,16 @@ def test_a_conflict_returns_the_lost_bytes_in_an_ask() -> None:
     assert result.asks[0].content == late
 
 
-def test_an_unresolvable_plan_exposes_no_applicable_resolutions() -> None:
+def test_plain_file_clashes_keep_published_bytes_and_hold_the_late_file() -> None:
     result = _plan(
         {_PATH: _BASE, "settings.txt": b"base"},
         {_PATH: _BASE.replace(b"Plan", b"Published"), "settings.txt": b"published"},
         {_PATH: _BASE.replace(b"Plan", b"Late"), "settings.txt": b"late"},
     )
 
-    assert result.needs_owner
-    assert result.resolutions == {}
-    assert result.reason is not None
+    assert not result.needs_owner
+    assert result.resolutions["settings.txt"] == b"published"
+    assert any(notice.path == "settings.txt" and notice.content == b"late" for notice in result.asks)
 
 
 @pytest.mark.parametrize("missing", [False, True])
@@ -185,10 +185,9 @@ def test_attachment_metadata_cannot_point_to_different_or_missing_bytes(missing:
 
     result = _plan({_PATH: _BASE}, {_PATH: title_edit, **binary}, {_PATH: late})
 
-    assert result.needs_owner
-    assert result.resolutions == {}
-    assert result.reason is not None
-    assert "attachment" in result.reason
+    assert not result.needs_owner
+    assert result.resolutions[_PATH] == title_edit
+    assert any(notice.path == _PATH and notice.content == late for notice in result.asks)
 
 
 @pytest.mark.parametrize("lfs", [False, True])
@@ -243,7 +242,7 @@ def test_a_dropped_job_followup_with_a_later_paid_job_edit_is_silently_dropped()
     assert not result.asks
 
 
-def test_unknown_writers_cannot_silently_choose_a_record() -> None:
+def test_unknown_writers_preserve_the_late_record_and_keep_the_published_record() -> None:
     result = records.plan(
         {_PATH: _BASE},
         {_PATH: _BASE.replace(b"Plan", b"Published")},
@@ -252,7 +251,7 @@ def test_unknown_writers_cannot_silently_choose_a_record() -> None:
         history=records.MergeHistory(published={}, late={}),
     )
 
-    assert result.needs_owner
-    assert result.resolutions == {}
-    assert result.reason is not None
-    assert "writer" in result.reason
+    assert not result.needs_owner
+    assert result.resolutions[_PATH] == _BASE.replace(b"Plan", b"Published")
+    assert result.asks[0].content == _BASE.replace(b"Plan", b"Late")
+    assert "writer" in result.asks[0].reason

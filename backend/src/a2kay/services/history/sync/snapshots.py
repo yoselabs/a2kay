@@ -21,7 +21,7 @@ from a2kay.vaultfiles import documents
 from a2kay.vaultfiles.identity import identify
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from a2kay.core.schema import EntityType
     from a2kay.services.files.renumber import FileContent
@@ -84,10 +84,10 @@ def record(data: bytes | None) -> Record | None:
 
 
 def identity(path: str, data: bytes | None, schemas: Mapping[str, EntityType]) -> FileIdentity | None:
-    if not is_indexable(path):
+    if data is None or not is_indexable(path):
         return None
     held = record(data)
-    return identify(path, held.fields, schemas) if held is not None else None
+    return identify(path, held.fields if held is not None else {}, schemas)
 
 
 def dump(held: Record | None, template: bytes | None) -> bytes | None:
@@ -97,9 +97,12 @@ def dump(held: Record | None, template: bytes | None) -> bytes | None:
     return documents.dump(document.with_frontmatter(held.fields, body=held.body)).encode("utf-8")
 
 
-def attachment_problems(files: Mapping[str, bytes], schemas: Mapping[str, EntityType]) -> list[str]:
+def attachment_problems(
+    files: Mapping[str, bytes], schemas: Mapping[str, EntityType], *, record_paths: Collection[str] | None = None
+) -> list[str]:
     broken: list[str] = []
-    for path, data in files.items():
+    for path in files if record_paths is None else record_paths:
+        data = files[path]
         held = record(data) if identity(path, data, schemas) is not None else None
         entries = held.fields.get("attachments") if held is not None else None
         if not isinstance(entries, list):
@@ -158,9 +161,18 @@ def deleted_links(before: Sequence[Mapping[str, bytes]], after: Mapping[str, byt
         content = record(data) if held is not None else None
         if held is None or content is None:
             continue
-        parsed = parse_link_fields(schemas[held.type].fields, content.fields, schemas.keys())
-        anchors = [link.anchor for _, _, link in iter_links(schemas[held.type].fields, parsed) if isinstance(link, Link)]
-        anchors.extend(link.anchor.partition("#")[0] for link in Markdown(content.body).wikilinks)
-        anchors.extend(link.anchor.partition("#")[0] for link in Markdown(json.dumps(content.fields, default=str)).wikilinks)
-        broken.extend(f"{path}: {anchor}" for anchor in anchors if resolution_key(anchor) in keys)
+        broken.extend(f"{path}: {anchor}" for anchor in references(path, data, schemas) if resolution_key(anchor) in keys)
     return broken
+
+
+def references(path: str, data: bytes, schemas: Mapping[str, EntityType]) -> set[str]:
+    held = identity(path, data, schemas)
+    content = record(data)
+    if content is None:
+        return set()
+    fields = schemas[held.type].fields if held is not None else ()
+    parsed = parse_link_fields(fields, content.fields, schemas.keys())
+    anchors = {link.anchor for _, _, link in iter_links(fields, parsed) if isinstance(link, Link)}
+    anchors.update(link.anchor.partition("#")[0] for link in Markdown(content.body).wikilinks)
+    anchors.update(link.anchor.partition("#")[0] for link in Markdown(json.dumps(content.fields, default=str)).wikilinks)
+    return anchors

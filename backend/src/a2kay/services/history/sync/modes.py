@@ -59,9 +59,10 @@ class _Sides:
         )
         return Notice(
             path=path,
-            reason=f"published file mode/content stands; late entry was {self.late}",
+            reason="The file's contents or permissions changed on both machines; the published version was kept",
             side="late",
             content=content,
+            mode=self.late[0] if self.late is not None else None,
             field="mode",
             source_path=source,
         )
