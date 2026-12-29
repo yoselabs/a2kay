@@ -131,6 +131,8 @@ class HistorySync:
         return self._set("pending", unpushed=self._ahead())
 
     async def sync(self, *, finish: bool = True, fetch_timeout: float = 120) -> HistorySyncResult:
+        if not record_merge_on():
+            self.lock.clear_record_lock()
         if (early := self._early(locked_too=False)) is not None:
             return self._done(early)
         if self.lock.locked() and not finish:

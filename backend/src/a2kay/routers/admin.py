@@ -231,8 +231,10 @@ class AdminRouter(AdminProblems, AdminJobs):
         return await self.history_sync.sync(finish=False, fetch_timeout=15)
 
     async def _after_history_merge(self) -> object:
-        if record_merge_on() and self.entities is not None:
-            await file_pending(self._layout.vault_root, self.entities, self._history)
+        if record_merge_on():
+            await self.job_flow.refresh_claims()
+            if self.entities is not None:
+                await file_pending(self._layout.vault_root, self.entities, self._history)
         return await self.check_duplicates()
 
     @verb.write(name="admin_check_duplicates", surfaces=_CLI, destructive=True, idempotent=True)
