@@ -36,6 +36,8 @@ def test_reservations_survive_restart_and_only_reset_on_a_new_utc_day(tmp_path: 
 
 def test_competing_workers_cannot_reserve_past_the_limit(tmp_path: Path) -> None:
     path = tmp_path / "runs.sqlite"
+    with RunHistoryStore.open(path, keep=0):
+        pass
 
     def attempt(_: int) -> bool:
         try:
