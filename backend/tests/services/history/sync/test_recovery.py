@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from cProfile import Profile
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
@@ -11,7 +10,7 @@ from git_porcelain.testing import git as command
 from a2kay.services.git_blobs import Blobs
 from a2kay.services.history.sync import paths, recovery, snapshots
 from a2kay.services.history.sync.selection import Selection
-from tests.services.history.sync.test_adapter import BASE, merge, pending, write
+from tests.services.history.sync.test_adapter import BASE, counted, merge, pending, write
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,7 +27,9 @@ if TYPE_CHECKING:
         b"shared: &target note/1\nabout: [*target]",
     ],
 )
-def test_deleted_record_reads_only_changed_records_and_link_holders(clones: tuple[Path, Path], unchanged: int, link: bytes) -> None:
+def test_deleted_record_reads_only_changed_records_and_link_holders(
+    clones: tuple[Path, Path], unchanged: int, link: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
     late, published = clones
     schema = (late / ".a2kay/ontology/note.yml").read_bytes().replace(b"fields:\n", b"fields:\n  - {name: about, type: 'set[link[any]]'}\n")
     fixtures = {f"Notes/{i + 100}.md": BASE + f"Unrelated {i}\n".encode() for i in range(unchanged)}
@@ -49,30 +50,29 @@ def test_deleted_record_reads_only_changed_records_and_link_holders(clones: tupl
     with Blobs(late, os.environ) as blobs:
         selected = Selection.load(late, (base, "origin/main", "HEAD", "HEAD"), blobs, os.environ)
         assert selected.selected == {"Notes/1.md", "Notes/80.md", *holders}
-    with Profile() as observed:
-        result = merge(late, published)
-    calls = {entry.code: entry.callcount for entry in observed.getstats()}
+    reads = counted(monkeypatch, Blobs, "read", Blobs.read)
+    parsed = counted(monkeypatch, snapshots, "record", snapshots.record)
+    result = merge(late, published)
 
     assert result.state == "merged", result.error
-    assert calls[Blobs.read.__code__] < 100
-    assert calls[snapshots.record.__code__] < 500
+    assert 0 < len(reads) < 100
+    assert 0 < len(parsed) < 500
     assert not (late / "Notes/1.md").exists()
     assert all((late / path).read_bytes() == data for path, data in (fixtures | holders).items())
     assert (late / "Notes/80.md").read_bytes() == BASE + b"Late unrelated\n"
 
 
-def test_recovery_indexes_each_record_once_and_connects_transitive_owners() -> None:
+def test_recovery_indexes_each_record_once_and_connects_transitive_owners(monkeypatch: pytest.MonkeyPatch) -> None:
     schemas = snapshots.ontology(
         {".a2kay/ontology/note.yml": b"name: note\nwhen_to_use: Notes\nid: {type: number}\nfile_pattern: Notes/{id}.md\nshape: leaf\n"}
     ).schemas
     files = {f"Notes/{i}.md": BASE + f"[[note/{i + 1}]]\n".encode() for i in range(1, 151)}
     files["Notes/150.attachments/chart.bin"] = b"\0attachment"
-    with Profile() as observed:
-        grouped = recovery.groups((files, dict(files), dict(files)), schemas)
-    calls = {entry.code: entry.callcount for entry in observed.getstats()}
+    parsed = counted(monkeypatch, snapshots, "record", snapshots.record)
+    grouped = recovery.groups((files, dict(files), dict(files)), schemas)
 
     assert grouped == [set(files)]
-    assert calls[snapshots.record.__code__] <= len(files)
+    assert 0 < len(parsed) <= len(files)
 
 
 @pytest.mark.parametrize(
