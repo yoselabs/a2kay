@@ -1,17 +1,17 @@
-# rendered by `blueprint gate render` sha256=62dd5e7058c6047d: never edit
+# rendered by `blueprint gate render` sha256=960553790b14e282: never edit
 # The files each gate step reads (gate-runner):
 # a step none of whose inputs changed is not started.
 # The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
 blueprint = ["*"]
 secrets = ["*"]
 lint-changed = ["*"]
-typecheck = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*pyrefly.toml", ".python-version"]
+typecheck = ["*.py", "*.pyi", "*.pyw", "*pyproject.toml", "*uv.lock", "*pyrefly.toml", ".python-version", "*.config/rule-floor.json", "*.config/blueprint.toml"]
 deps = ["backend/*.py", "backend/*.pyi", "backend/*pyproject.toml", "backend/*uv.lock", "backend/.python-version"]
 test = ["backend/*"]
 stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
 dep-audit = ["backend/*uv.lock", "backend/*pyproject.toml", "backend/*.config/dep-audit/*"]
 arch = ["backend/*.py", "backend/*.pyi", "backend/*pyproject.toml", "backend/*uv.lock", "backend/*.importlinter"]
-scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", ".config/blueprint/workspace-init"]
+scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", "*.config/blueprint.toml", ".config/blueprint/workspace-init"]
 "frontend::lint" = ["frontend/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*biome.json*", "*tsconfig*.json", "*package.json"]
 "frontend::types" = ["frontend/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*tsconfig*.json"]
 "frontend::deps" = ["frontend/*", "mise.*", "*config/mise.*"]
