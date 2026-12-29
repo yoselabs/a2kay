@@ -174,6 +174,20 @@ changes to the next commit. It does not yet derive changes against each commit's
 | Binary file with two contents | published side, plus a question |
 | Schema or configuration file | stop and ask the owner; this is the one case that still locks everything |
 
+File placement follows record identity, not its previous path. A move on one side and an edit on the other keep
+both at the moved path. Competing moves keep the published path and file a question holding the late path and
+record bytes. A container carries its children; a leaf carries its attachment directory. Align these owned paths
+before merging their contents, reject overwrites, and check the final inventory for duplicate identities before
+committing. Sync must never report success with two files carrying one identity.
+
+File mode is merged independently of content: unchanged modes survive rewritten content, and a one-sided mode
+change stands. Competing modes take the published mode without an owner lock; a question preserves a lost
+person's change, including its original mode and bytes (or submodule commit id). Unchanged symlinks and submodules
+remain tree entries, never record content. The installed git-porcelain `commit_merge` accepts only byte/deletion
+resolutions and infers their modes from its merge tree; it cannot directly accept a mode or a submodule resolution.
+The adapter therefore prepares the selected modes and non-blob entries in a temporary index tree first, then uses
+`commit_merge` and `advance_merge` to retain those modes in the committed tree and checkout.
+
 Never leave the whole store locked over one record.
 
 ### 6.4 Identity, which merging does not fix

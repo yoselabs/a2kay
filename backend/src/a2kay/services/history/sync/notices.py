@@ -28,6 +28,7 @@ class Notice(BaseModel):
     field: str | None = None
     value_present: bool = True
     job_run: str | None = None
+    source_path: str | None = None
 
 
 class Pending(BaseModel):
@@ -60,7 +61,7 @@ def _with_binary_content(vault: Path, notice: Notice) -> Notice:
     pointer = notice.content
     if pointer is None or not pointer.startswith(b"version https://git-lfs.github.com/spec/"):
         return notice
-    data = (vault / notice.path).read_bytes()
+    data = (vault / (notice.source_path or notice.path)).read_bytes()
     oid = next(
         (line.removeprefix(b"oid sha256:").decode("ascii") for line in pointer.splitlines() if line.startswith(b"oid sha256:")), None
     )

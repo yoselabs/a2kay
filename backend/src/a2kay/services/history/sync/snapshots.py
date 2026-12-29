@@ -37,8 +37,7 @@ def snapshot(vault: Path, revision: str, ambient: Mapping[str, str]) -> dict[str
     out: dict[str, bytes] = {}
     for path, (mode, blob) in tree.files.items():
         if mode not in {"100644", "100755"}:
-            msg = f"record sync requires regular files: {path} ({mode})"
-            raise ValueError(msg)
+            continue
         out[path] = reader.run(vault, "cat-file", "blob", blob).raw
     return out
 
@@ -52,6 +51,17 @@ def decoded(data: bytes | None) -> FileContent:
         return data.decode("utf-8")
     except UnicodeDecodeError:
         return data
+
+
+def merge_snapshots(vault: Path, revisions: Sequence[str], ambient: Mapping[str, str]) -> list[dict[str, bytes]]:
+    special = {
+        path
+        for revision in revisions
+        if (tree := git.RealRepo(vault, ambient=ambient).tree(revision)) is not None
+        for path, (mode, _blob) in tree.files.items()
+        if mode not in {"100644", "100755"}
+    }
+    return [{path: data for path, data in snapshot(vault, revision, ambient).items() if path not in special} for revision in revisions]
 
 
 def encoded(value: FileContent) -> bytes | None:

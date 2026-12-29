@@ -351,6 +351,28 @@ Feature: Sync the vault with a remote
     And the entity "project/8" field "title" is "Published pier"
     And the entity "project/9" field "title" is "Local lighting"
 
+  @bug:a2kay-o9go
+  Scenario Outline: Record sync follows a moved container and keeps the other machine's edit
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine runs git "mv Projects/7 Projects/007"
+    And another machine runs git "commit -qm move"
+    And another machine runs git "push -q"
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nLocal plan after the move.\n"}
+      """
+    When the owner runs "<command>"
+    Then the output field "state" is "ok"
+    And the vault holds no "Projects/7/README.md"
+    And the vault file "Projects/007/README.md" contains "Local plan after the move."
+    When the agent reads "project/7"
+    Then the section text contains "Local plan after the move."
+
+    Examples:
+      | command          |
+      | a2kay sync       |
+      | a2kay admin sync |
+
   @bug:a2kay-esqi.3
   Scenario: With record sync off a body clash still leaves the original merge lock
     Given the owner sets "A2KAY_SYNC_MERGE" to "off" in the environment
