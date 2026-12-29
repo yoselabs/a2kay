@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import threading
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, override
 
 import git_porcelain as git
@@ -243,6 +245,39 @@ def test_record_dirty_stages_what_the_selector_keeps(tmp_path: Path) -> None:
     assert result.refused == (".envrc",)
     trailers = _git(vault, "show", "-s", "--format=%(trailers:only,unfold)", result.commit)
     assert "A2kay-Principal: fs" in trailers
+    for rel in ("new.md", "seed.md"):
+        edited_at = datetime.fromtimestamp((vault / rel).stat().st_mtime, UTC).isoformat()
+        assert f"A2kay-Edited-At: {rel} {edited_at}" in trailers
+
+
+def test_record_dirty_stamps_only_present_selected_files_and_preserves_other_trailers(tmp_path: Path) -> None:
+    stamp = datetime(2026, 12, 1, 10, tzinfo=UTC)
+    for rel in ("Acme plan.md", "skipped.md"):
+        path = tmp_path / rel
+        path.write_text("Notes\n", encoding="utf-8")
+        os.utime(path, (stamp.timestamp(), stamp.timestamp()))
+    history = RecordingHistory(
+        tmp_path,
+        status=[
+            git.StatusEntry("R ", "Acme plan.md", "old.md"),
+            git.StatusEntry(" D", "gone.md"),
+            git.StatusEntry(" M", "skipped.md"),
+        ],
+    )
+
+    history.record_dirty(
+        "external edit",
+        principal="fs",
+        select=lambda entry: entry.path != "skipped.md",
+        trailers=(("A2kay-Trace", "trace-1"),),
+    )
+
+    [commit] = history.commits
+    assert commit.trailers == (
+        ("A2kay-Trace", "trace-1"),
+        ("A2kay-Principal", "fs"),
+        ("A2kay-Edited-At", f"Acme plan.md {stamp.isoformat()}"),
+    )
 
 
 def test_log_finds_every_version_of_an_entity_across_a_rename(tmp_path: Path) -> None:

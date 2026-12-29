@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import stat
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -174,11 +175,24 @@ class GitHistory:
                     (chosen if select(entry) else skipped).extend(paths)
                 refused_now = tuple(p for p in chosen if refused(p))
                 keep = self._screen(chosen)
-                commit = self._commit(keep, label, principal, (*trailers, ("A2kay-Principal", principal))) if keep else None
+                stamped = (*trailers, ("A2kay-Principal", principal), *self._edited_trailers(keep))
+                commit = self._commit(keep, label, principal, stamped) if keep else None
         except git.GitError as exc:
             self._fail(None, exc)
             return DirtyResult(commit=None)
         return DirtyResult(commit=commit, refused=refused_now, skipped=tuple(skipped))
+
+    def _edited_trailers(self, paths: Iterable[str]) -> tuple[tuple[str, str], ...]:
+        trailers: list[tuple[str, str]] = []
+        for path in paths:
+            try:
+                info = (self._vault / path).stat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                at = datetime.fromtimestamp(info.st_mtime, UTC).isoformat()
+                trailers.append(("A2kay-Edited-At", f"{path} {at}"))
+        return tuple(trailers)
 
     def _relative(self, path: str) -> str | None:
         if not Path(path).is_absolute():
