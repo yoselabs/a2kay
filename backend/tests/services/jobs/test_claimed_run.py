@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import asyncio
-import socket
+import sqlite3
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, override
 
+import git_porcelain as git
 import pytest
 from any_llm.select import DEFAULT_PROVIDER
 
+from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.jobs.claimed_run import ClaimedRun, calls_agent, server_name
 from a2kay.services.jobs.claims import Claim, ClaimStore, InMemoryClaims, SyncPointUnreachableError
 from a2kay.services.jobs.history import JobRunResult
@@ -52,7 +54,10 @@ def test_sync_state_controls_start_and_claim_release(tmp_path: Path, name: str, 
 
 @pytest.mark.parametrize("failure", ["take", "sync", "release"])
 @pytest.mark.parametrize("provider", ["claude-code-cli", "openai-compatible", None])
-def test_unreachable_exception_releases_and_only_free_or_local_models_run(tmp_path: Path, failure: str, provider: str | None) -> None:
+@pytest.mark.parametrize("error", [OSError, git.GitError, sqlite3.OperationalError, DerivedStoreDamagedError])
+def test_unreachable_exception_releases_and_only_free_or_local_models_run(
+    tmp_path: Path, failure: str, provider: str | None, error: type[Exception]
+) -> None:
     class UnreachableClaims(InMemoryClaims):
         @override
         async def take(self, job: str, holder: str) -> Claim:
@@ -74,7 +79,7 @@ def test_unreachable_exception_releases_and_only_free_or_local_models_run(tmp_pa
 
         async def sync() -> HistorySyncResult:
             msg = "remote offline"
-            raise OSError(msg)
+            raise error(msg)
 
         async def run() -> JobRunResult:
             ran.append("run")
@@ -197,8 +202,7 @@ def test_server_name_uses_nonblank_environment_or_hostname(monkeypatch: pytest.M
         monkeypatch.delenv("A2KAY_SERVER", raising=False)
     else:
         monkeypatch.setenv("A2KAY_SERVER", value)
-    monkeypatch.setattr(socket, "gethostname", lambda: "island")
-    assert server_name() == expected
+    assert server_name(hostname=lambda: "island") == expected
 
 
 def test_watchers_use_separate_clocks_and_restart_observation_when_token_changes(tmp_path: Path) -> None:
@@ -257,7 +261,9 @@ def test_jobs_declaring_no_claim_never_claim_or_sync(tmp_path: Path, name: str) 
     asyncio.run(go())
 
 
-def test_failed_final_sync_keeps_claim_and_original_job_error(tmp_path: Path) -> None:
+@pytest.mark.parametrize("error", [OSError, git.GitError, sqlite3.OperationalError, DerivedStoreDamagedError])
+@pytest.mark.parametrize("outcome", ["success", "failed", "raise"])
+def test_failed_final_sync_keeps_claim_and_original_job_error(tmp_path: Path, error: type[Exception], outcome: str) -> None:
     async def go() -> None:
         claims = InMemoryClaims()
         calls = 0
@@ -267,16 +273,21 @@ def test_failed_final_sync_keeps_claim_and_original_job_error(tmp_path: Path) ->
             calls += 1
             if calls == 2:
                 msg = "push unavailable"
-                raise OSError(msg)
+                raise error(msg)
             return HistorySyncResult(state="ok", pushed=True)
 
         async def run() -> JobRunResult:
-            msg = "job failed"
-            raise ValueError(msg)
+            if outcome == "raise":
+                msg = "job failed"
+                raise ValueError(msg)
+            return JobRunResult(name="read-the-call", status=outcome, duration_ms=1)
 
         flow = ClaimedRun(claims=claims, sync=sync, registry_path=tmp_path / "registry.yml", server="harbor")
-        with pytest.raises(ValueError, match="job failed"):
-            await flow.run(JobMeta(name="read-the-call"), run)
+        if outcome == "raise":
+            with pytest.raises(ValueError, match="job failed"):
+                await flow.run(JobMeta(name="read-the-call"), run)
+        else:
+            assert (await flow.run(JobMeta(name="read-the-call"), run)).status == outcome
         assert calls == 2
         assert (await claims.list())[0].holder == "harbor"
 

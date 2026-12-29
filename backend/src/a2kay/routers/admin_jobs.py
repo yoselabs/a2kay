@@ -12,7 +12,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import discover_all as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
-from a2kay.services.jobs.runner import resolve_trusted_record
+from a2kay.services.jobs.runner import execute_job_subprocess, resolve_trusted_record
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.wire.models import JobRunReport, JobStatusReport, JobSummary, TrustResult
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from a2kay.core.writes.leases import LeaseRegistry
     from a2kay.services.jobs.claimed_run import ClaimedRun
     from a2kay.services.jobs.history import JobRunResult
+    from a2kay.services.jobs.runner import JobExecutor
     from a2kay.services.ontology_store import OntologyStore
 
 _CLI: tuple[verb.Surface, ...] = ("cli",)
@@ -37,9 +38,10 @@ class AdminJobs(verb.Router):
     _leases: LeaseRegistry | None
     job_spoke: Callable[[], AbstractAsyncContextManager[str]] | None
 
-    def __init__(self, *, job_flow: ClaimedRun) -> None:
+    def __init__(self, *, job_flow: ClaimedRun, job_execute: JobExecutor = execute_job_subprocess) -> None:
         super().__init__()
         self.job_flow = job_flow
+        self._job_execute = job_execute
 
     @verb.read(name="admin_list_jobs", cache=False, surfaces=_CLI_API)
     @audited("admin.list_jobs")
@@ -83,7 +85,7 @@ class AdminJobs(verb.Router):
 
         async def run() -> JobRunResult:
             if self.job_spoke is None or self._leases is None:
-                return run_job_svc(self._layout, name, args=args, env_overrides=env, registered=registered)
+                return run_job_svc(self._layout, name, args=args, env_overrides=env, registered=registered, execute=self._job_execute)
             return await self._run_job_looped_back(self.job_spoke, self._leases, name, args=args, env=env, registered=registered)
 
         record = resolve_trusted_record(self._layout, name, registered=registered)
@@ -104,7 +106,7 @@ class AdminJobs(verb.Router):
         registered: Sequence[str],
     ) -> JobRunResult:
         resolve_trusted_record(self._layout, name, registered=registered)
-        spawner = JobSpawner(self._layout, leases, registered=lambda: registered)
+        spawner = JobSpawner(self._layout, leases, registered=lambda: registered, execute=self._job_execute)
         async with job_spoke() as url:
             started = datetime.now(UTC)
             r = await asyncio.to_thread(spawner.run, name, spoke_url=url, args=args, env_overrides=env)

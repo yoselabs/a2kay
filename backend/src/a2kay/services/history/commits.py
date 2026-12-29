@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import stat
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -28,6 +29,7 @@ REFUSED_PATTERNS: tuple[str, ...] = SECRET_NAME_PATTERNS
 COMMITTER = git.Identity("a2kay", "a2kay@a2kay.invalid")
 
 SERVER_COMMIT_CONFIG: dict[str, str] = {"core.hooksPath": "/dev/null", "maintenance.auto": "false"}
+_EDITED_TRAILERS_CAP_BYTES = 64 * 1024
 
 
 def refused(rel: str) -> bool:
@@ -174,11 +176,30 @@ class GitHistory:
                     (chosen if select(entry) else skipped).extend(paths)
                 refused_now = tuple(p for p in chosen if refused(p))
                 keep = self._screen(chosen)
-                commit = self._commit(keep, label, principal, (*trailers, ("A2kay-Principal", principal))) if keep else None
+                stamped = (*trailers, ("A2kay-Principal", principal), *self._edited_trailers(keep))
+                commit = self._commit(keep, label, principal, stamped) if keep else None
         except git.GitError as exc:
             self._fail(None, exc)
             return DirtyResult(commit=None)
         return DirtyResult(commit=commit, refused=refused_now, skipped=tuple(skipped))
+
+    def _edited_trailers(self, paths: Iterable[str]) -> tuple[tuple[str, str], ...]:
+        trailers: list[tuple[str, str]] = []
+        remaining = _EDITED_TRAILERS_CAP_BYTES
+        for path in paths:
+            try:
+                info = (self._vault / path).stat()
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                at = datetime.fromtimestamp(info.st_mtime, UTC).isoformat()
+                value = f"{path} {at}"
+                size = len(f"A2kay-Edited-At: {value}\n".encode())
+                if size > remaining:
+                    break
+                trailers.append(("A2kay-Edited-At", value))
+                remaining -= size
+        return tuple(trailers)
 
     def _relative(self, path: str) -> str | None:
         if not Path(path).is_absolute():

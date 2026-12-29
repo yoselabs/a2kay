@@ -12,15 +12,24 @@ if TYPE_CHECKING:
     from a2kay.core.vault.layout import VaultLayout
     from a2kay.core.writes.leases import LeaseRegistry
     from a2kay.services.jobs.history import JobRunResult
+    from a2kay.services.jobs.runner import JobExecutor
 
 _JOB_SCOPES = frozenset({"jobs"})
 
 
 class JobSpawner:
-    def __init__(self, layout: VaultLayout, leases: LeaseRegistry, *, registered: Callable[[], Collection[str]] | None = None) -> None:
+    def __init__(
+        self,
+        layout: VaultLayout,
+        leases: LeaseRegistry,
+        *,
+        registered: Callable[[], Collection[str]] | None = None,
+        execute: JobExecutor = execute_job_subprocess,
+    ) -> None:
         self._layout = layout
         self._leases = leases
         self._registered = registered
+        self._execute = execute
 
     def run(
         self, name: str, *, spoke_url: str, args: dict[str, object] | None = None, env_overrides: dict[str, str] | None = None
@@ -34,7 +43,7 @@ class JobSpawner:
                 self._layout,
                 {**(env_overrides or {}), SPOKE_URL_ENV: spoke_url, SPOKE_TOKEN_ENV: token},
             )
-            return execute_job_subprocess(record, name, env, args=args)
+            return self._execute(record, name, env, args=args)
         finally:
             self._leases.revoke(token)
 
