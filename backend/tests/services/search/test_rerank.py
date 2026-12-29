@@ -101,8 +101,8 @@ def test_the_graph_is_picked_for_this_machine_by_default(monkeypatch: pytest.Mon
 def test_the_tokenizer_parses_once_ahead_of_the_session_and_the_session_open_does_not_parse_it_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import huggingface_hub  # noqa: PLC0415
-    import onnxruntime  # noqa: PLC0415
+    import huggingface_hub
+    import onnxruntime
 
     class _Session:
         def __init__(self, *_args: object, **_kwargs: object) -> None:
