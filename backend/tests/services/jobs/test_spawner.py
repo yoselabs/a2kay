@@ -54,13 +54,19 @@ def test_lease_is_minted_for_the_run_and_revoked_after(tmp_path: Path, name: str
     _write_job(layout, name, tail=tail, sentinel=sentinel)
     _trust(layout)
     leases = LeaseRegistry()
+    handed: list[str] = []
 
-    result = JobSpawner(layout, leases).run(name, spoke_url="http://spoke/mcp/")
+    def execute(record: JobRecord, name: str, env: dict[str, str], *, args: dict[str, object] | None = None) -> JobRunResult:
+        token = env["A2KAY_SPOKE_TOKEN"]
+        assert leases.resolve(token) is not None
+        handed.append(token)
+        return JobRunResult(name=name, status=status, duration_ms=0)
+
+    result = JobSpawner(layout, leases, execute=execute).run(name, spoke_url="http://spoke/mcp/")
 
     assert result.status == status, result.error
-    handed = sentinel.read_text().strip()
-    assert handed, "the job received no lease token in its env"
-    assert leases.resolve(handed) is None
+    assert len(handed) == 1, "the executor receives exactly one live lease"
+    assert leases.resolve(handed[0]) is None
 
 
 class _RecordingRegistry(LeaseRegistry):
@@ -82,7 +88,11 @@ def test_each_run_gets_its_own_run_id_on_its_lease(tmp_path: Path) -> None:
     _write_job(layout, "ok", tail="return 'done'", sentinel=tmp_path / "token.txt")
     _trust(layout)
     leases = _RecordingRegistry()
-    spawner = JobSpawner(layout, leases)
+
+    def execute(record: JobRecord, name: str, env: dict[str, str], *, args: dict[str, object] | None = None) -> JobRunResult:
+        return JobRunResult(name=name, status="success", duration_ms=0)
+
+    spawner = JobSpawner(layout, leases, execute=execute)
 
     spawner.run("ok", spoke_url="http://spoke/mcp/")
     spawner.run("ok", spoke_url="http://spoke/mcp/")
@@ -125,7 +135,11 @@ def test_lease_is_revoked_when_the_job_times_out(tmp_path: Path) -> None:
     _trust(layout)
     leases = _RecordingRegistry()
 
-    result = JobSpawner(layout, leases).run("slow", spoke_url="http://spoke/mcp/")
+    def execute(record: JobRecord, name: str, env: dict[str, str], *, args: dict[str, object] | None = None) -> JobRunResult:
+        assert leases.resolve(env["A2KAY_SPOKE_TOKEN"]) is not None
+        return JobRunResult(name=name, status="timed-out", duration_ms=1000)
+
+    result = JobSpawner(layout, leases, execute=execute).run("slow", spoke_url="http://spoke/mcp/")
 
     assert result.status == "timed-out"
     assert len(leases.minted) == 1, "the spawner mints exactly one lease per run"

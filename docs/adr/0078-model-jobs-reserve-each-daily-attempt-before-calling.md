@@ -54,6 +54,12 @@ The owner approved an explicit daily attempt limit with default zero for future 
 - The scheduler does not start a model job its limit refused on the current UTC day, by schedule or by
   event: it could only be refused again. A new UTC day or a raised limit lifts this.
   A cheap successful provider factory check can resolve an earlier setup error without a paid probe.
+- Scheduled and event-driven failures, timeouts and dispatch exceptions hold that job for one minute,
+  doubling per consecutive failure up to one hour. Success resets the count; skips neither count nor
+  reset it. The hold is in memory. Trigger inputs remain deduplicated and bounded to 1,000 URIs,
+  earlier inputs first, until a later eligible tick runs them together. Daily spending and claim retry
+  rules still apply. Hold expiry permits an early run only for pending trigger inputs; a failed run
+  without pending inputs waits for its normal schedule. Both record-merge modes use the same failure hold.
 - The engine and deterministic ingestion remain model-free. This policy does not enable jobs,
   approve a paid run, or grant permission to process the live vault.
 

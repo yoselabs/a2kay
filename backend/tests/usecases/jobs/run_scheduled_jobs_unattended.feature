@@ -28,6 +28,32 @@ Feature: Run scheduled jobs unattended
     And the scheduler ticks
     Then the job "nightly-digest" run count is "2"
 
+  # slow: two real child interpreters exercise the scheduled process boundary; the fake spawner lane covers the same hold in process.
+  @slow @bug:a2kay-dqi8
+  Scenario Outline: A failed scheduled job waits a minute before trying again
+    Given the owner sets "A2KAY_SYNC_MERGE" to "<setting>" in the environment
+    And the owner puts the file ".a2kay/jobs/unstable.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "unstable", "schedule": "30s", "claim": False}
+      def run(ctx):
+          raise RuntimeError("Fictional input unavailable")
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "unstable" run count is "1"
+    When the clock moves on "59s"
+    And the scheduler ticks
+    Then the job "unstable" run count is "1"
+    When the clock moves on "1s"
+    And the scheduler ticks
+    Then the job "unstable" run count is "2"
+
+    Examples:
+      | setting |
+      | off     |
+      | records |
+
   @bug:a2kay-vr4s.2
   Scenario Outline: A scheduled shared-record job leaves the interval available when another server holds it
     Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
