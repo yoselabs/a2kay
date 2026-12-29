@@ -113,7 +113,7 @@ def merge_record(
     if merged.clash and _has_job(published, late):
         return _whole(published, late)
     if set(problems(merged.record)) - set(problems(sent)) - set(problems(unsent)):
-        return _whole(published, late, always_ask=True)
+        return _whole(published, late)
     return Outcome(merged.record, dropped=frozenset(ask.side for ask in merged.asks), asks=merged.asks)
 
 
@@ -187,7 +187,7 @@ def _late_newer(published_time: datetime | None, late_time: datetime | None) -> 
     return sent is not None and unsent is not None and unsent > sent
 
 
-def _whole(published: Side, late: Side, *, always_ask: bool = False, prefer_published: bool = False) -> Outcome:
+def _whole(published: Side, late: Side, *, prefer_published: bool = False) -> Outcome:
     sent_class, late_class = _class(published), _class(late)
     if sent_class == late_class == Writer.PERSON:
         late_wins = _late_newer(published.written_at, late.written_at)
@@ -196,7 +196,7 @@ def _whole(published: Side, late: Side, *, always_ask: bool = False, prefer_publ
     late_wins &= not prefer_published
     winner, loser = (late, published) if late_wins else (published, late)
     dropped = SideName.PUBLISHED if late_wins else SideName.LATE
-    ask = always_ask or bool(loser.writers & {Writer.PERSON, Writer.HAND})
+    ask = bool(loser.writers & {Writer.PERSON, Writer.HAND})
     marker = JobMarker(dropped, loser.job_run)
     redo_job = (_only_jobs(published) and _only_jobs(late)) or prefer_published
     return Outcome(

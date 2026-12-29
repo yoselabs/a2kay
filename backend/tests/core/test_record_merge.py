@@ -217,7 +217,7 @@ def test_rule_7_person_delete_against_edit_chooses_whole_and_offers_the_other(*,
 
 @pytest.mark.parametrize("writer", tuple(Writer))
 @pytest.mark.parametrize("finding_side", ["published", "late", "both"])
-def test_rule_8_only_new_kind_findings_fall_back_to_a_whole_side_with_an_ask(writer: Writer, finding_side: str) -> None:
+def test_rule_8_only_new_kind_findings_fall_back_to_a_whole_side(writer: Writer, finding_side: str) -> None:
     base = Record({"status": "open", "outcome": "present"}, "")
     published = _side(Record({"status": "done", "outcome": "present"}, ""), writer)
     late = _side(Record({"status": "open"}, ""), time=_LATE)
@@ -227,9 +227,10 @@ def test_rule_8_only_new_kind_findings_fall_back_to_a_whole_side_with_an_ask(wri
 
     outcome = merge_record(base, published, late, set_fields=(), problems=problems)
     assert outcome.record == (published.record if writer == Writer.PAID_JOB else late.record)
-    assert len(outcome.asks) == 1
-    assert outcome.asks[0].field is None
-    assert outcome.asks[0].record == (late.record if writer == Writer.PAID_JOB else published.record)
+    assert len(outcome.asks) == (0 if writer == Writer.FREE_JOB else 1)
+    if outcome.asks:
+        assert outcome.asks[0].field is None
+        assert outcome.asks[0].record == (late.record if writer == Writer.PAID_JOB else published.record)
 
     def existing_problems(record: Record) -> Collection[str]:
         present = (
@@ -241,6 +242,22 @@ def test_rule_8_only_new_kind_findings_fall_back_to_a_whole_side_with_an_ask(wri
 
     existing = merge_record(base, published, late, set_fields=(), problems=existing_problems)
     assert existing == Outcome(Record({"status": "done"}, ""))
+
+
+@pytest.mark.parametrize("published_writer", [Writer.FREE_JOB, Writer.PAID_JOB])
+@pytest.mark.parametrize("late_writer", [Writer.FREE_JOB, Writer.PAID_JOB])
+def test_job_only_kind_rule_fallback_drops_the_late_result_without_asking(published_writer: Writer, late_writer: Writer) -> None:
+    base = Record({"status": "open", "outcome": "present"}, "")
+    published = _side(Record({"status": "done", "outcome": "present"}, ""), published_writer)
+    late = _side(Record({"status": "open"}, ""), late_writer)
+
+    def problems(record: Record) -> Collection[str]:
+        return ("missing outcome",) if record.fields.get("status") == "done" and "outcome" not in record.fields else ()
+
+    outcome = merge_record(base, published, late, set_fields=(), problems=problems)
+
+    assert outcome.record == published.record
+    assert not outcome.asks
 
 
 def test_rule_9_concurrent_creation_requires_owner_only_for_different_content() -> None:

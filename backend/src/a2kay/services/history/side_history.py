@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import git_porcelain as git
 
 from a2kay.core.record_merge import Record
-from a2kay.services.history.side_metadata import RecordCommit, derive_side
+from a2kay.services.history.side_metadata import RecordCommit, changed_fields, derive_side
 from a2kay.vaultfiles import documents
 
 if TYPE_CHECKING:
@@ -28,8 +29,17 @@ def read_sides(
         for path in dict.fromkeys(commit.paths):
             if path in record_paths:
                 record = _read_record(vault, path, commit.sha, ambient)
-                histories.setdefault(path, []).append(RecordCommit(commit.at, commit.trailers, record))
-    return {path: derive_side(path, _read_record(vault, path, base, ambient), history) for path, history in histories.items()}
+                parent = _read_record(vault, path, f"{commit.sha}^", ambient)
+                histories.setdefault(path, []).append(
+                    RecordCommit(commit.at, commit.trailers, record, frozenset(changed_fields(parent, record)))
+                )
+    return {
+        path: replace(
+            derive_side(path, _read_record(vault, path, base, ambient), history),
+            record=_read_record(vault, path, commits_oldest_first[-1].sha, ambient),
+        )
+        for path, history in histories.items()
+    }
 
 
 def _read_record(vault: Path, path: str, rev: str, ambient: Mapping[str, str]) -> Record | None:

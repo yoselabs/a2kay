@@ -17,6 +17,7 @@ class RecordCommit:
     at: datetime
     trailers: tuple[tuple[str, str], ...]
     record: Record | None
+    changed_fields: frozenset[str | Field] | None = None
 
 
 def derive_side(path: str, base: Record | None, commits_oldest_first: Sequence[RecordCommit]) -> Side:
@@ -27,7 +28,7 @@ def derive_side(path: str, base: Record | None, commits_oldest_first: Sequence[R
     job_run: str | None = None
     job_names: set[str] = set()
     for commit in commits_oldest_first:
-        changed = _changed_fields(previous, commit.record)
+        changed = changed_fields(previous, commit.record) if commit.changed_fields is None else commit.changed_fields
         previous = commit.record
         if not changed:
             continue
@@ -51,7 +52,7 @@ def derive_side(path: str, base: Record | None, commits_oldest_first: Sequence[R
     return Side(previous, frozenset(writers), written_at, field_times, job_run, frozenset(job_names))
 
 
-def _changed_fields(before: Record | None, after: Record | None) -> set[str | Field]:
+def changed_fields(before: Record | None, after: Record | None) -> set[str | Field]:
     old = before.fields if before is not None else {}
     new = after.fields if after is not None else {}
     changed: set[str | Field] = {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}

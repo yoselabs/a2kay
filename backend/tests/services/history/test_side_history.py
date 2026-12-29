@@ -26,8 +26,11 @@ def test_reads_selected_record_snapshots_in_supplied_ancestry_order(tmp_path: Pa
     snapshots = {
         ("base", "note.md"): "---\ntitle: Acme\n---\nOld\n",
         ("first", "note.md"): "---\ntitle: Fabrikam\n---\nOld\n",
+        ("first^", "note.md"): "---\ntitle: Acme\n---\nOld\n",
         ("second", "note.md"): "---\ntitle: Fabrikam\n---\nNew\n",
+        ("second^", "note.md"): "---\ntitle: Fabrikam\n---\nOld\n",
         ("base", "gone.md"): "---\ntitle: Gone\n---\nNotes\n",
+        ("second^", "gone.md"): "---\ntitle: Gone\n---\nNotes\n",
         ("second", "gone.md"): None,
     }
     reads: list[tuple[str, str]] = []
@@ -48,4 +51,4 @@ def test_reads_selected_record_snapshots_in_supplied_ancestry_order(tmp_path: Pa
     assert sides["gone.md"].record is None
     assert set(sides) == {"note.md", "gone.md"}
     assert reads.count(("base", "note.md")) == 1
-    assert len(reads) == 5
+    assert len(reads) == 10
