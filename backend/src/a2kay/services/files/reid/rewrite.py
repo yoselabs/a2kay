@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import re
 from io import StringIO
+from operator import itemgetter
 from typing import TYPE_CHECKING, cast
 
 from any_markdown import Markdown, WikiLink
 from pydantic import ValidationError
 from ruamel.yaml.error import YAMLError
 
-from a2kay.core.uri import canonical_id
+from a2kay.core.uri import canonical_id, resolution_key
 from a2kay.core.vault.vault_config import VaultConfig, config_path
 
 if TYPE_CHECKING:
@@ -51,6 +52,33 @@ class Rewriter:
         front = _LINK.sub(self._link, text[:cut]) if "[[" in text[:cut] else text[:cut]
         front = _URI.sub(self._uri, self.values(front)) if front else front
         return front + self._body(text[cut:]), self.count
+
+    def occurrences(self, text: str) -> list[tuple[str, int, int, str]]:
+        head = FRONT.match(text)
+        cut = 0 if head is None else head.end()
+        found: list[tuple[str, int, int, str]] = []
+
+        def add(target: str, start: int, end: int, replacement: str) -> None:
+            if any(start < stop and end > begin for _, begin, stop, _ in found):
+                return
+            key = target.removeprefix("kay://entity/")
+            found.append((resolution_key(key), start, end, replacement))
+
+        for match in _LINK.finditer(text[:cut]):
+            replacement, _ = self.text(match[0])
+            add(match["target"], match.start(), match.end(), replacement)
+        for match in _BARE_VALUE.finditer(text[:cut]):
+            add(f"{match['type']}/{match['id']}", match.start(), match.end(), self.values(match[0]))
+        body = Markdown(text[cut:])
+        for link in body.wikilinks:
+            match = _LINK.fullmatch(link.text)
+            if match is not None:
+                replacement, _ = self.text(link.text)
+                add(match["target"], cut + link.span[0], cut + link.span[1], replacement)
+        for match in _URI.finditer(text):
+            if match.start() < cut or not body.is_code(match.start() - cut):
+                add(f"{match['type']}/{match['id']}", match.start(), match.end(), self._uri(match))
+        return sorted(found, key=itemgetter(1))
 
     def _body(self, body: str) -> str:
         if "kay://entity/" in body:
