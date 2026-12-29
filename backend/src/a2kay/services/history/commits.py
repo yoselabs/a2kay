@@ -29,6 +29,7 @@ REFUSED_PATTERNS: tuple[str, ...] = SECRET_NAME_PATTERNS
 COMMITTER = git.Identity("a2kay", "a2kay@a2kay.invalid")
 
 SERVER_COMMIT_CONFIG: dict[str, str] = {"core.hooksPath": "/dev/null", "maintenance.auto": "false"}
+_EDITED_TRAILERS_CAP_BYTES = 64 * 1024
 
 
 def refused(rel: str) -> bool:
@@ -184,14 +185,20 @@ class GitHistory:
 
     def _edited_trailers(self, paths: Iterable[str]) -> tuple[tuple[str, str], ...]:
         trailers: list[tuple[str, str]] = []
+        remaining = _EDITED_TRAILERS_CAP_BYTES
         for path in paths:
             try:
                 info = (self._vault / path).stat()
-            except FileNotFoundError:
+            except OSError:
                 continue
             if stat.S_ISREG(info.st_mode):
                 at = datetime.fromtimestamp(info.st_mtime, UTC).isoformat()
-                trailers.append(("A2kay-Edited-At", f"{path} {at}"))
+                value = f"{path} {at}"
+                size = len(f"A2kay-Edited-At: {value}\n".encode())
+                if size > remaining:
+                    break
+                trailers.append(("A2kay-Edited-At", value))
+                remaining -= size
         return tuple(trailers)
 
     def _relative(self, path: str) -> str | None:

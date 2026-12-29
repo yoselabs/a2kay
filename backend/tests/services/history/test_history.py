@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import os
 import subprocess
 import sys
@@ -278,6 +279,51 @@ def test_record_dirty_stamps_only_present_selected_files_and_preserves_other_tra
         ("A2kay-Principal", "fs"),
         ("A2kay-Edited-At", f"Acme plan.md {stamp.isoformat()}"),
     )
+
+
+def test_record_dirty_commits_thousands_of_long_names_with_bounded_edit_trailers(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    for index in range(2500):
+        (vault / f"{index:04d}-{'é' * 60}.md").write_text("Notes\n", encoding="utf-8")
+
+    result = GitHistory(vault).record_dirty("recovered", principal="fs", select=lambda _entry: True, trailers=(("A2kay-Trace", "trace-1"),))
+
+    assert result.commit is not None
+    assert len(_git(vault, "show", "--name-only", "--format=", result.commit).splitlines()) == 2500
+    assert _git(vault, "status", "--porcelain") == ""
+    trailers = _git(vault, "show", "-s", "--format=%(trailers:only,unfold)", result.commit)
+    edited = [line for line in trailers.splitlines() if line.startswith("A2kay-Edited-At: ")]
+    assert 0 < len(edited) < 2500
+    assert sum(len(f"{line}\n".encode()) for line in edited) <= 64 * 1024
+    assert "A2kay-Principal: fs" in trailers
+    assert "A2kay-Trace: trace-1" in trailers
+
+
+@pytest.mark.parametrize(
+    "error",
+    [FileNotFoundError(errno.ENOENT, "gone"), PermissionError(errno.EACCES, "denied"), OSError(errno.EIO, "I/O")],
+)
+def test_record_dirty_omits_only_the_timestamp_when_stat_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: OSError) -> None:
+    for rel in ("unreadable.md", "readable.md"):
+        (tmp_path / rel).write_text("Notes\n", encoding="utf-8")
+    history = RecordingHistory(tmp_path, status=[git.StatusEntry(" M", "unreadable.md"), git.StatusEntry(" M", "readable.md")])
+    path_type = type(tmp_path)
+    original_stat = path_type.stat
+
+    def stat_with_error(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+        if path == tmp_path / "unreadable.md":
+            raise error
+        return original_stat(path, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(path_type, "stat", stat_with_error)
+
+    result = history.record_dirty("external edit", principal="fs", select=lambda _entry: True)
+
+    assert result.commit is not None
+    [commit] = history.commits
+    assert commit.paths == ("unreadable.md", "readable.md")
+    stamp = datetime.fromtimestamp((tmp_path / "readable.md").stat().st_mtime, UTC).isoformat()
+    assert commit.trailers == (("A2kay-Principal", "fs"), ("A2kay-Edited-At", f"readable.md {stamp}"))
 
 
 def test_log_finds_every_version_of_an_entity_across_a_rename(tmp_path: Path) -> None:
