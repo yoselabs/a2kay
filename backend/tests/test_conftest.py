@@ -25,7 +25,9 @@ def test_each_checkout_runs_in_its_own_temp_root(tmp_path_factory: pytest.TempPa
         ('the agent calls "<command>"', True),
     ],
 )
-def test_scenario_setup_starts_the_cli_endpoint_only_when_used(tmp_path: Path, request: pytest.FixtureRequest, step, needs_cli) -> None:
+def test_scenario_setup_starts_the_cli_endpoint_only_when_used(
+    tmp_path: Path, request: pytest.FixtureRequest, step: str, needs_cli: bool
+) -> None:
     (tmp_path / "setup.feature").write_text(f"Feature: Setup\n  Scenario: Select the endpoint\n    Given {step}\n", encoding="utf-8")
     feature = get_feature(str(tmp_path), "setup.feature")
     scenario = feature.scenarios["Select the endpoint"].render({})

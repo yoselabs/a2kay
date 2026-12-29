@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
+    from a2kay.core.vault.layout import VaultLayout
     from tests.conftest import Vault
 
 
@@ -71,7 +72,7 @@ def test_repeated_vaults_install_the_plugin_once(tmp_path: Path, monkeypatch: py
     installed: list[str] = []
     install = fixtures.install_plugin
 
-    def counted(layout, *, plugin):
+    def counted(layout: VaultLayout, *, plugin: str) -> dict[str, list[str]]:
         installed.append(plugin)
         return install(layout, plugin=plugin)
 

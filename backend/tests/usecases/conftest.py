@@ -499,7 +499,8 @@ def pytest_bdd_before_scenario(request: pytest.FixtureRequest, scenario: Scenari
 
 
 def _runs_a2kay(request: pytest.FixtureRequest) -> bool:
-    return request.node.stash.get(_NEEDS_CLI, True)
+    stash: pytest.Stash = request.node.stash
+    return stash.get(_NEEDS_CLI, True)
 
 
 @pytest.fixture
