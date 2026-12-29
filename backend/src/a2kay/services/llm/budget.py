@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from contextlib import closing
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
@@ -21,6 +23,10 @@ _TABLE = """CREATE TABLE IF NOT EXISTS model_attempts (
     reserved_at TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT 'reserved'
 )"""
 _REFUSALS = "CREATE TABLE IF NOT EXISTS model_budget_refusals (job TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(job, day))"
+_ANSWERS = """CREATE TABLE IF NOT EXISTS model_answers (
+    key TEXT PRIMARY KEY, job TEXT NOT NULL, model TEXT, answered_at TEXT NOT NULL,
+    answer TEXT NOT NULL, rejected INTEGER NOT NULL DEFAULT 0
+)"""
 
 
 def daily_limit(registry_path: Path, job: str) -> int:
@@ -104,9 +110,40 @@ class ModelAttempts:
             conn.execute("UPDATE model_attempts SET outcome = ? WHERE id = ?", (outcome, attempt))
 
 
+class ModelAnswers:
+    def __init__(self, path: Path, *, clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
+        self.path, self.clock = path, clock
+
+    def get(self, key: str) -> str | None:
+        if not self.path.exists():
+            return None
+        with closing(connect_read_only(self.path)) as conn:
+            if conn.execute("SELECT name FROM sqlite_master WHERE name = 'model_answers'").fetchone() is None:
+                return None
+            row: tuple[str] | None = conn.execute("SELECT answer FROM model_answers WHERE key = ? AND rejected = 0", (key,)).fetchone()
+            return row[0] if row is not None else None
+
+    def keep(self, key: str, job: str, model: str | None, answer: str) -> None:
+        with closing(connect(self.path)) as conn:
+            conn.execute("PRAGMA synchronous=FULL")
+            conn.execute(_ANSWERS)
+            conn.execute(
+                """INSERT INTO model_answers(key, job, model, answered_at, answer) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET answered_at = excluded.answered_at, answer = excluded.answer, rejected = 0""",
+                (key, job, model, self.clock().astimezone(UTC).isoformat(), answer),
+            )
+
+    def reject(self, key: str) -> None:
+        with closing(connect(self.path)) as conn:
+            conn.execute("PRAGMA synchronous=FULL")
+            conn.execute(_ANSWERS)
+            conn.execute("UPDATE model_answers SET rejected = 1 WHERE key = ?", (key,))
+
+
 class BudgetedLLM:
     def __init__(self, inner: LLMAdapter, *, job: str, limit: int, attempts: ModelAttempts, run_cap: int | None = None) -> None:
         self._inner, self.job, self.limit, self.attempts = inner, job, limit, attempts
+        self.answers = ModelAnswers(attempts.path, clock=attempts.clock)
         self.name = inner.name
         self.completed = False
         self.run_cap, self.calls = run_cap, 0
@@ -114,7 +151,18 @@ class BudgetedLLM:
     def available(self) -> bool:
         return self._inner.available()
 
+    def _key(self, prompt: str, model: str | None) -> str:
+        return hashlib.sha256(json.dumps([self.job, self._inner.name, model, prompt]).encode()).hexdigest()
+
+    def reject(self, prompt: str, *, model: str | None = None) -> None:
+        self.answers.reject(self._key(prompt, model))
+
     def complete(self, prompt: str, *, model: str | None = None) -> str:
+        key = self._key(prompt, model)
+        kept = self.answers.get(key)
+        if kept is not None:
+            self.completed = True
+            return kept
         if self.run_cap is None:
             attempt = self.attempts.reserve(self.job, self.limit)
         elif self.calls < self.run_cap:
@@ -129,6 +177,7 @@ class BudgetedLLM:
         self.calls += 1
         try:
             result = self._inner.complete(prompt, model=model)
+            self.answers.keep(key, self.job, model, result)
         except BaseException:
             self.attempts.finish(attempt, "failed")
             raise

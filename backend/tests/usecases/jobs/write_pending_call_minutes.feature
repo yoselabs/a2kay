@@ -48,6 +48,95 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     Then the result field "total" is "0"
 
+  @bug:a2kay-j7kh.1
+  Scenario: A paid answer survives an invalid write and is written on the next run
+    Given a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
+      """
+    And the next job update fails with "invalid argument"
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "failed": 1, "waiting": 1}
+      """
+    Given a fake "claude" on the path that exits 1
+      """
+      No second completion may be bought.
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 1, "failed": 0, "waiting": 0}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "A tide report is needed."
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 1, "exhausted": 1}}}
+      """
+
+  @bug:a2kay-j7kh.2
+  Scenario: An edit during the model call is kept with minutes from the one paid answer
+    Given a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
+      """
+    And the owner updates a record during the next model call with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "body": "Owner added the harbor context."}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 1, "failed": 0, "waiting": 0}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "Owner added the harbor context."
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "A tide report is needed."
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is not set
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 1, "exhausted": 1}}}
+      """
+
+  @bug:a2kay-j7kh.2
+  Scenario: Minutes authored during the model call are left for owner review
+    Given a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
+      """
+    And the owner updates a record during the next model call with:
+      """
+      {"ref": "conversation/2026-10-06_10-00-00Z", "body": "## Summary\nOwner's minutes."}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "failed": 1, "waiting": 1}
+      """
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" contains "Owner's minutes."
+    And the entity "conversation/2026-10-06_10-00-00Z" field "body" does not contain "A tide report is needed."
+    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.minutes" is "pending"
+
   Scenario: Minutes that carry an Action items section are reported and leave the call pending
     Given a fake "claude" on the path that exits 0
       """
@@ -74,6 +163,52 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     Then the result field "items" has 1 item
     And the result field "notices" has 0 items
+
+  @bug:a2kay-j7kh.1
+  Scenario Outline: An unusable answer is asked again rather than replayed forever
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          write-call-minutes: 2
+      """
+    And a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "<answer>"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 0, "failed": 1, "waiting": 1}
+      """
+    Given a fake "claude" on the path that exits 0
+      """
+      {"type": "result", "subtype": "success", "is_error": false, "result": "## Summary\nHarbor planning.\n\n## Decisions & agreements\n_(none)_\n\n## Key facts\nA tide report is needed.\n"}
+      """
+    When the job "write-call-minutes" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"written": 1, "failed": 0, "waiting": 0}
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 2, "exhausted": 1}}}
+      """
+
+    Examples:
+      | answer        |
+      | Not minutes.  |
+      | SEVERAL CALLS |
 
   Scenario: The budget stops a catch-up and coverage names the remaining gap
     Given the owner puts the file "later.md" in the calls folder containing:

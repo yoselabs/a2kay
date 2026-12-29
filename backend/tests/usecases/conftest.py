@@ -71,6 +71,7 @@ Extra = TypedDict(
         "gate": object,
         "scheduler": object,
         "spoke_url": str,
+        "last job run": str,
         "spoke status": int,
         "supervised": object,
         "server start count": Callable[[], int],

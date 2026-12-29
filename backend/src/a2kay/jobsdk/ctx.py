@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 from typing import TYPE_CHECKING, Protocol, cast, overload
 
 from page_tsv import Page
 
-from a2kay.core.calls.call_context import as_job
+from a2kay.core.calls.call_context import Call, as_job
 from a2kay.core.typed_errors import JobConfigError, NoProviderError
 from a2kay.wire.models import (
     AttachmentResult,
@@ -35,17 +36,17 @@ if TYPE_CHECKING:
     from a2kay.routers.graph import GraphRouter
     from a2kay.routers.meta import MetaRouter
     from a2kay.routers.search import SearchRouter
-    from a2kay.services.llm import LLMAdapter
+    from a2kay.services.llm import JobLLM
 
 type _Refs = list[str | dict[str, object]]
 
 
-def _run[T](awaitable: Awaitable[T], job: str) -> T:
+def _run[T](awaitable: Awaitable[T], job: Call) -> T:
     with as_job(job):
         return asyncio.run(cast("Coroutine[object, object, T]", awaitable))
 
 
-def _forward(verb: Callable[..., Awaitable[object]], kwargs: Mapping[str, object], job: str) -> object:
+def _forward(verb: Callable[..., Awaitable[object]], kwargs: Mapping[str, object], job: Call) -> object:
     return _run(verb(**kwargs), job)
 
 
@@ -64,9 +65,9 @@ class _LazyConfig:
 
 
 class GraphFacade:
-    def __init__(self, graph_router: GraphRouter, job: str = "direct") -> None:
+    def __init__(self, graph_router: GraphRouter, job: str | Call = "direct") -> None:
         self._g = graph_router
-        self._job = job
+        self._job = Call(principal=f"job:{job}", job_run=uuid.uuid4().hex[:12]) if isinstance(job, str) else job
 
     def query(self, **kwargs: object) -> FindPage:
         return cast("FindPage", _forward(self._g.query, kwargs, self._job))
@@ -95,15 +96,15 @@ class JobContext:
         graph_router: GraphRouter,
         meta_router: MetaRouter,
         search_router: SearchRouter | None = None,
-        llm: LLMAdapter | None = None,
+        llm: JobLLM | None = None,
         config_factory: Callable[[], BaseModel] | None = None,
         job: str = "direct",
     ) -> None:
         self._entity = entity_router
         self._meta = meta_router
         self._search = search_router
-        self._job = job
-        self.graph = GraphFacade(graph_router, job)
+        self._job = Call(principal=f"job:{job}", job_run=uuid.uuid4().hex[:12])
+        self.graph = GraphFacade(graph_router, self._job)
         self._llm = llm
         self._config = _LazyConfig(config_factory)
 
@@ -154,7 +155,7 @@ class JobContext:
         return _run(self._search.search(query=query, kinds=list(kinds) if kinds is not None else None, mode=mode, limit=limit), self._job)
 
     @property
-    def llm(self) -> LLMAdapter:
+    def llm(self) -> JobLLM:
         if self._llm is None:
             msg = "this job did not declare needs=['llm'] or no provider is configured"
             raise NoProviderError(msg)
@@ -236,7 +237,7 @@ class LoopbackGraphFacade:
 
 
 class LoopbackCtx:
-    def __init__(self, *, spoke: SpokeClient, llm: LLMAdapter | None = None, config_factory: Callable[[], BaseModel] | None = None) -> None:
+    def __init__(self, *, spoke: SpokeClient, llm: JobLLM | None = None, config_factory: Callable[[], BaseModel] | None = None) -> None:
         self._spoke = spoke
         self.graph = LoopbackGraphFacade(spoke)
         self._llm = llm
@@ -288,7 +289,7 @@ class LoopbackCtx:
         return cast("SearchPage", self._call("search_search", query=query, kinds=kinds, mode=mode, limit=limit))
 
     @property
-    def llm(self) -> LLMAdapter:
+    def llm(self) -> JobLLM:
         if self._llm is None:
             msg = "this job did not declare needs=['llm'] or no provider is configured"
             raise NoProviderError(msg)
@@ -324,7 +325,7 @@ class JobCtx(Protocol):
     def search(self, query: str, *, kinds: Sequence[str] | None = ..., mode: SearchMode = ..., limit: int = ...) -> SearchPage: ...
 
     @property
-    def llm(self) -> LLMAdapter: ...
+    def llm(self) -> JobLLM: ...
 
     @property
     def config(self) -> BaseModel: ...

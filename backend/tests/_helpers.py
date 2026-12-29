@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from a2kay.core.vault.layout import VaultLayout
     from a2kay.jobsdk.ctx import GraphFacadeLike
     from a2kay.routers.entity import EntityRouter
-    from a2kay.services.llm import LLMAdapter
+    from a2kay.services.llm import JobLLM
     from a2kay.wire.models import (
         AttachmentResult,
         CreateResult,
@@ -121,7 +121,7 @@ def decider(router: EntityRouter) -> dict[str, object]:
 
 class FakeCtxBase:
     graph: GraphFacadeLike
-    llm: LLMAdapter
+    llm: JobLLM
     config: BaseModel
 
     def read(self, *, ref: str, section: str | None = None) -> EntityRead:

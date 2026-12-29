@@ -197,6 +197,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 
 | phrase | status | does |
 | `the next action review fails at "{stage}"` | implemented | injects one failure at `task index`, after the task file was written; the retry recovers the task |
+| `the next job update fails with "{error}"` | implemented | refuses one in-process job update with `version conflict` or `invalid argument`; a conflict can retry in the same run, other refusals can reuse the paid answer next run |
+| `the owner updates a record during the next model call with:` + JSON | implemented | makes a real owner update after the completion is obtained but before the in-process job receives it; supplies the current version as for a tool call |
 | `two reviewers submit this action decision concurrently:` + JSON | implemented | sends the same version and review through two MCP sessions; a version conflict rereads and retries, retaining both returned task refs; exercised for confirmed and waiting |
 |---|---|---|
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |
@@ -255,6 +257,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent reads the first result` | implemented | `read` of the first row of the last `find` |
 | `only the bundled jobs "{names}" run` | implemented | from here on the scheduler sees only these of the package's own jobs (comma-separated); every other test sees none unless tagged `@bundled_jobs` |
 | `the job "{name}" runs with:` + JSON | implemented | runs that job once in process with the JSON as its args; the result is what it returned |
+| `the job runner runs "{name}" through {execution}` | implemented | runs a trusted job by name through the direct runner or loopback spawner; requires success; execution is `direct` or `loopback` |
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
 | `the shared-record job "{name}" is claimed by another server` | implemented | two server objects over a shared in-memory claim store; the peer holds the named job, whose default claim declaration is True, including free jobs |
 | `the coordinated job is requested through "{path}"` | implemented | requests the held shared-record job through standalone, loopback or scheduled dispatch with a fake execution boundary |
@@ -316,6 +319,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the {place} {holds} "{glob}"` | implemented | some path, or no path, under that folder matches the glob |
 | `at most {n:d} of the jobs "{names}" ran at the same time` | implemented | single use: from each job's returned `{start, end}`, no instant is inside more than `n` runs |
 | `the last {n:d} commits name different sessions` | implemented | single use: the `A2kay-Session` trailers of the last `n` commits are present and distinct |
+| `the last {n:d} commits name job "{name}" and one fresh run` | implemented | all `n` commits carry `job:<name>` and one shared 12-digit hex run id, different from the previous use of this step |
 | `every part in the outline reads back the whole body, none repeated` | implemented | single use: reads each `outline[].id` of the last read; the parts joined equal the body the Given wrote, no id twice |
 | `the text starts on the line after the last read` | implemented | single use: the last attachment read starts one line after the end of the read before it |
 

@@ -43,10 +43,18 @@ def _task_for(gold: Gold, quote: str) -> GoldTask | None:
 
 
 class ScriptedModel:
+    name = "scripted"
+
     def __init__(self, gold: Gold, mode: str = "oracle") -> None:
         self.gold = gold
         self.mode = mode
         self.prompts = 0
+
+    def available(self) -> bool:
+        return True
+
+    def reject(self, prompt: str, *, model: str | None = None) -> None:
+        pass
 
     def complete(self, prompt: str, **_: object) -> str:
         self.prompts += 1
@@ -114,7 +122,6 @@ def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[Fi
     from a2kay.app import build_components, init_vault  # noqa: PLC0415
     from a2kay.bundled_jobs import read_the_call  # noqa: PLC0415
     from a2kay.jobsdk.ctx import JobContext  # noqa: PLC0415
-    from a2kay.services.llm import LLMAdapter  # noqa: PLC0415, TC001
 
     vault, cfg = root / "vault", root / "cfg"
     init_vault("eval", vault_root=vault, config_root=cfg)
@@ -154,7 +161,7 @@ def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[Fi
         graph_router=router.graph_router,
         meta_router=router.meta_router,
         search_router=router.search_router,
-        llm=cast("LLMAdapter", model),
+        llm=model,
         job="read-the-call",
     )
     result = read_the_call.run(ctx, {"conversations": list(ids), "limit": len(ids)})

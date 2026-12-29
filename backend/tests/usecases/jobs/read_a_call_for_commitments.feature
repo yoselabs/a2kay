@@ -63,6 +63,83 @@ Feature: Read a call and file each commitment as a proposed task
       the filing job must never call a Claude model
       """
 
+  @bug:a2kay-j7kh.1
+  Scenario Outline: Unusable commitment answers are rejected so the next run can ask again
+    Given a fake "codex" on the path that answers in turn:
+      """
+      <answer>
+      ---
+      {"commitments": []}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"conversations": ["conversation/2026-02-02_10-00-00Z"]}
+      """
+    Then the result matches:
+      """
+      {"read": 0, "failed": 1}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"conversations": ["conversation/2026-02-02_10-00-00Z"]}
+      """
+    Then the result matches:
+      """
+      {"read": 1, "failed": 0}
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 2}}}
+      """
+
+    Examples:
+      | answer                        |
+      | Not JSON.                     |
+      | {"commitments": "not a list"} |
+
+  @bug:a2kay-j7kh.1
+  Scenario: An unreadable judge answer is rejected and asked again while the extraction is reused
+    Given a task "Review the pricing sheet for Fabrikam" with:
+      """
+      {"id": "1", "fields": {"status": "proposed", "urgency": "later"}, "body": "Review the sheet.\n"}
+      """
+    And a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": [{"title": "Review the pricing sheet", "quote": "I will review the pricing sheet.", "assignee": "P39", "firmness": "firm"}]}
+      ---
+      Not JSON.
+      ---
+      {"verdict": "different"}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"conversations": ["conversation/2026-02-02_10-00-00Z"]}
+      """
+    Then the result matches:
+      """
+      {"read": 0, "failed": 1, "filed": 0}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"conversations": ["conversation/2026-02-02_10-00-00Z"]}
+      """
+    Then the result matches:
+      """
+      {"read": 1, "failed": 0, "filed": 1}
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 3}}}
+      """
+
   Scenario: Every commitment is filed as a proposed low-trust task with each field set or empty by rule, through the codex lane
     Given a fake "codex" on the path that answers in turn:
       """
@@ -407,7 +484,7 @@ Feature: Read a call and file each commitment as a proposed task
       {"fields": {"status": "proposed", "trust": "low", "derived_from": [{"ref": "conversation/2026-02-04_10-00-00Z"}]}}
       """
 
-  Scenario: A re-read where the model words the item differently still matches the filed task by its place in the call
+  Scenario: A re-read after a title edit where the model words the item differently still matches the filed task by its place in the call
     Given a fake "codex" on the path that answers in turn:
       """
       {"commitments": [
@@ -418,6 +495,10 @@ Feature: Read a call and file each commitment as a proposed task
     And the job "read-the-call" runs with:
       """
       {"conversations": ["conversation/2026-02-02_10-00-00Z"]}
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "conversation/2026-02-02_10-00-00Z", "title": "Harbor planning reviewed"}
       """
     And a fake "codex" on the path that answers in turn:
       """
