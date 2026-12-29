@@ -79,6 +79,7 @@ class _Plan:
     notices: list[Notice] = field(default_factory=list)
     dropped_runs: set[str] = field(default_factory=set)
     resolutions: dict[str, bytes | None] = field(default_factory=dict)
+    recovery_groups: dict[str, set[str]] | None = None
 
     def resolve_paths(self) -> None:
         for path in sorted(self.base.keys() | self.published.keys() | self.original.keys() | self.late.keys()):
@@ -230,9 +231,18 @@ class _Plan:
             self.restore({path}, "The combined record breaks its kind's rules; the published version was kept")
 
     def restore_owned(self, affected: set[str], reason: str) -> None:
-        for group in recovery.groups((self.base, self.published, self.original, self.candidate), self.schemas):
-            if group & affected:
+        if self.recovery_groups is None:
+            self.recovery_groups = {
+                path: group
+                for group in recovery.groups((self.base, self.published, self.original, self.candidate), self.schemas)
+                for path in group
+            }
+        restored: set[str] = set()
+        for path in sorted(affected):
+            if path not in restored:
+                group = self.recovery_groups.get(path, {path})
                 self.restore(group, reason)
+                restored.update(group)
 
     def preserve_path(self, path: str, reason: str) -> bytes | None:
         origin = self.original_paths.get(path, self.sources[2].get(path, path))
