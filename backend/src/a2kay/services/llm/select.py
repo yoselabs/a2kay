@@ -35,6 +35,10 @@ class LLMAdapter(Protocol):
     def available(self) -> bool: ...
 
 
+class JobLLM(LLMAdapter, Protocol):
+    def reject(self, prompt: str, *, model: str | None = None) -> None: ...
+
+
 class _A2kayLLMAdapter:
     def __init__(self, inner: LLMProvider) -> None:
         self._inner = inner
@@ -97,4 +101,4 @@ def select_provider(registry_path: Path, provider: str | None = None) -> LLMAdap
     return _A2kayLLMAdapter(inner)
 
 
-__all__ = ["LLMAdapter", "select_provider"]
+__all__ = ["JobLLM", "LLMAdapter", "select_provider"]

@@ -197,6 +197,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 
 | phrase | status | does |
 | `the next action review fails at "{stage}"` | implemented | injects one failure at `task index`, after the task file was written; the retry recovers the task |
+| `the next job update fails with "{error}"` | implemented | refuses one in-process job update with `version conflict` or `invalid argument`; a conflict can retry in the same run, other refusals can reuse the paid answer next run |
+| `the owner updates a record during the next model call with:` + JSON | implemented | makes a real owner update after the completion is obtained but before the in-process job receives it; supplies the current version as for a tool call |
 | `two reviewers submit this action decision concurrently:` + JSON | implemented | sends the same version and review through two MCP sessions; a version conflict rereads and retries, retaining both returned task refs; exercised for confirmed and waiting |
 |---|---|---|
 | `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Self, override
 import httpx
 from pytest_bdd import given, parsers, then, when
 
-from a2kay.core.typed_errors import A2KayError
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, VersionConflictError
 from a2kay.core.vault.layout import VaultLayout
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.jobsdk.main import _resolve_llm
@@ -22,6 +22,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import bundled_jobs_dir, discover_all
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
+from a2kay.services.llm.budget import BudgetedLLM
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 from tests._helpers import dig, maps
 
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
     from mcp_steps import JsonObject
 
+    from a2kay.wire.models import WriteResult
     from tests.usecases.conftest import Agent
 
 _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
@@ -161,6 +163,32 @@ def _only_bundled(agent: Agent, names: str) -> None:
         (only / f"{stem}.py").write_bytes((real / f"{stem}.py").read_bytes())
     agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: only)
     agent.monkeypatch.setattr(job_manifest, "pack_jobs_dirs", list)
+
+
+@given(parsers.parse('the next job update fails with "{error}"'))
+def _next_update_fails(agent: Agent, error: str) -> None:
+    failure = {"version conflict": VersionConflictError, "invalid argument": InvalidArgumentError}[error]
+    update = JobContext.update
+
+    def refused(ctx: JobContext, **kwargs: object) -> WriteResult:
+        agent.monkeypatch.setattr(JobContext, "update", update)
+        msg = "write refused"
+        raise failure(msg)
+
+    agent.monkeypatch.setattr(JobContext, "update", refused)
+
+
+@given("the owner updates a record during the next model call with:")
+def _edit_during_completion(agent: Agent, docstring: str) -> None:
+    complete = BudgetedLLM.complete
+
+    def edited(llm: BudgetedLLM, prompt: str, *, model: str | None = None) -> str:
+        agent.monkeypatch.setattr(BudgetedLLM, "complete", complete)
+        answer = complete(llm, prompt, model=model)
+        agent.ok("update", agent.prepare("update", json.loads(docstring)), actor="the owner")
+        return answer
+
+    agent.monkeypatch.setattr(BudgetedLLM, "complete", edited)
 
 
 @given(parsers.parse('the job "{name}" runs with:'))

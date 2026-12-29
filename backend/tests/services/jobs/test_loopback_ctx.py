@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from pydantic import BaseModel
 
     from a2kay.jobsdk.ctx import JobCtx
-    from a2kay.services.llm import LLMAdapter
+    from a2kay.services.llm import JobLLM
 
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 from a2kay.wire.models import (
@@ -152,7 +152,7 @@ def test_graph_facade_routes_to_graph_verbs() -> None:
 
 
 def test_llm_is_local_and_unaffected_by_the_spoke() -> None:
-    sentinel = cast("LLMAdapter", object())
+    sentinel = cast("JobLLM", object())
     spoke = FakeSpoke()
     ctx = LoopbackCtx(spoke=spoke, llm=sentinel)
 

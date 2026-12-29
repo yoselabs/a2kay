@@ -34,6 +34,7 @@ __a2kay_job__ = {
 }
 
 _STOP_AFTER_SECONDS = 420
+_WRITE_ATTEMPTS = 3
 
 _MODEL = "claude-sonnet-5-5"
 
@@ -128,8 +129,17 @@ def _ref(value: object) -> str:
 
 
 def _attribute(held: EntityRead, picks: list[str], run: str) -> tuple[dict[str, object], dict[str, list[str]]]:
+    if held.fields.get("attribution") != "pending":
+        return {}, {}
     fields: dict[str, object] = {"attribution": None}
     rows = cast("list[dict[str, object]]", held.fields.get("attributions") or [])
+    linked: set[str] = set()
+    for field in _LINK_FIELDS.values():
+        value = held.fields.get(field)
+        links: list[object] = value if isinstance(value, list) else []
+        linked.update(_ref(link) for link in links)
+    excluded = linked | {_ref(row["target"]) for row in rows}
+    picks = [pick for pick in picks if pick not in excluded]
     existing = [{**row, "target": _ref(row["target"])} for row in rows]
     new = [{"target": p, "method": "model", "status": "auto", "run": run} for p in picks]
     if new:
@@ -246,6 +256,15 @@ def _cut_parts(parts: list[dict[str, str]], started: datetime) -> list[dict[str,
     return cut
 
 
+def _split_call(ctx: JobCtx, target: str, parts: list[dict[str, str]]) -> None:
+    held = ctx.read(ref=target)
+    started = parse_timestamp(held.fields.get("started_at"))
+    if started is None:
+        msg = f"{target} has no start time to title its parts from"
+        raise InvalidArgumentError(msg)
+    ctx.split(ref=target, version=held.meta.version, parts=_cut_parts(parts, started))
+
+
 def _cut(ctx: JobCtx, ask: EntityRead, outcomes: list[dict[str, str]]) -> bool:
     target = _about(ask)
     payload = cast("dict[str, object]", ask.fields.get("payload") or {})
@@ -253,12 +272,7 @@ def _cut(ctx: JobCtx, ask: EntityRead, outcomes: list[dict[str, str]]) -> bool:
     if target is None or len(parts) < 2:
         return False
     try:
-        held = ctx.read(ref=target)
-        started = parse_timestamp(held.fields.get("started_at"))
-        if started is None:
-            msg = f"{target} has no start time to title its parts from"
-            raise InvalidArgumentError(msg)
-        ctx.split(ref=target, version=held.meta.version, parts=_cut_parts(parts, started))
+        _split_call(ctx, target, parts)
     except NotFoundError:
         return False
     except A2KayError as exc:
@@ -319,37 +333,80 @@ def _file_split_ask(ctx: JobCtx, held: EntityRead, parts: list[dict[str, str]], 
     return ctx.create(type_="ask", title=title, fields=fields, body=body).ref
 
 
-def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -> str:
-    held = ctx.read(ref=ref, section="*")
+def _can_write_minutes(held: EntityRead) -> bool:
     if held.fields.get("minutes") != "pending":
-        return "unchanged"
+        return False
     if any(s.heading.casefold() in _HEADINGS for s in Markdown(held.body).sections):
         msg = "call already has authored minutes; owner review needed"
         raise InvalidArgumentError(msg)
-    shortlist = _shortlist(ctx, held, known)
-    prompt = _prompt(ctx, held, shortlist)
-    text = ctx.llm.complete(prompt, model=_MODEL)
+    return True
+
+
+def _apply_minutes(ctx: JobCtx, held: EntityRead, draft: str, picks: list[str], *, attribute: bool) -> str:
+    transcript = [(a.name, a.sha256) for a in _newest_transcript(held)]
+    run = f"{_JOB}:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+    for attempt in range(_WRITE_ATTEMPTS):
+        update: dict[str, object] = {"minutes": None}
+        add: dict[str, list[str]] = {}
+        if attribute:
+            attributed, add = _attribute(held, picks, run)
+            update |= attributed
+        body = f"{held.body.rstrip()}\n\n{draft}".lstrip()
+        try:
+            ctx.update(ref=held.ref, version=held.meta.version, fields=update, body=body, **({"add": add} if add else {}))
+        except VersionConflictError:
+            if attempt == _WRITE_ATTEMPTS - 1:
+                raise
+            held = ctx.read(ref=held.ref, section="*")
+            if not _can_write_minutes(held):
+                return "unchanged"
+            if [(a.name, a.sha256) for a in _newest_transcript(held)] != transcript:
+                raise
+        else:
+            break
+    return "written"
+
+
+def _parse_minutes(text: str, shortlist: list[Entry]) -> tuple[str, list[str]]:
+    minutes, raw = split_answer(text)
+    try:
+        picks = parse_answer(raw, {e.ref for e in shortlist}) if shortlist else []
+    except ValueError as exc:
+        raise InvalidArgumentError(str(exc)) from None
+    return _draft(minutes), picks
+
+
+def _parse_minutes_answer(
+    ctx: JobCtx, held: EntityRead, text: str, shortlist: list[Entry], room: int
+) -> tuple[str, list[str]] | list[dict[str, str]]:
     parts = None if held.fields.get("split_decision") else _verdict(text)
     if parts is not None:
         if room <= 0:
-            return "deferred"
+            return []
         transcript = _transcript_text(ctx, held)
-        _file_split_ask(ctx, held, _named(parts, _calendar(transcript), duration=_duration(held)), transcript)
+        return _named(parts, _calendar(transcript), duration=_duration(held))
+    return _parse_minutes(text, shortlist)
+
+
+def _write(ctx: JobCtx, ref: str, room: int, known: Callable[[], list[Known]]) -> str:
+    held = ctx.read(ref=ref, section="*")
+    if not _can_write_minutes(held):
+        return "unchanged"
+    shortlist = _shortlist(ctx, held, known)
+    prompt = _prompt(ctx, held, shortlist)
+    text = ctx.llm.complete(prompt, model=_MODEL)
+    try:
+        answer = _parse_minutes_answer(ctx, held, text, shortlist, room)
+    except InvalidArgumentError:
+        ctx.llm.reject(prompt, model=_MODEL)
+        raise
+    if isinstance(answer, list):
+        if not answer:
+            return "deferred"
+        _file_split_ask(ctx, held, answer, _transcript_text(ctx, held))
         return "asked"
-    minutes, raw = split_answer(text)
-    update: dict[str, object] = {"minutes": None}
-    add: dict[str, list[str]] = {}
-    if shortlist:
-        try:
-            picks = parse_answer(raw, {e.ref for e in shortlist})
-        except ValueError as exc:
-            raise InvalidArgumentError(str(exc)) from None
-        attributed, add = _attribute(held, picks, f"{_JOB}:{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}")
-        update |= attributed
-    draft = _draft(minutes)
-    body = f"{held.body.rstrip()}\n\n{draft}".lstrip()
-    ctx.update(ref=ref, version=held.meta.version, fields=update, body=body, **({"add": add} if add else {}))
-    return "written"
+    draft, picks = answer
+    return _apply_minutes(ctx, held, draft, picks, attribute=bool(shortlist))
 
 
 def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
