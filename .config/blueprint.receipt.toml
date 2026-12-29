@@ -1,6 +1,6 @@
 # What `blueprint apply` wrote: path, sha256, row, version. Derived: never edit; commit it.
 [files]
-".claude/settings.json" = { sha256 = "7332079157622b5046e6fec614ffb999d32ca32293a1b24a11a799efd2572859", row = "agents.gate-allowlist", version = "0.50.0", write = "merged" }
+".claude/settings.json" = { sha256 = "37d423c1814596961c594c2bb381bee89e66657b1fad34ec27688d104eb0b916", row = "agents.gate-allowlist", version = "0.51.0", write = "merged" }
 ".config/blueprint.toml" = { sha256 = "51621074cdb316beb8792f9528090f4e0ecab78611f325b5f2e73a26f2395ee3", row = "waivers.delete-unused", version = "0.47.0", write = "merged" }
 ".config/blueprint/base.just" = { sha256 = "8d08700491eb926c9eb4ffe01ced39758e736edc269f077284c9206be8cda8b5", row = "upgrade.shelf-pins", version = "0.49.0", write = "merged" }
 ".config/blueprint/biome.base.json" = { sha256 = "3eeb276a14a12854475f672a36c6b6938675865d8d69507ff48b2fd5c05428cb", row = "upgrade.shelf-pins", version = "0.48.0", write = "created" }
@@ -23,21 +23,21 @@
 ".config/pre-commit-config.yaml" = { sha256 = "2ca8cccda9e64d4128310994cf82a73d30759b01415f9db558dfc0d30cafa640", row = "hooks.entry-is-the-recipe", version = "0.44.5", write = "merged" }
 ".config/rule-floor.json" = { sha256 = "7d3728572e2129230739dc0f032591241a2dacd2f9d2fe249f52933d7b8aeb15", row = "floor.remove-unused-directives", version = "0.48.0", write = "merged" }
 "AGENTS.md" = { sha256 = "ec29ef2b9651174bce233bb67c4ee4b3fd59a064b6be91dc017241a8d9683db9", row = "upgrade.shelf-pins", version = "0.45.3", write = "merged" }
-"backend/pyproject.toml" = { sha256 = "78866201254e02efa9789fd28315be9fcf9b19ba54ededa303e037d807d4e5cc", row = "upgrade.shelf-pins", version = "0.50.0", write = "merged" }
+"backend/pyproject.toml" = { sha256 = "93777b0a3bfad50056c424568527c82c671d5b5bb21a14729eded3cb491eae42", row = "upgrade.shelf-pins", version = "0.51.0", write = "merged" }
 "backend/src/a2kay/jobsdk/config.py" = { sha256 = "91aa73b7a267a9c16e5f2daa6a60579f090c0eb07a679f5874b4d63dcb9f4bd9", row = "stack.shelf-renamed-imports", version = "0.44.5", write = "merged" }
 "backend/src/a2kay/services/search/embed.py" = { sha256 = "0ff63749f15f2aff2d2adf90c1df739bd7e2372236cf0bae952614322d661ae3", row = "floor.remove-unused-directives", version = "0.49.0", write = "merged" }
 "backend/src/a2kay/services/search/rerank.py" = { sha256 = "1846d1fdee677d3dcd7e4819dbe31d9463f2abdc9fa33b271a530442bbb789f5", row = "floor.remove-unused-directives", version = "0.49.0", write = "merged" }
 "backend/src/evals/rerank/backends.py" = { sha256 = "af55ace9ea8d4081c18504fe25ed4eb11bd59ac72247ceb4e41c7cb58a74b3b7", row = "floor.remove-unused-directives", version = "0.49.0", write = "merged" }
 "backend/src/evals/retrieval/embedders.py" = { sha256 = "85ef7f84a2031c52fa9e3343e72ed7ae0b101bbfce762f12fb1f77ba920d18ff", row = "floor.remove-unused-directives", version = "0.49.0", write = "merged" }
 "backend/tests/services/search/test_rerank.py" = { sha256 = "4f07264f7e7564d93869a0ecfdfe15b7ba0ec2da417ce3ea20273f9756f92368", row = "floor.remove-unused-directives", version = "0.49.0", write = "merged" }
-"backend/uv.lock" = { sha256 = "21dfacd99c3fb04d329146a7c40671da7cae601a904b9234ed5b3d697d60802b", row = "upgrade.shelf-pins", version = "0.50.0", write = "merged" }
+"backend/uv.lock" = { sha256 = "977dd64fb11082328701176621fb6153309b354d430dc8660020b45121dc811d", row = "upgrade.shelf-pins", version = "0.51.0", write = "merged" }
 "docs/agents/agent-briefs.md" = { sha256 = "899fdce0934f57c150f61ff487d0164ffa854d9231ef6f150bb63f895bc2b5da", row = "upgrade.shelf-pins", version = "0.44.5", write = "created" }
 "docs/agents/architecture.md" = { sha256 = "ef33d6573d50466eaf092b6832eb517b6eef9e9c9dd512907d12c7d94f2ca72f", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "docs/agents/compose.md" = { sha256 = "8adec871b7066f7926eecd3d749fde7c9749e94611a8c23f7aeed195ec4adc15", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "docs/agents/constitution.md" = { sha256 = "8ecb0c6ea7d07391bb20eeaad63c5488a2816035f7a52a7e7defc5cef4abff35", row = "upgrade.shelf-pins", version = "0.48.0", write = "merged" }
 "docs/agents/domain.md" = { sha256 = "9e5f901d96089744c15c00e662bf56ae6f50696a42170b772ecef5106ae68c68", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "docs/agents/editing.md" = { sha256 = "a8fbfbac6dc6faa21e5413e8b88e46bdf65bda4d48cff7749bb42f20893ca626", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
-"docs/agents/gate.md" = { sha256 = "974779b1e0f0a0f63d7e108ccafdd728b7a86aaf85b9739b2f494f7b8deaa1ca", row = "upgrade.shelf-pins", version = "0.48.0", write = "merged" }
+"docs/agents/gate.md" = { sha256 = "9cc470561cabf5d71dc5e24784644063892f6308b7e710834f9754b992354509", row = "upgrade.shelf-pins", version = "0.51.0", write = "merged" }
 "docs/agents/issue-tracker.md" = { sha256 = "84cda33975df0fb78ddcc7723205bef3db0597096dda312bd73c6b9273cdba6a", row = "upgrade.shelf-pins", version = "0.46.0", write = "merged" }
 "docs/agents/mcp.md" = { sha256 = "00223590c422fffacceeaab99f3037ece552cff5439d7b4114f714c87cdbab93", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "docs/agents/python.md" = { sha256 = "96e045b1de84588783679bae45c8e9d7cb454930e25a3e10cf61fbf94174815d", row = "upgrade.shelf-pins", version = "0.47.0", write = "merged" }

@@ -59,7 +59,9 @@
       "Bash(just check)",
       "Bash(uv run just check)",
       "Bash(just test *)",
-      "Bash(uv run just test *)"
+      "Bash(uv run just test *)",
+      "Bash(uv run --project backend just check)",
+      "Bash(uv run --project backend just test *)"
     ]
   }
 }
