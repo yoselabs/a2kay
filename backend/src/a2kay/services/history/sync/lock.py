@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import git_porcelain as git
 
 from a2kay.core.typed_errors import VaultLockedError
+from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.services.history.sync.status import read_status
 
 if TYPE_CHECKING:
@@ -38,6 +39,8 @@ class MergeLock:
         return head is not None and (head.exists() or self.record_lock())
 
     def record_lock(self) -> bool:
+        if not record_merge_on():
+            return False
         head = self._head_file()
         return head is not None and (head.parent / "record-merge-owner").exists()
 

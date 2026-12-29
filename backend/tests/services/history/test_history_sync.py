@@ -76,6 +76,48 @@ def _remote_head(remote: Path, ref: str = "main") -> str:
     return _git(remote, "rev-parse", ref).strip()
 
 
+@pytest.mark.parametrize("setting", ["off", "records"])
+@pytest.mark.parametrize("merging", [False, True])
+def test_record_owner_marker_only_locks_in_records_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, merging: bool
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    vault, _ = _setup(tmp_path)
+    (vault / ".git/record-merge-owner").write_text("owner decision required", encoding="utf-8")
+    if merging:
+        (vault / ".git/MERGE_HEAD").write_text("unresolved", encoding="utf-8")
+    lock = MergeLock(vault)
+
+    assert lock.record_lock() is (setting == "records")
+    assert lock.locked() is (merging or setting == "records")
+    assert (lock.message() is not None) is lock.locked()
+    if not lock.locked():
+        lock.refuse("entity.read")
+
+
+@pytest.mark.parametrize("state", ["ok", "off", "no_remote", "offline"])
+@pytest.mark.parametrize("finish", [False, True])
+def test_switch_off_sync_discards_owner_marker_before_any_early_return(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str, finish: bool
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    vault, _ = _setup(tmp_path)
+    marker = vault / ".git/record-merge-owner"
+    marker.write_text("owner decision required", encoding="utf-8")
+    engine = _engine(vault, tmp_path, _Clock(), mode="off" if state == "off" else "auto")
+    assert engine.lock.locked()
+    if state == "no_remote":
+        _git(vault, "remote", "remove", "origin")
+    elif state == "offline":
+        _git(vault, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "off")
+    assert run(engine.sync(finish=finish)).state == state
+    assert not marker.exists()
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    assert not engine.lock.locked()
+
+
 def test_a_short_outage_raises_no_alert_a_long_one_does(tmp_path: Path) -> None:
     vault, remote = _setup(tmp_path)
     _commit(vault, "a.md")

@@ -5,10 +5,15 @@ import json
 import threading
 from typing import TYPE_CHECKING
 
+import pytest
 from git_porcelain.testing import git as _git
 
 from a2kay.app import init_vault
 from a2kay.serve import serve_cli_endpoint
+from a2kay.services.jobs.claimed_run import ClaimedRun
+from a2kay.services.jobs.claims import Claim, InMemoryClaims, SyncPointUnreachableError
+from a2kay.services.jobs.history import JobRunResult
+from a2kay.services.jobs.manifest import JobMeta
 from tests._cli import CliRun, run_cli
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -89,6 +94,69 @@ def test_sync_merges_the_remote_reindexes_and_pushes(tmp_path: Path) -> None:
     assert (vault / "Notes" / "fabrikam.md").exists()
     assert c.graph.get_node("kay://entity/note/fabrikam") is not None
     assert _git(remote, "rev-parse", "main").strip() == _git(vault, "rev-parse", "HEAD").strip()
+
+
+@pytest.mark.parametrize("setting", ["off", "records"])
+@pytest.mark.parametrize("job_sync", [False, True])
+def test_history_sync_refreshes_claims_once_per_sync_only_in_records_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, job_sync: bool
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    c, _ = _vault_with_remote(tmp_path, "kay-demo")
+    refresh: list[bool] = []
+
+    async def refreshed() -> None:
+        refresh.append(True)
+
+    async def execute() -> JobRunResult:
+        return JobRunResult(name="digest", status="success", duration_ms=0)
+
+    monkeypatch.setattr(c.admin_router.job_flow, "refresh_claims", refreshed)
+    try:
+        if job_sync:
+            assert run(c.admin_router.job_flow.run(JobMeta(name="digest"), execute)).status == "success"
+        else:
+            assert run(c.admin_router.history_sync.sync()).state == "ok"
+        assert len(refresh) == ((2 if job_sync else 1) if setting == "records" else 0)
+    finally:
+        c.close()
+
+
+@pytest.mark.parametrize("provider", ["claude-code-cli", "codex-cli"])
+def test_ordinary_sync_remembers_claim_before_first_job_attempt_and_outage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    c, _ = _vault_with_remote(tmp_path, "kay-demo")
+    clock = [0.0]
+    offline = [False]
+    claims = InMemoryClaims()
+    run(claims.take("file-asks", "island"))
+    flow = ClaimedRun(
+        claims=claims, sync=c.admin_router._sync_jobs, registry_path=tmp_path / "registry.yml", server="harbor", clock=lambda: clock[0]
+    )
+    c.admin_router.job_flow = flow
+
+    async def unreachable(job: str, holder: str) -> Claim:
+        assert offline[0]
+        msg = "offline"
+        raise SyncPointUnreachableError(msg, outage=True)
+
+    async def execute() -> JobRunResult:
+        return JobRunResult(name="file-asks", status="success", duration_ms=0)
+
+    try:
+        assert run(c.admin_router.history_sync.sync()).state == "ok"
+        offline[0] = True
+        monkeypatch.setattr(claims, "take", unreachable)
+        meta = JobMeta(name="file-asks", needs=("llm",), llm_provider=provider, timeout_seconds=900)
+        for seconds in (30, 630, 1199):
+            clock[0] = seconds
+            assert run(flow.run(meta, execute)).error == "held by server island"
+        clock[0] = 1200
+        assert run(flow.run(meta, execute)).status == "success"
+    finally:
+        c.close()
 
 
 def _where(tmp_path: Path, instance: str) -> list[str]:

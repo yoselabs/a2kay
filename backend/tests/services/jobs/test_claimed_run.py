@@ -113,7 +113,13 @@ def test_outage_clock_is_shared_reset_by_reconnect_and_fresh_after_restart(tmp_p
             return JobRunResult(name="file-asks", status="success", duration_ms=1)
 
         def server() -> ClaimedRun:
-            return ClaimedRun(claims=InMemoryClaims(), sync=sync, registry_path=tmp_path / "registry.yml", clock=lambda: clock[0])
+            async def refreshed_sync() -> HistorySyncResult:
+                if state[0] == "ok":
+                    await flow.refresh_claims()
+                return await sync()
+
+            flow = ClaimedRun(claims=InMemoryClaims(), sync=refreshed_sync, registry_path=tmp_path / "registry.yml", clock=lambda: clock[0])
+            return flow
 
         flow = server()
         meta = JobMeta(name="file-asks", needs=("llm",), llm_provider="codex-cli")
@@ -242,6 +248,7 @@ def test_sync_remembers_untried_foreign_jobs_until_their_claim_expires(
         held = await claims.take("file-asks", "island")
 
         async def sync() -> HistorySyncResult:
+            await flow.refresh_claims()
             return HistorySyncResult(state="ok")
 
         async def run() -> JobRunResult:
@@ -278,7 +285,7 @@ def test_sync_remembers_untried_foreign_jobs_until_their_claim_expires(
 
 @pytest.mark.parametrize("setting", ["off", "records"])
 @pytest.mark.parametrize("state", ["ok", "pending", "degraded", "offline", "auth", "off", "no_remote", None])
-def test_claim_refresh_only_runs_for_record_merging_after_reachable_sync(
+def test_sync_report_alone_does_not_refresh_claims(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, state: str | None
 ) -> None:
     monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
@@ -303,7 +310,7 @@ def test_claim_refresh_only_runs_for_record_merging_after_reachable_sync(
 
         flow = ClaimedRun(claims=claims, sync=sync if state is not None else None, registry_path=tmp_path / "registry.yml")
         assert (await flow.run(JobMeta(name="digest"), run)).status == "success"
-        assert claims.lists == (2 if setting == "records" and state in {"ok", "pending", "degraded"} else 0)
+        assert claims.lists == 0
 
     asyncio.run(go())
 
@@ -338,6 +345,7 @@ def test_unreachable_claim_refresh_preserves_memory_outcome_and_outage_time(
         await claims.take("file-asks", "island")
 
         async def sync() -> HistorySyncResult:
+            await flow.refresh_claims()
             return HistorySyncResult(state="ok")
 
         async def run() -> JobRunResult:
@@ -676,5 +684,26 @@ def test_waiting_reason_is_local_to_the_flow_and_clears_when_execution_starts(
         else:
             assert (await flow.run(meta.model_copy(update={"claim": claim}), run)).status == outcome
         assert flow.waiting_reason(meta.name) is None
+
+    asyncio.run(go())
+
+
+def test_a_push_failing_after_the_refresh_hook_keeps_the_outage_start(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    clock = [0.0]
+
+    async def go() -> None:
+        async def sync() -> HistorySyncResult:
+            await flow.refresh_claims()
+            return HistorySyncResult(state="offline")
+
+        async def run() -> JobRunResult:
+            return JobRunResult(name="file-asks", status="success", duration_ms=1)
+
+        flow = ClaimedRun(claims=InMemoryClaims(), sync=sync, registry_path=tmp_path / "registry.yml", clock=lambda: clock[0])
+        meta = JobMeta(name="file-asks", needs=("llm",), llm_provider="codex-cli")
+        assert (await flow.run(meta, run)).status == "skipped"
+        clock[0] = 600
+        assert (await flow.run(meta, run)).status == "success"
 
     asyncio.run(go())

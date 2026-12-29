@@ -157,17 +157,17 @@ class ClaimedRun:
             return self._skipped(meta, f"server {self._server} offline; will run locally after 10 minutes")
         return None
 
-    async def _observe_sync(self, report: SyncReport | None) -> None:
+    def _observe_sync(self, report: SyncReport | None, outage_since: float | None) -> None:
         if report is None:
             return
-        if report.state in _REACHABLE:
+        if report.state in _REACHABLE and not record_merge_on():
             self._outage_since = None
-            if record_merge_on():
-                await self._refresh_claims()
         elif report.state == "offline":
+            self._outage_since = outage_since
             self._note_outage()
 
-    async def _refresh_claims(self) -> None:
+    async def refresh_claims(self) -> None:
+        self._outage_since = None
         try:
             claims = await self._claims.list()
         except (GitError, OSError, sqlite3.Error, DerivedStoreDamagedError, SyncPointUnreachableError) as exc:
@@ -186,20 +186,22 @@ class ClaimedRun:
         self._observed = observed
 
     async def _sync_before(self) -> SyncReport | None:
+        outage_since = self._outage_since
         try:
             report = await self._sync() if self._sync is not None else None
         except (GitError, OSError, sqlite3.Error, DerivedStoreDamagedError) as exc:
             raise SyncPointUnreachableError(str(exc)) from exc
-        await self._observe_sync(report)
+        self._observe_sync(report, outage_since)
         if report is not None and report.state not in _NO_SYNC_POINT and report.state not in _REACHABLE:
             msg = f"sync state {report.state}"
             raise SyncPointUnreachableError(msg, outage=report.state == "offline")
         return report
 
     async def _publish(self, claim: Claim) -> None:
+        outage_since = self._outage_since
         try:
             report = await self._sync() if self._sync is not None else None
-            await self._observe_sync(report)
+            self._observe_sync(report, outage_since)
             if report is not None and report.pushed:
                 await self._release(claim)
         except (GitError, OSError, sqlite3.Error, DerivedStoreDamagedError, SyncPointUnreachableError) as exc:
