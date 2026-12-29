@@ -70,9 +70,9 @@ class Selection:
                 continue
             key = held.uri.anchor
             if key in found:
-                msg = f"duplicate identity {key}: {found[key]}, {path}"
-                raise OwnerRequiredError(msg)
-            found[key] = path
+                self.selected.update((found[key], path))
+            else:
+                found[key] = path
         return found
 
     def expand(self, revisions: Sequence[str]) -> None:
@@ -124,7 +124,8 @@ class Selection:
         tree = self.reader.tree(revision)
         entry = tree.files.get(path) if tree is not None else None
         data = self.blobs.read(entry[1]) if entry is not None and entry[0] in {"100644", "100755"} else None
-        return data.decode("utf-8") if data is not None else None
+        value = snapshots.decoded(data)
+        return value if isinstance(value, str) else None
 
 
 def _protect_settings(trees: Sequence[Mapping[str, tuple[str, str]]], blobs: Blobs) -> None:

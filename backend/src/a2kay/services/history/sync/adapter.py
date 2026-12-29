@@ -68,6 +68,11 @@ def _resolve_selected(vault: Path, merged: TreeMerge, selected: Selection) -> gi
     record_paths = {
         path for files in (base, published, late) for path, data in files.items() if snapshots.identity(path, data, schemas) is not None
     }
+    record_paths.update(
+        path
+        for path in (published.keys() & late.keys()) - base.keys()
+        if snapshots.record(published[path]) is not None and snapshots.record(late[path]) is not None
+    )
     histories = [log_range(vault, merged.base, tip, ambient=os.environ) for tip in (merged.theirs, merged.ours)]
     published_sides, late_sides = [read_sides(merged.base, commits, record_paths, selected.read_record) for commits in histories]
     plan = records.plan(

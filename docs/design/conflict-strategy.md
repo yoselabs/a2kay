@@ -138,9 +138,12 @@ whole change to the record stands:
 - **Different jobs clash on a field:** the published whole record stands. Drop the late result and mark its run
   for redo, whether free or paid; it runs again only if there is still work. A person on either side still gets
   the protections in the table below.
-- **Both sides created the same new file with different content and only job writes:** the published file stands,
-  the late result is dropped and marked for redo, and sync does not lock for the owner. If either side includes
-  a person's edit, concurrent creation keeps its existing owner-resolution behaviour.
+- **Both sides created the same new record:** combine one-sided fields and body sections, even for the same job
+  name. A text containing the other text keeps the fuller version. Clashing fields or sections keep the published
+  value. Job-only clashes never ask; a clash involving a person asks with the complete other record. This never
+  locks. If the combination breaks kind rules, take the newest whole side; preserve lost person content in a
+  question and let jobs rerun for lost job content. New plain files keep published content and ask only when the
+  dropped side includes person content.
 
 For clashes involving a person, use this table:
 
@@ -170,9 +173,19 @@ changes to the next commit. It does not yet derive changes against each commit's
 | Delete against edit | a delete is a change to every field, judged by the tables above |
 | One operation writing several records (merge two, split, move) | stands or falls as one. **Open:** commits must record which writes were one operation |
 | The same content created on both sides | not a clash |
-| Different content created at the same path by jobs only | published stands; late dropped and marked for redo, no owner lock |
+| New records at the same path | combine one-sided content; published wins clashes; ask only for person clashes |
 | Binary file with two contents | published side, plus a question |
 | Schema or configuration file | stop and ask the owner; this is the one case that still locks everything |
+
+For a clashing plain file, an unknown record writer, non-text record contents, links to a deleted
+record, inconsistent attachment contents, a person's edits to a dropped job's new record, or a move
+or renumbering that cannot be resolved safely, keep the published version and ask about the complete
+other version. The question names what clashed in plain words and holds all affected record and
+attachment bytes, including deletions. Both versions of an attachment are retained. Other records
+continue syncing. Any other record-planning failure follows the same rule. The exceptions that may
+still lock are settings or ontology changed on both sides. New records and plain files at the same
+path never lock. A merged record that breaks its kind's rules still takes the newest whole side
+and asks about the other, as in section 6.1.
 
 File placement follows record identity, not its previous path. A move on one side and an edit on the other keep
 both at the moved path. Competing moves keep the published path and file a question holding the late path and
