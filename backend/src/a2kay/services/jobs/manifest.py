@@ -36,6 +36,7 @@ class JobMeta(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     name: str
+    claim: bool = True
     schedule: str | None = None
     triggers: tuple[str, ...] = ()
     needs: tuple[str, ...] = ()
@@ -44,6 +45,11 @@ class JobMeta(BaseModel):
     llm_provider: str | None = None
     timeout_seconds: int = _DEFAULT_TIMEOUT_SECONDS
     resource_limits: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("claim", mode="before")
+    @classmethod
+    def _as_claim(cls, value: object) -> bool:
+        return value if isinstance(value, bool) else True
 
     @field_validator("schedule", "llm_model", "llm_provider", mode="before")
     @classmethod

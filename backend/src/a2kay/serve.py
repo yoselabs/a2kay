@@ -124,7 +124,7 @@ def default_services(
     c: Components, *, warm_after: Callable[[], Awaitable[object]] | None = None
 ) -> tuple[Callable[[SimpleNamespace], Awaitable[None]], ...]:
     return (
-        make_job_trigger_service(c),
+        make_job_trigger_service(c, job_flow=c.admin_router.job_flow),
         make_fs_watcher_service(c),
         make_workspace_sweep_service(c),
         make_history_sync_service(c.admin_router.history_sync),

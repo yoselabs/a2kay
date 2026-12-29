@@ -4,16 +4,19 @@ import asyncio
 import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 
 from a2kay.core.events import ChangeEvent
 from a2kay.core.typed_errors import ModelBudgetExceededError
 from a2kay.core.vault.layout import VaultLayout
+from a2kay.services.jobs.claimed_run import ClaimedRun
+from a2kay.services.jobs.claims import ClaimStore, InMemoryClaims
 from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.llm.budget import ModelAttempts
+from a2kay.wire.models import HistorySyncResult
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -324,3 +327,156 @@ def test_stopping_lets_the_running_job_finish_and_never_starts_the_queued_ones(t
     assert len(ran) == 1
     assert history.last(ran[0]) is not None
     history.close()
+
+
+@pytest.mark.parametrize("name", ["read-the-call", "adopt-inbox", "file-asks"])
+@pytest.mark.parametrize("outcome", ["success", "failed"])
+def test_skips_retry_without_history_and_log_again_after_a_run(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, name: str, outcome: str
+) -> None:
+    layout = _layout(tmp_path)
+    _write_job(layout, name, schedule="30s")
+    _write_job(layout, "other-asks", schedule="30s")
+    now = [_T0]
+
+    class Spawner(_StubSpawner):
+        @override
+        def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
+            return replace(super().run(name, spoke_url=spoke_url, args=args), status=outcome)
+
+    spawner = Spawner()
+
+    async def sync() -> HistorySyncResult:
+        return HistorySyncResult(state="ok", pushed=True)
+
+    async def go() -> None:
+        claims = InMemoryClaims()
+        held = await claims.take(name, "island")
+        await claims.take("other-asks", "island")
+        flow = ClaimedRun(claims=claims, sync=sync, registry_path=layout.registry_path, server="harbor")
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(
+                layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: now[0], job_flow=flow
+            )
+            try:
+                for _ in range(2):
+                    await scheduler.tick()
+                    await scheduler.drain()
+                assert history.last(name) is None
+                assert spawner.calls == []
+                assert sum(f"job {name} skipped" in record.message for record in caplog.records) == 1
+                assert await claims.release(held)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert history.last(name) is not None
+                assert len(spawner.calls) == 1
+                await claims.take(name, "island")
+                now[0] += timedelta(seconds=30)
+                for _ in range(2):
+                    await scheduler.tick()
+                    await scheduler.drain()
+                assert len(spawner.calls) == 1
+                assert sum(f"job {name} skipped" in record.message for record in caplog.records) == 2
+                assert sum("job other-asks skipped" in record.message for record in caplog.records) == 1
+            finally:
+                scheduler.close()
+
+    with caplog.at_level("INFO"):
+        asyncio.run(go())
+
+
+@pytest.mark.parametrize("claim", [True, False])
+def test_a_triggered_free_job_obeys_its_claim_declaration(tmp_path: Path, claim: bool) -> None:
+    layout = _layout(tmp_path)
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    job = layout.jobs_dir / "file-asks.py"
+    job.write_text(
+        f"__a2kay_job__ = {{'name': 'file-asks', 'triggers': ['project.*'], 'claim': {claim!r}}}\ndef run(ctx):\n    return 1\n",
+        encoding="utf-8",
+    )
+    spawner = _StubSpawner()
+    synced: list[str] = []
+
+    async def sync() -> HistorySyncResult:
+        synced.append("sync")
+        return HistorySyncResult(state="ok", pushed=True)
+
+    async def go() -> None:
+        claims = InMemoryClaims()
+        held = await claims.take("file-asks", "island")
+        flow = ClaimedRun(claims=claims, sync=sync, registry_path=layout.registry_path, server="harbor")
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", job_flow=flow)
+            try:
+                scheduler.on_change(_change())
+                await scheduler.drain()
+                assert len(spawner.calls) == (0 if claim else 1)
+                assert (history.last("file-asks") is None) is claim
+                assert synced == []
+                if claim:
+                    assert await claims.release(held)
+                    scheduler.on_change(_change())
+                    await scheduler.drain()
+                    assert len(spawner.calls) == 1
+                    assert synced == ["sync", "sync"]
+            finally:
+                scheduler.close()
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("name", ["read-the-call", "write-call-minutes"])
+def test_two_schedulers_take_over_only_after_the_watchers_timeout(tmp_path: Path, name: str) -> None:
+    layouts = [_layout(tmp_path / server) for server in ("harbor", "island")]
+    for layout in layouts:
+        _write_job(layout, name, schedule="30s")
+    clocks = [1_000_000.0, -50_000.0]
+    store = ClaimStore()
+    spawners = [_StubSpawner(), _StubSpawner()]
+
+    async def sync() -> HistorySyncResult:
+        return HistorySyncResult(state="pending", pushed=False)
+
+    async def go() -> None:
+        with RunHistoryStore.open(layouts[0].runs_db) as first_history, RunHistoryStore.open(layouts[1].runs_db) as second_history:
+            histories = (first_history, second_history)
+            servers = ("harbor", "island")
+            schedulers = [
+                JobScheduler(
+                    layout=layout,
+                    spawner=spawners[i],
+                    history=history,
+                    spoke_url="http://spoke/mcp/",
+                    now=lambda: _T0,
+                    job_flow=ClaimedRun(
+                        claims=InMemoryClaims(store),
+                        sync=sync,
+                        registry_path=layout.registry_path,
+                        server=server,
+                        clock=lambda i=i: clocks[i],
+                    ),
+                )
+                for i, (layout, history, server) in enumerate(zip(layouts, histories, servers, strict=True))
+            ]
+            try:
+                await schedulers[0].tick()
+                await schedulers[0].drain()
+                await schedulers[1].tick()
+                await schedulers[1].drain()
+                clocks[1] += 599
+                await schedulers[1].tick()
+                await schedulers[1].drain()
+                assert len(spawners[0].calls) == 1
+                assert spawners[1].calls == []
+                assert second_history.last(name) is None
+                clocks[1] += 1
+                await schedulers[1].tick()
+                await schedulers[1].drain()
+                assert len(spawners[1].calls) == 1
+                assert second_history.last(name) is not None
+                assert (await InMemoryClaims(store).list())[0].holder == "island"
+            finally:
+                for scheduler in schedulers:
+                    scheduler.close()
+
+    asyncio.run(go())

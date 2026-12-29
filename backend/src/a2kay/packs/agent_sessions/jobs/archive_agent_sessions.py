@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 
 __a2kay_job__: dict[str, object] = {
     "name": "archive-agent-sessions",
+    "claim": False,
     "kinds": [],
     "needs": ["config"],
     "schedule": "1h",

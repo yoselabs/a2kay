@@ -259,6 +259,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the job "{name}" runs with:` + JSON | implemented | runs that job once in process with the JSON as its args; the result is what it returned |
 | `the job runner runs "{name}" through {execution}` | implemented | runs a trusted job by name through the direct runner or loopback spawner; requires success; execution is `direct` or `loopback` |
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
+| `the shared-record job "{name}" is claimed by another server` | implemented | two server objects over a shared in-memory claim store; the peer holds the named job, whose default claim declaration is True, including free jobs |
+| `the coordinated job is requested through "{path}"` | implemented | requests the held shared-record job through standalone, loopback or scheduled dispatch with a fake execution boundary |
+| `the coordinated job reports its holder without recording a run` | implemented | manual skipped report or scheduler holder log, and no run history |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
 | `the HTTP server restarts` | implemented | closes the sessions and stops the server of `over HTTP from this process`, then starts it again on the same vault and config home; the agent connects anew |
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
