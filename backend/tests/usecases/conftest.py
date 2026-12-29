@@ -80,7 +80,7 @@ Extra = TypedDict(
         "server log": Callable[[], str],
         "model hub": bool,
         "http stop": Callable[[], None],
-        "resume": tuple[threading.Event, threading.Event],
+        "resume": tuple[threading.Event, threading.Event, threading.Thread, int],
         "rerank release": threading.Event,
         "embedder release": threading.Event,
         "embedder reached": threading.Event,
