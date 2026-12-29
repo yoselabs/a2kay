@@ -18,7 +18,7 @@ class Call:
 
     ``principal`` is ``mcp:<client name>``, ``job:<name>`` or ``cli``. ``verb`` is the
     verb that started the call. ``session_id`` is the MCP session id when the call arrived
-    on one; ``job_run`` the run id of the job whose lease made it. ``read_only`` is True when
+    on one; ``job_run`` the run id of the job that made it. ``read_only`` is True when
     that verb is marked read or list: the write scope then refuses (init-only-vaults D4).
     """
 
@@ -38,19 +38,20 @@ CLI_PRINCIPAL = "cli"
 JOB_PREFIX = "job"
 
 
-_JOB: ContextVar[str | None] = ContextVar("a2kay_job", default=None)
+_JOB: ContextVar[Call | None] = ContextVar("a2kay_job", default=None)
 
 
 @contextlib.contextmanager
-def as_job(name: str) -> Generator[None]:
-    token = _JOB.set(name)
+def as_job(job: str | Call) -> Generator[None]:
+    call = Call(principal=f"job:{job}", job_run=uuid.uuid4().hex[:12]) if isinstance(job, str) else job
+    token = _JOB.set(call)
     try:
         yield
     finally:
         _JOB.reset(token)
 
 
-def acting_job() -> str | None:
+def acting_job() -> Call | None:
     return _JOB.get()
 
 

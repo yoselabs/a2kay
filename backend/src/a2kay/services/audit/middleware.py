@@ -85,7 +85,9 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
         return Call(principal=CLI_PRINCIPAL, verb=verb, session_id=_session_id(ctx))
     if ctx is None:
         job = acting_job()
-        return Call(principal=f"job:{job}" if job is not None else CLI_PRINCIPAL, verb=verb)
+        if job is not None:
+            return Call(principal=job.principal, verb=verb, job_run=job.job_run)
+        return Call(principal=CLI_PRINCIPAL, verb=verb)
     token = _spoke_token()
     lease = leases.resolve(token) if leases is not None and token else None
     if lease is not None:

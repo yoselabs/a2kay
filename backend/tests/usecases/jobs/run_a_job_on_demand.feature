@@ -20,6 +20,49 @@ Feature: Run a job on demand and see its outcome
     And the output contains "1d"
     And the output contains "project.created"
 
+  @real_git @subprocess @net @bug:a2kay-vr4s.1
+  Scenario Outline: A direct run names the discovered job and one fresh run on every write
+    Given the owner puts the file ".a2kay/jobs/harbor_log.py" in the vault containing:
+      """
+      __a2kay_job__ = <manifest>
+      def run(ctx):
+          created = ctx.create(type_="project", title="Harbor log", body="Opened.\n")
+          read = ctx.read(ref=created.ref)
+          ctx.update(ref=created.ref, version=read.meta.version, title="Harbor logbook")
+      """
+    And the owner runs "a2kay admin trust_vault"
+    When the job runner runs "harbor_log" through direct
+    Then the last 2 commits name job "<job>" and one fresh run
+    When the job runner runs "harbor_log" through direct
+    Then the last 2 commits name job "<job>" and one fresh run
+
+    Examples:
+      | manifest               | job        |
+      | {"name": "harbor-log"} | harbor-log |
+      | {}                     | harbor_log |
+
+  @real_git @subprocess @net @bug:a2kay-vr4s.1
+  Scenario Outline: A served run names the discovered job and one fresh run on every write
+    Given the owner puts the file ".a2kay/jobs/harbor_log.py" in the vault containing:
+      """
+      __a2kay_job__ = <manifest>
+      def run(ctx):
+          created = ctx.create(type_="project", title="Harbor log", body="Opened.\n")
+          read = ctx.read(ref=created.ref)
+          ctx.update(ref=created.ref, version=read.meta.version, title="Harbor logbook")
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the job runner runs "harbor_log" through loopback
+    Then the last 2 commits name job "<job>" and one fresh run
+    When the job runner runs "harbor_log" through loopback
+    Then the last 2 commits name job "<job>" and one fresh run
+
+    Examples:
+      | manifest               | job        |
+      | {"name": "harbor-log"} | harbor-log |
+      | {}                     | harbor_log |
+
   @subprocess @spec:llm-adapter
   Scenario: A model job without an explicit attempt limit never calls the provider
     Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:

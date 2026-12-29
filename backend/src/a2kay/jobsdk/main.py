@@ -109,7 +109,8 @@ def _build_direct_ctx(
     from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
 
     layout = VaultLayout.resolve(instance, vault_root, config_root)
-    llm = _resolve_llm(layout, meta, meta.get("name") or job)
+    job = meta.get("name") or job
+    llm = _resolve_llm(layout, meta, job)
     components = build_components(instance, vault_root, config_root)
     return JobContext(
         entity_router=components.entity_router,
@@ -137,6 +138,7 @@ def _build_loopback_ctx(
 def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root: Path | None) -> dict[str, object]:
     module = _load_job_module(job_path)
     meta = cast("_JobMeta", getattr(module, "__a2kay_job__", {}) or {})
+    meta["name"] = meta.get("name") or job_path.stem
     run_fn: object = getattr(module, "run", None)
     if not callable(run_fn):
         return {"status": "failed", "error": "job has no callable run(ctx)"}

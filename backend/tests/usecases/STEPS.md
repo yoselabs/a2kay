@@ -255,6 +255,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent reads the first result` | implemented | `read` of the first row of the last `find` |
 | `only the bundled jobs "{names}" run` | implemented | from here on the scheduler sees only these of the package's own jobs (comma-separated); every other test sees none unless tagged `@bundled_jobs` |
 | `the job "{name}" runs with:` + JSON | implemented | runs that job once in process with the JSON as its args; the result is what it returned |
+| `the job runner runs "{name}" through {execution}` | implemented | runs a trusted job by name through the direct runner or loopback spawner; requires success; execution is `direct` or `loopback` |
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
 | `the HTTP server restarts` | implemented | closes the sessions and stops the server of `over HTTP from this process`, then starts it again on the same vault and config home; the agent connects anew |
@@ -313,6 +314,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the {place} {holds} "{glob}"` | implemented | some path, or no path, under that folder matches the glob |
 | `at most {n:d} of the jobs "{names}" ran at the same time` | implemented | single use: from each job's returned `{start, end}`, no instant is inside more than `n` runs |
 | `the last {n:d} commits name different sessions` | implemented | single use: the `A2kay-Session` trailers of the last `n` commits are present and distinct |
+| `the last {n:d} commits name job "{name}" and one fresh run` | implemented | all `n` commits carry `job:<name>` and one shared 12-digit hex run id, different from the previous use of this step |
 | `every part in the outline reads back the whole body, none repeated` | implemented | single use: reads each `outline[].id` of the last read; the parts joined equal the body the Given wrote, no id twice |
 | `the text starts on the line after the last read` | implemented | single use: the last attachment read starts one line after the end of the read before it |
 

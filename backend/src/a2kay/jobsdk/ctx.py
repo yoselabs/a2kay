@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 from typing import TYPE_CHECKING, Protocol, cast, overload
 
 from page_tsv import Page
 
-from a2kay.core.calls.call_context import as_job
+from a2kay.core.calls.call_context import Call, as_job
 from a2kay.core.typed_errors import JobConfigError, NoProviderError
 from a2kay.wire.models import (
     AttachmentResult,
@@ -40,12 +41,12 @@ if TYPE_CHECKING:
 type _Refs = list[str | dict[str, object]]
 
 
-def _run[T](awaitable: Awaitable[T], job: str) -> T:
+def _run[T](awaitable: Awaitable[T], job: Call) -> T:
     with as_job(job):
         return asyncio.run(cast("Coroutine[object, object, T]", awaitable))
 
 
-def _forward(verb: Callable[..., Awaitable[object]], kwargs: Mapping[str, object], job: str) -> object:
+def _forward(verb: Callable[..., Awaitable[object]], kwargs: Mapping[str, object], job: Call) -> object:
     return _run(verb(**kwargs), job)
 
 
@@ -64,9 +65,9 @@ class _LazyConfig:
 
 
 class GraphFacade:
-    def __init__(self, graph_router: GraphRouter, job: str = "direct") -> None:
+    def __init__(self, graph_router: GraphRouter, job: str | Call = "direct") -> None:
         self._g = graph_router
-        self._job = job
+        self._job = Call(principal=f"job:{job}", job_run=uuid.uuid4().hex[:12]) if isinstance(job, str) else job
 
     def query(self, **kwargs: object) -> FindPage:
         return cast("FindPage", _forward(self._g.query, kwargs, self._job))
@@ -102,8 +103,8 @@ class JobContext:
         self._entity = entity_router
         self._meta = meta_router
         self._search = search_router
-        self._job = job
-        self.graph = GraphFacade(graph_router, job)
+        self._job = Call(principal=f"job:{job}", job_run=uuid.uuid4().hex[:12])
+        self.graph = GraphFacade(graph_router, self._job)
         self._llm = llm
         self._config = _LazyConfig(config_factory)
 
