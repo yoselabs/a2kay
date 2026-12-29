@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 
 __a2kay_job__: dict[str, object] = {
     "name": "import-calls",
+    "claim": False,
     "kinds": ["conversation"],
     "schedule": "5m",
     "timeout_seconds": 600,

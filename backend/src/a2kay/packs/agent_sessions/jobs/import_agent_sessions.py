@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
 __a2kay_job__: dict[str, object] = {
     "name": "import-agent-sessions",
+    "claim": False,
     "kinds": ["conversation"],
     "needs": ["config"],
     "schedule": "1h",

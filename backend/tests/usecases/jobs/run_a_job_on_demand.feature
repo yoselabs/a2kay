@@ -13,6 +13,23 @@ Feature: Run a job on demand and see its outcome
           return {"counted": 0}
       """
 
+  @bug:a2kay-vr4s.2
+  Scenario Outline: A manual shared-record job reports the other server without recording a run
+    Given the shared-record job "<job>" is claimed by another server
+    When the coordinated job is requested through "<path>"
+    Then the coordinated job reports its holder without recording a run
+
+    Examples:
+      | job                | path       |
+      | read-the-call      | standalone |
+      | write-call-minutes | standalone |
+      | read-the-call      | loopback   |
+      | write-call-minutes | loopback   |
+      | adopt-inbox        | standalone |
+      | adopt-inbox        | loopback   |
+      | file-asks          | standalone |
+      | file-asks          | loopback   |
+
   Scenario: The owner lists the jobs with their schedules and triggers
     When the owner runs "a2kay admin list_jobs"
     Then the exit code is "0"

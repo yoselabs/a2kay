@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sys
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from any_proc.run import ArgsError, Limits, call
 
@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 _DEFAULT_MEM_BYTES = 2 * 1024 * 1024 * 1024
 _DEFAULT_FSIZE_BYTES = 512 * 1024 * 1024
 _DEFAULT_NPROC = 256
+
+
+class JobExecutor(Protocol):
+    def __call__(self, record: JobRecord, name: str, env: dict[str, str], *, args: dict[str, object] | None = None) -> JobRunResult: ...
 
 
 def _find(layout: VaultLayout, name: str) -> JobRecord:
@@ -104,12 +108,13 @@ def run_job(
     env_overrides: dict[str, str] | None = None,
     history: RunHistoryStore | None = None,
     registered: Collection[str] | None = None,
+    execute: JobExecutor = execute_job_subprocess,
 ) -> JobRunResult:
     record = resolve_trusted_record(layout, name, registered=registered)
     env = _child_env(layout, env_overrides)
 
     started_at = datetime.now(UTC)
-    result = execute_job_subprocess(record, name, env, args=args)
+    result = execute(record, name, env, args=args)
     finished_at = datetime.now(UTC)
 
     store = history or RunHistoryStore.open(layout.runs_db)

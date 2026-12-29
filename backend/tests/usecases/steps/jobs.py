@@ -7,6 +7,7 @@ import inspect
 import json
 import re
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Self, override
 
@@ -19,6 +20,8 @@ from a2kay.core.vault.layout import VaultLayout
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.jobsdk.main import _resolve_llm
 from a2kay.services.jobs import manifest as job_manifest
+from a2kay.services.jobs.claimed_run import ClaimedRun
+from a2kay.services.jobs.claims import ClaimStore, InMemoryClaims
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import bundled_jobs_dir, discover_all
 from a2kay.services.jobs.runner import run_job
@@ -26,12 +29,15 @@ from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.llm.budget import BudgetedLLM
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
+from a2kay.wire.models import HistorySyncResult, JobRunReport
 from tests._helpers import dig, maps
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
+    from pathlib import Path
     from types import ModuleType, SimpleNamespace
 
+    import pytest
     from mcp_steps import JsonObject
 
     from a2kay.wire.models import WriteResult
@@ -92,6 +98,7 @@ def _scheduler_service(agent: Agent) -> Callable[[SimpleNamespace], Awaitable[No
             spoke_url=ctx.internal_url,
             now=agent.clock.now,
             registered=c.ontology.names,
+            job_flow=c.admin_router.job_flow,
         )
         agent.extra["scheduler"], agent.extra["spoke_url"] = scheduler, ctx.internal_url
         try:
@@ -294,3 +301,86 @@ def _answer(agent: Agent, title: str, answer: str) -> None:
     refs = [row["ref"] for row in maps(found["items"]) if row.get("title") == title]
     assert len(refs) == 1, f"no single ask {title!r}: {found['items']}"
     agent.ok("update", agent.prepare("update", {"ref": refs[0], "fields": {"answer": answer}}), actor="the owner")
+
+
+@dataclass
+class _ClaimRequest:
+    name: str
+    report: JobRunReport | None = None
+
+
+@given(parsers.parse('the shared-record job "{name}" is claimed by another server'), target_fixture="claim_request")
+def _claimed_job(agent: Agent, name: str) -> _ClaimRequest:
+    layout = agent.c.layout
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    (layout.jobs_dir / f"{name}.py").write_text(
+        f"__a2kay_job__ = {{'name': {name!r}, 'schedule': '30s'}}\ndef run(ctx):\n    raise AssertionError('must not run')\n",
+        encoding="utf-8",
+    )
+    agent.runner.run(agent.c.admin_router.trust_vault())
+    store = ClaimStore()
+    peer = InMemoryClaims(store)
+    agent.runner.run(peer.take(name, "island"))
+
+    async def sync() -> HistorySyncResult:
+        msg = "held job must not sync"
+        raise AssertionError(msg)
+
+    flow = ClaimedRun(claims=InMemoryClaims(store), sync=sync, registry_path=layout.registry_path, server="harbor")
+    agent.c.admin_router.job_flow = flow
+    records = [record for record in discover_all(layout.jobs_dir) if record.meta is not None and record.meta.name == name]
+
+    def discover(_jobs_dir: Path) -> list[job_manifest.JobRecord]:
+        return records
+
+    agent.monkeypatch.setattr("a2kay.services.jobs.scheduler.discover_all", discover)
+    return _ClaimRequest(name)
+
+
+@when(parsers.parse('the coordinated job is requested through "{path}"'))
+def _request_coordinated_job(agent: Agent, claim_request: _ClaimRequest, path: str, caplog: pytest.LogCaptureFixture) -> None:
+    name = claim_request.name
+    admin = agent.c.admin_router
+    caplog.set_level("INFO", logger="a2kay.services.jobs.scheduler")
+
+    @contextlib.asynccontextmanager
+    async def spoke() -> AsyncGenerator[str]:
+        msg = "held job must not open a spoke"
+        raise AssertionError(msg)
+        yield ""
+
+    async def go() -> None:
+        if path != "scheduled":
+            admin.job_spoke = spoke if path == "loopback" else None
+            claim_request.report = await admin.run_job(name=name)
+            return
+        with RunHistoryStore.open(agent.c.layout.runs_db) as history:
+            scheduler = JobScheduler(
+                layout=agent.c.layout,
+                spawner=JobSpawner(agent.c.layout, agent.c.leases),
+                history=history,
+                spoke_url="http://spoke/mcp/",
+                now=agent.clock.now,
+                job_flow=admin.job_flow,
+            )
+            try:
+                await scheduler.tick()
+                await scheduler.drain()
+            finally:
+                scheduler.close()
+
+    agent.runner.run(go())
+
+
+@then("the coordinated job reports its holder without recording a run")
+def _coordinated_job_skipped(agent: Agent, claim_request: _ClaimRequest, caplog: pytest.LogCaptureFixture) -> None:
+    name = claim_request.name
+    report = claim_request.report
+    if isinstance(report, JobRunReport):
+        assert report.status == "skipped"
+        assert report.error is not None
+        assert "island" in report.error
+    else:
+        assert any(name in record.message and "island" in record.message for record in caplog.records)
+    with RunHistoryStore.open(agent.c.layout.runs_db) as history:
+        assert history.last(name) is None

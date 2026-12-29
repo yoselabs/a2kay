@@ -33,6 +33,9 @@ from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history.commits import GitHistory, History
 from a2kay.services.history.sync import history_report, history_sync_for, pending_paths
 from a2kay.services.indexes import IndexSet
+from a2kay.services.jobs.claimed_run import ClaimedRun
+from a2kay.services.jobs.claims import InMemoryClaims
+from a2kay.services.jobs.runner import execute_job_subprocess
 from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.search.warm import embed_batch
 from a2kay.services.validation import ValidationService
@@ -56,7 +59,7 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Awaitable, Callable, Sequence
 
     from a2kay.core.vault.layout import VaultLayout
     from a2kay.core.writes.leases import LeaseRegistry
@@ -65,6 +68,8 @@ if TYPE_CHECKING:
     from a2kay.services.entity.store import EntityStore
     from a2kay.services.graph.store import GraphStore
     from a2kay.services.history.sync import HistorySync
+    from a2kay.services.jobs.claims import Claims
+    from a2kay.services.jobs.runner import JobExecutor
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
 
@@ -106,8 +111,18 @@ class AdminRouter(AdminProblems, AdminJobs):
         store: EntityStore | None = None,
         feedback: FeedbackStore | None = None,
         leases: LeaseRegistry | None = None,
+        job_claims: Claims | None = None,
+        job_sync: Callable[[], Awaitable[HistorySyncResult]] | None = None,
+        job_execute: JobExecutor = execute_job_subprocess,
     ) -> None:
-        super().__init__()
+        super().__init__(
+            job_flow=ClaimedRun(
+                claims=job_claims if job_claims is not None else InMemoryClaims(),
+                sync=job_sync if job_sync is not None else self._sync_jobs,
+                registry_path=layout.registry_path,
+            ),
+            job_execute=job_execute,
+        )
         self._layout = layout
         self.entities: EntityRouter | None = None
         self._leases = leases
@@ -206,6 +221,9 @@ class AdminRouter(AdminProblems, AdminJobs):
             reindex=self.reconcile,
             after_merge=self.check_duplicates,
         )
+
+    async def _sync_jobs(self) -> HistorySyncResult:
+        return await self.history_sync.sync(finish=False, fetch_timeout=15)
 
     @verb.write(name="admin_check_duplicates", surfaces=_CLI, destructive=True, idempotent=True)
     @audited("admin.check_duplicates")
