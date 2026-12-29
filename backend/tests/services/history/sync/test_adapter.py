@@ -14,7 +14,7 @@ from a2kay.core.files import frontmatter_io
 from a2kay.core.record_merge import Field, Writer
 from a2kay.services.history.commits import DirtyResult, NullHistory
 from a2kay.services.history.side_history import read_sides
-from a2kay.services.history.sync import adapter, snapshots
+from a2kay.services.history.sync import adapter, records, snapshots
 from a2kay.services.history.sync.notices import Pending, file_pending
 
 if TYPE_CHECKING:
@@ -101,6 +101,22 @@ def test_every_two_sided_change_is_resolved_outside_the_worktree(clones: tuple[P
     else:
         assert b"Pier" in (late / "Notes/1.md").read_bytes()
         assert b"Late plan" in (late / "Notes/1.md").read_bytes()
+
+
+def test_an_unresolved_git_conflict_cannot_be_committed(clones: tuple[Path, Path]) -> None:
+    late, published = clones
+    _write(late, {"Notes/1.md": _BASE.replace(b"Plan", b"Late plan")})
+    _write(published, {"Notes/1.md": _BASE.replace(b"Plan", b"Published plan")})
+    before = command(late, "rev-parse", "HEAD").strip()
+    command(published, "push", "-q")
+    command(late, "fetch", "-q")
+    merged = git.merge_tree(late, "HEAD", "origin/main", ambient=os.environ)
+    with pytest.raises(git.UnmergedPaths):
+        adapter._commit(late, merged, records.MergePlan({}, sources=({}, {}, {})), ([], []))
+
+    assert command(late, "rev-parse", "HEAD").strip() == before
+    assert (late / "Notes/1.md").read_bytes() == _BASE.replace(b"Plan", b"Late plan")
+    assert not (late / ".git/MERGE_HEAD").exists()
 
 
 @pytest.mark.parametrize("paid", ["yes", "no"])
@@ -247,23 +263,133 @@ def test_a_failed_advance_preserves_values_without_changing_the_checkout(clones:
     assert not (late / ".git/MERGE_HEAD").exists()
 
 
-def test_executable_mode_changes_require_the_owner_before_any_content_is_replaced(clones: tuple[Path, Path]) -> None:
+@pytest.mark.parametrize("mode_side", ["base", "late", "published", "remove-late", "remove-published"])
+def test_executable_modes_survive_content_resolution(clones: tuple[Path, Path], mode_side: str) -> None:
     late, published = clones
+    if mode_side == "base" or mode_side.startswith("remove-"):
+        (late / "Notes/1.md").chmod(0o755)
+        (late / "diagram.bin").chmod(0o755)
+        _write(late, {})
+        command(late, "push", "-q")
+        command(published, "pull", "-q")
     _write(late, {"Notes/1.md": _BASE.replace(b"Plan", b"Late plan")})
-    command(late, "update-index", "--chmod=+x", "Notes/1.md")
-    command(late, "-c", "user.name=Demo", "-c", "user.email=demo@example.invalid", "commit", "-qm", "make executable")
-    (late / "Notes/1.md").chmod(0o755)
+    if mode_side != "base":
+        repo = late if mode_side.endswith("late") else published
+        (repo / "Notes/1.md").chmod(0o644 if mode_side.startswith("remove-") else 0o755)
+        _write(repo, {})
     _write(published, {"Notes/1.md": _BASE.replace(b"Harbor", b"Pier")})
-    before = command(late, "rev-parse", "HEAD").strip()
 
     result = _merge(late, published)
 
-    assert result.state == "conflict"
-    assert result.error is not None
-    assert "modes" in result.error
-    assert command(late, "rev-parse", "HEAD").strip() == before
-    assert (late / "Notes/1.md").read_bytes() == _BASE.replace(b"Plan", b"Late plan")
-    assert (late / "Notes/1.md").stat().st_mode & 0o111
+    assert result.state == "merged", result.error
+    assert (late / "Notes/1.md").read_bytes() == _BASE.replace(b"Plan", b"Late plan").replace(b"Harbor", b"Pier")
+    assert bool((late / "Notes/1.md").stat().st_mode & 0o111) == (not mode_side.startswith("remove-"))
+    assert command(late, "ls-tree", "HEAD", "Notes/1.md").startswith("100644" if mode_side.startswith("remove-") else "100755")
+    if mode_side == "base":
+        assert command(late, "ls-tree", "HEAD", "diagram.bin").startswith("100755")
+    assert not command(late, "status", "--porcelain")
+
+
+@pytest.mark.parametrize("principal", ["cli", "job:demo"])
+@pytest.mark.parametrize("symlink", [False, True])
+def test_competing_modes_keep_published_and_ask_only_for_a_lost_person_change(
+    clones: tuple[Path, Path],
+    principal: str,
+    symlink: bool,
+) -> None:
+    late, published = clones
+    if symlink:
+        (late / "manual.pdf").symlink_to("diagram.bin")
+    else:
+        (late / "manual.pdf").write_bytes(b"\0manual")
+        (late / "manual.pdf").chmod(0o755)
+    _write(late, {}, principal=principal)
+    _write(published, {"manual.pdf": b"\0manual"})
+
+    result = _merge(late, published)
+
+    assert result.state == "merged", result.error
+    assert not (late / "manual.pdf").is_symlink()
+    assert command(late, "ls-tree", "HEAD", "manual.pdf").startswith("100644")
+    assert (late / "manual.pdf").read_bytes() == b"\0manual"
+    assert all("~" not in path for path in command(late, "ls-tree", "-r", "--name-only", "HEAD").splitlines())
+    asks = [notice for pending in _pending(late) for notice in pending.notices]
+    assert bool(asks) == (principal == "cli")
+    if asks:
+        assert asks[0].field == "mode"
+        assert asks[0].content == (b"diagram.bin" if symlink else b"\0manual")
+    assert not command(late, "status", "--porcelain")
+
+
+def test_unchanged_symlinks_and_submodules_survive_record_resolution(clones: tuple[Path, Path]) -> None:
+    late, published = clones
+    (late / "shortcut").symlink_to("diagram.bin")
+    _write(late, {})
+    sha = command(late, "rev-parse", "HEAD").strip()
+    command(late, "update-index", "--add", "--cacheinfo", f"160000,{sha},module")
+    command(late, "-c", "user.name=Demo", "-c", "user.email=demo@example.invalid", "commit", "-qm", "module")
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    for repo in (late, published):
+        (repo / "module").mkdir(exist_ok=True)
+    _write(late, {"Notes/1.md": _BASE.replace(b"Plan", b"Late plan")})
+    _write(published, {"Notes/1.md": _BASE.replace(b"Harbor", b"Pier")})
+    assert command(late, "ls-tree", "HEAD", "module").startswith("160000")
+
+    result = _merge(late, published)
+
+    assert result.state == "merged", result.error
+    assert (late / "shortcut").is_symlink()
+    assert command(late, "ls-tree", "HEAD", "module").startswith(f"160000 commit {sha}")
+
+
+@pytest.mark.parametrize("container", [False, True])
+@pytest.mark.parametrize("moving", ["published", "late", "both"])
+def test_moves_merge_into_one_committed_identity(clones: tuple[Path, Path], container: bool, moving: str) -> None:
+    late, published = clones
+    suffix = "/README.md" if container else ".md"
+    old = "Notes/original" + suffix
+    sent = "Notes/published" + suffix if moving != "late" else old
+    unsent = "Notes/local" + suffix if moving != "published" else old
+    destination = sent if sent != old else unsent
+    schema = _SCHEMA.replace("type: number", "type: given").replace("Notes/{id}.md", "Notes/{slug}" + suffix)
+    if container:
+        schema = schema.replace("shape: leaf", "shape: container")
+    data = _BASE.replace(b"title:", b"type: note\nid: 1\ntitle:")
+
+    def files(path: str, content: bytes) -> dict[str, bytes]:
+        root = path.removesuffix(suffix)
+        attachment = root + ("/attachments" if container else ".attachments") + "/chart.bin"
+        out = {path: content, attachment: b"\0chart"}
+        if container:
+            out[root + "/tasks/2.md"] = content.replace(b"type: note", b"type: task").replace(b"id: 1", b"id: 2")
+        return out
+
+    initial = files(old, data)
+    task_schema = b"name: task\nwhen_to_use: Demo tasks\nid: {type: number}\nfile_pattern: '{parent_path}/tasks/{id}.md'\nshape: leaf\n"
+    _write(late, {".a2kay/ontology/note.yml": schema.encode(), ".a2kay/ontology/task.yml": task_schema, "Notes/1.md": None, **initial})
+    (late / old).chmod(0o755)
+    _write(late, {})
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    for repo, path, content in ((published, sent, data.replace(b"Harbor", b"Pier")), (late, unsent, data.replace(b"Plan", b"Late plan"))):
+        _write(repo, {**dict.fromkeys(initial), **files(path, content)})
+        (repo / path).chmod(0o755)
+        if path != old:
+            _write(repo, {})
+
+    result = _merge(late, published)
+
+    assert result.state == "merged", result.error
+    final = snapshots.snapshot(late, "HEAD", os.environ)
+    assert all("~" not in path for path in command(late, "ls-tree", "-r", "--name-only", "HEAD").splitlines())
+    assert all(marker not in data for data in final.values() for marker in (b"<<<<<<<", b"=======", b">>>>>>>"))
+    expected = files(destination, data.replace(b"Harbor", b"Pier").replace(b"Plan", b"Late plan"))
+    assert {p: v for p, v in final.items() if p.startswith("Notes/")} == expected
+    assert command(late, "ls-tree", "HEAD", destination).startswith("100755")
+    assert not command(late, "status", "--porcelain")
+    if moving == "both":
+        assert any(n.field == "path" and unsent in n.reason for pending in _pending(late) for n in pending.notices)
 
 
 def test_failed_ask_commits_keep_the_journal_and_retry_without_duplicate_asks(clones: tuple[Path, Path]) -> None:

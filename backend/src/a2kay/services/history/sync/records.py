@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.record_merge import Field, Side, SideName, Writer, merge_record
 from a2kay.services.files.renumber import renumber_collisions
-from a2kay.services.history.sync import snapshots
+from a2kay.services.history.sync import paths, snapshots
 from a2kay.services.history.sync.notices import Notice
 from a2kay.services.validation import ValidationService
 
@@ -34,6 +34,7 @@ class MergePlan:
     needs_owner: bool = False
     reason: str | None = None
     changed: tuple[str, ...] = ()
+    sources: tuple[dict[str, str], ...] = ()
 
 
 def plan(
@@ -52,7 +53,7 @@ def plan(
     except ValueError as exc:
         return MergePlan({}, needs_owner=True, reason=str(exc))
     changed = tuple(sorted(path for path in late.keys() | prepared.candidate.keys() if late.get(path) != prepared.candidate.get(path)))
-    return MergePlan(prepared.resolutions, tuple(prepared.notices), changed=changed)
+    return MergePlan(prepared.resolutions, tuple(prepared.notices), changed=changed, sources=prepared.sources)
 
 
 @dataclass
@@ -67,6 +68,7 @@ class _Plan:
     original_paths: dict[str, str]
     created_runs: Mapping[str, str | None]
     validator: ValidationService
+    sources: tuple[dict[str, str], ...]
     candidate: dict[str, bytes] = field(default_factory=dict)
     notices: list[Notice] = field(default_factory=list)
     dropped_runs: set[str] = field(default_factory=set)
@@ -78,6 +80,10 @@ class _Plan:
             if result is not None:
                 self.candidate[path] = result
             self.resolutions[path] = result
+        for source in self.sources:
+            for old in source.values():
+                if old not in self.candidate:
+                    self.resolutions[old] = None
 
     def resolve_path(self, path: str) -> bytes | None:
         old, sent, unsent = self.base.get(path), self.published.get(path), self.late.get(path)
@@ -92,7 +98,11 @@ class _Plan:
         if held is not None:
             return self.resolve_record(path, held)
         if _binary(old, sent, unsent):
-            self.notices.append(Notice(path=path, reason="published binary stands", side="late", content=unsent))
+            self.notices.append(
+                Notice(
+                    path=path, reason="published binary stands", side="late", content=unsent, source_path=self.sources[2].get(path, path)
+                )
+            )
             return sent
         msg = f"owner must reconcile non-record file: {path}"
         raise OwnerRequiredError(msg)
@@ -153,6 +163,7 @@ class _Plan:
             self.resolutions[destination] = None
 
     def validate(self) -> None:
+        _ = paths.identities(self.candidate, self.schemas)
         broken = snapshots.deleted_links((self.base, self.published, self.original), self.candidate, self.schemas)
         if broken:
             msg = f"merge would leave links to deleted records; replacement is not recorded in history: {broken}"
@@ -203,17 +214,21 @@ def _prepare(
         for path, data in late.items()
         if (held := snapshots.identity(path, data, schemas)) is not None
     }
+    aligned = paths.align(base, published, late, schemas)
+    before, sent, unsent = aligned.files
     return _Plan(
-        base,
-        published,
+        before,
+        sent,
         original,
-        late,
+        unsent,
         schemas,
-        history.published,
+        {new: history.published[old] for new, old in aligned.sources[1].items() if old in history.published},
         history.late,
-        original_paths,
+        {new: original_paths[old] for new, old in aligned.sources[2].items() if old in original_paths},
         history.created_runs,
         ValidationService(schemas=schemas),
+        aligned.sources,
+        notices=list(aligned.notices),
     )
 
 

@@ -12,7 +12,7 @@ from git_porcelain.tree_merge import MergePath, advance_merge, commit_merge, mer
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL
 from a2kay.services.history.commits import COMMITTER, SERVER_COMMIT_CONFIG
 from a2kay.services.history.side_history import read_sides
-from a2kay.services.history.sync import records, snapshots
+from a2kay.services.history.sync import modes, records, snapshots
 from a2kay.services.history.sync.notices import preserve
 from a2kay.services.history.sync.support import sync_identity
 
@@ -44,7 +44,7 @@ def _owner_result(vault: Path, paths: tuple[str, ...], reason: str) -> git.Merge
 
 
 def _resolve(vault: Path, merged: TreeMerge) -> git.MergeResult:
-    base, published, late = [snapshots.snapshot(vault, revision, os.environ) for revision in (merged.base, merged.theirs, merged.ours)]
+    base, published, late = snapshots.merge_snapshots(vault, (merged.base, merged.theirs, merged.ours), os.environ)
     protected = tuple(
         path
         for path in base.keys() | published.keys() | late.keys()
@@ -54,11 +54,6 @@ def _resolve(vault: Path, merged: TreeMerge) -> git.MergeResult:
     )
     if protected:
         return _owner_result(vault, protected, f"owner must reconcile settings on both sides: {', '.join(sorted(protected))}")
-    for revision in (merged.base, merged.theirs, merged.ours):
-        tree = git.RealRepo(vault, ambient=os.environ).tree(revision)
-        if tree is None or any(mode != "100644" for mode, _blob in tree.files.values()):
-            msg = "owner must reconcile file modes: record resolutions carry regular non-executable files only"
-            raise records.OwnerRequiredError(msg)
     schemas = snapshots.ontology(snapshots.snapshot(vault, merged.tree, os.environ)).schemas
     record_paths = {
         path for files in (base, published, late) for path, data in files.items() if snapshots.identity(path, data, schemas) is not None
@@ -76,14 +71,21 @@ def _resolve(vault: Path, merged: TreeMerge) -> git.MergeResult:
     )
     if plan.needs_owner:
         return _owner_result(vault, tuple(merged.paths), plan.reason or "owner must reconcile records")
+    return _commit(vault, merged, plan, histories)
+
+
+def _commit(vault: Path, merged: TreeMerge, plan: records.MergePlan, histories: Sequence[Sequence[git.Commit]]) -> git.MergeResult:
+    merged, resolutions, mode_notices, decided = modes.prepare(vault, merged, plan, histories, os.environ)
     expanded = dict(merged.paths)
-    for path in plan.resolutions:
-        expanded.setdefault(path, MergePath(base.get(path), late.get(path), published.get(path), conflicted=False))
+    for path in resolutions.keys() | merged.paths.keys():
+        expanded.setdefault(path, MergePath(None, None, None, conflicted=False))
+        if path in decided:
+            expanded[path] = replace(expanded[path], conflicted=False)
     merged = replace(merged, paths=expanded)
     sha = commit_merge(
         vault,
         merged,
-        plan.resolutions,
+        resolutions,
         author=sync_identity(),
         committer=COMMITTER,
         message="sync: merge records",
@@ -91,7 +93,7 @@ def _resolve(vault: Path, merged: TreeMerge) -> git.MergeResult:
         config=SERVER_COMMIT_CONFIG,
         ambient=os.environ,
     )
-    preserve(vault, sha, list(plan.asks))
+    preserve(vault, sha, [*plan.asks, *mode_notices])
     advance_merge(vault, merged, sha, ambient=os.environ)
     return git.MergeResult("merged", changed=plan.changed)
 
