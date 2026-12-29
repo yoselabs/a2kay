@@ -6,6 +6,7 @@ import importlib.util
 import inspect
 import json
 import re
+import socket
 import sqlite3
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
@@ -23,9 +24,9 @@ from a2kay.jobsdk.ctx import JobContext
 from a2kay.jobsdk.main import _resolve_llm
 from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.jobs.claimed_run import ClaimedRun
-from a2kay.services.jobs.claims import ClaimStore, InMemoryClaims
+from a2kay.services.jobs.claims import ClaimStore, GitClaims, InMemoryClaims
 from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
-from a2kay.services.jobs.manifest import bundled_jobs_dir, discover_all
+from a2kay.services.jobs.manifest import JobMeta, bundled_jobs_dir, discover_all
 from a2kay.services.jobs.runner import run_job
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
@@ -396,6 +397,100 @@ class _RetriedJob:
     waiting: JobStatusReport
     finished: JobStatusReport
     reason: str
+
+
+@when(parsers.parse('a scheduled "{provider}" job retries during a record-merge outage at "{source}"'), target_fixture="retried_job")
+def _scheduled_outage(agent: Agent, provider: str, source: str) -> _RetriedJob:
+    agent.monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    layout = agent.c.layout
+    name = "offline-digest"
+    (layout.jobs_dir / f"{name}.py").write_text(
+        f"__a2kay_job__ = {{'name': {name!r}, 'schedule': '7d', 'needs': ['llm'], "
+        f"'llm_provider': {provider!r}, 'timeout_seconds': 900}}"
+        "\ndef run(ctx):\n    return {}\n",
+        encoding="utf-8",
+    )
+    clock = [0.0]
+    claims = InMemoryClaims() if source == "sync" else GitClaims(agent.vault)
+    calls: list[str] = []
+
+    class Spawner:
+        def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
+            if name == "offline-digest":
+                calls.append(name)
+            return JobRunResult(name=name, status="success", duration_ms=1)
+
+    async def sync() -> HistorySyncResult:
+        assert source != "claims"
+        return HistorySyncResult(state="offline" if source == "sync" else "ok", pushed=source != "sync")
+
+    async def go() -> _RetriedJob:
+        flow = ClaimedRun(claims=claims, sync=sync, registry_path=layout.registry_path, clock=lambda: clock[0])
+        agent.c.admin_router.job_flow = flow
+        if source == "known-claim":
+            await claims.take(name, "island")
+            observed = await flow.run(
+                JobMeta(name="observe-claims"), lambda: asyncio.to_thread(Spawner().run, "observe-claims", spoke_url="http://spoke/mcp/")
+            )
+            assert observed.status == "success"
+            git(agent.vault, "remote", "set-url", "origin", remote_url)
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(
+                layout=layout, spawner=Spawner(), history=history, spoke_url="http://spoke/mcp/", now=agent.clock.now, job_flow=flow
+            )
+            try:
+                await scheduler.tick()
+                await scheduler.drain()
+                waiting = await agent.c.admin_router.job_status(name=name)
+                assert waiting.waiting_reason is not None
+                assert ("island" if source == "known-claim" else "10 minutes") in waiting.waiting_reason
+                clock[0] = 599
+                await scheduler.tick()
+                await scheduler.drain()
+                assert (await agent.c.admin_router.job_status(name=name)).waiting_reason == waiting.waiting_reason
+                assert calls == []
+                assert history.last(name) is None
+                clock[0] = 600
+                await scheduler.tick()
+                await scheduler.drain()
+                if source == "known-claim":
+                    assert calls == []
+                    assert (await agent.c.admin_router.job_status(name=name)).waiting_reason == waiting.waiting_reason
+                    clock[0] = 1199
+                    await scheduler.tick()
+                    await scheduler.drain()
+                    assert calls == []
+                    clock[0] = 1200
+                    await scheduler.tick()
+                    await scheduler.drain()
+                assert calls == [name]
+                if source == "sync":
+                    assert await claims.list() == []
+                else:
+                    assert git(agent.vault, "for-each-ref", "refs/a2kay/claims/") == ""
+                finished = await agent.c.admin_router.job_status(name=name)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert calls == [name]
+                return _RetriedJob(waiting, finished, "island" if source == "known-claim" else "offline")
+            finally:
+                scheduler.close()
+
+    with socket.socket() as unreachable:
+        unreachable.bind(("127.0.0.1", 0))
+        remote_url = f"git://127.0.0.1:{unreachable.getsockname()[1]}/vault.git"
+        if source != "sync":
+            agent.monkeypatch.delenv("A2KAY_HISTORY_REMOTE", raising=False)
+            if source == "known-claim":
+                remote = agent.root / "claims.git"
+                git(agent.root, "init", "--bare", "-b", "main", str(remote))
+                git(agent.vault, "remote", "add", "origin", str(remote))
+            else:
+                git(agent.vault, "remote", "add", "origin", remote_url)
+            branch = git(agent.vault, "symbolic-ref", "--short", "HEAD").strip()
+            git(agent.vault, "config", f"branch.{branch}.remote", "origin")
+            git(agent.vault, "config", f"branch.{branch}.merge", f"refs/heads/{branch}")
+        return agent.runner.run(go())
 
 
 class _PausedClaims(InMemoryClaims):

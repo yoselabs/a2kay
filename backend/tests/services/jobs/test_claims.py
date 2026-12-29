@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 from threading import Lock, get_ident
 from typing import TYPE_CHECKING
 
@@ -104,10 +105,36 @@ def test_git_claims_report_unreachable_remote(claim_clones: tuple[Path, Path], o
             request = claims.take_over(original, "island")
         else:
             request = claims.list()
-        with pytest.raises(SyncPointUnreachableError):
+        with pytest.raises(SyncPointUnreachableError) as caught:
             await request
+        assert caught.value.outage
 
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("operation", ["take", "release", "take_over", "list"])
+def test_git_claims_network_failure_is_an_outage(claim_clones: tuple[Path, Path], operation: str) -> None:
+    one, _ = claim_clones
+
+    async def go(url: str) -> None:
+        claims = GitClaims(one)
+        original = await claims.take("file-asks", "harbor")
+        run_git(one, "remote", "set-url", "origin", url)
+        if operation == "take":
+            request = claims.take(original.job, "island")
+        elif operation == "release":
+            request = claims.release(original)
+        elif operation == "take_over":
+            request = claims.take_over(original, "island")
+        else:
+            request = claims.list()
+        with pytest.raises(SyncPointUnreachableError) as caught:
+            await request
+        assert caught.value.outage
+
+    with socket.socket() as unreachable:
+        unreachable.bind(("127.0.0.1", 0))
+        asyncio.run(go(f"git://127.0.0.1:{unreachable.getsockname()[1]}/vault.git"))
 
 
 @pytest.mark.parametrize("mode", ["no-repo", "no-remote", "no-upstream"])
@@ -129,17 +156,36 @@ def test_git_claims_without_sync_point_stay_local(tmp_path: Path, monkeypatch: p
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("failure", ["timeout", "offline", "auth"])
+@pytest.mark.parametrize("failure", ["timeout", "offline", "auth", "corrupt", "lock"])
 def test_git_claim_transport_errors_are_unreachable(claim_clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
     def unreachable(*args: object, **kwargs: object) -> tuple[git.RefOutcome, ...]:
         if failure == "timeout":
             msg = "git timed out"
             raise git.GitTimeout(msg, retryable=True)
-        raise git.RemoteError(failure, reason="auth" if failure == "auth" else "offline")
+        if failure == "corrupt":
+            msg = "fatal: corrupt claim object"
+            raise git.GitError(msg)
+        if failure == "lock":
+            msg = "timed out waiting for a lock"
+            raise TimeoutError(msg)
+        msg = "Permission denied (publickey)." if failure == "auth" else "Connection refused"
+        raise git.RemoteError(msg, reason="auth" if failure == "auth" else "offline")
 
     monkeypatch.setattr(git, "push_refs", unreachable)
-    with pytest.raises(SyncPointUnreachableError, match="timed out" if failure == "timeout" else failure):
+    with pytest.raises(SyncPointUnreachableError) as caught:
         asyncio.run(GitClaims(claim_clones[0]).take("file-asks", "harbor"))
+    assert caught.value.outage == (failure in {"timeout", "offline"})
+
+
+@pytest.mark.parametrize("message", ["Connection timed out", '{"job":"other","holder":"harbor","nonce":"demo"}'])
+def test_invalid_claim_data_is_not_an_outage(claim_clones: tuple[Path, Path], message: str) -> None:
+    one, _ = claim_clones
+    run_git(one, "commit", "--allow-empty", "-m", message)
+    token = run_git(one, "rev-parse", "HEAD").strip()
+    run_git(one, "push", "origin", f"{token}:refs/a2kay/claims/file-asks")
+    with pytest.raises(SyncPointUnreachableError, match=r"invalid claim|disagrees") as caught:
+        asyncio.run(GitClaims(one).take("file-asks", "island"))
+    assert not caught.value.outage
 
 
 def test_remote_off_never_pushes_a_claim(claim_clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:

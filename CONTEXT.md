@@ -38,6 +38,9 @@ release and run without a claim. An unreachable sync point blocks a job needing 
 resolved provider is `openai-compatible`: job pin → registry `llm.provider` → any-llm default.
 Free jobs may run and repeat while the sync point is unreachable.
 `ok`, `pending`, `degraded` are reachable; other configured states are treated as unreachable.
+With `A2KAY_SYNC_MERGE=records`, agent jobs wait ten minutes during `offline` sync or an explicitly flagged claims outage, then run locally without a claim; the server shares one monotonic outage clock across jobs, resets it on a successful remote reach, and starts fresh after restart.
+A previously observed foreign claim still blocks until its token has stayed unchanged for the job timeout plus 300 seconds on this server's clock; authentication, conflict, blocked, format and unexpected failures never permit this fallback.
+After a pre-run or final sync reaches the remote, record merging refreshes foreign claims, including jobs this server has never tried. An unchanged token keeps its first-seen time; missing claims and claims now held by this server are forgotten. An unreachable list preserves the remembered claims and the run's outcome, and starts the outage clock only when flagged as an outage. Claims made after the last successful refresh cannot be known while offline.
 Skipped runs never enter run history. The scheduler logs a skip once per job, reason and holder
 until that job runs without a skip; then the same holder is logged again on a later skip.
 Skipped trigger inputs stay in the scheduler's in-memory queue, deduplicated and bounded to

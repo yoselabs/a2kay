@@ -55,6 +55,28 @@ Feature: Run scheduled jobs unattended
     Then the job "by-hand" run count is "0"
     And the job "nightly-digest" run count is "1"
 
+  @bug:a2kay-vr4s
+  Scenario Outline: Record merging lets scheduled agent jobs save locally after ten minutes offline
+    When a scheduled "<provider>" job retries during a record-merge outage at "<source>"
+    Then the owner sees the waiting reason until the retained inputs run
+
+    Examples:
+      | provider        | source |
+      | claude-code-cli | sync   |
+      | codex-cli       | sync   |
+      | claude-code-cli | claims |
+      | codex-cli       | claims |
+
+  @bug:a2kay-vr4s
+  Scenario Outline: A sync remembers another server's untried job through an outage until its claim is stale
+    When a scheduled "<provider>" job retries during a record-merge outage at "known-claim"
+    Then the owner sees the waiting reason until the retained inputs run
+
+    Examples:
+      | provider        |
+      | claude-code-cli |
+      | codex-cli       |
+
   @bug:a2kay-vr4s.4
   Scenario Outline: A skipped trigger keeps its inputs until an allowed tick and reports why it waits
     When a triggered job blocked by "<blocker>" retries with "<schedule>" scheduling

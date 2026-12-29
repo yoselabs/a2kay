@@ -25,7 +25,9 @@ class Claim:
 
 
 class SyncPointUnreachableError(Exception):
-    pass
+    def __init__(self, message: str, *, outage: bool = False) -> None:
+        super().__init__(message)
+        self.outage = outage
 
 
 class Claims(Protocol):
@@ -119,7 +121,10 @@ class GitClaims:
             if remote is None:
                 return await local()
             return await asyncio.to_thread(self._locked, operation, remote, ambient)
-        except (git.RemoteError, git.GitError, TimeoutError) as exc:
+        except git.GitError as exc:
+            outage = git.classify_remote_failure(exc.output or str(exc)) == "offline"
+            raise SyncPointUnreachableError(str(exc), outage=outage) from exc
+        except TimeoutError as exc:
             raise SyncPointUnreachableError(str(exc)) from exc
 
     def _locked[T](self, operation: Callable[[str, Mapping[str, str]], T], remote: str, ambient: Mapping[str, str]) -> T:
