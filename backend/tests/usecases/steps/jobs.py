@@ -437,6 +437,8 @@ def _scheduled_outage(agent: Agent, provider: str, source: str) -> _RetriedJob:
 
     async def sync() -> HistorySyncResult:
         assert source != "claims"
+        if source == "known-claim":
+            await agent.c.admin_router.job_flow.refresh_claims()
         return HistorySyncResult(state="offline" if source == "sync" else "ok", pushed=source != "sync")
 
     async def go() -> _RetriedJob:
