@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from copy import deepcopy
 from typing import TYPE_CHECKING, Protocol
 
 from any_llm import ProviderName
 
 from a2kay.core.typed_errors import A2KayError, JobFailedError, NoProviderError, NotFoundError, VersionConflictError
+from a2kay.core.writes.write_plan import without_nulls
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -52,11 +54,12 @@ def failure_asks(ctx: AskContext, job: str) -> list[EntityRead]:
 
 
 def ensure_failure_ask(ctx: AskContext, job: str, exc: Exception, *, ref: str | None = None) -> str:
-    error = exc if isinstance(exc, A2KayError) else JobFailedError(str(exc), details={"job": job})
-    payload: dict[str, object] = {"job": job, **error.to_envelope_dict()}
+    message = str(exc) or type(exc).__name__
+    error = exc if isinstance(exc, A2KayError) else JobFailedError(message, details={"job": job})
+    payload = without_nulls({"job": job, **error.to_envelope_dict(), "message": message})
     if isinstance(error, NoProviderError):
         payload["supported_providers"] = [str(p) for p in ProviderName]
-    title = f"Job {job} failed: {error}"[:300]
+    title = f"Job {job} failed: {message}"[:300]
     if error.hint:
         title += f"; {error.hint}"[:300]
     fields: dict[str, object] = {"asked_by": PREFIX + job, "options": ["acknowledged"], "payload": payload}
@@ -70,12 +73,22 @@ def ensure_failure_ask(ctx: AskContext, job: str, exc: Exception, *, ref: str | 
         if not isinstance(held_payload, dict) or held_payload.get("code") != error.code:
             continue
         if not _same(held, title=title, body=body, payload=payload, ref=ref):
+            patch = deepcopy(payload)
+            pending: list[tuple[dict[str, object], dict[str, object]]] = [(held_payload, patch)]
+            while pending:
+                stored, sent = pending.pop()
+                pending.extend(
+                    (value, target)
+                    for key, value in stored.items()
+                    if isinstance(value, dict) and isinstance(target := sent.get(key), dict)
+                )
+                sent.update(dict.fromkeys(stored.keys() - sent.keys()))
             ctx.update(
                 ref=held.ref,
                 version=held.meta.version,
                 title=title,
                 body=body,
-                fields={**fields, "answer": None},
+                fields={**fields, "payload": patch, "answer": None},
                 replace=["about"] if ref else None,
             )
         return _raise(held.ref)
@@ -106,6 +119,16 @@ def resolve_failure_asks(ctx: AskContext, prior: list[EntityRead]) -> None:
     raised = _raised.get() or set()
     for held in prior:
         if held.ref in raised:
+            continue
+        payload = held.fields.get("payload")
+        code = payload.get("code") if isinstance(payload, dict) else None
+        if isinstance(code, str) and code in {
+            "restricted",
+            "private_withheld",
+            "consent_declined",
+            "consent_unavailable",
+            "consent_limit",
+        }:
             continue
         try:
             ctx.delete(ref=held.ref, version=held.meta.version)

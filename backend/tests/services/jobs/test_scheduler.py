@@ -24,6 +24,150 @@ if TYPE_CHECKING:
 _T0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
 
 
+@pytest.mark.parametrize("setting", ["off", "records"])
+@pytest.mark.parametrize("pending", [False, True])
+def test_failed_six_hour_job_only_runs_early_for_pending_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, pending: bool
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    layout = _layout(tmp_path)
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    (layout.jobs_dir / "digest.py").write_text(
+        "__a2kay_job__ = {'name': 'digest', 'schedule': '6h', 'triggers': ['project.*']}\ndef run(ctx): return None\n"
+    )
+    clock = [_T0]
+
+    class Spawner(_StubSpawner):
+        @override
+        def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
+            result = super().run(name, spoke_url=spoke_url, args=args)
+            return replace(result, status="failed" if len(self.calls) == 1 else "success")
+
+    spawner = Spawner()
+
+    async def go() -> None:
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="unused", now=lambda: clock[0])
+            try:
+                await scheduler.tick()
+                await scheduler.drain()
+                if pending:
+                    await scheduler._handle_change(_change())
+                clock[0] += timedelta(seconds=61)
+                await scheduler.tick()
+                await scheduler.drain()
+                await scheduler.tick()
+                await scheduler.drain()
+                assert len(spawner.calls) == (2 if pending else 1)
+                if pending:
+                    assert spawner.args[-1] == {"node_uris": [_change().uri]}
+                else:
+                    assert "digest" not in scheduler._retry
+                    clock[0] = _T0 + timedelta(hours=6)
+                    await scheduler.tick()
+                    await scheduler.drain()
+                    assert len(spawner.calls) == 2
+            finally:
+                scheduler.close()
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("setting", ["off", "records"])
+def test_backoff_doubles_caps_resets_and_ignores_skips(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    layout = _layout(tmp_path)
+    _write_job(layout, "digest", schedule="1s")
+    clock = [_T0]
+    statuses = [*(["failed"] * 9), "success", "failed", "skipped", "failed", "success", "failed"]
+    delays = [60, 120, 240, 480, 960, 1920, 3600, 3600, 3600, 1, 60, 1, 120, 1]
+    calls: list[str] = []
+
+    class Spawner:
+        def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
+            status = statuses[len(calls)]
+            calls.append(status)
+            return JobRunResult(name=name, status=status, duration_ms=1)
+
+    async def go() -> None:
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(layout=layout, spawner=Spawner(), history=history, spoke_url="unused", now=lambda: clock[0])
+            try:
+                await scheduler.tick()
+                await scheduler.drain()
+                for count, delay in enumerate(delays, start=1):
+                    if delay > 1:
+                        clock[0] += timedelta(seconds=delay - 1)
+                        await scheduler.tick()
+                        await scheduler.drain()
+                        assert len(calls) == count
+                        clock[0] += timedelta(seconds=1)
+                    else:
+                        clock[0] += timedelta(seconds=delay)
+                    await scheduler.tick()
+                    await scheduler.drain()
+                    assert len(calls) == count + 1
+                assert calls == statuses
+            finally:
+                scheduler.close()
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("setting", ["off", "records"])
+@pytest.mark.parametrize("outcome", ["failed", "timed-out", "raises"])
+@pytest.mark.parametrize("event_driven", [False, True])
+def test_failed_dispatch_holds_and_combines_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, outcome: str, event_driven: bool
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    layout = _layout(tmp_path)
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    schedule = "" if event_driven else "'schedule': '1s', "
+    (layout.jobs_dir / "digest.py").write_text(
+        f"__a2kay_job__ = {{'name': 'digest', {schedule}'triggers': ['project.created']}}\ndef run(ctx): return None\n"
+    )
+    clock = [_T0]
+    calls: list[dict[str, object] | None] = []
+
+    class Spawner:
+        def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
+            calls.append(args)
+            if len(calls) == 1 and outcome == "raises":
+                message = "dispatch refused"
+                raise RuntimeError(message)
+            return JobRunResult(name=name, status=outcome if len(calls) == 1 else "success", duration_ms=1)
+
+    async def go() -> None:
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(layout=layout, spawner=Spawner(), history=history, spoke_url="unused", now=lambda: clock[0])
+            try:
+                if event_driven:
+                    await scheduler._handle_change(_change())
+                else:
+                    await scheduler.tick()
+                await scheduler.drain()
+                await scheduler._handle_change(_change())
+                await scheduler._handle_change(replace(_change(), uri="kay://entity/project/2"))
+                await scheduler._handle_change(_change())
+                for index in range(3, 1007):
+                    await scheduler._handle_change(replace(_change(), uri=f"kay://entity/project/{index}"))
+                await scheduler.drain()
+                assert len(calls) == 1
+                clock[0] += timedelta(seconds=59)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert len(calls) == 1
+                clock[0] += timedelta(seconds=1)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert calls[1] == {"node_uris": [f"kay://entity/project/{index}" for index in range(1, 1001)]}
+            finally:
+                scheduler.close()
+
+    asyncio.run(go())
+
+
 def _change(type_: str = "project", op: str = "created") -> ChangeEvent:
     return ChangeEvent(
         type_=type_,
@@ -217,7 +361,13 @@ def test_a_model_job_its_daily_limit_refused_is_not_started_again_that_day(tmp_p
     spawner = _StubSpawner()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0 + later)
+        sched = JobScheduler(
+            layout=layout,
+            spawner=spawner,
+            history=history,
+            spoke_url="http://spoke/mcp/",
+            now=lambda: _T0 + later,
+        )
         await sched.tick()
         await sched.drain()
         sched.on_change(_change("project", "updated"))
@@ -371,7 +521,7 @@ def test_skips_retry_without_history_and_log_again_after_a_run(
                 assert history.last(name) is not None
                 assert len(spawner.calls) == 1
                 await claims.take(name, "island")
-                now[0] += timedelta(seconds=30)
+                now[0] += timedelta(seconds=60)
                 for _ in range(2):
                     await scheduler.tick()
                     await scheduler.drain()

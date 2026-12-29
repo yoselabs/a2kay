@@ -258,6 +258,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the agent reads the first result` | implemented | `read` of the first row of the last `find` |
 | `only the bundled jobs "{names}" run` | implemented | from here on the scheduler sees only these of the package's own jobs (comma-separated); every other test sees none unless tagged `@bundled_jobs` |
 | `the job "{name}" runs with:` + JSON | implemented | runs that job once in process with the JSON as its args; the result is what it returned |
+| `the job "{name}" runs through its SDK with:` + JSON | implemented | runs the job through its SDK in process, over the scenario's routers, with the JSON as its input |
 | `the job runner runs "{name}" through {execution}` | implemented | runs a trusted job by name through the direct runner or loopback spawner; requires success; execution is `direct` or `loopback` |
 | `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
 | `the shared-record job "{name}" is claimed by another server` | implemented | two server objects over a shared in-memory claim store; the peer holds the named job, whose default claim declaration is True, including free jobs |

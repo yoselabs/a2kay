@@ -2,9 +2,15 @@ from __future__ import annotations
 
 import hashlib
 from typing import TYPE_CHECKING, override
+from unittest.mock import Mock
+
+import pytest
 
 from a2kay.bundled_jobs import project_attachment
-from a2kay.wire.models import AttachmentInfo, AttachmentResult, EntityMeta, EntityRead, ProjectionInfo, WriteResult
+from a2kay.core.typed_errors import NotFoundError, PrivateWithheldError, RestrictedError
+from a2kay.jobsdk.ctx import GraphFacadeLike, LoopbackCtx
+from a2kay.services.jobs.spoke_client import rehydrate
+from a2kay.wire.models import AttachmentInfo, AttachmentResult, CreateResult, EntityMeta, EntityRead, FindPage, ProjectionInfo, WriteResult
 from tests._helpers import FakeCtxBase, as_str, maps
 
 if TYPE_CHECKING:
@@ -68,3 +74,51 @@ def test_a_file_the_converter_cannot_read_is_recorded_failed_with_its_reason(tmp
     assert written["status"] == "failed"
     assert written["text"] is None
     assert "scan.pdf" in as_str(written["reason"])
+
+
+@pytest.mark.parametrize("error", [NotFoundError("gone"), RestrictedError("owner only"), PrivateWithheldError("private")])
+@pytest.mark.parametrize("spoke", [False, True])
+@pytest.mark.parametrize("reactive", [False, True])
+def test_unavailable_entities_leave_the_rest_of_the_batch_running(tmp_path: Path, error: Exception, spoke: bool, reactive: bool) -> None:
+    deck = _stored(tmp_path, "deck.html", b"<p>Berth four opens.</p>", "text/html", "pending")
+    asks: list[dict[str, object]] = []
+
+    class Batch(_FakeCtx):
+        @override
+        def read(self, *, ref: str, section: str | None = None) -> EntityRead:
+            if ref == "ask/removed":
+                raise error
+            return super().read(ref=ref, section=section)
+
+        @override
+        def create(self, **kwargs: object) -> CreateResult:
+            asks.append(kwargs)
+            return CreateResult(ref="ask/1", version="v1")
+
+    direct = Batch(tmp_path, [deck])
+    direct.graph = Mock(
+        spec=GraphFacadeLike,
+        query=Mock(return_value=FindPage(items=[])),
+        pending=Mock(return_value=[{"uri": "kay://entity/ask/removed"}, {"uri": _URI}]),
+    )
+
+    class Spoke:
+        def invoke(self, name: str, /, **kwargs: object) -> object:
+            target = direct.graph if name.startswith("graph_") else direct
+            kwargs.pop("bound", None)
+            try:
+                result = getattr(target, name.split("_", 1)[1])(**kwargs)
+            except (NotFoundError, RestrictedError, PrivateWithheldError) as exc:
+                raise rehydrate(exc.to_envelope_dict()) from exc
+            return result.model_dump(mode="json") if hasattr(result, "model_dump") else result
+
+    ctx = LoopbackCtx(spoke=Spoke()) if spoke else direct
+    out = project_attachment.run(ctx, {"node_uris": ["kay://entity/ask/removed", _URI]} if reactive else {})
+    assert maps(out["results"])[0]["status"] == "done"
+    assert len(direct.written) == 1
+    assert len(asks) == (0 if isinstance(error, NotFoundError) else 1)
+    if asks:
+        fields = asks[0]["fields"]
+        assert isinstance(fields, dict)
+        assert "about" not in fields
+        assert fields["asked_by"] == "job-failure:project-attachment"

@@ -275,10 +275,17 @@ def _asked(asks: list[EntityRead]) -> set[tuple[str, str]]:
 def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     asks = _my_asks(ctx)
     applied = _apply_answers(ctx, asks)
-    opens = _open_assessments(ctx)
-    skip = _answered_pairs(ctx) | _asked(asks)
     changed = _changed(args)
     still_open = sum(1 for a in asks if not a.fields.get("answer"))
+    if still_open >= _MAX_OPEN:
+        return {
+            "mode": "reactive" if changed else "sweep",
+            "applied": applied,
+            "asked": 0,
+            "reason": "waiting on the owner's answers",
+        }
+    opens = _open_assessments(ctx)
+    skip = _answered_pairs(ctx) | _asked(asks)
     asked = 0
     if changed:
         for uri in changed:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from due_schedule import schedule_is_due
@@ -90,6 +90,8 @@ class JobScheduler:
         self._in_flight: set[str] = set()
         self._pending: dict[str, dict[str, None]] = {}
         self._retry: set[str] = set()
+        self._failures: dict[str, int] = {}
+        self._held_until: dict[str, datetime] = {}
         self._tasks: set[asyncio.Task[None]] = set()
         self._stopping = False
         self._executor = ThreadPoolExecutor(max_workers=max(1, max_concurrent), thread_name_prefix="a2kay-job")
@@ -112,8 +114,12 @@ class JobScheduler:
             name = meta.name
             if name in self._in_flight:
                 continue
-            if not (record_merge_on() and name in self._retry) and (
-                meta.schedule is None or not schedule_is_due(meta.schedule, self._history.last_run_at(name), now)
+            if self._held(name, now):
+                continue
+            if (
+                not (name in self._held_until and name in self._pending)
+                and not (record_merge_on() and name in self._retry)
+                and (meta.schedule is None or not schedule_is_due(meta.schedule, self._history.last_run_at(name), now))
             ):
                 continue
             if self._spent(meta, now):
@@ -123,6 +129,17 @@ class JobScheduler:
 
     def _spent(self, meta: JobMeta, now: datetime) -> bool:
         return "llm" in meta.needs and spent_today(self._layout, meta.name, now)
+
+    def _held(self, name: str, now: datetime) -> bool:
+        until = self._held_until.get(name)
+        return until is not None and now < until
+
+    def _failed(self, name: str, uris: list[str]) -> None:
+        count = min(self._failures.get(name, 0) + 1, 7)
+        self._failures[name] = count
+        self._held_until[name] = self._now() + timedelta(seconds=min(60 * 2 ** (count - 1), 3600))
+        if uris or name in self._pending:
+            self._retain_for_retry(name, uris)
 
     def on_change(self, event: ChangeEvent) -> None:
         try:
@@ -142,6 +159,9 @@ class JobScheduler:
         for name in jobs_for_event(records, event, registered=registered):
             if event.principal == f"job:{name}":
                 continue
+            if self._held(name, now):
+                self._schedule(name, loop, uris=[event.uri])
+                continue
             if self._spent(metas[name], now) and not (record_merge_on() and name in self._retry):
                 continue
             self._schedule(name, loop, uris=[event.uri])
@@ -149,14 +169,14 @@ class JobScheduler:
     def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, uris: list[str] | None = None) -> None:
         if self._stopping:
             return
-        if record_merge_on() or name in self._in_flight:
+        if record_merge_on() or name in self._in_flight or name in self._held_until:
             pending = self._pending.setdefault(name, {})
             for uri in uris or ():
                 if len(pending) < _MAX_PENDING:
                     pending[uri] = None
             if not pending:
                 del self._pending[name]
-            if name in self._in_flight or (record_merge_on() and name in self._retry):
+            if self._held(name, self._now()) or name in self._in_flight or (record_merge_on() and name in self._retry):
                 return
             uris = list(self._pending.pop(name, {}))
         self._in_flight.add(name)
@@ -187,18 +207,28 @@ class JobScheduler:
         try:
             meta = next(r.meta for r in discover_all(self._layout.jobs_dir) if r.meta is not None and r.meta.name == name)
             result = await self._job_flow.run(meta, run, watch=True)
-            if record_merge_on() and result.status == "skipped":
-                self._retain_for_retry(name, uris)
-            self._record_result(result, started=started)
+            self._outcome(result, uris=uris, started=started)
         except Exception:
+            self._failed(name, uris)
             log.exception("scheduled job %s failed to dispatch", name)
         finally:
             self._in_flight.discard(name)
-            if not (record_merge_on() and name in self._retry) and name in self._pending:
+            if not self._held(name, self._now()) and not (record_merge_on() and name in self._retry) and name in self._pending:
                 if record_merge_on() and meta is not None and self._spent(meta, self._now()):
                     self._retry.add(name)
                 else:
                     self._schedule(name, loop, uris=list(self._pending.pop(name)))
+
+    def _outcome(self, result: JobRunResult, *, uris: list[str], started: datetime) -> None:
+        name = result.name
+        if result.status in {"failed", "timed-out"}:
+            self._failed(name, uris)
+        elif result.status == "success":
+            self._failures.pop(name, None)
+            self._held_until.pop(name, None)
+        if record_merge_on() and result.status == "skipped":
+            self._retain_for_retry(name, uris)
+        self._record_result(result, started=started)
 
     def _retain_for_retry(self, name: str, uris: list[str]) -> None:
         pending = dict.fromkeys(uris)
