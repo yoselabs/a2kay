@@ -56,6 +56,13 @@ def _http_client(agent: Agent, name: str) -> Client[StreamableHttpTransport]:
     return Client(transport, client_info=Implementation(name=name, version="1"), init_timeout=_HANDSHAKE_WAIT)
 
 
+def _wait_for_start_log(agent: Agent, exited: Callable[[], bool], expected: str = "ready", start: int = 0) -> None:
+    path = agent.root / "serve.log"
+    agent.runner.run(
+        wait_until(lambda: f"a2kay: {expected}" in path.read_text(encoding="utf-8")[start:] or exited(), within=_START_TIMEOUT)
+    )
+
+
 @given("the vault is served over HTTP")
 def _served_over_http(agent: Agent) -> None:
     assert agent.components is None, "this process already owns the vault"
@@ -80,6 +87,8 @@ def _served_over_http(agent: Agent) -> None:
         assert child.poll() is None, (agent.root / "serve.log").read_text()
         assert time.monotonic() < deadline, f"the server was not ready within {_START_TIMEOUT}s"
         time.sleep(0.05)
+    _wait_for_start_log(agent, lambda: child.poll() is not None)
+    assert child.poll() is None, (agent.root / "serve.log").read_text(encoding="utf-8")
     agent.extra["connect"] = lambda actor: _http_client(agent, actor.replace(" ", "-"))
 
 
@@ -123,6 +132,7 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
 
     readiness = Readiness()
     log = (agent.root / "serve.log").open("a", encoding="utf-8")
+    log_start = len((agent.root / "serve.log").read_text(encoding="utf-8"))
     undo_log = log_stages(readiness, log)
     settled, held, resume = threading.Event(), threading.Event(), threading.Event()
 
@@ -144,6 +154,7 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
         except BaseException as exc:  # noqa: BLE001
             failed.append(exc)
         finally:
+            undo_log()
             settled.set()
 
     thread = threading.Thread(target=run, name="a2kay-serve", daemon=True)
@@ -154,20 +165,21 @@ def _served_from_this_process(agent: Agent, pause: str | None, refuses: str | No
         server.stop()
         thread.join(_START_TIMEOUT)
         unsubscribe()
-        undo_log()
         log.close()
 
     agent.cleanups.append(stop)
     agent.extra["http stop"] = stop
     reached = held if pause is not None else settled
     assert reached.wait(_START_TIMEOUT), f"the server did not reach {pause or 'ready'} within {_START_TIMEOUT}s"
+    if pause is None:
+        _wait_for_start_log(agent, lambda: not thread.is_alive(), "refused" if refuses is not None else "ready", log_start)
     if refuses is not None:
         thread.join(_START_TIMEOUT)
         assert failed, "the server started"
         return
     assert not failed, f"the server did not start: {failed[0]!r}"
     agent.runner.run(wait_until(lambda: _ready(agent, starting=True), within=_START_TIMEOUT))
-    agent.extra["resume"] = (resume, settled)
+    agent.extra["resume"] = (resume, settled, thread, log_start)
 
 
 @when("the HTTP server restarts")
@@ -244,9 +256,10 @@ def _rerank_warm_up_finishes(agent: Agent) -> None:
 
 @when("the server resumes")
 def _server_resumes(agent: Agent) -> None:
-    resume, settled = agent.extra["resume"]
+    resume, settled, thread, log_start = agent.extra["resume"]
     resume.set()
     assert settled.wait(_START_TIMEOUT), f"the server did not finish starting within {_START_TIMEOUT}s"
+    _wait_for_start_log(agent, lambda: not thread.is_alive(), start=log_start)
 
 
 _INITIALIZE = {

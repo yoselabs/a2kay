@@ -44,6 +44,71 @@ def _plan(base: dict[str, bytes], published: dict[str, bytes], late: dict[str, b
     )
 
 
+@pytest.mark.parametrize("moving", ["published", "late", "both"])
+@pytest.mark.parametrize("container", [False, True])
+def test_moves_follow_identity_and_keep_children_and_attachments(moving: str, container: bool) -> None:
+    schema = EntityType(
+        name="note",
+        id=IdSpec(type="given"),
+        file_pattern="Notes/{slug}/README.md" if container else "Notes/{slug}.md",
+        shape="container" if container else "leaf",
+        fields=_SCHEMAS["note"].fields,
+    )
+    suffix = "/README.md" if container else ".md"
+    old = "Notes/original" + suffix
+    sent = "Notes/published" + suffix if moving != "late" else old
+    unsent = "Notes/local" + suffix if moving != "published" else old
+    target = sent if sent != old else unsent
+    data = _BASE.replace(b"title:", b"id: 1\ntype: note\ntitle:")
+
+    def files(path: str, content: bytes) -> dict[str, bytes]:
+        root = path.removesuffix(suffix)
+        attachments = root + ("/attachments" if container else ".attachments")
+        out = {path: content, attachments + "/chart.bin": b"\0chart"}
+        if container:
+            out[root + "/child.txt"] = b"child text"
+        return out
+
+    published = files(sent, data.replace(b"Harbor", b"Pier"))
+    late = files(unsent, data.replace(b"Plan", b"Late plan"))
+    result = records.plan(
+        files(old, data),
+        published,
+        late,
+        schemas={"note": schema},
+        history=records.MergeHistory(
+            {sent: _side(published[sent])},
+            {unsent: _side(late[unsent])},
+        ),
+    )
+
+    assert not result.needs_owner, result.reason
+    final = {path: value for path, value in result.resolutions.items() if value is not None}
+    assert final == files(target, data.replace(b"Harbor", b"Pier").replace(b"Plan", b"Late plan"))
+    if moving == "both":
+        assert any(ask.field == "path" and unsent in ask.reason and ask.content == late[unsent] for ask in result.asks)
+    else:
+        assert not result.asks
+
+
+def test_moved_attachment_conflicts_preserve_the_original_late_source() -> None:
+    schema = EntityType(name="note", id=IdSpec(type="given"), file_pattern="Notes/{slug}.md", shape="leaf")
+    data = _BASE.replace(b"title:", b"id: 1\ntitle:")
+    result = records.plan(
+        {"Notes/original.md": data, "Notes/original.attachments/chart.bin": b"\0base"},
+        {"Notes/moved.md": data, "Notes/moved.attachments/chart.bin": b"\0published"},
+        {"Notes/original.md": data, "Notes/original.attachments/chart.bin": b"\0late"},
+        schemas={"note": schema},
+        history=records.MergeHistory({}, {}),
+    )
+
+    assert not result.needs_owner, result.reason
+    assert result.resolutions["Notes/moved.attachments/chart.bin"] == b"\0published"
+    assert result.resolutions["Notes/original.attachments/chart.bin"] is None
+    assert result.asks[0].content == b"\0late"
+    assert result.asks[0].source_path == "Notes/original.attachments/chart.bin"
+
+
 @pytest.mark.parametrize("winner", ["published", "late"])
 def test_a_whole_side_is_kept_byte_for_byte(winner: str) -> None:
     changed = _BASE.replace(b"Plan", b"New plan").replace(b"tags: []", b"tags: [one,  two]").replace(b"\n", b"\r\n")
@@ -94,16 +159,16 @@ def test_a_conflict_returns_the_lost_bytes_in_an_ask() -> None:
     assert result.asks[0].content == late
 
 
-def test_an_unresolvable_plan_exposes_no_applicable_resolutions() -> None:
+def test_plain_file_clashes_keep_published_bytes_and_hold_the_late_file() -> None:
     result = _plan(
         {_PATH: _BASE, "settings.txt": b"base"},
         {_PATH: _BASE.replace(b"Plan", b"Published"), "settings.txt": b"published"},
         {_PATH: _BASE.replace(b"Plan", b"Late"), "settings.txt": b"late"},
     )
 
-    assert result.needs_owner
-    assert result.resolutions == {}
-    assert result.reason is not None
+    assert not result.needs_owner
+    assert result.resolutions["settings.txt"] == b"published"
+    assert any(notice.path == "settings.txt" and notice.content == b"late" for notice in result.asks)
 
 
 @pytest.mark.parametrize("missing", [False, True])
@@ -120,10 +185,9 @@ def test_attachment_metadata_cannot_point_to_different_or_missing_bytes(missing:
 
     result = _plan({_PATH: _BASE}, {_PATH: title_edit, **binary}, {_PATH: late})
 
-    assert result.needs_owner
-    assert result.resolutions == {}
-    assert result.reason is not None
-    assert "attachment" in result.reason
+    assert not result.needs_owner
+    assert result.resolutions[_PATH] == title_edit
+    assert any(notice.path == _PATH and notice.content == late for notice in result.asks)
 
 
 @pytest.mark.parametrize("lfs", [False, True])
@@ -178,7 +242,7 @@ def test_a_dropped_job_followup_with_a_later_paid_job_edit_is_silently_dropped()
     assert not result.asks
 
 
-def test_unknown_writers_cannot_silently_choose_a_record() -> None:
+def test_unknown_writers_preserve_the_late_record_and_keep_the_published_record() -> None:
     result = records.plan(
         {_PATH: _BASE},
         {_PATH: _BASE.replace(b"Plan", b"Published")},
@@ -187,7 +251,7 @@ def test_unknown_writers_cannot_silently_choose_a_record() -> None:
         history=records.MergeHistory(published={}, late={}),
     )
 
-    assert result.needs_owner
-    assert result.resolutions == {}
-    assert result.reason is not None
-    assert "writer" in result.reason
+    assert not result.needs_owner
+    assert result.resolutions[_PATH] == _BASE.replace(b"Plan", b"Published")
+    assert result.asks[0].content == _BASE.replace(b"Plan", b"Late")
+    assert "writer" in result.asks[0].reason

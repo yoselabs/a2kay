@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING
+
+from any_markdown import Markdown
 
 from a2kay.core.entity import parse_timestamp
 
@@ -102,6 +104,8 @@ def merge_record(
     set_fields: Collection[str],
     problems: Callable[[Record], Collection[str]],
 ) -> Outcome:
+    if base is None and published.record is not None and late.record is not None:
+        return _creation(published, late, set_fields, problems)
     if base is not None and published.record != late.record and published.job_names & late.job_names:
         return _whole(published, late, prefer_published=True)
     if (decision := _resolve_presence(base, published, late)) is not None:
@@ -110,23 +114,71 @@ def merge_record(
     if sent is None or unsent is None:
         return _whole(published, late)
     merged = _merge_fields(base, published, late, set_fields, (sent, unsent))
-    if merged.clash and _has_job(published, late):
-        return _whole(published, late)
-    if set(problems(merged.record)) - set(problems(sent)) - set(problems(unsent)):
+    if (merged.clash and _has_job(published, late)) or (set(problems(merged.record)) - set(problems(sent)) - set(problems(unsent))):
         return _whole(published, late)
     return Outcome(merged.record, dropped=frozenset(ask.side for ask in merged.asks), asks=merged.asks)
+
+
+def _creation(published: Side, late: Side, set_fields: Collection[str], problems: Callable[[Record], Collection[str]]) -> Outcome:
+    sent, unsent = published.record, late.record
+    if sent is None or unsent is None:
+        raise TypeError
+    sides = tuple(replace(side, written_at=None, field_times={}) for side in (published, late))
+    fields = _merge_fields(None, sides[0], sides[1], set_fields, (replace(sent, body=""), replace(unsent, body="")))
+    body, clash = _creation_body(sent.body, unsent.body)
+    result = Record(fields.record.fields, body)
+    human = bool((published.writers | late.writers) & {Writer.PERSON, Writer.HAND})
+    asks = (Ask(SideName.LATE, unsent),) if human and (fields.clash or clash) else ()
+    if set(problems(result)) - set(problems(sent)) - set(problems(unsent)):
+        late_wins = _late_newer(published.written_at, late.written_at)
+        winner, loser = (unsent, sent) if late_wins else (sent, unsent)
+        side = published if late_wins else late
+        name = SideName.PUBLISHED if late_wins else SideName.LATE
+        asks = (Ask(name, loser),) if side.writers & {Writer.PERSON, Writer.HAND} else ()
+        return Outcome(winner, asks=asks)
+    return Outcome(result, asks=asks)
+
+
+def _creation_body(sent: str, unsent: str) -> tuple[str, bool]:
+    if sent in unsent:
+        return unsent, False
+    if unsent in sent:
+        return sent, False
+    left, right = _creation_sections(sent), _creation_sections(unsent)
+    out = dict(left)
+    clash = False
+    for key, value in right.items():
+        old = out.get(key, "")
+        if not old or old in value:
+            out[key] = value
+        elif value not in old:
+            clash = True
+    parts = list(out.values())
+    return "".join(
+        value + ("\n" if index + 1 < len(parts) and value and not value.endswith("\n") else "") for index, value in enumerate(parts)
+    ), clash
+
+
+def _creation_sections(body: str) -> dict[tuple[int, str, int], str]:
+    sections = Markdown(body).sections
+    starts = [(section.start, section.level, section.heading) for section in sections]
+    if not starts or starts[0][0] != 0:
+        starts.insert(0, (0, 0, ""))
+    found: dict[tuple[int, str, int], str] = {}
+    counts: dict[tuple[int, str], int] = {}
+    for index, (start, level, heading) in enumerate(starts):
+        key = (level, heading.casefold())
+        occurrence = counts.get(key, 0)
+        counts[key] = occurrence + 1
+        end = starts[index + 1][0] if index + 1 < len(starts) else len(body)
+        found[*key, occurrence] = body[start:end]
+    return found
 
 
 def _resolve_presence(base: Record | None, published: Side, late: Side) -> Outcome | None:
     sent, unsent = published.record, late.record
     if sent == unsent:
         return Outcome(sent)
-    if base is None and sent is not None and unsent is not None and not _same_content(sent, unsent):
-        return (
-            _whole(published, late)
-            if _only_jobs(published) and _only_jobs(late)
-            else Outcome(sent, asks=(Ask(SideName.PUBLISHED, sent), Ask(SideName.LATE, unsent)), needs_owner=True)
-        )
     if sent is None or unsent is None:
         if sent == base:
             return Outcome(unsent)
@@ -158,12 +210,6 @@ def _merge_fields(
     if not isinstance(body.value, str):
         raise TypeError
     return _MergedRecord(Record(merged, body.value), tuple(asks), clash)
-
-
-def _same_content(published: Record, late: Record) -> bool:
-    sent = {name: value for name, value in published.fields.items() if name not in {"created", "updated"}}
-    unsent = {name: value for name, value in late.fields.items() if name not in {"created", "updated"}}
-    return published.body == late.body and sent == unsent
 
 
 def _class(side: Side) -> Writer:

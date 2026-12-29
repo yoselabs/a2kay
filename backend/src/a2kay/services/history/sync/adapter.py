@@ -7,14 +7,18 @@ from typing import TYPE_CHECKING
 import git_porcelain as git
 from atomic_io import atomic_write_text
 from git_porcelain.history import log_range
-from git_porcelain.tree_merge import MergePath, advance_merge, commit_merge, merge_tree
+from git_porcelain.tree_merge import MergePath, advance_merge, commit_merge
 
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL
+from a2kay.services.files.renumber import Reservations
+from a2kay.services.git_blobs import Blobs
 from a2kay.services.history.commits import COMMITTER, SERVER_COMMIT_CONFIG
-from a2kay.services.history.side_history import read_sides
-from a2kay.services.history.sync import records, snapshots
+from a2kay.services.history.side_history import sides as read_sides
+from a2kay.services.history.sync import modes, records, snapshots
 from a2kay.services.history.sync.notices import preserve
+from a2kay.services.history.sync.selection import Selection
 from a2kay.services.history.sync.support import sync_identity
+from a2kay.services.history.sync.trees import merge_tree
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -30,7 +34,7 @@ def merge(vault: Path, upstream: str) -> git.MergeResult:
     try:
         return _resolve(vault, merged)
     except records.OwnerRequiredError as exc:
-        return _owner_result(vault, tuple(merged.paths), str(exc))
+        return _owner_result(vault, exc.paths or tuple(merged.paths), str(exc))
     except ValueError as exc:
         return git.MergeResult("blocked", error=str(exc))
 
@@ -44,7 +48,13 @@ def _owner_result(vault: Path, paths: tuple[str, ...], reason: str) -> git.Merge
 
 
 def _resolve(vault: Path, merged: TreeMerge) -> git.MergeResult:
-    base, published, late = [snapshots.snapshot(vault, revision, os.environ) for revision in (merged.base, merged.theirs, merged.ours)]
+    with Blobs(vault, os.environ) as blobs:
+        selected = Selection.load(vault, (merged.base, merged.theirs, merged.ours, merged.tree), blobs, os.environ)
+        return _resolve_selected(vault, merged, selected)
+
+
+def _resolve_selected(vault: Path, merged: TreeMerge, selected: Selection) -> git.MergeResult:
+    base, published, late = selected.snapshots()
     protected = tuple(
         path
         for path in base.keys() | published.keys() | late.keys()
@@ -54,36 +64,65 @@ def _resolve(vault: Path, merged: TreeMerge) -> git.MergeResult:
     )
     if protected:
         return _owner_result(vault, protected, f"owner must reconcile settings on both sides: {', '.join(sorted(protected))}")
-    for revision in (merged.base, merged.theirs, merged.ours):
-        tree = git.RealRepo(vault, ambient=os.environ).tree(revision)
-        if tree is None or any(mode != "100644" for mode, _blob in tree.files.values()):
-            msg = "owner must reconcile file modes: record resolutions carry regular non-executable files only"
-            raise records.OwnerRequiredError(msg)
-    schemas = snapshots.ontology(snapshots.snapshot(vault, merged.tree, os.environ)).schemas
+    schemas = selected.schemas
     record_paths = {
         path for files in (base, published, late) for path, data in files.items() if snapshots.identity(path, data, schemas) is not None
     }
+    record_paths.update(
+        path
+        for path in (published.keys() & late.keys()) - base.keys()
+        if snapshots.record(published[path]) is not None and snapshots.record(late[path]) is not None
+    )
     histories = [log_range(vault, merged.base, tip, ambient=os.environ) for tip in (merged.theirs, merged.ours)]
-    published_sides, late_sides = [
-        read_sides(vault, merged.base, commits, record_paths=record_paths, ambient=os.environ) for commits in histories
-    ]
+    published_sides, late_sides = [read_sides(merged.base, commits, record_paths, selected.read_record) for commits in histories]
     plan = records.plan(
         base,
         published,
         late,
         schemas=schemas,
-        history=records.MergeHistory(published_sides, late_sides, _creation_runs(vault, histories[1], record_paths - base.keys())),
+        history=records.MergeHistory(
+            published_sides,
+            late_sides,
+            _creation_runs(histories[1], record_paths - base.keys(), selected),
+            Reservations(frozenset(selected.occupied), frozenset(selected.occupied_paths)),
+        ),
     )
     if plan.needs_owner:
         return _owner_result(vault, tuple(merged.paths), plan.reason or "owner must reconcile records")
+    resolutions = _changed_resolutions(selected, plan, merged)
+    return _commit(vault, merged, replace(plan, resolutions=resolutions), histories, selected.blobs)
+
+
+def _changed_resolutions(selected: Selection, plan: records.MergePlan, merged: TreeMerge) -> dict[str, bytes | None]:
+    tree = selected.reader.tree(merged.tree)
+    if tree is None:
+        msg = "cannot read merged tree"
+        raise ValueError(msg)
+    return {
+        path: value
+        for path, value in plan.resolutions.items()
+        if path in merged.paths or value != (selected.blobs.read(tree.files[path][1]) if path in tree.files else None)
+    }
+
+
+def _commit(
+    vault: Path,
+    merged: TreeMerge,
+    plan: records.MergePlan,
+    histories: Sequence[Sequence[git.Commit]],
+    blobs: Blobs | None = None,
+) -> git.MergeResult:
+    merged, resolutions, mode_notices, decided = modes.prepare(git.RealRepo(vault, ambient=os.environ), merged, plan, histories, blobs)
     expanded = dict(merged.paths)
-    for path in plan.resolutions:
-        expanded.setdefault(path, MergePath(base.get(path), late.get(path), published.get(path), conflicted=False))
+    for path in resolutions.keys() | merged.paths.keys():
+        expanded.setdefault(path, MergePath(None, None, None, conflicted=False))
+        if path in decided:
+            expanded[path] = replace(expanded[path], conflicted=False)
     merged = replace(merged, paths=expanded)
     sha = commit_merge(
         vault,
         merged,
-        plan.resolutions,
+        resolutions,
         author=sync_identity(),
         committer=COMMITTER,
         message="sync: merge records",
@@ -91,19 +130,19 @@ def _resolve(vault: Path, merged: TreeMerge) -> git.MergeResult:
         config=SERVER_COMMIT_CONFIG,
         ambient=os.environ,
     )
-    preserve(vault, sha, list(plan.asks))
+    preserve(vault, sha, [*plan.asks, *mode_notices])
     advance_merge(vault, merged, sha, ambient=os.environ)
     return git.MergeResult("merged", changed=plan.changed)
 
 
-def _creation_runs(vault: Path, commits: Sequence[git.Commit], paths: set[str]) -> dict[str, str | None]:
+def _creation_runs(commits: Sequence[git.Commit], paths: set[str], selected: Selection) -> dict[str, str | None]:
     created: dict[str, str | None] = {}
     for commit in commits:
         if dict(commit.trailers).get("A2kay-Principal") == SYNC_PRINCIPAL:
             continue
         for path in set(commit.paths) & paths:
-            exists = git.show_at(vault, path, commit.sha, ambient=os.environ) is not None
-            existed = git.show_at(vault, path, f"{commit.sha}^", ambient=os.environ) is not None
+            exists = selected.read_record(path, commit.sha) is not None
+            existed = selected.read_record(path, f"{commit.sha}^") is not None
             if exists and not existed:
                 created[path] = dict(commit.trailers).get("A2kay-Job-Run")
     return created

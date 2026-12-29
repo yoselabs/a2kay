@@ -4,8 +4,8 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from a2kay.core.record_merge import Field, Side, SideName, Writer, merge_record
-from a2kay.services.files.renumber import renumber_collisions
-from a2kay.services.history.sync import snapshots
+from a2kay.services.files.renumber import Reservations, renumber_collisions
+from a2kay.services.history.sync import paths, recovery, snapshots
 from a2kay.services.history.sync.notices import Notice
 from a2kay.services.validation import ValidationService
 
@@ -17,7 +17,9 @@ if TYPE_CHECKING:
 
 
 class OwnerRequiredError(ValueError):
-    pass
+    def __init__(self, message: str, paths: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.paths = paths
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,7 @@ class MergeHistory:
     published: Mapping[str, Side]
     late: Mapping[str, Side]
     created_runs: Mapping[str, str | None] = field(default_factory=dict)
+    reserved: Reservations = field(default_factory=Reservations)
 
 
 @dataclass(frozen=True)
@@ -34,6 +37,7 @@ class MergePlan:
     needs_owner: bool = False
     reason: str | None = None
     changed: tuple[str, ...] = ()
+    sources: tuple[dict[str, str], ...] = ()
 
 
 def plan(
@@ -46,13 +50,16 @@ def plan(
 ) -> MergePlan:
     try:
         prepared = _prepare(base, published, late, schemas, history)
+    except ValueError:
+        prepared = _recover_preparation(base, published, late, schemas, history)
+    try:
         prepared.resolve_paths()
         prepared.drop_followups()
         prepared.validate()
-    except ValueError as exc:
+    except OwnerRequiredError as exc:
         return MergePlan({}, needs_owner=True, reason=str(exc))
     changed = tuple(sorted(path for path in late.keys() | prepared.candidate.keys() if late.get(path) != prepared.candidate.get(path)))
-    return MergePlan(prepared.resolutions, tuple(prepared.notices), changed=changed)
+    return MergePlan(prepared.resolutions, tuple(prepared.notices), changed=changed, sources=prepared.sources)
 
 
 @dataclass
@@ -67,6 +74,7 @@ class _Plan:
     original_paths: dict[str, str]
     created_runs: Mapping[str, str | None]
     validator: ValidationService
+    sources: tuple[dict[str, str], ...]
     candidate: dict[str, bytes] = field(default_factory=dict)
     notices: list[Notice] = field(default_factory=list)
     dropped_runs: set[str] = field(default_factory=set)
@@ -74,10 +82,19 @@ class _Plan:
 
     def resolve_paths(self) -> None:
         for path in sorted(self.base.keys() | self.published.keys() | self.original.keys() | self.late.keys()):
-            result = self.resolve_path(path)
+            try:
+                result = self.resolve_path(path)
+            except OwnerRequiredError:
+                raise
+            except ValueError:
+                result = self.preserve_path(path, "The two edits to this record could not be combined safely")
             if result is not None:
                 self.candidate[path] = result
             self.resolutions[path] = result
+        for source in self.sources:
+            for old in source.values():
+                if old not in self.candidate:
+                    self.resolutions[old] = None
 
     def resolve_path(self, path: str) -> bytes | None:
         old, sent, unsent = self.base.get(path), self.published.get(path), self.late.get(path)
@@ -92,24 +109,33 @@ class _Plan:
         if held is not None:
             return self.resolve_record(path, held)
         if _binary(old, sent, unsent):
-            self.notices.append(Notice(path=path, reason="published binary stands", side="late", content=unsent))
+            self.notices.append(
+                Notice(
+                    path=path,
+                    reason="Both machines changed this file's contents; the published version was kept",
+                    side="late",
+                    content=unsent,
+                    source_path=self.sources[2].get(path, path),
+                )
+            )
             return sent
-        msg = f"owner must reconcile non-record file: {path}"
-        raise OwnerRequiredError(msg)
+        if old is None and sent is not None and unsent is not None:
+            side = self.late_sides.get(path)
+            if side is not None and side.writers and side.writers <= {Writer.FREE_JOB, Writer.PAID_JOB}:
+                return sent
+        return self.preserve_path(path, "Both machines changed this file; the published version was kept")
 
     def resolve_record(self, path: str, held: FileIdentity) -> bytes | None:
         old, sent, unsent = self.base.get(path), self.published.get(path), self.late.get(path)
         if any(data is not None and snapshots.record(data) is None for data in (old, sent, unsent)):
-            msg = f"owner must inspect non-text record: {path}"
-            raise OwnerRequiredError(msg)
+            return self.preserve_path(path, "This record contains bytes that cannot be read as text; the published version was kept")
         origin = self.original_paths.get(path, path)
         sent_side = self.sent_sides.get(path, Side(snapshots.record(sent), frozenset(), None))
         late_side = self.late_sides.get(origin, Side(snapshots.record(unsent), frozenset(), None))
         sent_side = replace(sent_side, record=snapshots.record(sent))
         late_side = replace(late_side, record=snapshots.record(unsent))
         if any(side.record != snapshots.record(old) and not side.writers for side in (sent_side, late_side)):
-            msg = f"owner must identify the writer of a changed record: {path}"
-            raise OwnerRequiredError(msg)
+            return self.preserve_path(path, "The writer of a changed record could not be identified; the published version was kept")
         outcome = merge_record(
             snapshots.record(old),
             sent_side,
@@ -120,11 +146,23 @@ class _Plan:
         if outcome.needs_owner:
             msg = f"owner must reconcile record: {path}"
             raise OwnerRequiredError(msg)
+        job_writers = {Writer.FREE_JOB, Writer.PAID_JOB}
         for ask in outcome.asks:
+            rule_fallback = (
+                old is not None
+                and ask.field is None
+                and sent is not None
+                and unsent is not None
+                and not ((sent_side.writers | late_side.writers) & job_writers)
+            )
             self.notices.append(
                 Notice(
                     path=path,
-                    reason="dropped record value",
+                    reason=(
+                        "The combined record would break its kind's rules; the newest complete version was kept"
+                        if rule_fallback
+                        else "The edits could not both stand; the other complete version of this record is kept here"
+                    ),
                     side=ask.side.value,
                     content=sent if ask.side == SideName.PUBLISHED else unsent,
                     field=ask.field.value if isinstance(ask.field, Field) else ask.field,
@@ -147,37 +185,105 @@ class _Plan:
                 continue
             destination = next((new for new, old in self.original_paths.items() if old == path), path)
             if side.writers & {Writer.PERSON, Writer.HAND} or destination in self.published:
-                msg = f"owner must retain subsequent edits to job-created record: {path}"
-                raise OwnerRequiredError(msg)
+                self.restore_owned({destination}, "Someone edited a record created by a job whose result was dropped")
+                continue
             self.candidate.pop(destination, None)
             self.resolutions[destination] = None
 
     def validate(self) -> None:
+        repeated = recovery.duplicates(self.candidate, self.published, self.schemas)
+        if repeated:
+            self.restore_owned(repeated, "Two files would have the same record identity; the published record was kept")
+        _ = paths.identities(self.candidate, self.schemas)
         broken = snapshots.deleted_links((self.base, self.published, self.original), self.candidate, self.schemas)
         if broken:
-            msg = f"merge would leave links to deleted records; replacement is not recorded in history: {broken}"
-            raise OwnerRequiredError(msg)
-        attachments = snapshots.attachment_problems(self.candidate, self.schemas)
-        if attachments:
-            msg = f"merge would leave inconsistent attachment content: {attachments}"
-            raise OwnerRequiredError(msg)
-        for path, data in self.candidate.items():
-            held = snapshots.identity(path, data, self.schemas)
-            if held is None or data in {self.base.get(path), self.published.get(path), self.original.get(path), self.late.get(path)}:
+            self.restore_owned({item.partition(": ")[0] for item in broken}, "This edit links to a record deleted on the other machine")
+        for path, data in list(self.candidate.items()):
+            if self.candidate.get(path) != data:
                 continue
-            value = snapshots.record(data)
+            try:
+                self.validate_record(path, data)
+            except ValueError:
+                self.restore_owned({path}, "The attachment details and saved file contents disagree; both versions are kept")
+
+    def validate_record(self, path: str, data: bytes) -> None:
+        held = snapshots.identity(path, data, self.schemas)
+        if held is None:
+            return
+        attachments = snapshots.attachment_problems(self.candidate, self.schemas, record_paths={path})
+        if attachments:
+            self.restore_owned({path}, "The attachment details and saved file contents disagree; both versions are kept")
+            return
+        if data in {self.base.get(path), self.published.get(path), self.original.get(path), self.late.get(path)}:
+            return
+        value = snapshots.record(data)
+        if value is None:
+            self.restore({path}, "The combined record could not be read; the published version was kept")
+            return
+        existing = {
+            problem
+            for previous in (self.base.get(path), self.published.get(path), self.original.get(path))
+            if (prior := snapshots.record(previous)) is not None
+            for problem in snapshots.problems(prior, held.type, self.validator)
+        }
+        if set(snapshots.problems(value, held.type, self.validator)) - existing:
+            self.restore({path}, "The combined record breaks its kind's rules; the published version was kept")
+
+    def restore_owned(self, affected: set[str], reason: str) -> None:
+        for group in recovery.groups((self.base, self.published, self.original, self.candidate), self.schemas):
+            if group & affected:
+                self.restore(group, reason)
+
+    def preserve_path(self, path: str, reason: str) -> bytes | None:
+        origin = self.original_paths.get(path, self.sources[2].get(path, path))
+        self.notices.append(Notice(path=path, reason=reason, side="late", content=self.original.get(origin), source_path=origin))
+        return self.published.get(path)
+
+    def restore(self, affected: set[str], reason: str) -> None:
+        for path in sorted(affected):
+            value = self.preserve_path(path, reason)
+            self.resolutions[path] = value
             if value is None:
-                msg = f"cannot validate merged record: {path}"
-                raise ValueError(msg)
-            existing = {
-                problem
-                for previous in (self.base.get(path), self.published.get(path), self.original.get(path))
-                if (prior := snapshots.record(previous)) is not None
-                for problem in snapshots.problems(prior, held.type, self.validator)
-            }
-            if set(snapshots.problems(value, held.type, self.validator)) - existing:
-                msg = f"merged record has new validation problems: {path}"
-                raise ValueError(msg)
+                self.candidate.pop(path, None)
+            else:
+                self.candidate[path] = value
+
+
+def _recover_preparation(
+    base: Mapping[str, bytes],
+    published: Mapping[str, bytes],
+    original: Mapping[str, bytes],
+    schemas: Mapping[str, EntityType],
+    history: MergeHistory,
+) -> _Plan:
+    working = dict(published)
+    held: list[Notice] = []
+    prepared = _prepare(base, published, working, schemas, history)
+    for group in recovery.groups((base, published, original), schemas):
+        changed = {path for path in group if original.get(path) != base.get(path)}
+        if not changed:
+            continue
+        trial = dict(working)
+        for path in changed:
+            if path in original:
+                trial[path] = original[path]
+            else:
+                trial.pop(path, None)
+        try:
+            candidate = _prepare(base, published, trial, schemas, history)
+        except ValueError:
+            held.extend(
+                recovery.notices(
+                    group & (original.keys() | base.keys()),
+                    original,
+                    "These records or their links could not be moved or renumbered safely; the published versions were kept",
+                )
+            )
+        else:
+            working, prepared = trial, candidate
+    prepared.original = original
+    prepared.notices.extend(held)
+    return prepared
 
 
 def _prepare(
@@ -192,6 +298,7 @@ def _prepare(
         {p: snapshots.decoded(v) for p, v in published.items()},
         {p: snapshots.decoded(v) for p, v in original.items()},
         schemas,
+        reserved=history.reserved,
     )
     late = {p: data for p, value in moved.files.items() if (data := snapshots.encoded(value)) is not None}
     original_identities = {
@@ -203,17 +310,21 @@ def _prepare(
         for path, data in late.items()
         if (held := snapshots.identity(path, data, schemas)) is not None
     }
+    aligned = paths.align(base, published, late, schemas)
+    before, sent, unsent = aligned.files
     return _Plan(
-        base,
-        published,
+        before,
+        sent,
         original,
-        late,
+        unsent,
         schemas,
-        history.published,
+        {new: history.published[old] for new, old in aligned.sources[1].items() if old in history.published},
         history.late,
-        original_paths,
+        {new: original_paths[old] for new, old in aligned.sources[2].items() if old in original_paths},
         history.created_runs,
         ValidationService(schemas=schemas),
+        aligned.sources,
+        notices=list(aligned.notices),
     )
 
 

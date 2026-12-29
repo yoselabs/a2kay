@@ -25,9 +25,11 @@ class Notice(BaseModel):
     side: str
     content: bytes | None
     git_content: bytes | None = None
+    mode: str | None = None
     field: str | None = None
     value_present: bool = True
     job_run: str | None = None
+    source_path: str | None = None
 
 
 class Pending(BaseModel):
@@ -60,7 +62,7 @@ def _with_binary_content(vault: Path, notice: Notice) -> Notice:
     pointer = notice.content
     if pointer is None or not pointer.startswith(b"version https://git-lfs.github.com/spec/"):
         return notice
-    data = (vault / notice.path).read_bytes()
+    data = (vault / (notice.source_path or notice.path)).read_bytes()
     oid = next(
         (line.removeprefix(b"oid sha256:").decode("ascii") for line in pointer.splitlines() if line.startswith(b"oid sha256:")), None
     )
@@ -104,7 +106,10 @@ async def file_pending(vault: Path, entities: AskWriter, history: History) -> No
                         "options": ["acknowledged"],
                         "payload": {"merge_notice": token, **notice.model_dump(mode="json")},
                     },
-                    body=f"{notice.reason}. The dropped bytes are held as base64 in payload.content; null records a deletion.\n",
+                    body=(
+                        f"{notice.reason}. The complete other version is saved with this question. "
+                        "A missing version means the file was deleted.\n"
+                    ),
                 )
                 held_paths = {str(path.relative_to(vault)) for path in iter_indexable(vault) if _token(path.read_bytes()) == token}
             if not held_paths:

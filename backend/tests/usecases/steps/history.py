@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import fcntl
 import os
+import shlex
 import shutil
 import subprocess
 from datetime import UTC, datetime
@@ -50,6 +51,12 @@ class _Gate:
 
     def __getattr__(self, name: str) -> object:
         return getattr(asyncio, name)
+
+
+@given(parsers.parse('another machine runs git "{arguments}"'))
+@when(parsers.parse('another machine runs git "{arguments}"'))
+def _other_machine_git(agent: Agent, arguments: str) -> None:
+    git(agent.root / "other", *shlex.split(arguments))
 
 
 @then(parsers.parse('the sync ask holds the dropped text "{text}"'))

@@ -435,9 +435,27 @@ and their job-only follow-ups are discarded silently, including paid results. A 
 it still has work. Successful model answers remain in the local runs database: the same job,
 provider, model and prompt reuse the saved answer without another paid attempt; changed inputs
 or an explicitly rejected answer need a new attempt. Writer metadata compares each commit to its
-first parent; sync merges add no authorship. A merge that leaves a link to a deleted record,
-inconsistent attachment bytes or a person's subsequent edits to a dropped job's new record waits
-for the owner. Conflicting binary bytes are also journaled and filed as asks.
+first parent; sync merges add no authorship. Clashing plain files, records with unknown writers or
+non-text contents, links to deleted records, inconsistent attachment bytes, edited follow-ups of
+dropped jobs and records that cannot safely be renumbered keep the published version and preserve
+the complete other version in an ask. Both versions of conflicting attachments are retained. These
+questions do not prevent unrelated records from syncing. A merged record that breaks its kind's
+rules keeps the newest whole side and asks about the other. Settings or ontology changed on both
+sides may still require an owner lock. Concurrent new records combine one-sided fields and body
+sections, keeping fuller containing text. Published values win clashes; job-only clashes never ask,
+while person clashes preserve the other complete record in a question. New plain files keep the
+published contents and ask only for dropped person content. Concurrent creation never locks.
+
+Record sync reads the union of paths changed from the common ancestor on either side, through
+one binary-safe `git cat-file --batch` reader shared with writer-history reads. It writes only
+resolutions that differ from Git's provisional merge or resolve conflicts. Whole-vault tree listings
+reserve identities and paths, including unchanged records, before renumbering; unambiguous `{id}`
+placements supply identity without reading content. Ambiguous or frontmatter-dependent identities
+still require content. One Git grep across the three revisions finds attachment declarations and,
+when records disappear or new late records may be dropped, possible link holders. Those holders,
+attachment owners and bytes, and children of moved containers join the sparse inputs. Tree listings,
+path/identity scans and grep remain O(vault); attachment checks remain O(declared attachment bytes).
+The sparse record merge and resolution writes scale with affected records.
 
 ### CLI endpoint
 The running server's **door for the `a2kay` command**: every verb, operator ones included, on a

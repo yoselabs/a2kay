@@ -351,6 +351,76 @@ Feature: Sync the vault with a remote
     And the entity "project/8" field "title" is "Published pier"
     And the entity "project/9" field "title" is "Local lighting"
 
+  @bug:a2kay-o9go
+  Scenario Outline: Record sync follows a moved container and keeps the other machine's edit
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine runs git "mv Projects/7 Projects/007"
+    And another machine runs git "commit -qm move"
+    And another machine runs git "push -q"
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nLocal plan after the move.\n"}
+      """
+    When the owner runs "<command>"
+    Then the output field "state" is "ok"
+    And the vault holds no "Projects/7/README.md"
+    And the vault file "Projects/007/README.md" contains "Local plan after the move."
+    When the agent reads "project/7"
+    Then the section text contains "Local plan after the move."
+
+    Examples:
+      | command          |
+      | a2kay sync       |
+      | a2kay admin sync |
+
+  @bug:a2kay-esqi.3
+  Scenario Outline: A clashing plain file becomes a question while other records sync
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine puts the file "instructions.txt" in the vault containing:
+      """
+      Original instructions
+      """
+    And the owner runs "a2kay sync"
+    And another machine puts the file "instructions.txt" in the vault containing:
+      """
+      Published instructions
+      """
+    And another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      id: "12"
+      title: Published pier
+      ---
+      ## Plan
+      Drive piles.
+      """
+    And the owner puts the file "instructions.txt" in the vault containing:
+      """
+      Complete local instructions
+      Keep this second line too.
+      """
+    And the owner runs "git add instructions.txt"
+    And the owner runs "git commit -qm 'Local instructions'"
+    And a project "Local lighting" with id "15" and body:
+      """
+      ## Plan
+      Light the pier.
+      """
+    When the owner runs "<command>"
+    Then the output field "state" is "ok"
+    And the vault file "instructions.txt" contains "Published instructions"
+    And the entity "project/12" field "title" is "Published pier"
+    And the entity "project/15" field "title" is "Local lighting"
+    When the agent reads "ask/1"
+    Then the sync ask holds the dropped text "Complete local instructions"
+    And the sync ask holds the dropped text "Keep this second line too."
+
+    Examples:
+      | command          |
+      | a2kay sync       |
+      | a2kay admin sync |
+
   @bug:a2kay-esqi.3
   Scenario: With record sync off a body clash still leaves the original merge lock
     Given the owner sets "A2KAY_SYNC_MERGE" to "off" in the environment
@@ -391,7 +461,7 @@ Feature: Sync the vault with a remote
     And the vault holds no ".git/MERGE_HEAD"
 
   @bug:a2kay-esqi.3
-  Scenario Outline: Record sync refuses attachment metadata whose bytes would be missing
+  Scenario Outline: Record sync asks about attachment metadata whose bytes would be missing
     Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
     And another machine puts the file "Projects/7/README.md" in the vault containing:
       """
@@ -420,10 +490,12 @@ Feature: Sync the vault with a remote
       Move the harbor.
       """
     When the owner runs "<command>"
-    Then the output field "state" is "conflict"
-    And the output field "last_error" contains "attachment"
-    And the vault file "Projects/7/README.md" contains "title: Harbor migration"
+    Then the output field "state" is "ok"
+    And the vault file "Projects/7/README.md" contains "title: Published harbor plan"
     And the vault holds no ".git/MERGE_HEAD"
+    When the agent reads "ask/1"
+    Then the sync ask holds the dropped text "title: Harbor migration"
+    And the sync ask holds the dropped text "name: chart.txt"
 
     Examples:
       | command          |

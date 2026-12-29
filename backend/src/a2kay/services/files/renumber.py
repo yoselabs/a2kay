@@ -34,6 +34,12 @@ class Renumbered:
 
 
 @dataclass(frozen=True)
+class Reservations:
+    identities: frozenset[str] = frozenset()
+    paths: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class _Record:
     path: str
     identity: FileIdentity
@@ -62,8 +68,15 @@ class RenumberError(ValueError):
         super().__init__(problem.value.format(*details))
 
 
-def renumber_collisions(base: Snapshot, published: Snapshot, late: Snapshot, schemas: Mapping[str, EntityType]) -> Renumbered:
-    plan = _plan(base, published, late, schemas)
+def renumber_collisions(
+    base: Snapshot,
+    published: Snapshot,
+    late: Snapshot,
+    schemas: Mapping[str, EntityType],
+    *,
+    reserved: Reservations = Reservations(),
+) -> Renumbered:
+    plan = _plan(base, published, late, schemas, reserved)
     if not plan.references:
         return Renumbered(dict(late), [])
     return Renumbered(_rewrite_files(base, late, _records(late, schemas), plan), list(plan.references.items()))
@@ -74,10 +87,11 @@ def _plan(
     published: Snapshot,
     late: Snapshot,
     schemas: Mapping[str, EntityType],
+    reserved: Reservations,
 ) -> _Renumbering:
     before, sent, unsent = (_records(state, schemas) for state in (base, published, late))
-    occupied = set(before) | set(sent) | set(unsent)
-    paths = {path for state in (base, published, late) for path, content in state.items() if content is not None}
+    occupied = set(before) | set(sent) | set(unsent) | reserved.identities
+    paths = {path for state in (base, published, late) for path, content in state.items() if content is not None} | reserved.paths
     moves: list[tuple[str, str]] = []
     renamed_paths: dict[str, str] = {}
     renames: list[tuple[str, str]] = []
