@@ -46,6 +46,7 @@ def test_sync_state_controls_start_and_claim_release(tmp_path: Path, name: str, 
         unconfigured = state in {"off", "untracked", "no_remote"}
         starts = reachable or unconfigured or provider in {None, "openai-compatible"}
         assert report.status == ("success" if starts else "skipped")
+        assert flow.waiting_reason(name) == (None if starts else report.error)
         assert events == (["sync", "run", "sync"] if reachable else ["sync", "run"] if starts else ["sync"])
         assert bool(await claims.list()) == reachable
 
@@ -227,5 +228,37 @@ def test_failed_final_sync_keeps_claim_and_original_job_error(tmp_path: Path, er
             assert (await flow.run(JobMeta(name="read-the-call"), run)).status == outcome
         assert calls == 2
         assert (await claims.list())[0].holder == "harbor"
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("claim", [True, False])
+@pytest.mark.parametrize("outcome", ["success", "failed", "raise"])
+def test_waiting_reason_is_local_to_the_flow_and_clears_when_execution_starts(tmp_path: Path, claim: bool, outcome: str) -> None:
+    async def go() -> None:
+        claims = InMemoryClaims()
+        held = await claims.take("file-asks", "island")
+        flow = ClaimedRun(claims=claims, sync=None, registry_path=tmp_path / "registry.yml", server="harbor")
+        other = ClaimedRun(claims=claims, sync=None, registry_path=tmp_path / "registry.yml", server="harbor")
+
+        async def run() -> JobRunResult:
+            assert flow.waiting_reason("file-asks") is None
+            if outcome == "raise":
+                msg = "execution failed"
+                raise ValueError(msg)
+            return JobRunResult(name="file-asks", status=outcome, duration_ms=1)
+
+        meta = JobMeta(name="file-asks")
+        assert (await flow.run(meta, run)).status == "skipped"
+        assert flow.waiting_reason(meta.name) == "held by server island"
+        assert flow.waiting_reason("other-job") is None
+        assert other.waiting_reason(meta.name) is None
+        assert await claims.release(held)
+        if outcome == "raise":
+            with pytest.raises(ValueError, match="execution failed"):
+                await flow.run(meta.model_copy(update={"claim": claim}), run)
+        else:
+            assert (await flow.run(meta.model_copy(update={"claim": claim}), run)).status == outcome
+        assert flow.waiting_reason(meta.name) is None
 
     asyncio.run(go())

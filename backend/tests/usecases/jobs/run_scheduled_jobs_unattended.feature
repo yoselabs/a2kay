@@ -55,6 +55,18 @@ Feature: Run scheduled jobs unattended
     Then the job "by-hand" run count is "0"
     And the job "nightly-digest" run count is "1"
 
+  @bug:a2kay-vr4s.4
+  Scenario Outline: A skipped trigger keeps its inputs until an allowed tick and reports why it waits
+    When a triggered job blocked by "<blocker>" retries with "<schedule>" scheduling
+    Then the owner sees the waiting reason until the retained inputs run
+
+    Examples:
+      | blocker     | schedule |
+      | holder      | none     |
+      | holder      | 7d       |
+      | unreachable | none     |
+      | unreachable | 7d       |
+
   Scenario: An untrusted vault runs nothing on schedule
     Given the vault is served with its job runtime
     When the scheduler ticks

@@ -2175,6 +2175,18 @@
             ],
             "default": null,
             "title": "Status"
+          },
+          "waiting_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Waiting Reason"
           }
         },
         "required": [
@@ -5659,7 +5671,7 @@
     },
     "/v1/admin_job_status": {
       "get": {
-        "description": "Report the last run of the job `name`: its status, duration, result or error.",
+        "description": "Report the last run of the job `name` and its current in-memory waiting reason.\n\n``found`` says whether a run was recorded; ``waiting_reason`` also appears before the first run\nand clears when the next execution starts.",
         "operationId": "admin_job_status",
         "parameters": [
           {
@@ -5711,7 +5723,7 @@
         ]
       },
       "post": {
-        "description": "Report the last run of the job `name`: its status, duration, result or error.",
+        "description": "Report the last run of the job `name` and its current in-memory waiting reason.\n\n``found`` says whether a run was recorded; ``waiting_reason`` also appears before the first run\nand clears when the next execution starts.",
         "operationId": "admin_job_status_post",
         "requestBody": {
           "content": {

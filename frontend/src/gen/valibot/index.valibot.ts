@@ -695,7 +695,8 @@ export const JobStatusReport = v.object({
   found: v.boolean(),
   name: v.optional(v.string()),
   result: v.optional(v.unknown(), null),
-  status: v.optional(v.union([v.string(), v.null()]), null)
+  status: v.optional(v.union([v.string(), v.null()]), null),
+  waiting_reason: v.optional(v.union([v.string(), v.null()]), null)
 });
 export type JobStatusReport = v.InferInput<typeof JobStatusReport>;
 export type JobStatusReportOutput = v.InferOutput<typeof JobStatusReport>;

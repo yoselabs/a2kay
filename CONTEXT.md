@@ -40,6 +40,12 @@ Free jobs may run and repeat while the sync point is unreachable.
 `ok`, `pending`, `degraded` are reachable; other configured states are treated as unreachable.
 Skipped runs never enter run history. The scheduler logs a skip once per job, reason and holder
 until that job runs without a skip; then the same holder is logged again on a later skip.
+Skipped trigger inputs stay in the scheduler's in-memory queue, deduplicated and bounded to
+1,000 URIs per job, with earlier inputs kept first. Later changes merge into that queue. A later
+tick retries even without a schedule or before the next interval, subject to the daily spend limit;
+a skip never immediately dispatches queued inputs. `admin job_status.waiting_reason` names the
+holder or unreachable sync point, including before the first recorded run, and clears when execution
+starts. `found` still means a recorded run exists; waiting adds no stored data or vault format.
 
 The current claim store is in memory and may be shared by several server objects. Coordination
 between separate processes requires a future shared adapter; claims add no vault files or format.
