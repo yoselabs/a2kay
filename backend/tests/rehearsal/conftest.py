@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from asyncio import run
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,7 @@ import tests._vault
 from a2kay.app import build_components
 from a2kay.core.vault.layout import VaultLayout
 from a2kay.routers.admin import AdminRouter
+from a2kay.services.jobs import claims as claims_module
 from a2kay.services.jobs.claims import ClaimStore
 from tests.rehearsal.rig import Rig, claims_for, head
 
@@ -20,7 +22,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[Rig]:
-    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", os.environ.get("REHEARSAL_SYNC_MERGE", "records"))
     remote, seed = tmp_path / "remote.git", tmp_path / "seed"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
     seed.mkdir()
@@ -48,7 +50,7 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixture
 
         return with_claims
 
-    if not native:
+    if not native and not hasattr(claims_module, "GitClaims"):
         monkeypatch.setattr(AdminRouter, "__init__", injecting(AdminRouter.__init__))
     servers = []
     try:

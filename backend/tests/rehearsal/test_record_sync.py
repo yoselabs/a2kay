@@ -14,11 +14,6 @@ from a2kay.vaultfiles.identity import identify
 from tests.rehearsal.rig import MergeRuleUnmetError, Rig, documents, execute, head, person_update
 
 pytestmark = [pytest.mark.slow, pytest.mark.git]
-record_merge_missing = pytest.mark.xfail(
-    strict=True,
-    raises=MergeRuleUnmetError,
-    reason="record merge wiring missing: file merge conflicts and locks the vault instead of resolving records",
-)
 
 
 def require(condition: bool, observed: object) -> None:
@@ -40,7 +35,6 @@ def test_different_records_control(rig: Rig) -> None:
         assert documents(c, "ask") == []
 
 
-@record_merge_missing
 def test_different_fields_of_one_record_are_both_kept(rig: Rig) -> None:
     person_update(rig.left, {"country": "Harborland"}, "harbor-person")
     person_update(rig.right, {"website": "https://island.invalid"}, "island-person")
@@ -56,14 +50,7 @@ def test_different_fields_of_one_record_are_both_kept(rig: Rig) -> None:
     "stamp_delta",
     [
         0,
-        pytest.param(
-            60,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=MergeRuleUnmetError,
-                reason="record merge wiring missing: identical field edits with different updated stamps lock in file merge",
-            ),
-        ),
+        60,
     ],
 )
 def test_identical_edits_are_accepted_without_asking(rig: Rig, monkeypatch: pytest.MonkeyPatch, stamp_delta: int) -> None:
@@ -83,7 +70,6 @@ def test_identical_edits_are_accepted_without_asking(rig: Rig, monkeypatch: pyte
         assert documents(c, "ask") == []
 
 
-@record_merge_missing
 def test_people_clashing_on_one_field_keep_the_other_value_in_an_ask(rig: Rig) -> None:
     values = {"Harborland", "Islandland"}
     person_update(rig.left, {"country": "Harborland"}, "harbor-person")
@@ -106,7 +92,6 @@ def test_people_clashing_on_one_field_keep_the_other_value_in_an_ask(rig: Rig) -
         require(any(loser in content for content in preserved), {"winner": winner, "asks": asks})
 
 
-@record_merge_missing
 @pytest.mark.parametrize("case", ["same-job", "different-jobs-different-fields", "different-jobs-same-field"])
 def test_completed_offline_job_runs_reconcile_on_reconnect(rig: Rig, case: str) -> None:
     rig.offline(rig.right)
@@ -145,11 +130,6 @@ def test_completed_offline_job_runs_reconcile_on_reconnect(rig: Rig, case: str) 
             require(not titles, f"values are right on both servers, but the dropped second run still asks the owner: {titles}")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=MergeRuleUnmetError,
-    reason="record merge wiring missing: Git merges different paths with duplicate org/2 ids; no renumber or link rewrite",
-)
 def test_colliding_numbers_renumber_the_unpublished_record_and_its_links(rig: Rig) -> None:
     created = []
     for c, title, link in ((rig.left, "Fabrikam", "published-link"), (rig.right, "Zephyr", "late-link")):

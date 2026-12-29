@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import pytest
 from git_porcelain.testing import git
 
-from a2kay.services.jobs.claimed_run import ClaimedRun
 from tests.rehearsal.rig import ClaimsRuleUnmetError, OfflineRuleUnmetError, Rig, SyncClaimCacheUnmetError, execute, head, meta
 from tests.rehearsal.scheduled_jobs import SchedulerProbe
 
@@ -63,25 +62,12 @@ def test_online_claim_factory_runs_once_shared_store_standin_is_not_real_server_
 
 
 @pytest.mark.parametrize("rig", ["native"], indirect=True)
-@pytest.mark.xfail(
-    strict=True,
-    raises=ClaimsRuleUnmetError,
-    reason="Git claims wiring missing: real AdminRouters own separate InMemoryClaims; both claiming jobs run",
-)
 def test_native_server_wiring_runs_the_same_claiming_job_once(rig: Rig) -> None:
     ran, statuses = run(compete(rig))
     if len(ran) != 1:
         message = f"native wiring executed on {ran}, statuses={statuses}"
         raise ClaimsRuleUnmetError(message)
     assert statuses == ["success", "skipped"]
-
-
-offline_retry_missing = pytest.mark.xfail(
-    not hasattr(ClaimedRun, "_offline"),
-    strict=True,
-    raises=OfflineRuleUnmetError,
-    reason="offline retry rule missing: real scheduler ticks keep skipping paid jobs after the ten-minute outage and stale-claim limits",
-)
 
 
 @pytest.fixture
@@ -100,7 +86,6 @@ def require_offline(condition: bool, probe: SchedulerProbe) -> None:
 
 
 @pytest.mark.parametrize("provider", ["claude-code-cli", "codex-cli"])
-@offline_retry_missing
 def test_offline_scheduler_ticks_wait_ten_minutes_then_save_paid_job_once(scheduled: SchedulerProbe) -> None:
     rig = scheduled.rig
     assert run(rig.left.admin_router.job_flow._claims.list()) == []
@@ -123,7 +108,6 @@ def test_offline_scheduler_ticks_wait_ten_minutes_then_save_paid_job_once(schedu
 
 
 @pytest.mark.parametrize("provider", ["claude-code-cli", "codex-cli"])
-@offline_retry_missing
 def test_observed_claim_blocks_offline_scheduler_until_timeout_plus_margin(scheduled: SchedulerProbe) -> None:
     rig = scheduled.rig
     left, right = rig.left.admin_router.job_flow, rig.right.admin_router.job_flow
@@ -154,11 +138,6 @@ def test_observed_claim_blocks_offline_scheduler_until_timeout_plus_margin(sched
 
 
 @pytest.mark.parametrize("provider", ["claude-code-cli", "codex-cli"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=SyncClaimCacheUnmetError,
-    reason="sync claim cache missing: normal HistorySync does not teach ClaimedRun the other server's live claim before any job attempt",
-)
 def test_normal_sync_remembers_claim_before_first_job_attempt_and_outage(scheduled: SchedulerProbe) -> None:
     rig = scheduled.rig
     left = rig.left.admin_router.job_flow
