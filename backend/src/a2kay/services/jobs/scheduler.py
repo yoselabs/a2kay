@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from due_schedule import schedule_is_due
 
+from a2kay.services.jobs.claimed_run import ClaimedRun
+from a2kay.services.jobs.claims import InMemoryClaims
 from a2kay.services.jobs.history import RUNS_KEPT_PER_JOB, RunHistoryStore
 from a2kay.services.jobs.manifest import discover_all, missing_kinds
 from a2kay.services.jobs.spawner import JobSpawner
@@ -71,9 +73,14 @@ class JobScheduler:
         tick_seconds: float = _DEFAULT_TICK_SECONDS,
         max_concurrent: int = _DEFAULT_MAX_CONCURRENT_JOBS,
         registered: Callable[[], Collection[str]] | None = None,
+        job_flow: ClaimedRun | None = None,
     ) -> None:
         self._layout = layout
         self._registered = registered
+        self._job_flow = (
+            job_flow if job_flow is not None else ClaimedRun(claims=InMemoryClaims(), sync=None, registry_path=layout.registry_path)
+        )
+        self._logged_skips: set[tuple[str, str | None]] = set()
         self._spawner = spawner
         self._history = history
         self._spoke_url = spoke_url
@@ -166,8 +173,13 @@ class JobScheduler:
         loop = asyncio.get_running_loop()
         started = self._now()
         try:
-            result = await loop.run_in_executor(self._executor, self._run_blocking, name, args)
-            self._history.record(result, started_at=started, finished_at=self._now())
+
+            async def run() -> JobRunResult:
+                return await loop.run_in_executor(self._executor, self._run_blocking, name, args)
+
+            meta = next(r.meta for r in discover_all(self._layout.jobs_dir) if r.meta is not None and r.meta.name == name)
+            result = await self._job_flow.run(meta, run, watch=True)
+            self._record_result(result, started=started)
         except Exception:
             log.exception("scheduled job %s failed to dispatch", name)
         finally:
@@ -175,6 +187,17 @@ class JobScheduler:
             pending = self._pending.pop(name, None)
             if pending:
                 self._schedule(name, loop, uris=list(pending))
+
+    def _record_result(self, result: JobRunResult, *, started: datetime) -> None:
+        name = result.name
+        if result.status == "skipped":
+            key = (name, result.error)
+            if key not in self._logged_skips:
+                log.info("scheduled job %s skipped: %s", name, result.error)
+                self._logged_skips.add(key)
+        else:
+            self._logged_skips = {key for key in self._logged_skips if key[0] != name}
+            self._history.record(result, started_at=started, finished_at=self._now())
 
     def _run_blocking(self, name: str, args: dict[str, object] | None) -> JobRunResult:
         return self._spawner.run(name, spoke_url=self._spoke_url, args=args)
@@ -184,6 +207,7 @@ def make_job_trigger_service(
     components: _SchedulerComponents,
     *,
     tick_seconds: float = _DEFAULT_TICK_SECONDS,
+    job_flow: ClaimedRun | None = None,
 ) -> Callable[[_ServeContextLike], Coroutine[object, object, None]]:
 
     async def service(ctx: _ServeContextLike) -> None:
@@ -199,6 +223,7 @@ def make_job_trigger_service(
             spoke_url=spoke_url,
             tick_seconds=tick_seconds,
             registered=components.ontology.names,
+            job_flow=job_flow,
         )
         try:
             with components.events.subscribed(scheduler.on_change):

@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING
+
+import pytest
 
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit.store import AuditStore
+from a2kay.services.jobs.history import JobRunResult
+from a2kay.wire.models import HistorySyncResult
 from tests._helpers import run, write_job
 from tests._vault import init_and_build
 from tests._verbs import verbs_of
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
     from pathlib import Path
 
     from a2kay.core.vault.layout import VaultLayout
@@ -48,3 +54,45 @@ def test_run_job_still_cli_only(tmp_path: Path) -> None:
             return
     msg = "run_job verb not found"
     raise AssertionError(msg)
+
+
+@pytest.mark.parametrize("name", ["read-the-call", "write-call-minutes", "adopt-inbox", "file-asks"])
+@pytest.mark.parametrize("path", ["standalone", "loopback"])
+@pytest.mark.parametrize("claim", [True, False])
+def test_job_syncs_around_both_manual_paths_when_claimed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, path: str, claim: bool
+) -> None:
+    c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
+    admin = c.admin_router
+    write_job(c.layout, name, f"__a2kay_job__ = {{'name': {name!r}, 'claim': {claim!r}}}\ndef run(ctx):\n    return 1\n")
+    run(admin.trust_vault())
+    events: list[str] = []
+
+    class Sync:
+        async def sync(self, *, finish: bool, fetch_timeout: float) -> HistorySyncResult:
+            assert finish is False
+            assert fetch_timeout == 15
+            events.append("sync")
+            return HistorySyncResult(state="ok", pushed=True)
+
+    monkeypatch.setattr(admin, "history_sync", Sync())
+
+    def standalone(*args: object, **kwargs: object) -> JobRunResult:
+        assert path == "standalone"
+        events.append("run")
+        return JobRunResult(name=name, status="success", duration_ms=1)
+
+    async def loopback(*args: object, **kwargs: object) -> JobRunResult:
+        assert path == "loopback"
+        events.append("run")
+        return JobRunResult(name=name, status="success", duration_ms=1)
+
+    @contextlib.asynccontextmanager
+    async def spoke() -> AsyncGenerator[str]:
+        yield "http://spoke/mcp/"
+
+    monkeypatch.setattr("a2kay.routers.admin_jobs.run_job_svc", standalone)
+    monkeypatch.setattr(admin, "_run_job_looped_back", loopback)
+    admin.job_spoke = spoke if path == "loopback" else None
+    assert run(admin.run_job(name=name)).status == "success"
+    assert events == (["sync", "run", "sync"] if claim else ["run"])

@@ -20,6 +20,30 @@ keep their slots. An absent limit is zero. This counts job completion attempts, 
 HTTP retries, harness turns, tokens, or dollars. Accounting lives in machine-local `runs.sqlite`,
 independent of run-history retention (ADR 0078).
 
+### Job claim
+
+One run's ownership of a job working on shared records, by job name. Job metadata declares
+`claim: bool`, default `True`; a non-boolean falls back to `True`. Vault jobs, free jobs and
+`adopt-inbox` are claimed by default. The machine-folder jobs `import-calls`,
+`import-agent-sessions`, `archive-agent-sessions` and `verify-agent-sessions` declare
+`claim: False` and run without claims or sync. A claim carries
+the holder's server name (`A2KAY_SERVER`, otherwise the hostname) and a fresh token on each take,
+including a retry by that holder. Release requires that token; takeover requires the token the
+watcher observed. A scheduler may take over after the token stays unchanged for the job timeout
+plus 300 seconds on its own clock, starting at first observation. Manual runs only report a holder.
+
+Take → sync → run → sync → release only on a confirmed push, even if the run fails. Sync uses
+`finish=False` and a 15-second fetch timeout. With no sync point (`off`, `untracked`, `no_remote`),
+release and run without a claim. An unreachable sync point blocks a job needing an LLM unless its
+resolved provider is `openai-compatible`: job pin → registry `llm.provider` → any-llm default.
+Free jobs may run and repeat while the sync point is unreachable.
+`ok`, `pending`, `degraded` are reachable; other configured states are treated as unreachable.
+Skipped runs never enter run history. The scheduler logs a skip once per job, reason and holder
+until that job runs without a skip; then the same holder is logged again on a later skip.
+
+The current claim store is in memory and may be shared by several server objects. Coordination
+between separate processes requires a future shared adapter; claims add no vault files or format.
+
 ```
 Vault ─ the .md corpus; the single source of truth
   └─ Entity ─ the domain object as agent/user sees it        path = identity

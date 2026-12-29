@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.services.jobs.manifest import bundled_jobs_dir, discover
+import pytest
+
+from a2kay.services.jobs.manifest import JobMeta, bundled_jobs_dir, discover, pack_jobs_dirs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -84,3 +86,38 @@ SHIPPED = ("adopt_inbox", "attribute_calls", "import_calls", "match_evidence", "
 
 def test_the_bundled_jobs_are_found() -> None:
     assert {r.path.stem for r in discover(bundled_jobs_dir()) if not r.path.name.startswith("_")} == set(SHIPPED)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(True, True), (False, False), (None, True), (0, True), (1, True), ("false", True), ([], True), ({}, True)]
+)
+def test_claim_is_a_total_boolean_with_a_safe_default(value: object, expected: bool) -> None:
+    assert JobMeta.model_validate({"name": "file-asks", "claim": value}).claim is expected
+    assert JobMeta(name="file-asks").claim is True
+
+
+def test_a_bad_claim_declaration_does_not_hide_a_job_or_its_siblings(tmp_path: Path) -> None:
+    jobs = tmp_path / "jobs"
+    _write(jobs, "asks.py", "__a2kay_job__ = {'name': 'file-asks', 'claim': 'no'}\ndef run(ctx):\n    return {}\n")
+    _write(jobs, "local.py", "__a2kay_job__ = {'name': 'local-import', 'claim': False}\ndef run(ctx):\n    return {}\n")
+    records = {record.meta.name: record for record in discover(jobs) if record.meta is not None}
+    assert records["file-asks"].valid
+    assert records["file-asks"].meta is not None
+    assert records["file-asks"].meta.claim is True
+    assert records["local-import"].valid
+    assert records["local-import"].meta is not None
+    assert records["local-import"].meta.claim is False
+
+
+def test_only_machine_folder_jobs_opt_out_of_claims() -> None:
+    local_jobs = {"import-calls", "import-agent-sessions", "archive-agent-sessions", "verify-agent-sessions"}
+    records = [record for folder in (bundled_jobs_dir(), *pack_jobs_dirs()) for record in discover(folder)]
+    metas = {record.meta.name: record for record in records if record.meta is not None}
+    assert local_jobs <= metas.keys()
+    for name, record in metas.items():
+        assert record.meta is not None
+        assert record.meta.claim is (name not in local_jobs)
+        if name in local_jobs:
+            assert record.fields["claim"] is False
+    assert metas["adopt-inbox"].meta is not None
+    assert metas["adopt-inbox"].meta.claim is True

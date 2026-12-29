@@ -64,7 +64,7 @@ def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypat
             events.append("service-stopped")
             raise
 
-    monkeypatch.setattr("a2kay.serve.make_job_trigger_service", lambda _c: _forever)
+    monkeypatch.setattr("a2kay.serve.make_job_trigger_service", lambda _c, *, job_flow=None: _forever)
     monkeypatch.setattr("a2kay.serve.make_fs_watcher_service", lambda _c: _forever)
 
     c = _components(tmp_path)

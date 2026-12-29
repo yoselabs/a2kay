@@ -28,6 +28,19 @@ Feature: Run scheduled jobs unattended
     And the scheduler ticks
     Then the job "nightly-digest" run count is "2"
 
+  @bug:a2kay-vr4s.2
+  Scenario Outline: A scheduled shared-record job leaves the interval available when another server holds it
+    Given the shared-record job "<job>" is claimed by another server
+    When the coordinated job is requested through "scheduled"
+    Then the coordinated job reports its holder without recording a run
+
+    Examples:
+      | job                |
+      | read-the-call      |
+      | write-call-minutes |
+      | adopt-inbox        |
+      | file-asks          |
+
   Scenario: A job without a schedule is never started by the clock
     Given the owner puts the file ".a2kay/jobs/by_hand.py" in the vault containing:
       """
