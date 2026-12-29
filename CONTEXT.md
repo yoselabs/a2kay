@@ -439,6 +439,17 @@ first parent; sync merges add no authorship. A merge that leaves a link to a del
 inconsistent attachment bytes or a person's subsequent edits to a dropped job's new record waits
 for the owner. Conflicting binary bytes are also journaled and filed as asks.
 
+Record sync reads the union of paths changed from the common ancestor on either side, through
+one binary-safe `git cat-file --batch` reader shared with writer-history reads. It writes only
+resolutions that differ from Git's provisional merge or resolve conflicts. Whole-vault tree listings
+reserve identities and paths, including unchanged records, before renumbering; unambiguous `{id}`
+placements supply identity without reading content. Ambiguous or frontmatter-dependent identities
+still require content. One Git grep across the three revisions finds attachment declarations and,
+when records disappear or new late records may be dropped, possible link holders. Those holders,
+attachment owners and bytes, and children of moved containers join the sparse inputs. Tree listings,
+path/identity scans and grep remain O(vault); attachment checks remain O(declared attachment bytes).
+The sparse record merge and resolution writes scale with affected records.
+
 ### CLI endpoint
 The running server's **door for the `a2kay` command**: every verb, operator ones included, on a
 loopback port whose URL the server writes to `cli.url`, opened by no token: Host/Origin protection
