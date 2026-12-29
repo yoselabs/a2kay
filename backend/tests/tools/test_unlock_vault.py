@@ -36,8 +36,25 @@ def style() -> str:
     return "merge"
 
 
+def record(title: str, tags: str, notes: str, log: str) -> str:
+    return f"---\ntitle: {title}\ntags: [{tags}]\nstatus: open\n---\nIntro\n## Notes\n{notes}\n## Log\n{log}\n"
+
+
 @pytest.fixture
-def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, style: str) -> Path:
+def versions() -> tuple[str | None, str, str]:
+    published = (
+        "---\ntitle: Published\ntags: [shared, remote]\ncreated: 2026-01-01\nupdated: 2026-03-01\n"
+        "---\nPreamble\n## Shared\nPublished words\n## Remote\nRemote only\n"
+    )
+    local = (
+        "---\ntitle: Local\ntags: [shared, local]\ncreated: 2026-02-01\nupdated: 2026-02-01\n"
+        "---\nPreamble\n## Shared\nLocal words\n## Local\nLocal only\n"
+    )
+    return None, local, published
+
+
+@pytest.fixture
+def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, style: str, versions: tuple[str | None, str, str]) -> Path:
     for key in tuple(os.environ):
         if key.startswith(("GIT_", "A2KAY_")):
             monkeypatch.delenv(key)
@@ -54,22 +71,19 @@ def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, style: str) -> Path:
     local = tmp_path / "vault"
     git(tmp_path, "clone", str(remote), str(local))
     (local / "unrelated.txt").write_text("original\n")
+    base, ours, theirs = versions
+    if base is not None:
+        (local / "record.md").write_text(base)
     git(local, "add", ".")
     git(local, "commit", "-m", "seed")
     git(local, "push", "-u", "origin", "main")
     published = tmp_path / "published"
     git(tmp_path, "clone", str(remote), str(published))
-    (published / "record.md").write_text(
-        "---\ntitle: Published\ntags: [shared, remote]\ncreated: 2026-01-01\nupdated: 2026-03-01\n"
-        "---\nPreamble\n## Shared\nPublished words\n## Remote\nRemote only\n"
-    )
+    (published / "record.md").write_text(theirs)
     git(published, "add", ".")
     git(published, "commit", "-m", "published record")
     git(published, "push")
-    (local / "record.md").write_text(
-        "---\ntitle: Local\ntags: [shared, local]\ncreated: 2026-02-01\nupdated: 2026-02-01\n"
-        "---\nPreamble\n## Shared\nLocal words\n## Local\nLocal only\n"
-    )
+    (local / "record.md").write_text(ours)
     for index in range(8):
         (local / "waiting.txt").write_text(str(index))
         git(local, "add", ".")
@@ -207,6 +221,50 @@ def test_marker_labels_are_the_only_ignored_text(unlock: ModuleType, vault: Path
         path.read_bytes().replace(b"<<<<<<< HEAD", b"<<<<<<< Local label").replace(b">>>>>>> origin/main", b">>>>>>> Published label")
     )
     assert unlock.main([str(vault), "record.md"]) == 0
+
+
+@pytest.mark.parametrize("style", ["merge", "diff3", "zdiff3"])
+@pytest.mark.parametrize(
+    "versions",
+    [
+        (
+            record("Old", "a, b", "old note", "start"),
+            record("Mine", "a, b, mine", "old note", "start\nfrom the Mac"),
+            record("Old", "a, theirs", "published note", "start\nfrom the server"),
+        )
+    ],
+)
+def test_merges_a_file_edited_on_both_sides_against_its_base(
+    unlock: ModuleType, vault: Path, capsys: pytest.CaptureFixture[str], style: str
+) -> None:
+    assert unlock.main([str(vault), "record.md"]) == 0
+    output = capsys.readouterr().out
+    assert output.endswith("UNLOCKED AND SYNCED\n")
+    assert "0 fields/sections" in output
+    result = (vault / "record.md").read_text()
+    fields, body = unlock.parse_record(result.encode())
+    assert fields == {"title": "Mine", "tags": ["a", "mine", "theirs"], "status": "open"}
+    assert body == "Intro\n## Notes\npublished note\n## Log\nstart\nfrom the server\nfrom the Mac\n"
+    backup = next(vault.parent.glob("a2kay-conflict-backup-*"))
+    assert {p.name for p in backup.iterdir()} == {"BASE.md", "HEAD.md", "MERGE_HEAD.md", "working.md"}
+
+
+@pytest.mark.parametrize(
+    "versions", [(record("Old", "a", "old", "start"), record("Mine", "a", "mine", "start"), record("Theirs", "a", "theirs", "start"))]
+)
+def test_published_wins_where_both_sides_rewrote_the_same_text(unlock: ModuleType, vault: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert unlock.main([str(vault), "record.md"]) == 0
+    assert "2 fields/sections" in capsys.readouterr().out
+    result = (vault / "record.md").read_text()
+    assert "title: Theirs" in result
+    assert "## Notes\ntheirs\n" in result
+
+
+def test_keeps_both_sections_added_under_the_same_heading(unlock: ModuleType) -> None:
+    base = b"---\nx: y\n---\nIntro\n"
+    result, count, _ = unlock.combine(base + b"## Turn\nfrom the Mac\n", base + b"## Turn\nfrom the server\n", base)
+    assert count == 0
+    assert b"from the server\n\n## Turn\nfrom the Mac\n" in result
 
 
 def test_help_changes_nothing(unlock: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:

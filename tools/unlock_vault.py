@@ -65,7 +65,7 @@ def labels(data: bytes) -> bytes:
 
 
 def has_markers(data: bytes) -> bool:
-    return re.search(rb"^(?:<{7,}|\|{7,}|>{7,}|={7,})(?:[ \r\n]|$)", data, flags=re.MULTILINE) is not None
+    return re.search(rb"^(?:<{7,}|\|{7,}|>{7,})(?:[ \r\n]|$)", data, flags=re.MULTILINE) is not None
 
 
 def conflict_blob(vault: Path, relpath: str, head: str, other: str) -> bytes:
@@ -78,6 +78,18 @@ def conflict_blob(vault: Path, relpath: str, head: str, other: str) -> bytes:
             msg = "Git could not recreate the conflict"
             raise StopError(msg)
         return required(vault, "show", f"{tree}:{relpath}", extra_env=env)
+
+
+def plain_conflicts(vault: Path, base: bytes, ours: bytes, theirs: bytes) -> list[bytes]:
+    with tempfile.TemporaryDirectory(prefix="a2kay-merge-inspect-") as scratch:
+        for name, data in (("ours", ours), ("base", base), ("theirs", theirs)):
+            (Path(scratch) / name).write_bytes(data)
+        results: list[bytes] = []
+        for style in ((), ("--diff3",), ("--zdiff3",)):
+            for algorithm in ((), ("--diff-algorithm=histogram",)):
+                files = (str(Path(scratch) / name) for name in ("ours", "base", "theirs"))
+                results.append(git(vault, "merge-file", "-p", *style, *algorithm, *files).stdout)
+        return results
 
 
 def parse_record(data: bytes) -> tuple[dict[str, object], str]:
@@ -102,23 +114,39 @@ def timestamp(value: object) -> datetime:
     return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
 
 
-def merge_fields(ours: dict[str, object], theirs: dict[str, object]) -> tuple[dict[str, object], int]:
+def merge_list(origin: object, left: list[object], right: list[object]) -> list[object]:
+    before: list[object] = origin if isinstance(origin, list) else []
+    dropped = [item for item in before if item not in left or item not in right]
+    merged = [item for item in left if item not in dropped]
+    for item in right:
+        if item not in merged and item not in dropped:
+            merged.append(item)
+    left[:] = merged
+    return left
+
+
+def merge_fields(base: dict[str, object], ours: dict[str, object], theirs: dict[str, object]) -> tuple[dict[str, object], int]:
+    absent = object()
     result = theirs
     conflicts = 0
-    for key, left in ours.items():
-        if key not in theirs:
+    for key in [*ours, *(key for key in theirs if key not in ours)]:
+        left, right, origin = ours.get(key, absent), theirs.get(key, absent), base.get(key, absent)
+        unchanged = (right, origin)
+        if left in unchanged:
+            continue
+        if right == origin:
+            if left is absent:
+                del result[key]
+            else:
+                result[key] = left
+        elif right is absent:
             result[key] = left
+        elif left is absent:
             continue
-        right = theirs[key]
-        if left == right:
-            continue
-        if isinstance(left, list) and isinstance(right, list):
+        elif isinstance(left, list) and isinstance(right, list):
             held: list[object] = left
             published: list[object] = right
-            for item in published:
-                if item not in held:
-                    held.append(item)
-            result[key] = held
+            result[key] = merge_list(origin, held, published)
         elif key in {"created", "updated"}:
             result[key] = sorted((left, right), key=timestamp)[key == "updated"]
         elif contains(left, right):
@@ -140,27 +168,83 @@ def sections(body: str) -> dict[tuple[str, int], str]:
     return result
 
 
-def merge_body(ours: str, theirs: str) -> tuple[str, int]:
-    result = sections(ours)
+def merge_lines(base: str, ours: str, theirs: str) -> str | None:
+    with tempfile.TemporaryDirectory(prefix="a2kay-merge-section-") as scratch:
+        paths: list[str] = []
+        for name, text in (("ours", ours), ("base", base), ("theirs", theirs)):
+            path = Path(scratch) / name
+            path.write_bytes(text.rstrip("\r\n").encode("utf-8") + b"\n")
+            paths.append(str(path))
+        result = subprocess.run(["git", "merge-file", "-p", *paths], capture_output=True, check=False)
+    return None if result.returncode else result.stdout.decode("utf-8")
+
+
+def both_appended(base: str, ours: str, theirs: str) -> str | None:
+    origin = base.strip()
+    added: list[str] = []
+    for side in (theirs.strip(), ours.strip()):
+        rest = side[len(origin) :]
+        if not side.startswith(origin) or (origin and not rest.startswith(("\n", "\r"))):
+            return None
+        added.append(rest.strip("\r\n"))
+    return "\n".join(part for part in (origin, *added) if part) + "\n"
+
+
+def merge_rewrites(origin: str | None, left: str, right: str, *, has_base: bool) -> tuple[str, int]:
+    if origin is not None:
+        merged = merge_lines(origin, left, right) or both_appended(origin, left, right)
+        return (right, 1) if merged is None else (merged, 0)
+    if has_base:
+        return right.rstrip("\r\n") + "\n\n" + left, 0
+    return right, 1
+
+
+def merge_section(origin: str | None, left: str | None, right: str | None, *, has_base: bool) -> tuple[str | None, int]:
+    mine = None if left is None else left.strip()
+    published = None if right is None else right.strip()
+    original = None if origin is None else origin.strip()
+    if mine in {published, original}:
+        return (left if mine == published else right), 0
+    if published == original or right is None:
+        return left, 0
+    if left is None or contains(published, mine):
+        return right, 0
+    if contains(mine, published):
+        return left, 0
+    return merge_rewrites(origin, left, right, has_base=has_base)
+
+
+def merge_body(base: str | None, ours: str, theirs: str) -> tuple[str, int]:
+    before = {} if base is None else sections(base)
+    left_sections, right_sections = sections(ours), sections(theirs)
+    values: list[str] = []
     conflicts = 0
-    for key, right in sections(theirs).items():
-        left = result.get(key, "")
-        if contains(left.strip(), right.strip()):
-            continue
-        conflicts += int(not contains(right.strip(), left.strip()))
-        result[key] = right
-    return "".join(value + ("\n" if value and not value.endswith("\n") else "") for value in result.values()), conflicts
+    for key in [*left_sections, *(key for key in right_sections if key not in left_sections)]:
+        chosen, count = merge_section(before.get(key), left_sections.get(key), right_sections.get(key), has_base=base is not None)
+        conflicts += count
+        if chosen is not None:
+            values.append(chosen)
+    return "".join(value + ("\n" if value and not value.endswith("\n") else "") for value in values), conflicts
 
 
-def combine(ours: bytes, theirs: bytes) -> tuple[bytes, int, str | None]:
+def combine(ours: bytes, theirs: bytes, base: bytes | None = None) -> tuple[bytes, int, str | None]:
+    if base is not None and base in {ours, theirs}:
+        return (theirs if base == ours else ours), 0, None
     try:
         left, left_body = parse_record(ours)
         right, right_body = parse_record(theirs)
     except (YAMLError, ValueError):
         side = "HEAD (your Mac)" if len(ours) > len(theirs) else "MERGE_HEAD (published)"
         return (ours if len(ours) > len(theirs) else theirs), 0, side
-    fields, field_count = merge_fields(left, right)
-    body, section_count = merge_body(left_body, right_body)
+    before: dict[str, object] = {}
+    before_body: str | None = None
+    if base is not None:
+        try:
+            before, before_body = parse_record(base)
+        except (YAMLError, ValueError):
+            before_body = None
+    fields, field_count = merge_fields(before, left, right)
+    body, section_count = merge_body(before_body, left_body, right_body)
     stream = io.StringIO()
     writer = YAML()
     writer.width = 4096
@@ -171,41 +255,60 @@ def combine(ours: bytes, theirs: bytes) -> tuple[bytes, int, str | None]:
     return merged, field_count + section_count, None
 
 
-def inspect(vault: Path, relpath: str) -> tuple[bytes, bytes, bytes, bytes, int, str | None]:
+def describe(paths: dict[str, dict[int, tuple[str, str]]]) -> str:
+    return "; ".join(f"{path}: stages {','.join(str(stage) for stage in sorted(found))}" for path, found in sorted(paths.items()))
+
+
+def verified(vault: Path, relpath: str) -> tuple[str, str, dict[int, tuple[str, str]]]:
     paths = unmerged(vault)
-    if set(paths) != {relpath} or set(paths[relpath]) != {2, 3}:
-        msg = "Expected exactly the requested add/add conflict, with stages 2 and 3"
+    if set(paths) != {relpath} or set(paths[relpath]) not in ({2, 3}, {1, 2, 3}):
+        msg = f"Expected one conflict in the requested file, edited or added on both sides; found {describe(paths) or 'none'}"
         raise StopError(msg)
     head = required(vault, "rev-parse", "HEAD").decode("ascii").strip()
     heads = merge_head(vault).read_text(encoding="ascii").split()
     if len(heads) != 1 or not re.fullmatch(r"[0-9a-f]{40,64}", heads[0]):
         msg = "Expected exactly one MERGE_HEAD"
         raise StopError(msg)
-    other = heads[0]
-    for stage, revision in ((2, head), (3, other)):
+    for stage, revision in ((2, head), (3, heads[0])):
         mode, oid = paths[relpath][stage]
         actual = required(vault, "rev-parse", f"{revision}:{relpath}").decode("ascii").strip()
         if mode not in {"100644", "100755"} or oid != actual:
             msg = "Conflict stages do not match HEAD and MERGE_HEAD"
             raise StopError(msg)
-    ours = required(vault, "show", f"{head}:{relpath}")
-    theirs = required(vault, "show", f"{other}:{relpath}")
-    current = (vault / relpath).read_bytes()
-    merged, count, fallback = combine(ours, theirs)
+    return head, heads[0], paths[relpath]
+
+
+def untouched(vault: Path, relpath: str, head: str, other: str, versions: dict[str, bytes]) -> bool:
+    current = labels(versions["working.md"])
+    if current == labels(conflict_blob(vault, relpath, head, other)):
+        return True
+    if "BASE.md" not in versions:
+        return False
+    candidates = plain_conflicts(vault, versions["BASE.md"], versions["HEAD.md"], versions["MERGE_HEAD.md"])
+    return current in [labels(candidate) for candidate in candidates]
+
+
+def inspect(vault: Path, relpath: str) -> tuple[dict[str, bytes], bytes, int, str | None]:
+    head, other, stages = verified(vault, relpath)
+    versions = {"HEAD.md": required(vault, "show", f"{head}:{relpath}"), "MERGE_HEAD.md": required(vault, "show", f"{other}:{relpath}")}
+    if 1 in stages:
+        versions["BASE.md"] = required(vault, "cat-file", "blob", stages[1][1])
+    versions["working.md"] = current = (vault / relpath).read_bytes()
+    merged, count, fallback = combine(versions["HEAD.md"], versions["MERGE_HEAD.md"], versions.get("BASE.md"))
     if has_markers(merged):
         msg = "The proposed result still contains conflict markers"
         raise StopError(msg)
-    if current != merged and labels(current) != labels(conflict_blob(vault, relpath, head, other)):
+    if current != merged and not untouched(vault, relpath, head, other, versions):
         msg = "The working file was edited by hand; refusing to overwrite it"
         raise StopError(msg)
-    return ours, theirs, current, merged, count, fallback
+    return versions, merged, count, fallback
 
 
-def backup_versions(ours: bytes, theirs: bytes, current: bytes) -> Path:
+def backup_versions(versions: dict[str, bytes]) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     backup = Path.home() / ("a2kay-conflict-backup-" + stamp)
     backup.mkdir(mode=0o700)
-    for name, data in (("HEAD.md", ours), ("MERGE_HEAD.md", theirs), ("working.md", current)):
+    for name, data in versions.items():
         with (backup / name).open("xb") as stream:
             stream.write(data)
             stream.flush()
@@ -289,8 +392,9 @@ class Unlock:
 
     def prepare(self) -> None:
         path = validate_path(self.vault, self.relpath)
-        ours, theirs, current, merged, count, fallback = inspect(self.vault, self.relpath)
-        self.backup = backup_versions(ours, theirs, current)
+        versions, merged, count, fallback = inspect(self.vault, self.relpath)
+        current = versions["working.md"]
+        self.backup = backup_versions(versions)
         say(f"{count} fields/sections differed; your Mac's version of those is in the backup")
         if fallback:
             say(f"Frontmatter could not be parsed; kept the longer whole version from {fallback}")
@@ -334,7 +438,7 @@ class Unlock:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Back up and resolve one untouched add/add record conflict, then ask a2kay to sync.")
+    parser = argparse.ArgumentParser(description="Back up and resolve one untouched record conflict, then ask a2kay to sync.")
     parser.add_argument("vault", type=Path, help="vault Git repository root")
     parser.add_argument("relpath", help="conflicted Markdown path relative to the vault")
     args = parser.parse_args(argv)
