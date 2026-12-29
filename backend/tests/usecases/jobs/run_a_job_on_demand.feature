@@ -38,6 +38,138 @@ Feature: Run a job on demand and see its outcome
     And the output contains "1d"
     And the output contains "project.created"
 
+  @bug:a2kay-dqi8
+  Scenario Outline: Only a full successful free run clears prior recoverable failures
+    Given the owner puts the file ".a2kay/jobs/recover.py" in the vault containing:
+      """
+      from a2kay.core.typed_errors import JobFailedError, NoProviderError
+      from a2kay.services.jobs.failure_asks import ensure_failure_ask
+      __a2kay_job__ = {"name": "recover"}
+      def run(ctx, args):
+          if args.get("fail"):
+              raise JobFailedError("Still broken")
+          if args.get("seed"):
+              ensure_failure_ask(ctx, "recover", RuntimeError("old failure"))
+              ensure_failure_ask(ctx, "recover", NoProviderError("old provider failure"))
+          if args.get("raise_again"):
+              ensure_failure_ask(ctx, "recover", RuntimeError("old failure"))
+          return {"ran": True}
+      """
+    When the job "recover" runs through its SDK with:
+      """
+      {"seed": true, "node_uris": ["kay://entity/note/demo"]}
+      """
+    And the job "recover" runs through its SDK with:
+      """
+      <args>
+      """
+    And the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "job-failure:recover"}}
+      """
+    Then the result field "items" has <remaining> items
+
+    Examples:
+      | args                                            | remaining |
+      | {}                                              | 0         |
+      | {"node_uris": []}                               | 2         |
+      | {"node_uris": ["kay://entity/note/demo"]}         | 2         |
+      | {"raise_again": true}                           | 1         |
+      | {"fail": true}                                  | 2         |
+
+  @bug:a2kay-dqi8
+  Scenario: Owner-dependent failures survive successful full free runs
+    Given the owner puts the file ".a2kay/jobs/consent.py" in the vault containing:
+      """
+      from a2kay.core.typed_errors import RestrictedError, PrivateWithheldError, ConsentDeclinedError, ConsentUnavailableError, ConsentLimitError
+      from a2kay.services.jobs.failure_asks import ensure_failure_ask
+      __a2kay_job__ = {"name": "consent"}
+      def run(ctx, args):
+          if args.get("seed"):
+              for error in (RestrictedError, PrivateWithheldError, ConsentDeclinedError, ConsentUnavailableError, ConsentLimitError):
+                  ensure_failure_ask(ctx, "consent", error("Owner action required"))
+          return {"ran": True}
+      """
+    When the job "consent" runs through its SDK with:
+      """
+      {"seed": true}
+      """
+    And the job "consent" runs through its SDK with:
+      """
+      {}
+      """
+    And the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "job-failure:consent"}}
+      """
+    Then the result field "items" has 5 items
+
+  @bug:a2kay-dqi8
+  Scenario: A legacy failure payload is repaired once and identical repeats leave its version alone
+    Given the owner puts the file ".a2kay/jobs/repair.py" in the vault containing:
+      """
+      from anyio import ClosedResourceError
+      from a2kay.core.typed_errors import JobFailedError
+      from a2kay.services.jobs.failure_asks import ensure_failure_ask
+      __a2kay_job__ = {"name": "repair"}
+      def run(ctx):
+          for error in (TimeoutError(), ClosedResourceError(), JobFailedError(""), JobFailedError("typed", details={"nested": {"keep": 1}})):
+              ref = ensure_failure_ask(ctx, "repair", error)
+              held = ctx.read(ref=ref)
+              assert (str(error) or type(error).__name__) in held.title
+              expected = held.fields["payload"]
+              ctx.update(ref=ref, version=held.meta.version, fields={"payload": {"occurrences": 9, "message": "stale", "hint": "stale", "details": {"legacy": {"count": 3}, "nested": {"legacy": 2}}}})
+              before = ctx.read(ref=ref).meta.version
+              ensure_failure_ask(ctx, "repair", error)
+              repaired = ctx.read(ref=ref)
+              assert repaired.meta.version != before
+              assert repaired.fields["payload"] == expected, (repaired.fields["payload"], expected)
+              update, writes = ctx.update, []
+              def tracked(**kwargs):
+                  writes.append(kwargs)
+                  return update(**kwargs)
+              ctx.update = tracked
+              ensure_failure_ask(ctx, "repair", error)
+              ctx.update = update
+              assert not writes
+              assert ctx.read(ref=ref).meta.version == repaired.meta.version
+          return {"repaired": True}
+      """
+    When the job "repair" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"repaired": true}
+      """
+
+  @bug:a2kay-dqi8
+  Scenario Outline: Evidence matching waits for the owner's answers after applying answered asks
+    Given the owner puts the file ".a2kay/jobs/evidence_queue.py" in the vault containing:
+      """
+      from a2kay.bundled_jobs import match_evidence
+      __a2kay_job__ = {"name": "evidence-queue"}
+      def run(ctx, args):
+          for i in range(25):
+              ctx.create(type_="ask", title=f"Evidence question {i}", fields={"asked_by": "match-evidence"})
+          ctx.create(type_="ask", title="Answered question", fields={"asked_by": "match-evidence", "answer": "unrelated"})
+          return match_evidence.run(ctx, args)
+      """
+    When the job "evidence-queue" runs with:
+      """
+      <args>
+      """
+    Then the result matches:
+      """
+      {"applied": 1, "asked": 0, "reason": "waiting on the owner's answers"}
+      """
+
+    Examples:
+      | args                                    |
+      | {}                                      |
+      | {"node_uris": ["kay://entity/doc/demo"]} |
+
   @real_git @subprocess @net @bug:a2kay-vr4s.1
   Scenario Outline: A direct run names the discovered job and one fresh run on every write
     Given the owner puts the file ".a2kay/jobs/harbor_log.py" in the vault containing:
