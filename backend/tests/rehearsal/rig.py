@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from asyncio import run
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Protocol, override, runtime_checkable
 
 import pytest
 from git_porcelain.testing import git
@@ -37,6 +37,22 @@ class OfflineRuleUnmetError(AssertionError):
     pass
 
 
+class SyncClaimCacheUnmetError(AssertionError):
+    pass
+
+
+@runtime_checkable
+class OutageError(Protocol):
+    outage: bool
+
+
+def standin_outage(message: str) -> SyncPointUnreachableError:
+    error = SyncPointUnreachableError(message)
+    if isinstance(error, OutageError):
+        error.outage = True
+    return error
+
+
 class StandInClaims(InMemoryClaims):
     reachable = True
 
@@ -44,28 +60,28 @@ class StandInClaims(InMemoryClaims):
     async def take(self, job: str, holder: str) -> Claim:
         if not self.reachable:
             message = "rehearsal clone is offline; shared-store stand-in unreachable"
-            raise SyncPointUnreachableError(message)
+            raise standin_outage(message)
         return await super().take(job, holder)
 
     @override
     async def release(self, claim: Claim) -> bool:
         if not self.reachable:
             message = "rehearsal clone is offline"
-            raise SyncPointUnreachableError(message)
+            raise standin_outage(message)
         return await super().release(claim)
 
     @override
     async def list(self) -> builtins.list[Claim]:
         if not self.reachable:
             message = "rehearsal clone is offline"
-            raise SyncPointUnreachableError(message)
+            raise standin_outage(message)
         return await super().list()
 
     @override
     async def take_over(self, observed: Claim, holder: str) -> Claim | None:
         if not self.reachable:
             message = "rehearsal clone is offline"
-            raise SyncPointUnreachableError(message)
+            raise standin_outage(message)
         return await super().take_over(observed, holder)
 
 

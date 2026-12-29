@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import asyncio
 from asyncio import run
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
+from git_porcelain.testing import git
 
-from a2kay.services.jobs import claimed_run
-from tests.rehearsal.rig import ClaimsRuleUnmetError, OfflineRuleUnmetError, Rig, execute, head, meta
+from a2kay.services.jobs.claimed_run import ClaimedRun
+from tests.rehearsal.rig import ClaimsRuleUnmetError, OfflineRuleUnmetError, Rig, SyncClaimCacheUnmetError, execute, head, meta
+from tests.rehearsal.scheduled_jobs import SchedulerProbe
 
 if TYPE_CHECKING:
-    from a2kay.services.jobs.claims import Claim
+    from collections.abc import Iterator
+
     from a2kay.services.jobs.history import JobRunResult
 
 pytestmark = [pytest.mark.slow, pytest.mark.git]
@@ -74,74 +76,109 @@ def test_native_server_wiring_runs_the_same_claiming_job_once(rig: Rig) -> None:
     assert statuses == ["success", "skipped"]
 
 
-@pytest.mark.parametrize("provider", ["claude-code-cli", "codex-cli"])
-@pytest.mark.xfail(
+offline_retry_missing = pytest.mark.xfail(
+    not hasattr(ClaimedRun, "_offline"),
     strict=True,
     raises=OfflineRuleUnmetError,
-    reason="offline retry rule missing: paid job skips immediately, without ten-minute retry or local saved result",
+    reason="offline retry rule missing: real scheduler ticks keep skipping paid jobs after the ten-minute outage and stale-claim limits",
 )
-def test_unreachable_remote_retries_ten_minutes_then_saves_paid_job_locally(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, provider: str
-) -> None:
-    rig.offline(rig.right)
-    elapsed = [0.0]
-    attempts: list[float] = []
-    flow = rig.right.admin_router.job_flow
-    flow._clock = lambda: elapsed[0]
-    take = flow._claims.take
 
-    async def timed_take(job: str, holder: str) -> Claim:
-        attempts.append(elapsed[0])
-        return await take(job, holder)
 
-    async def sleep(seconds: float) -> None:
-        assert seconds > 0
-        elapsed[0] += seconds
-        assert elapsed[0] <= 660, "retry exceeded the owner's ten-minute budget"
+@pytest.fixture
+def scheduled(rig: Rig, provider: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[SchedulerProbe]:
+    probe = SchedulerProbe(rig, provider, monkeypatch)
+    try:
+        yield probe
+    finally:
+        probe.close()
 
-    monkeypatch.setattr(flow._claims, "take", timed_take)
-    monkeypatch.setattr(claimed_run, "asyncio", SimpleNamespace(sleep=sleep), raising=False)
-    before = head(rig.right)
-    remote_before = head(rig.left)
 
-    async def job() -> JobRunResult:
-        return await execute(rig.right, "rehearsal-job", {"country": "Offline result"}, created="offline-followup")
-
-    report = run(flow.run(meta(provider=provider), job))
-    assert attempts, "claim protocol was bypassed"
-    assert head(rig.left) == remote_before
-    if report.status != "success" or not 540 <= elapsed[0] <= 660 or len(attempts) < 2:
-        message = (
-            f"status={report.status}, reason={report.error}, virtual seconds={elapsed[0]}, "
-            f"claim attempts={attempts}, local head changed={head(rig.right) != before}"
-        )
+def require_offline(condition: bool, probe: SchedulerProbe) -> None:
+    if not condition:
+        message = f"ticks={probe.samples}, executed at={probe.ran}, results={probe.reports}"
         raise OfflineRuleUnmetError(message)
-    assert head(rig.right) != before
-    assert rig.fields(rig.right)["country"] == "Offline result"
-    assert run(rig.right.entity_router.read(ref="note/offline-followup")).meta.version
+
+
+@pytest.mark.parametrize("provider", ["claude-code-cli", "codex-cli"])
+@offline_retry_missing
+def test_offline_scheduler_ticks_wait_ten_minutes_then_save_paid_job_once(scheduled: SchedulerProbe) -> None:
+    rig = scheduled.rig
+    assert run(rig.left.admin_router.job_flow._claims.list()) == []
+    assert run(rig.right.admin_router.job_flow._claims.list()) == []
+    rig.offline(rig.right)
+
+    async def go() -> None:
+        for seconds in (0, 30, 300, 570, 599, 600, 630, 660):
+            await scheduled.tick(seconds)
+
+    run(go())
+    assert scheduled.attempts[:5] == [0, 30, 300, 570, 599]
+    assert git(rig.remote, "rev-parse", "main").strip() == rig.base
+    require_offline(all(count == 0 for seconds, count in scheduled.samples if seconds < 600), scheduled)
+    require_offline(len(scheduled.ran) == 1, scheduled)
+    require_offline(600 <= scheduled.ran[0] <= 630, scheduled)
+    require_offline(all(count == 1 for seconds, count in scheduled.samples if seconds >= 630), scheduled)
+    scheduled.assert_saved_locally()
     assert rig.sync(rig.right).state == "offline"
 
 
 @pytest.mark.parametrize("provider", ["claude-code-cli", "codex-cli"])
-def test_previously_observed_other_server_claim_blocks_paid_job_during_outage(rig: Rig, provider: str) -> None:
+@offline_retry_missing
+def test_observed_claim_blocks_offline_scheduler_until_timeout_plus_margin(scheduled: SchedulerProbe) -> None:
+    rig = scheduled.rig
     left, right = rig.left.admin_router.job_flow, rig.right.admin_router.job_flow
-    claim = run(left._claims.take("rehearsal-job", left._server))
+    claim = run(left._claims.take(scheduled.meta.name, left._server))
     assert claim.holder == left._server
     assert run(right._claims.list()) == [claim]
-    ran = []
-
-    async def job() -> JobRunResult:
-        ran.append("island")
-        return await execute(rig.right, "rehearsal-job", {"country": "Must not run"})
-
-    known = run(right.run(meta(provider=provider), job))
+    run(scheduled.tick(0))
+    known = scheduled.reports[-1][1]
     assert known.status == "skipped"
     assert known.error is not None
     assert left._server in known.error
+    assert scheduled.ran == []
     rig.offline(rig.right)
-    before = head(rig.right)
-    report = run(right.run(meta(provider=provider), job))
-    assert report.status == "skipped"
-    assert ran == []
-    assert head(rig.right) == before
+
+    async def go() -> None:
+        for seconds in (30, 330, 629, 630, 660, 1199, 1200, 1230, 1260):
+            await scheduled.tick(seconds)
+
+    run(go())
+    assert scheduled.meta.timeout_seconds + 300 == 1200
+    assert scheduled.attempts[:7] == [0, 30, 330, 629, 630, 660, 1199]
     assert run(left._claims.list()) == [claim]
+    require_offline(all(count == 0 for seconds, count in scheduled.samples if seconds < 1200), scheduled)
+    require_offline(len(scheduled.ran) == 1, scheduled)
+    require_offline(1200 <= scheduled.ran[0] <= 1230, scheduled)
+    require_offline(all(count == 1 for seconds, count in scheduled.samples if seconds >= 1230), scheduled)
+    scheduled.assert_saved_locally()
+
+
+@pytest.mark.parametrize("provider", ["claude-code-cli", "codex-cli"])
+@pytest.mark.xfail(
+    strict=True,
+    raises=SyncClaimCacheUnmetError,
+    reason="sync claim cache missing: normal HistorySync does not teach ClaimedRun the other server's live claim before any job attempt",
+)
+def test_normal_sync_remembers_claim_before_first_job_attempt_and_outage(scheduled: SchedulerProbe) -> None:
+    rig = scheduled.rig
+    left = rig.left.admin_router.job_flow
+    claim = run(left._claims.take(scheduled.meta.name, left._server))
+    assert claim.holder == left._server
+    assert run(left._claims.list()) == [claim]
+    assert scheduled.attempts == []
+    assert rig.sync(rig.right).state == "ok"
+    assert scheduled.attempts == []
+    rig.offline(rig.right)
+
+    async def go() -> None:
+        for seconds in (30, 330, 629, 630, 660, 1199, 1230, 1260):
+            await scheduled.tick(seconds)
+
+    run(go())
+    assert scheduled.attempts[:3] == [30, 330, 629]
+    assert run(left._claims.list()) == [claim]
+    early = [seconds for seconds, count in scheduled.samples if seconds < 1200 and count]
+    if early or len(scheduled.ran) != 1:
+        message = f"claim holder={claim.holder}, executed at={scheduled.ran}, results={scheduled.reports}"
+        raise SyncClaimCacheUnmetError(message)
+    scheduled.assert_saved_locally()
