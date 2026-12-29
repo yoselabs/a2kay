@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, override
 
@@ -79,6 +80,59 @@ def _merge(late: Path, published: Path) -> git.MergeResult:
 
 def _pending(late: Path) -> list[Pending]:
     return [Pending.model_validate_json(path.read_text(encoding="utf-8")) for path in (late / ".git/record-merge-asks").glob("*.json")]
+
+
+@pytest.mark.parametrize("unchanged", [0, 150])
+def test_one_record_sync_has_a_fixed_git_process_budget(clones: tuple[Path, Path], unchanged: int) -> None:
+    late, published = clones
+    if unchanged:
+        _write(late, {f"Notes/{i + 2}.md": _BASE for i in range(unchanged)})
+        command(late, "push", "-q")
+        command(published, "pull", "-q")
+    _write(late, {"Notes/1.md": _BASE.replace(b"Plan", b"Late plan")})
+    _write(published, {"Notes/1.md": _BASE.replace(b"Harbor", b"Pier")})
+    command(published, "push", "-q")
+    command(late, "fetch", "-q")
+    calls: list[str] = []
+    active = True
+
+    def observed(event: str, arguments: tuple[object, ...]) -> None:
+        if active and event == "subprocess.Popen":
+            calls.append(str(arguments[1]))
+
+    sys.addaudithook(observed)
+    try:
+        result = adapter.merge(late, "origin/main")
+    finally:
+        active = False
+
+    assert result.state == "merged", result.error
+    assert len(calls) < 100, len(calls)
+    assert sum("--batch" in call for call in calls) == 1
+    assert sum("cat-file" in call for call in calls) == 1
+    assert sum("hash-object" in call for call in calls) <= 1
+
+
+@pytest.mark.parametrize("deleting", [False, True])
+def test_sparse_merges_keep_unchanged_identity_reservations_and_references(clones: tuple[Path, Path], deleting: bool) -> None:
+    late, published = clones
+    unchanged = _BASE + b"[[note/1]]\n"
+    _write(late, {"Notes/3.md": unchanged})
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    if deleting:
+        _write(late, {"diagram.bin": b"\0late"})
+        _write(published, {"Notes/1.md": None})
+    else:
+        _write(late, {"Notes/2.md": _BASE + b"[[note/2]]\n"})
+        _write(published, {"Notes/2.md": _BASE + b"Published\n"})
+
+    result = _merge(late, published)
+
+    assert result.state == ("conflict" if deleting else "merged"), result.error
+    assert (late / "Notes/3.md").read_bytes() == unchanged
+    if not deleting:
+        assert (late / "Notes/4.md").read_bytes() == _BASE + b"[[note/4]]\n"
 
 
 @pytest.mark.parametrize("binary", [False, True])

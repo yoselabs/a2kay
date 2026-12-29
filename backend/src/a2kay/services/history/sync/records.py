@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from a2kay.core.record_merge import Field, Side, SideName, Writer, merge_record
-from a2kay.services.files.renumber import renumber_collisions
+from a2kay.services.files.renumber import Reservations, renumber_collisions
 from a2kay.services.history.sync import paths, snapshots
 from a2kay.services.history.sync.notices import Notice
 from a2kay.services.validation import ValidationService
@@ -17,7 +17,9 @@ if TYPE_CHECKING:
 
 
 class OwnerRequiredError(ValueError):
-    pass
+    def __init__(self, message: str, paths: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.paths = paths
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,7 @@ class MergeHistory:
     published: Mapping[str, Side]
     late: Mapping[str, Side]
     created_runs: Mapping[str, str | None] = field(default_factory=dict)
+    reserved: Reservations = field(default_factory=Reservations)
 
 
 @dataclass(frozen=True)
@@ -203,6 +206,7 @@ def _prepare(
         {p: snapshots.decoded(v) for p, v in published.items()},
         {p: snapshots.decoded(v) for p, v in original.items()},
         schemas,
+        reserved=history.reserved,
     )
     late = {p: data for p, value in moved.files.items() if (data := snapshots.encoded(value)) is not None}
     original_identities = {

@@ -172,6 +172,7 @@ on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
 | primitive | stop caring about | site |
 |---|---|---|
 | `rank-fusion` | reciprocal rank fusion (k=60) | `services/search/query.py` |
+| `git-blob-batch` | binary-safe cached blob reads through one owned `git cat-file --batch` child, closed on success and failure | `services/git_blobs.py`; shelf candidate for `git-porcelain`, kept local by the sync performance task's explicit instruction; the metadata-only tree merge in `services/history/sync/trees.py` is the matching capability gap |
 | `process-lock` | an exclusive, non-blocking, kernel-released file lock, re-entrant within a process and not inherited by children | `core/vault/owner_lock.py` |
 | `log-denoise` | drop exactly one benign third-party ERROR record, pass everything else | `serve.py` (the second site, `net_transport.py`, was retired) |
 | `procrun` | subprocess + timeout + rlimit + sentinel-marked stdout | **promoted** to the shelf as `any_proc.run` (any-proc v0.1.0); `services/jobs/runner.py` keeps trust, history and the job argv |
