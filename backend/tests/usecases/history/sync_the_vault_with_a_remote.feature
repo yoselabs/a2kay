@@ -284,6 +284,7 @@ Feature: Sync the vault with a remote
   @bug:a2kay-esqi.3
   Scenario: Record sync asks about the body that loses a clash
     Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And the owner sets "GIT_AUTHOR_DATE" to "2026-12-29T12:00:00Z" in the environment
     And another machine puts the file "Projects/7/README.md" in the vault containing:
       """
       ---
@@ -294,6 +295,7 @@ Feature: Sync the vault with a remote
       ## Plan
       Published plan.
       """
+    And the owner sets "GIT_AUTHOR_DATE" to "2026-12-29T10:00:00Z" in the environment
     And the agent calls "update" with:
       """
       {"ref": "project/7", "body": "## Plan\nLocal plan.\n"}
@@ -307,11 +309,28 @@ Feature: Sync the vault with a remote
       """
     Then the results are "ask/1"
     When the agent reads "ask/1"
-    Then the result field "payload.path" is "Projects/7/README.md"
+    Then the result field "fields.payload.path" is "Projects/7/README.md"
+    And the result field "fields.payload.field" is "body"
+    And the result field "fields.payload.side" is "late"
+    And the result field "fields.payload.content" is set
+    And the sync ask holds the dropped text "## Plan"
+    And the sync ask holds the dropped text "Local plan."
 
   @bug:a2kay-esqi.3
   Scenario: Record sync renumbers an independently created local project before merging
     Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine puts the file ".a2kay/ontology/project.yml" in the vault containing:
+      """
+      name: project
+      id: {type: number}
+      file_pattern: Projects/{id}/README.md
+      when_to_use: A numbered undertaking
+      shape: container
+      body: expected
+      fields:
+        - {name: title, type: string, required: true}
+      """
+    And the owner runs "a2kay sync"
     And another machine puts the file "Projects/8/README.md" in the vault containing:
       """
       ---

@@ -300,6 +300,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the search index and the embed cache are files in the config home, outside the vault` | implemented | both derived files exist under `$A2KAY_CONFIG_HOME`, the volume a container keeps, and not under the vault |
 | `nothing is found` | implemented | `find` returned no items |
 | `the section text contains "{text}"` | implemented | the last `read` body |
+| `the sync ask holds the dropped text "{text}"` | implemented | decodes the last read ask's preserved bytes and checks the dropped text |
 | `the section text does not contain "{text}"` | implemented | the last `read` body |
 | `the text is:` + docstring | implemented | the last attachment text read |
 | `the call is refused with "{code}"` | implemented | the last call returned an error with this code |

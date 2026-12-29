@@ -399,6 +399,21 @@ class _RetriedJob:
     reason: str
 
 
+def _outage_remote(agent: Agent, source: str, remote_url: str) -> None:
+    if source == "sync":
+        return
+    agent.monkeypatch.delenv("A2KAY_HISTORY_REMOTE", raising=False)
+    if source == "known-claim":
+        remote = agent.root / "claims.git"
+        git(agent.root, "init", "--bare", "-b", "main", str(remote))
+        git(agent.vault, "remote", "add", "origin", str(remote))
+    else:
+        git(agent.vault, "remote", "add", "origin", remote_url)
+    branch = git(agent.vault, "symbolic-ref", "--short", "HEAD").strip()
+    git(agent.vault, "config", f"branch.{branch}.remote", "origin")
+    git(agent.vault, "config", f"branch.{branch}.merge", f"refs/heads/{branch}")
+
+
 @when(parsers.parse('a scheduled "{provider}" job retries during a record-merge outage at "{source}"'), target_fixture="retried_job")
 def _scheduled_outage(agent: Agent, provider: str, source: str) -> _RetriedJob:
     agent.monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
@@ -479,17 +494,7 @@ def _scheduled_outage(agent: Agent, provider: str, source: str) -> _RetriedJob:
     with socket.socket() as unreachable:
         unreachable.bind(("127.0.0.1", 0))
         remote_url = f"git://127.0.0.1:{unreachable.getsockname()[1]}/vault.git"
-        if source != "sync":
-            agent.monkeypatch.delenv("A2KAY_HISTORY_REMOTE", raising=False)
-            if source == "known-claim":
-                remote = agent.root / "claims.git"
-                git(agent.root, "init", "--bare", "-b", "main", str(remote))
-                git(agent.vault, "remote", "add", "origin", str(remote))
-            else:
-                git(agent.vault, "remote", "add", "origin", remote_url)
-            branch = git(agent.vault, "symbolic-ref", "--short", "HEAD").strip()
-            git(agent.vault, "config", f"branch.{branch}.remote", "origin")
-            git(agent.vault, "config", f"branch.{branch}.merge", f"refs/heads/{branch}")
+        _outage_remote(agent, source, remote_url)
         return agent.runner.run(go())
 
 
@@ -508,6 +513,14 @@ class _PausedClaims(InMemoryClaims):
         return await super().take(job, holder)
 
 
+def _triggered_job(layout: VaultLayout, name: str, interval: str | None) -> None:
+    (layout.jobs_dir / f"{name}.py").write_text(
+        f"__a2kay_job__ = {{'name': {name!r}, 'schedule': {interval!r}, 'triggers': ['project.*'], "
+        "'needs': ['llm'], 'llm_provider': 'codex-cli'}\ndef run(ctx, args):\n    return args\n",
+        encoding="utf-8",
+    )
+
+
 @when(
     parsers.parse('a triggered job blocked by "{blocker}" retries with "{schedule}" scheduling'),
     target_fixture="retried_job",
@@ -516,11 +529,7 @@ def _retry_triggered_job(agent: Agent, blocker: str, schedule: str) -> _RetriedJ
     layout = agent.c.layout
     name = "retained-inputs"
     interval = None if schedule == "none" else schedule
-    (layout.jobs_dir / f"{name}.py").write_text(
-        f"__a2kay_job__ = {{'name': {name!r}, 'schedule': {interval!r}, 'triggers': ['project.*'], "
-        "'needs': ['llm'], 'llm_provider': 'codex-cli'}\ndef run(ctx, args):\n    return args\n",
-        encoding="utf-8",
-    )
+    _triggered_job(layout, name, interval)
     calls: list[dict[str, object] | None] = []
     clock = [agent.clock.now()]
     reachable = False

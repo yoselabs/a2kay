@@ -229,24 +229,20 @@ def test_settings_changed_on_both_sides_need_the_owner_even_if_git_merges_cleanl
     assert not (late / ".git/MERGE_HEAD").exists()
 
 
-def test_a_failed_advance_preserves_values_without_changing_the_checkout(
-    clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_failed_advance_preserves_values_without_changing_the_checkout(clones: tuple[Path, Path]) -> None:
     late, published = clones
     _write(late, {"diagram.bin": b"\0late"})
-    _write(published, {"diagram.bin": b"\0published"})
+    _write(published, {"diagram.bin": b"\0published", "incoming.txt": b"published file"})
     before = command(late, "rev-parse", "HEAD").strip()
-
-    def fail(*args: object, **kwargs: object) -> None:
-        msg = "checkout refused"
-        raise OSError(msg)
-
-    monkeypatch.setattr(adapter, "advance_merge", fail)
-    with pytest.raises(OSError, match="checkout refused"):
+    (late / ".git/info").mkdir(exist_ok=True)
+    (late / ".git/info/exclude").write_text("incoming.txt\n", encoding="utf-8")
+    (late / "incoming.txt").write_bytes(b"local file")
+    with pytest.raises(git.GitError, match="would be overwritten"):
         _merge(late, published)
 
     assert command(late, "rev-parse", "HEAD").strip() == before
     assert (late / "diagram.bin").read_bytes() == b"\0late"
+    assert (late / "incoming.txt").read_bytes() == b"local file"
     assert _pending(late)[0].notices[0].content == b"\0late"
     assert not (late / ".git/MERGE_HEAD").exists()
 
