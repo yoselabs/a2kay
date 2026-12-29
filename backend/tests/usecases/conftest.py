@@ -50,6 +50,7 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
     from fastmcp.client.transports import ClientTransport
+    from pytest_bdd.parser import Scenario
 
     from a2kay.app import Components
     from a2kay.services.history.sync import HistorySync
@@ -488,11 +489,17 @@ def outcome(agent: Agent) -> Agent:
     return agent
 
 
+_NEEDS_CLI = pytest.StashKey[bool]()
+
+
+def pytest_bdd_before_scenario(request: pytest.FixtureRequest, scenario: Scenario) -> None:
+    request.node.stash[_NEEDS_CLI] = any(
+        "a2kay" in step.name or step.name.startswith("the owner ") or "<" in step.name for step in scenario.steps
+    )
+
+
 def _runs_a2kay(request: pytest.FixtureRequest) -> bool:
-    scenario = getattr(request.node.function, "__scenario__", None)
-    if scenario is None:
-        return True
-    return any("a2kay" in step.name or "<" in step.name for step in scenario.steps)
+    return request.node.stash.get(_NEEDS_CLI, True)
 
 
 @pytest.fixture

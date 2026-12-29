@@ -5,9 +5,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.sensitivity import FULL
+from tests import conftest as fixtures
 from tests._helpers import run
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from a2kay.app import Components
     from tests.conftest import Vault
 
@@ -61,3 +64,48 @@ def test_components_fixture_wires_the_routers(components: Components) -> None:
 def test_run_drives_a_verb(components: Components) -> None:
     types = run(components.ontology_router.list_types())
     assert [t.name for t in types]
+
+
+def test_repeated_vaults_install_the_plugin_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fixtures._vault_files.cache_clear()
+    installed: list[str] = []
+    install = fixtures.install_plugin
+
+    def counted(layout, *, plugin):
+        installed.append(plugin)
+        return install(layout, plugin=plugin)
+
+    monkeypatch.setattr(fixtures, "install_plugin", counted)
+    for folder in ("first", "second"):
+        fixtures.build_vault(tmp_path / folder, plugin="none").close()
+
+    assert installed == ["none"]
+
+
+@pytest.mark.parametrize("plugin", ["none", "kernel", "numbered"])
+def test_vault_files_and_stores_are_isolated(tmp_path: Path, plugin: str) -> None:
+    reference = fixtures.VaultLayout.resolve("kay-test", tmp_path / "reference", tmp_path / "reference-config")
+    reference.scaffold_config()
+    fixtures.install_plugin(reference, plugin=plugin)
+    fixtures.write_format(reference.vault_root)
+    if plugin != "none":
+        fixtures.install_fixture_kinds(reference.ontology_dir)
+    expected = {p.relative_to(reference.vault_root): p.read_bytes() for p in reference.vault_root.rglob("*") if p.is_file()}
+    first = fixtures.build_vault(tmp_path / "first", plugin=plugin)
+    try:
+        assert {p.relative_to(first.root): p.read_bytes() for p in first.root.rglob("*") if p.is_file()} == expected
+        for rel in expected:
+            (first.root / rel).write_text("changed")
+        if plugin != "none":
+            first.ontology.delete("org")
+        second = fixtures.build_vault(tmp_path / "second", plugin=plugin, instance="other")
+        try:
+            assert {p.relative_to(second.root): p.read_bytes() for p in second.root.rglob("*") if p.is_file()} == expected
+            assert second.ontology is not first.ontology
+            assert second.graph is not first.graph
+            assert second.graph.all_nodes(visibility=FULL) == []
+            assert second.instance == "other"
+        finally:
+            second.close()
+    finally:
+        first.close()
