@@ -6,28 +6,31 @@ import importlib.util
 import inspect
 import json
 import re
+import socket
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Self, override
 
 import httpx
+import pytest
 from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 
-from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, VersionConflictError
+from a2kay.core.events import ChangeEvent
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, VersionConflictError
 from a2kay.core.vault.layout import VaultLayout
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.jobsdk.main import _resolve_llm
 from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.jobs.claimed_run import ClaimedRun
-from a2kay.services.jobs.claims import ClaimStore, InMemoryClaims
-from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import bundled_jobs_dir, discover_all
+from a2kay.services.jobs.claims import ClaimStore, GitClaims, InMemoryClaims
+from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
+from a2kay.services.jobs.manifest import JobMeta, bundled_jobs_dir, discover_all
 from a2kay.services.jobs.runner import run_job
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
-from a2kay.services.llm.budget import BudgetedLLM
+from a2kay.services.llm.budget import BudgetedLLM, ModelAttempts
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 from a2kay.wire.models import HistorySyncResult, JobRunReport
 from tests._helpers import dig, maps
@@ -37,10 +40,10 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType, SimpleNamespace
 
-    import pytest
     from mcp_steps import JsonObject
 
-    from a2kay.wire.models import WriteResult
+    from a2kay.services.jobs.claims import Claim
+    from a2kay.wire.models import JobStatusReport, WriteResult
     from tests.usecases.conftest import Agent
 
 _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
@@ -384,3 +387,221 @@ def _coordinated_job_skipped(agent: Agent, claim_request: _ClaimRequest, caplog:
         assert any(name in record.message and "island" in record.message for record in caplog.records)
     with RunHistoryStore.open(agent.c.layout.runs_db) as history:
         assert history.last(name) is None
+    status = agent.runner.run(agent.c.admin_router.job_status(name=name))
+    assert status.found is False
+    assert status.waiting_reason == "held by server island"
+
+
+@dataclass
+class _RetriedJob:
+    waiting: JobStatusReport
+    finished: JobStatusReport
+    reason: str
+
+
+@when(parsers.parse('a scheduled "{provider}" job retries during a record-merge outage at "{source}"'), target_fixture="retried_job")
+def _scheduled_outage(agent: Agent, provider: str, source: str) -> _RetriedJob:
+    agent.monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    layout = agent.c.layout
+    name = "offline-digest"
+    (layout.jobs_dir / f"{name}.py").write_text(
+        f"__a2kay_job__ = {{'name': {name!r}, 'schedule': '7d', 'needs': ['llm'], "
+        f"'llm_provider': {provider!r}, 'timeout_seconds': 900}}"
+        "\ndef run(ctx):\n    return {}\n",
+        encoding="utf-8",
+    )
+    clock = [0.0]
+    claims = InMemoryClaims() if source == "sync" else GitClaims(agent.vault)
+    calls: list[str] = []
+
+    class Spawner:
+        def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
+            if name == "offline-digest":
+                calls.append(name)
+            return JobRunResult(name=name, status="success", duration_ms=1)
+
+    async def sync() -> HistorySyncResult:
+        assert source != "claims"
+        return HistorySyncResult(state="offline" if source == "sync" else "ok", pushed=source != "sync")
+
+    async def go() -> _RetriedJob:
+        flow = ClaimedRun(claims=claims, sync=sync, registry_path=layout.registry_path, clock=lambda: clock[0])
+        agent.c.admin_router.job_flow = flow
+        if source == "known-claim":
+            await claims.take(name, "island")
+            observed = await flow.run(
+                JobMeta(name="observe-claims"), lambda: asyncio.to_thread(Spawner().run, "observe-claims", spoke_url="http://spoke/mcp/")
+            )
+            assert observed.status == "success"
+            git(agent.vault, "remote", "set-url", "origin", remote_url)
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(
+                layout=layout, spawner=Spawner(), history=history, spoke_url="http://spoke/mcp/", now=agent.clock.now, job_flow=flow
+            )
+            try:
+                await scheduler.tick()
+                await scheduler.drain()
+                waiting = await agent.c.admin_router.job_status(name=name)
+                assert waiting.waiting_reason is not None
+                assert ("island" if source == "known-claim" else "10 minutes") in waiting.waiting_reason
+                clock[0] = 599
+                await scheduler.tick()
+                await scheduler.drain()
+                assert (await agent.c.admin_router.job_status(name=name)).waiting_reason == waiting.waiting_reason
+                assert calls == []
+                assert history.last(name) is None
+                clock[0] = 600
+                await scheduler.tick()
+                await scheduler.drain()
+                if source == "known-claim":
+                    assert calls == []
+                    assert (await agent.c.admin_router.job_status(name=name)).waiting_reason == waiting.waiting_reason
+                    clock[0] = 1199
+                    await scheduler.tick()
+                    await scheduler.drain()
+                    assert calls == []
+                    clock[0] = 1200
+                    await scheduler.tick()
+                    await scheduler.drain()
+                assert calls == [name]
+                if source == "sync":
+                    assert await claims.list() == []
+                else:
+                    assert git(agent.vault, "for-each-ref", "refs/a2kay/claims/") == ""
+                finished = await agent.c.admin_router.job_status(name=name)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert calls == [name]
+                return _RetriedJob(waiting, finished, "island" if source == "known-claim" else "offline")
+            finally:
+                scheduler.close()
+
+    with socket.socket() as unreachable:
+        unreachable.bind(("127.0.0.1", 0))
+        remote_url = f"git://127.0.0.1:{unreachable.getsockname()[1]}/vault.git"
+        if source != "sync":
+            agent.monkeypatch.delenv("A2KAY_HISTORY_REMOTE", raising=False)
+            if source == "known-claim":
+                remote = agent.root / "claims.git"
+                git(agent.root, "init", "--bare", "-b", "main", str(remote))
+                git(agent.vault, "remote", "add", "origin", str(remote))
+            else:
+                git(agent.vault, "remote", "add", "origin", remote_url)
+            branch = git(agent.vault, "symbolic-ref", "--short", "HEAD").strip()
+            git(agent.vault, "config", f"branch.{branch}.remote", "origin")
+            git(agent.vault, "config", f"branch.{branch}.merge", f"refs/heads/{branch}")
+        return agent.runner.run(go())
+
+
+class _PausedClaims(InMemoryClaims):
+    def __init__(self, store: ClaimStore, name: str) -> None:
+        super().__init__(store)
+        self.name = name
+        self.preparing = asyncio.Event()
+        self.resume = asyncio.Event()
+
+    @override
+    async def take(self, job: str, holder: str) -> Claim:
+        if job == self.name and not self.resume.is_set():
+            self.preparing.set()
+            await self.resume.wait()
+        return await super().take(job, holder)
+
+
+@when(
+    parsers.parse('a triggered job blocked by "{blocker}" retries with "{schedule}" scheduling'),
+    target_fixture="retried_job",
+)
+def _retry_triggered_job(agent: Agent, blocker: str, schedule: str) -> _RetriedJob:
+    layout = agent.c.layout
+    name = "retained-inputs"
+    interval = None if schedule == "none" else schedule
+    (layout.jobs_dir / f"{name}.py").write_text(
+        f"__a2kay_job__ = {{'name': {name!r}, 'schedule': {interval!r}, 'triggers': ['project.*'], "
+        "'needs': ['llm'], 'llm_provider': 'codex-cli'}\ndef run(ctx, args):\n    return args\n",
+        encoding="utf-8",
+    )
+    calls: list[dict[str, object] | None] = []
+    clock = [agent.clock.now()]
+    reachable = False
+
+    class Spawner:
+        def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
+            if name == "retained-inputs":
+                calls.append(args)
+            return JobRunResult(name=name, status="success", duration_ms=1, result=args)
+
+    async def sync() -> HistorySyncResult:
+        return HistorySyncResult(state="ok" if reachable else "offline", pushed=reachable)
+
+    async def go() -> _RetriedJob:
+        nonlocal reachable
+        store = ClaimStore()
+        claims = _PausedClaims(store, name)
+        peer = None
+        if blocker == "holder":
+            peer = await InMemoryClaims(store).take(name, "island")
+        flow = ClaimedRun(claims=claims, sync=sync, registry_path=layout.registry_path, server="harbor")
+        agent.c.admin_router.job_flow = flow
+        with RunHistoryStore.open(layout.runs_db) as history:
+            previous = JobRunResult(name=name, status="failed", duration_ms=7, error="previous run failed")
+            if interval is not None:
+                history.record(previous, started_at=clock[0], finished_at=clock[0])
+            scheduler = JobScheduler(
+                layout=layout, spawner=Spawner(), history=history, spoke_url="http://spoke/mcp/", now=lambda: clock[0], job_flow=flow
+            )
+            event = ChangeEvent(
+                type_="project", id="first", uri="kay://entity/project/first", op="created", instance="kay-demo", at=clock[0]
+            )
+            try:
+                scheduler.on_change(event)
+                async with asyncio.timeout(1):
+                    await claims.preparing.wait()
+                scheduler.on_change(replace(event, id="second", uri="kay://entity/project/second"))
+                claims.resume.set()
+                await scheduler.drain()
+                waiting = await agent.c.admin_router.job_status(name=name)
+                assert calls == []
+                assert waiting.found is (interval is not None)
+                if interval is not None:
+                    assert waiting.status == "failed"
+                    assert waiting.error == previous.error
+                scheduler.on_change(event)
+                scheduler.on_change(replace(event, id="third", uri="kay://entity/project/third"))
+                await scheduler.drain()
+                assert calls == []
+                if peer is not None:
+                    assert await claims.release(peer)
+                reachable = True
+                attempts = ModelAttempts(layout.runs_db, clock=lambda: clock[0])
+                with pytest.raises(ModelBudgetExceededError):
+                    attempts.reserve(name, 0)
+                scheduler.on_change(replace(event, id="fourth", uri="kay://entity/project/fourth"))
+                await scheduler.drain()
+                await scheduler.tick()
+                await scheduler.drain()
+                assert calls == []
+                clock[0] += timedelta(days=1)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert calls == [
+                    {"node_uris": [event.uri, "kay://entity/project/second", "kay://entity/project/third", "kay://entity/project/fourth"]}
+                ]
+                finished = await agent.c.admin_router.job_status(name=name)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert len(calls) == 1
+                return _RetriedJob(waiting, finished, "island" if blocker == "holder" else "sync state offline")
+            finally:
+                scheduler.close()
+
+    return agent.runner.run(go())
+
+
+@then("the owner sees the waiting reason until the retained inputs run")
+def _waiting_clears_after_run(retried_job: _RetriedJob) -> None:
+    assert retried_job.waiting.waiting_reason is not None
+    assert retried_job.reason in retried_job.waiting.waiting_reason
+    assert retried_job.finished.waiting_reason is None
+    assert retried_job.finished.found is True
+    assert retried_job.finished.status == "success"

@@ -38,11 +38,27 @@ release and run without a claim. An unreachable sync point blocks a job needing 
 resolved provider is `openai-compatible`: job pin → registry `llm.provider` → any-llm default.
 Free jobs may run and repeat while the sync point is unreachable.
 `ok`, `pending`, `degraded` are reachable; other configured states are treated as unreachable.
+With `A2KAY_SYNC_MERGE=records`, agent jobs wait ten minutes during `offline` sync or an explicitly flagged claims outage, then run locally without a claim; the server shares one monotonic outage clock across jobs, resets it on a successful remote reach, and starts fresh after restart.
+A previously observed foreign claim still blocks until its token has stayed unchanged for the job timeout plus 300 seconds on this server's clock; authentication, conflict, blocked, format and unexpected failures never permit this fallback.
+After a pre-run or final sync reaches the remote, record merging refreshes foreign claims, including jobs this server has never tried. An unchanged token keeps its first-seen time; missing claims and claims now held by this server are forgotten. An unreachable list preserves the remembered claims and the run's outcome, and starts the outage clock only when flagged as an outage. Claims made after the last successful refresh cannot be known while offline.
 Skipped runs never enter run history. The scheduler logs a skip once per job, reason and holder
 until that job runs without a skip; then the same holder is logged again on a later skip.
+Skipped trigger inputs stay in the scheduler's in-memory queue, deduplicated and bounded to
+1,000 URIs per job, with earlier inputs kept first. Later changes merge into that queue. A later
+tick retries even without a schedule or before the next interval, subject to the daily spend limit;
+a skip never immediately dispatches queued inputs. `admin job_status.waiting_reason` names the
+holder or unreachable sync point, including before the first recorded run, and clears when execution
+starts. `found` still means a recorded run exists; waiting adds no stored data or vault format.
 
-The current claim store is in memory and may be shared by several server objects. Coordination
-between separate processes requires a future shared adapter; claims add no vault files or format.
+The default claim store coordinates processes through `refs/a2kay/claims/<job>` on the vault
+branch's upstream remote. Each claim is a parentless empty commit carrying the job, holder and a
+unique nonce; its SHA is the token. Creation requires an absent ref; renewal, takeover and deletion
+use a lease on the observed SHA. A refused take re-reads the remote holder. Claim refs never merge
+into the vault branch and add no vault files or format. Without a repository or upstream remote,
+or with `A2KAY_HISTORY_REMOTE=off`, claims stay local. Git operations run off the event loop with
+15-second subprocess timeouts. The router injects history's remote lock to serialize claim and sync
+traffic without coupling the service slices. An unreachable release keeps the claim and preserves the job result.
+The in-memory store remains available for tests.
 
 ```
 Vault ─ the .md corpus; the single source of truth

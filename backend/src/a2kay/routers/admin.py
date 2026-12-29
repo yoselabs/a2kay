@@ -32,9 +32,10 @@ from a2kay.services.files import verify as attachment_verify
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history.commits import GitHistory, History
 from a2kay.services.history.sync import history_report, history_sync_for, pending_paths
+from a2kay.services.history.sync.support import remote_lock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs.claimed_run import ClaimedRun
-from a2kay.services.jobs.claims import InMemoryClaims
+from a2kay.services.jobs.claims import GitClaims
 from a2kay.services.jobs.runner import execute_job_subprocess
 from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.search.warm import embed_batch
@@ -117,7 +118,7 @@ class AdminRouter(AdminProblems, AdminJobs):
     ) -> None:
         super().__init__(
             job_flow=ClaimedRun(
-                claims=job_claims if job_claims is not None else InMemoryClaims(),
+                claims=job_claims if job_claims is not None else GitClaims(layout.vault_root, lock=remote_lock(layout.vault_root)),
                 sync=job_sync if job_sync is not None else self._sync_jobs,
                 registry_path=layout.registry_path,
             ),

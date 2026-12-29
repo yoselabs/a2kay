@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from importlib import metadata
 from typing import TYPE_CHECKING
 
 from a2kay.routers.graph import GraphRouter
@@ -81,7 +82,8 @@ def test_a_clean_vault_has_no_findings(tmp_path: Path) -> None:
     assert report.broken_refs == []
 
 
-def test_the_command_exits_one_on_a_finding_and_zero_when_clean(tmp_path: Path) -> None:
+def test_the_command_exits_one_on_a_finding_and_zero_when_clean(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(metadata, "distributions", lambda: ())
     v, _ = _vault(tmp_path, {"Orgs/007-acme/README.md": _GOOD})
     v.close()
     readme = v.layout.vault_root / "Orgs/007-acme/README.md"
