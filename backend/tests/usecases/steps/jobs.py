@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Self, override
 
 import httpx
+from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, VersionConflictError
@@ -20,6 +21,7 @@ from a2kay.jobsdk.main import _resolve_llm
 from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import bundled_jobs_dir, discover_all
+from a2kay.services.jobs.runner import run_job
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.llm.budget import BudgetedLLM
@@ -38,10 +40,38 @@ if TYPE_CHECKING:
 _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
 
 
-def job_runs(agent: Agent, name: str) -> list[JsonObject]:
+@when(parsers.re(r'the job runner runs "(?P<name>[^"]+)" through (?P<execution>direct|loopback)'))
+def _run_through(agent: Agent, name: str, execution: str) -> None:
+    if execution == "direct":
+        result = run_job(_layout(agent), name)
+    else:
+        spawner = JobSpawner(agent.c.layout, agent.c.leases)
+        spoke_url = agent.extra.get("spoke_url")
+        assert spoke_url is not None
+        result = agent.runner.run(asyncio.to_thread(spawner.run, name, spoke_url=spoke_url))
+    assert result.status == "success", result.error
+
+
+@then(parsers.parse('the last {n:d} commits name job "{name}" and one fresh run'))
+def _commits_name_job_run(agent: Agent, n: int, name: str) -> None:
+    principals = git(agent.vault, "log", f"-{n}", "--format=%(trailers:key=A2kay-Principal,valueonly)").split()
+    runs = git(agent.vault, "log", f"-{n}", "--format=%(trailers:key=A2kay-Job-Run,valueonly)").split()
+    assert principals == [f"job:{name}"] * n
+    assert len(runs) == n
+    assert len(set(runs)) == 1
+    assert re.fullmatch(r"[0-9a-f]{12}", runs[0])
+    assert runs[0] != agent.extra.get("last job run")
+    agent.extra["last job run"] = runs[0]
+
+
+def _layout(agent: Agent) -> VaultLayout:
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415
 
-    db = VaultLayout.resolve(INSTANCE, agent.vault).runs_db
+    return VaultLayout.resolve(INSTANCE, agent.vault)
+
+
+def job_runs(agent: Agent, name: str) -> list[JsonObject]:
+    db = _layout(agent).runs_db
     if not db.exists():
         return []
     with contextlib.closing(sqlite3.connect(db)) as conn:
