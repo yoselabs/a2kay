@@ -12,15 +12,15 @@ def sigmoid(x: float) -> float:
 
 
 def _snapshot(repo: str) -> Path:
-    from huggingface_hub import snapshot_download  # noqa: PLC0415
+    from huggingface_hub import snapshot_download
 
     return Path(snapshot_download(repo, local_files_only=True))
 
 
 class Torch:
     def __init__(self, repo: str, max_len: int = 2048) -> None:
-        import torch  # noqa: PLC0415
-        from transformers import AutoModelForSequenceClassification, AutoTokenizer  # noqa: PLC0415
+        import torch
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
         torch.set_num_threads(THREADS)
         path = _snapshot(repo)
@@ -46,8 +46,8 @@ class Torch:
 class Onnx:
     def __init__(self, repo: str, max_len: int = 2048, file: str = "onnx/model_int8.onnx") -> None:
         import numpy as np  # noqa: PLC0415
-        import onnxruntime as ort  # noqa: PLC0415
-        from tokenizers import Tokenizer  # noqa: PLC0415
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
 
         path = _snapshot(repo)
         self._np = np
@@ -81,8 +81,8 @@ class Onnx:
 
 class Gguf:
     def __init__(self, repo: str, file: str, max_len: int = 2048) -> None:
-        import llama_cpp  # noqa: PLC0415
-        from huggingface_hub import hf_hub_download  # noqa: PLC0415
+        import llama_cpp
+        from huggingface_hub import hf_hub_download
 
         self._lc = llama_cpp
         self._llm = llama_cpp.Llama(
