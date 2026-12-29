@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import hashlib
 import os
 import re
@@ -136,6 +137,18 @@ class Vault:
                 store.close()
 
 
+@functools.cache
+def _vault_files(plugin: str) -> tuple[tuple[Path, bytes], ...]:
+    with tempfile.TemporaryDirectory(prefix="a2kay-fixture-") as root:
+        layout = VaultLayout.resolve(DEFAULT_INSTANCE, Path(root) / "vault", Path(root) / "config")
+        layout.scaffold_config()
+        install_plugin(layout, plugin=plugin)
+        write_format(layout.vault_root)
+        if plugin != "none":
+            install_fixture_kinds(layout.ontology_dir)
+        return tuple((p.relative_to(layout.vault_root), p.read_bytes()) for p in layout.vault_root.rglob("*") if p.is_file())
+
+
 def build_vault(
     tmp_path: Path,
     *,
@@ -144,14 +157,14 @@ def build_vault(
     git_files: bool = False,
 ) -> Vault:
     layout = VaultLayout.resolve(instance, tmp_path / "vault", tmp_path / "config")
+    for rel, content in _vault_files(plugin):
+        target = layout.vault_root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
     layout.scaffold_config()
     layout.ensure_derived()
     if git_files:
         layout.ensure_git_files()
-    install_plugin(layout, plugin=plugin)
-    write_format(layout.vault_root)
-    if plugin != "none":
-        install_fixture_kinds(layout.ontology_dir)
     ontology = OntologyStore.for_layout(layout)
     ontology.load()
     return Vault(
