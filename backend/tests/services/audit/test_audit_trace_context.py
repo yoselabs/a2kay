@@ -16,6 +16,7 @@ from a2kay.services.audit.middleware import AuditEmitter, audited
 from a2kay.services.audit.store import AuditStore
 from a2kay.transport.endpoint import MCP_PATH, connect, serve_mcp
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
+from tests._history import RecordingHistory
 from tests._spoke_rig import serve_spoke
 from tests._vault import init_and_build
 
@@ -77,9 +78,12 @@ def test_mcp_sessions_carry_the_client_name_and_their_own_session_id(tmp_path: P
 
 
 @pytest.mark.net
-def test_a_job_call_over_the_spoke_is_attributed_to_the_job_and_its_run(tmp_path: Path) -> None:
+@pytest.mark.parametrize("paid", [None, False, True, "no"])
+def test_a_job_call_over_the_spoke_is_attributed_to_the_job_and_its_run(tmp_path: Path, paid: object) -> None:
     c = init_and_build("trace-spoke", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    token = c.leases.mint(scopes={"jobs"}, subject="job:adopt_inbox", claims={"run_id": "run-7"})
+    token = c.leases.mint(scopes={"jobs"}, subject="job:adopt_inbox", claims={"run_id": "run-7", "job_paid": paid})
+    history = RecordingHistory(c.layout.vault_root)
+    c.write_scope.history = history
     seen: list[ChangeEvent] = []
     c.events.subscribe(seen.append)
 
@@ -94,3 +98,4 @@ def test_a_job_call_over_the_spoke_is_attributed_to_the_job_and_its_run(tmp_path
     assert row.principal == "job:adopt_inbox"
     assert seen[0].principal == "job:adopt_inbox"
     assert seen[0].job_run == "run-7"
+    assert ("A2kay-Job-Paid", "no" if paid is False else "yes") in history.commits[0].trailers

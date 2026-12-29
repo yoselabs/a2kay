@@ -38,11 +38,27 @@ release and run without a claim. An unreachable sync point blocks a job needing 
 resolved provider is `openai-compatible`: job pin → registry `llm.provider` → any-llm default.
 Free jobs may run and repeat while the sync point is unreachable.
 `ok`, `pending`, `degraded` are reachable; other configured states are treated as unreachable.
+With `A2KAY_SYNC_MERGE=records`, agent jobs wait ten minutes during `offline` sync or an explicitly flagged claims outage, then run locally without a claim; the server shares one monotonic outage clock across jobs, resets it on a successful remote reach, and starts fresh after restart.
+A previously observed foreign claim still blocks until its token has stayed unchanged for the job timeout plus 300 seconds on this server's clock; authentication, conflict, blocked, format and unexpected failures never permit this fallback.
+After a pre-run or final sync reaches the remote, record merging refreshes foreign claims, including jobs this server has never tried. An unchanged token keeps its first-seen time; missing claims and claims now held by this server are forgotten. An unreachable list preserves the remembered claims and the run's outcome, and starts the outage clock only when flagged as an outage. Claims made after the last successful refresh cannot be known while offline.
 Skipped runs never enter run history. The scheduler logs a skip once per job, reason and holder
 until that job runs without a skip; then the same holder is logged again on a later skip.
+Skipped trigger inputs stay in the scheduler's in-memory queue, deduplicated and bounded to
+1,000 URIs per job, with earlier inputs kept first. Later changes merge into that queue. A later
+tick retries even without a schedule or before the next interval, subject to the daily spend limit;
+a skip never immediately dispatches queued inputs. `admin job_status.waiting_reason` names the
+holder or unreachable sync point, including before the first recorded run, and clears when execution
+starts. `found` still means a recorded run exists; waiting adds no stored data or vault format.
 
-The current claim store is in memory and may be shared by several server objects. Coordination
-between separate processes requires a future shared adapter; claims add no vault files or format.
+The default claim store coordinates processes through `refs/a2kay/claims/<job>` on the vault
+branch's upstream remote. Each claim is a parentless empty commit carrying the job, holder and a
+unique nonce; its SHA is the token. Creation requires an absent ref; renewal, takeover and deletion
+use a lease on the observed SHA. A refused take re-reads the remote holder. Claim refs never merge
+into the vault branch and add no vault files or format. Without a repository or upstream remote,
+or with `A2KAY_HISTORY_REMOTE=off`, claims stay local. Git operations run off the event loop with
+15-second subprocess timeouts. The router injects history's remote lock to serialize claim and sync
+traffic without coupling the service slices. An unreachable release keeps the claim and preserves the job result.
+The in-memory store remains available for tests.
 
 ```
 Vault ─ the .md corpus; the single source of truth
@@ -411,6 +427,18 @@ waiting, merge the remote branch (a fast-forward, or a merge commit by principal
 what arrived, push. It runs at start, every ~10 minutes, after a rejected push, and on `a2kay sync`
 or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
+Opt-in record sync (`A2KAY_SYNC_MERGE=records`) plans from base, published and late file contents
+and their writers before changing the checkout. A result equal to either side keeps that side's
+bytes; mixed fields use the published document's comment-preserving writer. Only a clash that drops
+a person's edit becomes an ask; those bytes are journaled before advancement. Dropped job results
+and their job-only follow-ups are discarded silently, including paid results. A job runs again if
+it still has work. Successful model answers remain in the local runs database: the same job,
+provider, model and prompt reuse the saved answer without another paid attempt; changed inputs
+or an explicitly rejected answer need a new attempt. Writer metadata compares each commit to its
+first parent; sync merges add no authorship. A merge that leaves a link to a deleted record,
+inconsistent attachment bytes or a person's subsequent edits to a dropped job's new record waits
+for the owner. Conflicting binary bytes are also journaled and filed as asks.
+
 ### CLI endpoint
 The running server's **door for the `a2kay` command**: every verb, operator ones included, on a
 loopback port whose URL the server writes to `cli.url`, opened by no token: Host/Origin protection
@@ -429,6 +457,9 @@ While a merge of the remote **waits on a person**, the knowledge base is locked:
 (reads too — the files hold conflict markers), history commits nothing and nothing is pushed. The
 lock is git's own merge in progress, so it survives a restart. The owner fixes the markers in the
 vault folder and runs `a2kay sync`. ADR 0040.
+
+Record sync keeps its owner lock in the git directory as `record-merge-owner`, without conflict
+markers in vault files. The owner reconciles the sides and runs `a2kay sync` to retry the plan.
 
 ### a2kay skill
 An instruction set an agent loads by name, stored as a `skill` entity (ADR 0091). Its id is its name (at most 64

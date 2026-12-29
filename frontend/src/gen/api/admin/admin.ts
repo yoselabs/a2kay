@@ -388,7 +388,10 @@ export const getAdminJobStatusUrl = (params: AdminJobStatusParams,) => {
 }
 
 /**
- * Report the last run of the job `name`: its status, duration, result or error.
+ * Report the last run of the job `name` and its current in-memory waiting reason.
+ *
+ * ``found`` says whether a run was recorded; ``waiting_reason`` also appears before the first run
+ * and clears when the next execution starts.
  */
 export const adminJobStatus = async (params: AdminJobStatusParams, options?: Parameters<typeof apiFetch>[1]): Promise<JobStatusReport> => {
 
@@ -435,7 +438,12 @@ export type AdminJobStatusQueryResult = NonNullable<Awaited<ReturnType<typeof ad
 export type AdminJobStatusQueryError = void | ErrorEnvelope
 
 
-/** Report the last run of the job `name`: its status, duration, result or error. */
+/**
+ * Report the last run of the job `name` and its current in-memory waiting reason.
+ *
+ * ``found`` says whether a run was recorded; ``waiting_reason`` also appears before the first run
+ * and clears when the next execution starts.
+ */
 export function useAdminJobStatus<TData = Awaited<ReturnType<typeof adminJobStatus>>, TError = void | ErrorEnvelope>(
  params: AdminJobStatusParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminJobStatus>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -446,7 +454,12 @@ export function useAdminJobStatus<TData = Awaited<ReturnType<typeof adminJobStat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** Report the last run of the job `name`: its status, duration, result or error. */
+/**
+ * Report the last run of the job `name` and its current in-memory waiting reason.
+ *
+ * ``found`` says whether a run was recorded; ``waiting_reason`` also appears before the first run
+ * and clears when the next execution starts.
+ */
 export function useAdminJobStatus<TData = Awaited<ReturnType<typeof adminJobStatus>>, TError = void | ErrorEnvelope>(
  params: AdminJobStatusParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminJobStatus>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -457,12 +470,22 @@ export function useAdminJobStatus<TData = Awaited<ReturnType<typeof adminJobStat
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** Report the last run of the job `name`: its status, duration, result or error. */
+/**
+ * Report the last run of the job `name` and its current in-memory waiting reason.
+ *
+ * ``found`` says whether a run was recorded; ``waiting_reason`` also appears before the first run
+ * and clears when the next execution starts.
+ */
 export function useAdminJobStatus<TData = Awaited<ReturnType<typeof adminJobStatus>>, TError = void | ErrorEnvelope>(
  params: AdminJobStatusParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminJobStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** Report the last run of the job `name`: its status, duration, result or error. */
+/**
+ * Report the last run of the job `name` and its current in-memory waiting reason.
+ *
+ * ``found`` says whether a run was recorded; ``waiting_reason`` also appears before the first run
+ * and clears when the next execution starts.
+ */
 export function useAdminJobStatus<TData = Awaited<ReturnType<typeof adminJobStatus>>, TError = void | ErrorEnvelope>(
  params: AdminJobStatusParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminJobStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient

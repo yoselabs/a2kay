@@ -26,6 +26,7 @@ class Call:
     verb: str | None = None
     session_id: str | None = None
     job_run: str | None = None
+    job_paid: bool | None = None
     trace_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     read_only: bool = False
     exposure: Exposure = field(default_factory=Exposure, compare=False)

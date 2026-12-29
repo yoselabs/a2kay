@@ -262,6 +262,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the shared-record job "{name}" is claimed by another server` | implemented | two server objects over a shared in-memory claim store; the peer holds the named job, whose default claim declaration is True, including free jobs |
 | `the coordinated job is requested through "{path}"` | implemented | requests the held shared-record job through standalone, loopback or scheduled dispatch with a fake execution boundary |
 | `the coordinated job reports its holder without recording a run` | implemented | manual skipped report or scheduler holder log, and no run history |
+| `a triggered job blocked by "{blocker}" retries with "{schedule}" scheduling` | implemented | holder or unreachable sync point; retains concurrent and later changes until a budget-allowed tick, with no schedule or a recent run |
+| `the owner sees the waiting reason until the retained inputs run` | implemented | job_status exposes the in-memory reason before retry, including without history, and clears it after execution |
+| `a scheduled "{provider}" job retries during a record-merge outage at "{source}"` | implemented | Claude and Codex scheduled jobs wait ten minutes after sync or real Git claim transport fails; claims learned during sync keep untried jobs waiting until timeout plus 300 seconds |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
 | `the HTTP server restarts` | implemented | closes the sessions and stops the server of `over HTTP from this process`, then starts it again on the same vault and config home; the agent connects anew |
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
@@ -297,6 +300,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the search index and the embed cache are files in the config home, outside the vault` | implemented | both derived files exist under `$A2KAY_CONFIG_HOME`, the volume a container keeps, and not under the vault |
 | `nothing is found` | implemented | `find` returned no items |
 | `the section text contains "{text}"` | implemented | the last `read` body |
+| `the sync ask holds the dropped text "{text}"` | implemented | decodes the last read ask's preserved bytes and checks the dropped text |
 | `the section text does not contain "{text}"` | implemented | the last `read` body |
 | `the text is:` + docstring | implemented | the last attachment text read |
 | `the call is refused with "{code}"` | implemented | the last call returned an error with this code |

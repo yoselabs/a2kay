@@ -89,9 +89,10 @@ def test_touching_outside_any_scope_is_a_no_op() -> None:
     WriteScope.moved("a.md", "b.md")
 
 
-def test_the_change_names_the_verb_call_that_made_it() -> None:
+@pytest.mark.parametrize("paid", [None, False, True])
+def test_the_change_names_the_verb_call_that_made_it(paid: bool | None) -> None:
     scope, recorder = _scope()
-    call = Call(principal="job:adopt_inbox", verb="entity.create", job_run="run-7")
+    call = Call(principal="job:adopt_inbox", verb="entity.create", job_run="run-7", job_paid=paid)
 
     async def write() -> None:
         with entered(call):
@@ -106,6 +107,7 @@ def test_the_change_names_the_verb_call_that_made_it() -> None:
     assert ("A2kay-Principal", "job:adopt_inbox") in change.trailers
     assert ("A2kay-Trace", call.trace_id) in change.trailers
     assert ("A2kay-Job-Run", "run-7") in change.trailers
+    assert ("A2kay-Job-Paid", "no" if paid is False else "yes") in change.trailers
 
 
 def test_a_move_stages_both_paths_and_records_the_relocation() -> None:

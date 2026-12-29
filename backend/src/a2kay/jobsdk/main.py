@@ -13,7 +13,9 @@ from any_proc.run import emit, read_args
 from a2kay.core.typed_errors import A2KayError
 from a2kay.jobsdk.ctx import JobContext, JobCtx, LoopbackCtx
 from a2kay.jobsdk.parent_watch import die_with_parent
+from a2kay.services.jobs.claimed_run import calls_agent
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, failure_run, resolve_failure_asks
+from a2kay.services.jobs.manifest import JobMeta
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV, SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 from a2kay.services.llm.budget import BudgetedLLM
 
@@ -103,6 +105,7 @@ def _build_direct_ctx(
     vault_root: Path,
     config_root: Path | None,
     config_for: ConfigFor | None = None,
+    job_paid: bool | None = None,
 ) -> JobContext:
     from a2kay.app import build_components  # noqa: PLC0415
     from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
@@ -119,6 +122,7 @@ def _build_direct_ctx(
         llm=llm,
         config_factory=config_for(layout) if config_for else None,
         job=job,
+        job_paid=calls_agent(JobMeta.model_validate(meta), layout.registry_path) if job_paid is None else job_paid,
     )
 
 
@@ -188,7 +192,12 @@ def _failure_ask(job_path: Path, layout: VaultLayout, exc: Exception) -> str:
         finally:
             spoke.close()
     direct = _build_direct_ctx(
-        neutral, job=meta.name, instance=layout.instance, vault_root=layout.vault_root, config_root=layout.config_root
+        neutral,
+        job=meta.name,
+        instance=layout.instance,
+        vault_root=layout.vault_root,
+        config_root=layout.config_root,
+        job_paid=calls_agent(meta, layout.registry_path),
     )
     return ensure_failure_ask(direct, meta.name, exc)
 

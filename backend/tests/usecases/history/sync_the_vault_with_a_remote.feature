@@ -253,3 +253,179 @@ Feature: Sync the vault with a remote
     When the owner runs "a2kay sync"
     Then the output field "state" is "ok"
     And the output field "merge" is "fast_forward"
+
+  @bug:a2kay-esqi.3
+  Scenario: Record sync keeps independent fields even when both clones changed one record
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      # Keep this explanation with the title.
+      title: 'Published harbor plan' # published spelling
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Move the harbor.
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nMove the harbor in June.\n"}
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And the output field "merge" is "merged"
+    And the entity "project/7" field "title" is "Published harbor plan"
+    And the vault file "Projects/7/README.md" contains "# Keep this explanation with the title."
+    And the vault file "Projects/7/README.md" contains "title: 'Published harbor plan' # published spelling"
+    When the agent reads "project/7"
+    Then the section text contains "Move the harbor in June."
+
+  @bug:a2kay-esqi.3
+  Scenario: Record sync asks about the body that loses a clash
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And the owner sets "GIT_AUTHOR_DATE" to "2026-12-29T12:00:00Z" in the environment
+    And another machine puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Published plan.
+      """
+    And the owner sets "GIT_AUTHOR_DATE" to "2026-12-29T10:00:00Z" in the environment
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nLocal plan.\n"}
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And the output field "merge" is "merged"
+    When the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "sync-merge"}}
+      """
+    Then the results are "ask/1"
+    When the agent reads "ask/1"
+    Then the result field "fields.payload.path" is "Projects/7/README.md"
+    And the result field "fields.payload.field" is "body"
+    And the result field "fields.payload.side" is "late"
+    And the result field "fields.payload.content" is set
+    And the sync ask holds the dropped text "## Plan"
+    And the sync ask holds the dropped text "Local plan."
+
+  @bug:a2kay-esqi.3
+  Scenario: Record sync renumbers an independently created local project before merging
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine puts the file ".a2kay/ontology/project.yml" in the vault containing:
+      """
+      name: project
+      id: {type: number}
+      file_pattern: Projects/{id}/README.md
+      when_to_use: A numbered undertaking
+      shape: container
+      body: expected
+      fields:
+        - {name: title, type: string, required: true}
+      """
+    And the owner runs "a2kay sync"
+    And another machine puts the file "Projects/8/README.md" in the vault containing:
+      """
+      ---
+      title: Published pier
+      type: project
+      id: "8"
+      ---
+      ## Plan
+      Drive piles.
+      """
+    And a project "Local lighting" with id "8" and body:
+      """
+      ## Plan
+      Light the pier.
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And the entity "project/8" field "title" is "Published pier"
+    And the entity "project/9" field "title" is "Local lighting"
+
+  @bug:a2kay-esqi.3
+  Scenario: With record sync off a body clash still leaves the original merge lock
+    Given the owner sets "A2KAY_SYNC_MERGE" to "off" in the environment
+    And another machine puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Published plan.
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nLocal plan.\n"}
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "conflict"
+    And the vault file "Projects/7/README.md" contains "<<<<<<<"
+
+  @bug:a2kay-esqi.3
+  Scenario: Record sync leaves settings on both sides for the owner without starting a git merge
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      format: 15
+      # published settings
+      """
+    And the owner puts the file ".a2kay/vault-format.yml" in the vault containing:
+      """
+      # local settings
+      format: 15
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "conflict"
+    And the vault file ".a2kay/vault-format.yml" contains "local settings"
+    And the vault holds no ".git/MERGE_HEAD"
+
+  @bug:a2kay-esqi.3
+  Scenario Outline: Record sync refuses attachment metadata whose bytes would be missing
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Published harbor plan
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Move the harbor.
+      """
+    And the owner puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "7"
+      attachments:
+        - name: chart.txt
+          media_type: text/plain
+          role: source
+          size: 5
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      ---
+      ## Plan
+      Move the harbor.
+      """
+    When the owner runs "<command>"
+    Then the output field "state" is "conflict"
+    And the output field "last_error" contains "attachment"
+    And the vault file "Projects/7/README.md" contains "title: Harbor migration"
+    And the vault holds no ".git/MERGE_HEAD"
+
+    Examples:
+      | command          |
+      | a2kay sync       |
+      | a2kay admin sync |

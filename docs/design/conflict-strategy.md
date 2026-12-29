@@ -110,7 +110,7 @@ ones. Choose it where a caller acts irreversibly on "saved".
 ## 6. Settling clashes at sync
 
 Merge each record against the last state both sides shared, outside the working tree, and change nothing until the
-result is whole. Changes that do not overlap both stand.
+result is whole. Changes that do not overlap both stand, except for duplicate results from the same job below.
 
 ### 6.1 Person against person: field by field, newest wins
 
@@ -130,6 +130,20 @@ A job writes fields that belong together (status, text, links). Picking winners 
 written" on a record with no text: a record nobody wrote. So where either side is a job and they clash, one side's
 whole change to the record stands:
 
+- **The same job changed the same record on both sides:** the published result stands and the late job result is
+  dropped whole, including fields that do not overlap. Job identity is the name in `A2kay-Principal: job:<name>`,
+  not the run id. If the late history also contains a person's edit, keep that edit through field merge or offer
+  the late record in a question; never silently discard it.
+- **Different jobs changed different fields:** both changes stand.
+- **Different jobs clash on a field:** the published whole record stands. Drop the late result and mark its run
+  for redo, whether free or paid; it runs again only if there is still work. A person on either side still gets
+  the protections in the table below.
+- **Both sides created the same new file with different content and only job writes:** the published file stands,
+  the late result is dropped and marked for redo, and sync does not lock for the owner. If either side includes
+  a person's edit, concurrent creation keeps its existing owner-resolution behaviour.
+
+For clashes involving a person, use this table:
+
 | the late side is | the published side is | stands | the other |
 |---|---|---|---|
 | free job | anything | published | dropped; the record is pending again |
@@ -140,6 +154,15 @@ whole change to the record stands:
 A job's dropped change takes with it the questions and follow-up records that same run created, so a redo does not
 duplicate them.
 
+Write-time provenance records `A2kay-Job-Paid: yes|no`. A job without `needs: [llm]` is free. Otherwise the job's
+`llm_provider` overrides the machine registry's `llm.provider`, then the provider default applies. As in the claim
+gate, `openai-compatible` is treated as local/free; other providers are treated as paid. Attempt budgets and run
+bounds restrict calls, but do not change this capability classification. A missing or invalid trailer is paid.
+
+The history reader `derive_side` currently compares neighbouring record snapshots. Its input must be a linear
+parent-to-child history: a topologically ordered list containing merge commits can misattribute a sibling's
+changes to the next commit. It does not yet derive changes against each commit's actual parent.
+
 ### 6.3 Other cases
 
 | case | rule |
@@ -147,6 +170,7 @@ duplicate them.
 | Delete against edit | a delete is a change to every field, judged by the tables above |
 | One operation writing several records (merge two, split, move) | stands or falls as one. **Open:** commits must record which writes were one operation |
 | The same content created on both sides | not a clash |
+| Different content created at the same path by jobs only | published stands; late dropped and marked for redo, no owner lock |
 | Binary file with two contents | published side, plus a question |
 | Schema or configuration file | stop and ask the owner; this is the one case that still locks everything |
 

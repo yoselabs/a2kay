@@ -35,7 +35,16 @@ class MergeLock:
 
     def locked(self) -> bool:
         head = self._head_file()
-        return head is not None and head.exists()
+        return head is not None and (head.exists() or self.record_lock())
+
+    def record_lock(self) -> bool:
+        head = self._head_file()
+        return head is not None and (head.parent / "record-merge-owner").exists()
+
+    def clear_record_lock(self) -> None:
+        head = self._head_file()
+        if head is not None:
+            (head.parent / "record-merge-owner").unlink(missing_ok=True)
 
     def conflicted(self) -> tuple[str, ...]:
         remembered = read_status(self.status_path).conflicted if self.status_path is not None else ()
@@ -44,6 +53,10 @@ class MergeLock:
     def message(self) -> str | None:
         if not self.locked():
             return None
+        if self.record_lock():
+            head = self._head_file()
+            reason = (head.parent / "record-merge-owner").read_text(encoding="utf-8") if head is not None else "owner decision required"
+            return f"History is locked: {reason}. Reconcile and commit the two sides by hand, then run `a2kay sync`."
         files = self.conflicted()
         return f"{LOCK_HINT}. Conflicted: {', '.join(files) or 'see `git status` in the vault'}"
 

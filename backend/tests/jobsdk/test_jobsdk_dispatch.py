@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+from git_porcelain.testing import git as _git
+
 import a2kay.app as app_mod
 import a2kay.services.jobs.spoke_client as spoke_client_mod
 from a2kay.app import init_vault
@@ -11,7 +14,6 @@ from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
 
 _JOB_SRC = "__a2kay_job__ = {'name': 'probe'}\ndef run(ctx):\n    return type(ctx).__name__\n"
 
@@ -94,3 +96,16 @@ def test_a_job_module_is_registered_while_it_loads_so_a_dataclass_in_it_can_reso
     )
     module = jobsdk._load_job_module(job)
     assert module.REGISTERED is True
+
+
+@pytest.mark.parametrize("paid", [None, False, True])
+def test_direct_context_passes_paid_capability_into_verb_calls(tmp_path: Path, paid: bool | None) -> None:
+    (tmp_path / "vault").mkdir()
+    _git(tmp_path / "vault", "init", "-q", "-b", "main")
+    init_vault("t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    ctx = jobsdk._build_direct_ctx(
+        {"name": "probe"}, job="probe", instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config", job_paid=paid
+    )
+    ctx.create(type_="person", id_="robin", title="Robin Vale")
+    trailers = _git(tmp_path / "vault", "show", "-s", "--format=%(trailers:only,unfold)")
+    assert f"A2kay-Job-Paid: {'yes' if paid else 'no'}" in trailers

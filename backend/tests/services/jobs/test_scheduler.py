@@ -417,6 +417,9 @@ def test_a_triggered_free_job_obeys_its_claim_declaration(tmp_path: Path, claim:
                     assert await claims.release(held)
                     scheduler.on_change(_change())
                     await scheduler.drain()
+                    assert spawner.calls == []
+                    await scheduler.tick()
+                    await scheduler.drain()
                     assert len(spawner.calls) == 1
                     assert synced == ["sync", "sync"]
             finally:
@@ -478,5 +481,36 @@ def test_two_schedulers_take_over_only_after_the_watchers_timeout(tmp_path: Path
             finally:
                 for scheduler in schedulers:
                     scheduler.close()
+
+    asyncio.run(go())
+
+
+def test_skipped_trigger_inputs_are_deduplicated_and_bounded_until_the_next_tick(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    _write_triggered_job(layout, "file-asks", triggers="project.*")
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        claims = InMemoryClaims()
+        peer = await claims.take("file-asks", "island")
+        flow = ClaimedRun(claims=claims, sync=None, registry_path=layout.registry_path, server="harbor")
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", job_flow=flow)
+            try:
+                scheduler.on_change(_change())
+                await scheduler.drain()
+                for index in range(1, 1006):
+                    scheduler.on_change(replace(_change(), uri=f"kay://entity/project/{index}"))
+                await scheduler.drain()
+                assert spawner.calls == []
+                assert await claims.release(peer)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert spawner.args == [{"node_uris": [f"kay://entity/project/{index}" for index in range(1, 1001)]}]
+                await scheduler.tick()
+                await scheduler.drain()
+                assert len(spawner.calls) == 1
+            finally:
+                scheduler.close()
 
     asyncio.run(go())

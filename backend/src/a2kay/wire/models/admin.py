@@ -250,6 +250,7 @@ class JobStatusReport(BaseModel):
     duration_ms: int | None = None
     result: object = None
     error: str | None = None
+    waiting_reason: str | None = None
 
 
 class TrustResult(BaseModel):

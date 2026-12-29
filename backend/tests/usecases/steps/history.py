@@ -21,7 +21,9 @@ from a2kay.routers import admin
 from a2kay.services.history import sync as history_sync
 from a2kay.services.history.commits import commit_external_edits
 from a2kay.services.history.sync import HistorySync, head_commit_time, history_sync_for, make_history_sync_service, read_status
+from a2kay.services.history.sync.notices import Notice
 from a2kay.services.history.watcher import _apply_entity_burst
+from tests._helpers import dig
 from tests.usecases.steps.jobs import duration, wait_until
 
 if TYPE_CHECKING:
@@ -48,6 +50,13 @@ class _Gate:
 
     def __getattr__(self, name: str) -> object:
         return getattr(asyncio, name)
+
+
+@then(parsers.parse('the sync ask holds the dropped text "{text}"'))
+def _ask_holds_dropped_text(agent: Agent, text: str) -> None:
+    notice = Notice.model_validate(dig(agent.last, "fields", "payload"))
+    assert notice.content is not None
+    assert text in notice.content.decode("utf-8")
 
 
 def _sync_service(agent: Agent) -> Callable[[SimpleNamespace], Awaitable[None]]:
