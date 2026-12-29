@@ -21,7 +21,7 @@ from a2kay.services.history.commits import (
     NullHistory,
     edited_by_hand,
 )
-from a2kay.services.history.sync import adapter
+from a2kay.services.history.sync import adapter, legacy
 from a2kay.services.history.sync.lock import LOCK_EXEMPT, LOCK_HINT, MergeLock
 from a2kay.services.history.sync.report import history_report, pending_paths, sync_result
 from a2kay.services.history.sync.status import (
@@ -135,7 +135,7 @@ class HistorySync:
             self.lock.clear_record_lock()
         if (early := self._early(locked_too=False)) is not None:
             return self._done(early)
-        if self.lock.locked() and not finish:
+        if self.lock.locked() and not finish and not record_merge_on():
             return self._done(self._set("conflict"))
         lfs = False
         if not self.lock.locked() or (self.lock.record_lock() and not git.merge_in_progress(self.vault)):
@@ -242,6 +242,10 @@ class HistorySync:
             return self._finish_held()
 
     def _finish_held(self) -> git.MergeResult:
+        if self.lock.recovering() and (recovered := legacy.resume(self.vault)) is not None:
+            return recovered
+        if record_merge_on() and (git.merge_in_progress(self.vault) or self.lock.recovering()):
+            return legacy.finish(self.vault)
         if self.lock.record_lock() and not git.merge_in_progress(self.vault):
             outcome = self._merge()
             if outcome.state not in {"conflict", "blocked"}:
@@ -353,9 +357,7 @@ class HistorySync:
             conflicted=(previous.conflicted if conflicted is None else conflicted) if state == "conflict" else (),
             merge=merge if merge is not None else previous.merge,
             last_error=(
-                last_error
-                if state in ("offline", "auth", "blocked", "format") or (state == "conflict" and self.lock.record_lock())
-                else None
+                last_error if state in ("offline", "auth", "blocked", "format") or (state == "conflict" and record_merge_on()) else None
             ),
             degraded=bool(health and health.degraded),
             refused=health.refused if health else (),

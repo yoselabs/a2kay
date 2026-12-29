@@ -21,7 +21,7 @@ from a2kay.services.history.sync.support import sync_identity
 from a2kay.services.history.sync.trees import merge_tree
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from git_porcelain.tree_merge import TreeMerge
@@ -32,7 +32,7 @@ def merge(vault: Path, upstream: str) -> git.MergeResult:
         return git.MergeResult("blocked", error="record sync requires a clean index and working tree")
     merged = merge_tree(vault, "HEAD", upstream, ambient=os.environ)
     try:
-        return _resolve(vault, merged)
+        return resolve(vault, merged)
     except records.OwnerRequiredError as exc:
         return _owner_result(vault, exc.paths or tuple(merged.paths), str(exc))
     except ValueError as exc:
@@ -47,13 +47,15 @@ def _owner_result(vault: Path, paths: tuple[str, ...], reason: str) -> git.Merge
     return git.MergeResult("conflict", conflicted=paths, error=reason)
 
 
-def _resolve(vault: Path, merged: TreeMerge) -> git.MergeResult:
+def resolve(vault: Path, merged: TreeMerge, advance: Callable[[Path, TreeMerge, str], None] | None = None) -> git.MergeResult:
     with Blobs(vault, os.environ) as blobs:
         selected = Selection.load(vault, (merged.base, merged.theirs, merged.ours, merged.tree), blobs, os.environ)
-        return _resolve_selected(vault, merged, selected)
+        return _resolve_selected(vault, merged, selected, advance)
 
 
-def _resolve_selected(vault: Path, merged: TreeMerge, selected: Selection) -> git.MergeResult:
+def _resolve_selected(
+    vault: Path, merged: TreeMerge, selected: Selection, advance: Callable[[Path, TreeMerge, str], None] | None = None
+) -> git.MergeResult:
     base, published, late = selected.snapshots()
     protected = tuple(
         path
@@ -90,7 +92,12 @@ def _resolve_selected(vault: Path, merged: TreeMerge, selected: Selection) -> gi
     if plan.needs_owner:
         return _owner_result(vault, tuple(merged.paths), plan.reason or "owner must reconcile records")
     resolutions = _changed_resolutions(selected, plan, merged)
-    return _commit(vault, merged, replace(plan, resolutions=resolutions), histories, selected.blobs)
+    merged, sha = _commit(vault, merged, replace(plan, resolutions=resolutions), histories, selected.blobs)
+    if advance is None:
+        advance_merge(vault, merged, sha, ambient=os.environ)
+    else:
+        advance(vault, merged, sha)
+    return git.MergeResult("merged", changed=plan.changed)
 
 
 def _changed_resolutions(selected: Selection, plan: records.MergePlan, merged: TreeMerge) -> dict[str, bytes | None]:
@@ -111,7 +118,7 @@ def _commit(
     plan: records.MergePlan,
     histories: Sequence[Sequence[git.Commit]],
     blobs: Blobs | None = None,
-) -> git.MergeResult:
+) -> tuple[TreeMerge, str]:
     merged, resolutions, mode_notices, decided = modes.prepare(git.RealRepo(vault, ambient=os.environ), merged, plan, histories, blobs)
     expanded = dict(merged.paths)
     for path in resolutions.keys() | merged.paths.keys():
@@ -131,8 +138,7 @@ def _commit(
         ambient=os.environ,
     )
     preserve(vault, sha, [*plan.asks, *mode_notices])
-    advance_merge(vault, merged, sha, ambient=os.environ)
-    return git.MergeResult("merged", changed=plan.changed)
+    return merged, sha
 
 
 def _creation_runs(commits: Sequence[git.Commit], paths: set[str], selected: Selection) -> dict[str, str | None]:

@@ -310,7 +310,7 @@ class GitHistory:
             if found is None:
                 return False
             self._merge_head = found / "MERGE_HEAD"
-        return self._merge_head.exists()
+        return self._merge_head.exists() or (self._merge_head.parent / "record-merge-recovery").exists()
 
     def log(self, uri: str, *, limit: int = 20) -> list[git.Commit]:
         if not self._tracked():

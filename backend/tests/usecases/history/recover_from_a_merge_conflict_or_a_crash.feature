@@ -125,3 +125,35 @@ Feature: Recover from a merge conflict or a crash
     Then the exit code is "0"
     When the owner runs "a2kay admin locate --ref project/8"
     Then the output contains "Projects/"
+
+  @slow @bug:a2kay-esqi.3
+  Scenario Outline: Record sync recovers an untouched conflict left by the old merge
+    Real Git merges between two repositories and a restarted MCP server are the behavior under test.
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "conflict"
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    When <sync>
+    And the agent reads "project/7"
+    Then the result field "ref" is "project/7"
+    When the owner runs "git status --porcelain"
+    Then the output is ""
+
+    Examples:
+      | sync                          |
+      | the owner runs "a2kay sync"    |
+      | the background sync runs once |
+
+  @bug:a2kay-esqi.3
+  Scenario: Record sync keeps a hand edited old conflict locked
+    When the owner runs "a2kay sync"
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    When the owner puts the file "Projects/7/README.md" in the vault containing:
+      """
+      A person started resolving this file.
+      """
+    And the owner runs "a2kay sync"
+    Then the output field "state" is "conflict"
+    When the agent reads "project/7"
+    Then the call is refused with "vault_locked"
+    And the refusal field "message" contains "edits"
+    And the vault file "Projects/7/README.md" contains "A person started resolving this file."
