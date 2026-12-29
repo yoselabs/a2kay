@@ -40,10 +40,8 @@ _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
 
 @when(parsers.re(r'the job runner runs "(?P<name>[^"]+)" through (?P<execution>direct|loopback)'))
 def _run_through(agent: Agent, name: str, execution: str) -> None:
-    from tests.usecases.conftest import INSTANCE  # noqa: PLC0415
-
     if execution == "direct":
-        result = run_job(VaultLayout.resolve(INSTANCE, agent.vault), name)
+        result = run_job(_layout(agent), name)
     else:
         spawner = JobSpawner(agent.c.layout, agent.c.leases)
         spoke_url = agent.extra.get("spoke_url")
@@ -64,10 +62,14 @@ def _commits_name_job_run(agent: Agent, n: int, name: str) -> None:
     agent.extra["last job run"] = runs[0]
 
 
-def job_runs(agent: Agent, name: str) -> list[JsonObject]:
+def _layout(agent: Agent) -> VaultLayout:
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415
 
-    db = VaultLayout.resolve(INSTANCE, agent.vault).runs_db
+    return VaultLayout.resolve(INSTANCE, agent.vault)
+
+
+def job_runs(agent: Agent, name: str) -> list[JsonObject]:
+    db = _layout(agent).runs_db
     if not db.exists():
         return []
     with contextlib.closing(sqlite3.connect(db)) as conn:
