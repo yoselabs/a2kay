@@ -25,7 +25,6 @@ if TYPE_CHECKING:
 
     from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.jobs.spoke_client import SpokeClient
-    from a2kay.services.llm import LLMAdapter
     from a2kay.wire.models import EntityRead
 
 
@@ -67,7 +66,7 @@ def _accepts_args(run_fn: Callable[..., object]) -> bool:
     return len([p for p in params if p.kind in _POSITIONAL_KINDS]) >= 2
 
 
-def _resolve_llm(layout: VaultLayout, meta: _JobMeta, job: str) -> LLMAdapter | None:
+def _resolve_llm(layout: VaultLayout, meta: _JobMeta, job: str) -> BudgetedLLM | None:
     if "llm" not in (meta.get("needs") or []):
         return None
     pinned = meta.get("llm_provider")

@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from a2kay.routers.graph import GraphRouter
     from a2kay.routers.meta import MetaRouter
     from a2kay.routers.search import SearchRouter
-    from a2kay.services.llm import LLMAdapter
+    from a2kay.services.llm import JobLLM
 
 type _Refs = list[str | dict[str, object]]
 
@@ -96,7 +96,7 @@ class JobContext:
         graph_router: GraphRouter,
         meta_router: MetaRouter,
         search_router: SearchRouter | None = None,
-        llm: LLMAdapter | None = None,
+        llm: JobLLM | None = None,
         config_factory: Callable[[], BaseModel] | None = None,
         job: str = "direct",
     ) -> None:
@@ -155,7 +155,7 @@ class JobContext:
         return _run(self._search.search(query=query, kinds=list(kinds) if kinds is not None else None, mode=mode, limit=limit), self._job)
 
     @property
-    def llm(self) -> LLMAdapter:
+    def llm(self) -> JobLLM:
         if self._llm is None:
             msg = "this job did not declare needs=['llm'] or no provider is configured"
             raise NoProviderError(msg)
@@ -237,7 +237,7 @@ class LoopbackGraphFacade:
 
 
 class LoopbackCtx:
-    def __init__(self, *, spoke: SpokeClient, llm: LLMAdapter | None = None, config_factory: Callable[[], BaseModel] | None = None) -> None:
+    def __init__(self, *, spoke: SpokeClient, llm: JobLLM | None = None, config_factory: Callable[[], BaseModel] | None = None) -> None:
         self._spoke = spoke
         self.graph = LoopbackGraphFacade(spoke)
         self._llm = llm
@@ -289,7 +289,7 @@ class LoopbackCtx:
         return cast("SearchPage", self._call("search_search", query=query, kinds=kinds, mode=mode, limit=limit))
 
     @property
-    def llm(self) -> LLMAdapter:
+    def llm(self) -> JobLLM:
         if self._llm is None:
             msg = "this job did not declare needs=['llm'] or no provider is configured"
             raise NoProviderError(msg)
@@ -325,7 +325,7 @@ class JobCtx(Protocol):
     def search(self, query: str, *, kinds: Sequence[str] | None = ..., mode: SearchMode = ..., limit: int = ...) -> SearchPage: ...
 
     @property
-    def llm(self) -> LLMAdapter: ...
+    def llm(self) -> JobLLM: ...
 
     @property
     def config(self) -> BaseModel: ...

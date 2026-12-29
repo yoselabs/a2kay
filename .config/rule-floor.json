@@ -769,7 +769,6 @@
   "ruff:PLR6201 backend/tests/usecases/steps/serving.py": 2,
   "ruff:PLR6201 backend/tools/contract/contract.py": 2,
   "ruff:PLW0717 backend/src/a2kay/bundled_jobs/read_the_call.py": 1,
-  "ruff:PLW0717 backend/src/a2kay/bundled_jobs/write_call_minutes.py": 1,
   "ruff:PLW0717 backend/src/a2kay/cli/run_vault.py": 1,
   "ruff:PLW0717 backend/src/a2kay/services/history/commits.py": 1,
   "ruff:PLW0717 backend/src/a2kay/services/history/sweep.py": 1,

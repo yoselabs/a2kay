@@ -96,8 +96,8 @@ Feature: Run a job on demand and see its outcome
     Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
       """
       __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
-      def run(ctx):
-          return ctx.llm.complete("Summarize a fictional harbor meeting.")
+      def run(ctx, args):
+          return ctx.llm.complete(args.get("prompt", "Summarize a fictional harbor meeting."))
       """
     And the owner puts the file "a2kay/registry.yml" in the config home containing:
       """
@@ -113,7 +113,7 @@ Feature: Run a job on demand and see its outcome
     And <runtime>
     When the owner runs "a2kay admin run_job --name model-probe"
     Then the last run of "model-probe" field "status" is "<first_status>"
-    When the owner runs "a2kay admin run_job --name model-probe"
+    When the owner runs "a2kay admin run_job --name model-probe --args '{"prompt": "Summarize a different fictional harbor meeting."}'"
     Then the last run of "model-probe" field "status" is "failed"
     And the output contains "ModelBudgetExceededError"
 
@@ -140,11 +140,12 @@ Feature: Run a job on demand and see its outcome
     Given the owner puts the file ".a2kay/jobs/model_probe.py" in the vault containing:
       """
       __a2kay_job__ = {"name": "model-probe", "needs": ["llm"]}
-      def run(ctx):
+      def run(ctx, args):
           made = 0
-          for _ in range(3):
+          label = args.get("label", "first")
+          for index in range(3):
               try:
-                  ctx.llm.complete("Summarize a fictional harbor meeting.")
+                  ctx.llm.complete(f"Summarize fictional harbor meeting {label} {index}.")
               except Exception:
                   break
               made += 1
@@ -158,7 +159,7 @@ Feature: Run a job on demand and see its outcome
     And <runtime>
     When the owner runs "a2kay admin run_job --name model-probe --max-model-calls 2"
     Then the last run of "model-probe" field "result" is "2"
-    When the owner runs "a2kay admin run_job --name model-probe"
+    When the owner runs "a2kay admin run_job --name model-probe --args '{"label": "second"}'"
     Then the last run of "model-probe" field "result" is "0"
     When the agent calls "intro" with:
       """
