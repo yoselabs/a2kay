@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from due_schedule import schedule_is_due
 
+from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.services.jobs.claimed_run import ClaimedRun
 from a2kay.services.jobs.claims import InMemoryClaims
 from a2kay.services.jobs.history import RUNS_KEPT_PER_JOB, RunHistoryStore
@@ -111,7 +112,7 @@ class JobScheduler:
             name = meta.name
             if name in self._in_flight:
                 continue
-            if name not in self._retry and (
+            if not (record_merge_on() and name in self._retry) and (
                 meta.schedule is None or not schedule_is_due(meta.schedule, self._history.last_run_at(name), now)
             ):
                 continue
@@ -141,23 +142,25 @@ class JobScheduler:
         for name in jobs_for_event(records, event, registered=registered):
             if event.principal == f"job:{name}":
                 continue
-            if self._spent(metas[name], now) and name not in self._retry:
+            if self._spent(metas[name], now) and not (record_merge_on() and name in self._retry):
                 continue
             self._schedule(name, loop, uris=[event.uri])
 
     def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, uris: list[str] | None = None) -> None:
         if self._stopping:
             return
-        pending = self._pending.setdefault(name, {})
-        for uri in uris or ():
-            if len(pending) < _MAX_PENDING:
-                pending[uri] = None
-        if not pending:
-            del self._pending[name]
-        if name in self._in_flight or name in self._retry:
-            return
+        if record_merge_on() or name in self._in_flight:
+            pending = self._pending.setdefault(name, {})
+            for uri in uris or ():
+                if len(pending) < _MAX_PENDING:
+                    pending[uri] = None
+            if not pending:
+                del self._pending[name]
+            if name in self._in_flight or (record_merge_on() and name in self._retry):
+                return
+            uris = list(self._pending.pop(name, {}))
         self._in_flight.add(name)
-        task = loop.create_task(self._dispatch(name, uris=list(self._pending.pop(name, {}))))
+        task = loop.create_task(self._dispatch(name, uris=uris or []))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -184,18 +187,18 @@ class JobScheduler:
         try:
             meta = next(r.meta for r in discover_all(self._layout.jobs_dir) if r.meta is not None and r.meta.name == name)
             result = await self._job_flow.run(meta, run, watch=True)
-            if result.status == "skipped":
+            if record_merge_on() and result.status == "skipped":
                 self._retain_for_retry(name, uris)
             self._record_result(result, started=started)
         except Exception:
             log.exception("scheduled job %s failed to dispatch", name)
         finally:
             self._in_flight.discard(name)
-            if name not in self._retry and name in self._pending:
-                if meta is not None and self._spent(meta, self._now()):
+            if not (record_merge_on() and name in self._retry) and name in self._pending:
+                if record_merge_on() and meta is not None and self._spent(meta, self._now()):
                     self._retry.add(name)
                 else:
-                    self._schedule(name, loop)
+                    self._schedule(name, loop, uris=list(self._pending.pop(name)))
 
     def _retain_for_retry(self, name: str, uris: list[str]) -> None:
         pending = dict.fromkeys(uris)

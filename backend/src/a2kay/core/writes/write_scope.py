@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from a2kay.core.calls.call_context import current_call
 from a2kay.core.typed_errors import InternalError, ReadOnlyError
+from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.core.writes.own_writes import OwnWrites
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL, read_only
 from a2kay.core.writes.write_guard import WriteGuard
@@ -141,7 +142,7 @@ def _change_for(opened: _Open) -> Change:
             trailers.append(("A2kay-Session", call.session_id))
         if call.job_run:
             trailers.append(("A2kay-Job-Run", call.job_run))
-    if principal.startswith("job:") or (call is not None and call.job_run):
+    if record_merge_on() and (principal.startswith("job:") or (call is not None and call.job_run)):
         trailers.append(("A2kay-Job-Paid", "no" if call is not None and call.job_paid is False else "yes"))
     trailers.extend(("A2kay-Path", f"{old} -> {new}") for old, new in opened.moves)
     return Change(

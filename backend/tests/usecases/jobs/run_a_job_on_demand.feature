@@ -15,7 +15,8 @@ Feature: Run a job on demand and see its outcome
 
   @bug:a2kay-vr4s.2
   Scenario Outline: A manual shared-record job reports the other server without recording a run
-    Given the shared-record job "<job>" is claimed by another server
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And the shared-record job "<job>" is claimed by another server
     When the coordinated job is requested through "<path>"
     Then the coordinated job reports its holder without recording a run
 

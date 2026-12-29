@@ -93,9 +93,14 @@ def test_each_run_gets_its_own_run_id_on_its_lease(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("needs", "provider", "paid"), [(False, None, False), (True, "openai-compatible", False), (True, "codex-cli", True), (True, None, True)]
+    "capability", [(False, None, False), (True, "openai-compatible", False), (True, "codex-cli", True), (True, None, True)]
 )
-def test_lease_records_model_capability(tmp_path: Path, *, needs: bool, provider: str | None, paid: bool) -> None:
+@pytest.mark.parametrize("setting", ["off", "records"])
+def test_lease_records_model_capability(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capability: tuple[bool, str | None, bool], setting: str
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    needs, provider, paid = capability
     layout = _layout(tmp_path)
     layout.jobs_dir.mkdir(parents=True)
     meta = {"name": "probe", "needs": ["llm"] if needs else [], "llm_provider": provider}
@@ -107,7 +112,10 @@ def test_lease_records_model_capability(tmp_path: Path, *, needs: bool, provider
         return JobRunResult(name=name, status="success", duration_ms=0)
 
     JobSpawner(layout, leases, execute=execute).run("probe", spoke_url="http://spoke/mcp/")
-    assert leases.claims[0]["job_paid"] is paid
+    if setting == "records":
+        assert leases.claims[0]["job_paid"] is paid
+    else:
+        assert "job_paid" not in leases.claims[0]
 
 
 def test_lease_is_revoked_when_the_job_times_out(tmp_path: Path) -> None:

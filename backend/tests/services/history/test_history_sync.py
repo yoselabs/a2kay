@@ -145,6 +145,22 @@ def test_a_rejected_push_asks_for_a_sync_and_the_sync_pushes(tmp_path: Path) -> 
     assert _git(vault, "merge-base", "--is-ancestor", theirs, "HEAD") == ""
 
 
+def test_a_record_merge_marker_does_not_enable_record_merging_when_switched_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("A2KAY_SYNC_MERGE", raising=False)
+    vault, remote = _setup(tmp_path)
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(remote), str(other))
+    _publish(other, "b.md")
+    _commit(vault, "a.md")
+    (vault / ".git/record-merge-owner").write_text("owner decision required")
+
+    result = run(_engine(vault, tmp_path, _Clock()).sync())
+
+    assert result.merge == "merged"
+    assert _git(vault, "show", "-s", "--format=%B") == "sync: merge origin/main\n\nA2kay-Principal: sync\n\n"
+    assert not (vault / ".git/record-merge-asks").exists()
+
+
 def test_a_server_push_runs_no_pre_push_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     vault, remote = _setup(tmp_path)
     mine = _commit(vault, "a.md")

@@ -394,7 +394,7 @@ def test_sync_state_controls_start_and_claim_release(tmp_path: Path, name: str, 
         unconfigured = state in {"off", "untracked", "no_remote"}
         starts = reachable or unconfigured or provider in {None, "openai-compatible"}
         assert report.status == ("success" if starts else "skipped")
-        assert flow.waiting_reason(name) == (None if starts else report.error)
+        assert flow.waiting_reason(name) is None
         assert events == (["sync", "run", "sync"] if reachable else ["sync", "run"] if starts else ["sync"])
         assert bool(await claims.list()) == reachable
 
@@ -645,7 +645,12 @@ def test_failed_final_sync_keeps_claim_and_original_job_error(tmp_path: Path, er
 
 @pytest.mark.parametrize("claim", [True, False])
 @pytest.mark.parametrize("outcome", ["success", "failed", "raise"])
-def test_waiting_reason_is_local_to_the_flow_and_clears_when_execution_starts(tmp_path: Path, claim: bool, outcome: str) -> None:
+@pytest.mark.parametrize("setting", ["off", "records"])
+def test_waiting_reason_is_local_to_the_flow_and_clears_when_execution_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claim: bool, outcome: str, setting: str
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+
     async def go() -> None:
         claims = InMemoryClaims()
         held = await claims.take("file-asks", "island")
@@ -661,7 +666,7 @@ def test_waiting_reason_is_local_to_the_flow_and_clears_when_execution_starts(tm
 
         meta = JobMeta(name="file-asks")
         assert (await flow.run(meta, run)).status == "skipped"
-        assert flow.waiting_reason(meta.name) == "held by server island"
+        assert flow.waiting_reason(meta.name) == ("held by server island" if setting == "records" else None)
         assert flow.waiting_reason("other-job") is None
         assert other.waiting_reason(meta.name) is None
         assert await claims.release(held)

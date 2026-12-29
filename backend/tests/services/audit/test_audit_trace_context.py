@@ -79,7 +79,10 @@ def test_mcp_sessions_carry_the_client_name_and_their_own_session_id(tmp_path: P
 
 @pytest.mark.net
 @pytest.mark.parametrize("paid", [None, False, True, "no"])
-def test_a_job_call_over_the_spoke_is_attributed_to_the_job_and_its_run(tmp_path: Path, paid: object) -> None:
+def test_a_job_call_over_the_spoke_is_attributed_to_the_job_and_its_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, paid: object
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
     c = init_and_build("trace-spoke", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     token = c.leases.mint(scopes={"jobs"}, subject="job:adopt_inbox", claims={"run_id": "run-7", "job_paid": paid})
     history = RecordingHistory(c.layout.vault_root)

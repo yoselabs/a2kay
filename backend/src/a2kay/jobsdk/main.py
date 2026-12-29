@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 from any_proc.run import emit, read_args
 
 from a2kay.core.typed_errors import A2KayError
+from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.jobsdk.ctx import JobContext, JobCtx, LoopbackCtx
 from a2kay.jobsdk.parent_watch import die_with_parent
 from a2kay.services.jobs.claimed_run import calls_agent
@@ -114,6 +115,10 @@ def _build_direct_ctx(
     job = meta.get("name") or job
     llm = _resolve_llm(layout, meta, job)
     components = build_components(instance, vault_root, config_root)
+    if not record_merge_on():
+        job_paid = None
+    elif job_paid is None:
+        job_paid = calls_agent(JobMeta.model_validate(meta), layout.registry_path)
     return JobContext(
         entity_router=components.entity_router,
         graph_router=components.graph_router,
@@ -122,7 +127,7 @@ def _build_direct_ctx(
         llm=llm,
         config_factory=config_for(layout) if config_for else None,
         job=job,
-        job_paid=calls_agent(JobMeta.model_validate(meta), layout.registry_path) if job_paid is None else job_paid,
+        job_paid=job_paid,
     )
 
 
@@ -197,7 +202,7 @@ def _failure_ask(job_path: Path, layout: VaultLayout, exc: Exception) -> str:
         instance=layout.instance,
         vault_root=layout.vault_root,
         config_root=layout.config_root,
-        job_paid=calls_agent(meta, layout.registry_path),
+        job_paid=calls_agent(meta, layout.registry_path) if record_merge_on() else None,
     )
     return ensure_failure_ask(direct, meta.name, exc)
 

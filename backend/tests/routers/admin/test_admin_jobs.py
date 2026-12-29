@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+from git_porcelain.testing import git
+
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.jobs.trust import TrustStore
@@ -70,6 +73,42 @@ def test_job_status_unknown(tmp_path: Path) -> None:
     admin, _layout, _g, _a = _setup(tmp_path)
     out = run(admin.job_status(name="never-run"))
     assert out.found is False
+
+
+@pytest.mark.parametrize("setting", [None, "off", "Records", "records ", "records"])
+def test_claimed_job_touches_remote_claim_refs_only_in_records_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str | None
+) -> None:
+    if setting is None:
+        monkeypatch.delenv("A2KAY_SYNC_MERGE", raising=False)
+    else:
+        monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    monkeypatch.delenv("A2KAY_HISTORY_REMOTE", raising=False)
+    admin, layout, graph, audit = _setup(tmp_path)
+    vault = layout.vault_root
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "--bare", "-b", "main", str(remote))
+    git(vault, "init", "-b", "main")
+    git(vault, "commit", "--allow-empty", "-m", "seed")
+    git(vault, "remote", "add", "origin", str(remote))
+    git(vault, "push", "-u", "origin", "main")
+    hook = remote / "hooks" / "update"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text('#!/bin/sh\nprintf "%s\\n" "$1" >> "$(dirname "$0")/seen-refs"\n')
+    hook.chmod(0o755)
+    git(remote, "config", "core.hooksPath", str(hook.parent))
+    write_job(layout, "probe", "__a2kay_job__ = {'name': 'probe', 'claim': True}\ndef run(ctx): return 1\n")
+    run(admin.trust_vault())
+    graph.close()
+    audit.close()
+
+    report = run(admin.run_job(name="probe"))
+
+    assert report.status == "success", report.error
+    seen = remote / "hooks" / "seen-refs"
+    touched = seen.read_text() if seen.exists() else ""
+    assert ("refs/a2kay/claims/probe" in touched) is (setting == "records")
+    assert git(vault, "ls-remote", "origin", "refs/a2kay/claims/*") == ""
 
 
 def test_job_verbs_are_cli_only(tmp_path: Path) -> None:
