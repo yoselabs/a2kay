@@ -6,6 +6,7 @@ import socket
 import time
 from typing import TYPE_CHECKING, Protocol
 
+import git_porcelain as git
 from any_llm import ProviderName
 from any_llm.select import DEFAULT_PROVIDER
 from ruamel.yaml import YAML
@@ -126,7 +127,7 @@ class ClaimedRun:
     async def _sync_before(self) -> SyncReport | None:
         try:
             report = await self._sync() if self._sync is not None else None
-        except Exception as exc:
+        except (OSError, git.GitError) as exc:
             raise SyncPointUnreachableError(str(exc)) from exc
         if report is not None and report.state not in _NO_SYNC_POINT and report.state not in _REACHABLE:
             msg = f"sync state {report.state}"
@@ -138,9 +139,12 @@ class ClaimedRun:
             report = await self._sync() if self._sync is not None else None
             if report is not None and report.pushed:
                 await self._release(claim)
-        except Exception:
+        except (OSError, git.GitError, SyncPointUnreachableError):
             log.exception("job %s on %s kept its claim after an unconfirmed push", claim.job, self._server)
 
     async def _release(self, claim: Claim) -> None:
-        if not await self._claims.release(claim):
-            log.info("job %s on %s has a newer claim; leaving it held", claim.job, self._server)
+        try:
+            if not await self._claims.release(claim):
+                log.info("job %s on %s has a newer claim; leaving it held", claim.job, self._server)
+        except SyncPointUnreachableError:
+            log.exception("job %s on %s kept its claim because release was unreachable", claim.job, self._server)

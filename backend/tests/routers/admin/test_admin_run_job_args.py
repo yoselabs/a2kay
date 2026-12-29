@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import contextlib
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit.store import AuditStore
-from a2kay.services.jobs.history import JobRunResult
+from a2kay.services.jobs.claimed_run import ClaimedRun
+from a2kay.services.jobs.claims import InMemoryClaims
+from a2kay.services.jobs.protocol import SPOKE_URL_ENV
 from a2kay.wire.models import HistorySyncResult
 from tests._helpers import run, write_job
 from tests._vault import init_and_build
@@ -15,7 +18,7 @@ from tests._verbs import verbs_of
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.vault.layout import VaultLayout
@@ -68,31 +71,23 @@ def test_job_syncs_around_both_manual_paths_when_claimed(
     run(admin.trust_vault())
     events: list[str] = []
 
-    class Sync:
-        async def sync(self, *, finish: bool, fetch_timeout: float) -> HistorySyncResult:
-            assert finish is False
-            assert fetch_timeout == 15
-            events.append("sync")
-            return HistorySyncResult(state="ok", pushed=True)
+    async def sync() -> HistorySyncResult:
+        events.append("sync")
+        return HistorySyncResult(state="ok", pushed=True)
 
-    monkeypatch.setattr(admin, "history_sync", Sync())
+    admin.job_flow = ClaimedRun(claims=InMemoryClaims(), sync=sync, registry_path=c.layout.registry_path)
 
-    def standalone(*args: object, **kwargs: object) -> JobRunResult:
-        assert path == "standalone"
+    def job_process(argv: Sequence[str], *, env: Mapping[str, str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert list(argv[1:3]) == ["-m", "a2kay.jobsdk"]
+        assert bool(env.get(SPOKE_URL_ENV)) == (path == "loopback")
         events.append("run")
-        return JobRunResult(name=name, status="success", duration_ms=1)
-
-    async def loopback(*args: object, **kwargs: object) -> JobRunResult:
-        assert path == "loopback"
-        events.append("run")
-        return JobRunResult(name=name, status="success", duration_ms=1)
+        return subprocess.CompletedProcess(list(argv), 0, '__ANY_PROC_RESULT__ {"status": "success", "result": 1}\n', "")
 
     @contextlib.asynccontextmanager
     async def spoke() -> AsyncGenerator[str]:
         yield "http://spoke/mcp/"
 
-    monkeypatch.setattr("a2kay.routers.admin_jobs.run_job_svc", standalone)
-    monkeypatch.setattr(admin, "_run_job_looped_back", loopback)
+    monkeypatch.setattr(subprocess, "run", job_process)
     admin.job_spoke = spoke if path == "loopback" else None
     assert run(admin.run_job(name=name)).status == "success"
     assert events == (["sync", "run", "sync"] if claim else ["run"])

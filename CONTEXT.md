@@ -41,8 +41,15 @@ Free jobs may run and repeat while the sync point is unreachable.
 Skipped runs never enter run history. The scheduler logs a skip once per job, reason and holder
 until that job runs without a skip; then the same holder is logged again on a later skip.
 
-The current claim store is in memory and may be shared by several server objects. Coordination
-between separate processes requires a future shared adapter; claims add no vault files or format.
+The default claim store coordinates processes through `refs/a2kay/claims/<job>` on the vault
+branch's upstream remote. Each claim is a parentless empty commit carrying the job, holder and a
+unique nonce; its SHA is the token. Creation requires an absent ref; renewal, takeover and deletion
+use a lease on the observed SHA. A refused take re-reads the remote holder. Claim refs never merge
+into the vault branch and add no vault files or format. Without a repository or upstream remote,
+or with `A2KAY_HISTORY_REMOTE=off`, claims stay local. Git operations run off the event loop with
+15-second subprocess timeouts. The router injects history's remote lock to serialize claim and sync
+traffic without coupling the service slices. An unreachable release keeps the claim and preserves the job result.
+The in-memory store remains available for tests.
 
 ```
 Vault ─ the .md corpus; the single source of truth

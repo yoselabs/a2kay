@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.typed_errors import InvalidArgumentError, JobInvalidError
 from a2kay.routers import _base as verb
 from a2kay.services.audit.middleware import audited
 from a2kay.services.jobs import run_job as run_job_svc
@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from a2kay.core.writes.leases import LeaseRegistry
     from a2kay.services.jobs.claimed_run import ClaimedRun
     from a2kay.services.jobs.history import JobRunResult
-    from a2kay.services.jobs.manifest import JobMeta
     from a2kay.services.ontology_store import OntologyStore
 
 _CLI: tuple[verb.Surface, ...] = ("cli",)
@@ -88,7 +87,10 @@ class AdminJobs(verb.Router):
             return await self._run_job_looped_back(self.job_spoke, self._leases, name, args=args, env=env, registered=registered)
 
         record = resolve_trusted_record(self._layout, name, registered=registered)
-        r = await self.job_flow.run(cast("JobMeta", record.meta), run)
+        if record.meta is None:
+            msg = f"job invalid: {record.reason}"
+            raise JobInvalidError(msg, details={"job": name, "check": "job_metadata_invalid"})
+        r = await self.job_flow.run(record.meta, run)
         return JobRunReport(name=r.name, status=r.status, duration_ms=r.duration_ms, result=r.result, error=r.error)
 
     async def _run_job_looped_back(

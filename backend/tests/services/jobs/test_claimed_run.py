@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, override
 
@@ -49,7 +50,7 @@ def test_sync_state_controls_start_and_claim_release(tmp_path: Path, name: str, 
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("failure", ["take", "sync"])
+@pytest.mark.parametrize("failure", ["take", "sync", "release"])
 @pytest.mark.parametrize("provider", ["claude-code-cli", "openai-compatible", None])
 def test_unreachable_exception_releases_and_only_free_or_local_models_run(tmp_path: Path, failure: str, provider: str | None) -> None:
     class UnreachableClaims(InMemoryClaims):
@@ -59,6 +60,13 @@ def test_unreachable_exception_releases_and_only_free_or_local_models_run(tmp_pa
                 msg = "remote offline"
                 raise SyncPointUnreachableError(msg)
             return await super().take(job, holder)
+
+        @override
+        async def release(self, claim: Claim) -> bool:
+            if failure == "release":
+                msg = "remote offline during release"
+                raise SyncPointUnreachableError(msg)
+            return await super().release(claim)
 
     async def go() -> None:
         claims = UnreachableClaims()
@@ -77,7 +85,63 @@ def test_unreachable_exception_releases_and_only_free_or_local_models_run(tmp_pa
         report = await flow.run(meta, run)
         assert report.status == ("success" if provider in {None, "openai-compatible"} else "skipped")
         assert bool(ran) == (provider in {None, "openai-compatible"})
-        assert await claims.list() == []
+        assert bool(await claims.list()) == (failure == "release")
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("outcome", ["success", "failed", "raise"])
+def test_unreachable_final_release_preserves_job_outcome(tmp_path: Path, outcome: str) -> None:
+    class UnreachableRelease(InMemoryClaims):
+        @override
+        async def release(self, claim: Claim) -> bool:
+            msg = "release offline"
+            raise SyncPointUnreachableError(msg)
+
+    async def go() -> None:
+        async def sync() -> HistorySyncResult:
+            return HistorySyncResult(state="ok", pushed=True)
+
+        async def run() -> JobRunResult:
+            if outcome == "raise":
+                msg = "job failed"
+                raise ValueError(msg)
+            return JobRunResult(name="file-asks", status=outcome, duration_ms=1)
+
+        claims = UnreachableRelease()
+        flow = ClaimedRun(claims=claims, sync=sync, registry_path=tmp_path / "registry.yml", server="harbor")
+        if outcome == "raise":
+            with pytest.raises(ValueError, match="job failed"):
+                await flow.run(JobMeta(name="file-asks"), run)
+        else:
+            assert (await flow.run(JobMeta(name="file-asks"), run)).status == outcome
+        assert (await claims.list())[0].holder == "harbor"
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("provider", ["claude-code-cli", "openai-compatible", None])
+def test_unreachable_takeover_obeys_the_start_policy(tmp_path: Path, provider: str | None) -> None:
+    class UnreachableTakeover(InMemoryClaims):
+        @override
+        async def take_over(self, observed: Claim, holder: str) -> Claim | None:
+            msg = "takeover offline"
+            raise SyncPointUnreachableError(msg)
+
+    async def go() -> None:
+        claims = UnreachableTakeover()
+        original = await claims.take("file-asks", "island")
+        now = 0.0
+
+        async def run() -> JobRunResult:
+            return JobRunResult(name="file-asks", status="success", duration_ms=1)
+
+        flow = ClaimedRun(claims=claims, sync=None, registry_path=tmp_path / "registry.yml", server="harbor", clock=lambda: now)
+        meta = JobMeta(name="file-asks", timeout_seconds=60, needs=("llm",) if provider else (), llm_provider=provider)
+        assert (await flow.run(meta, run, watch=True)).status == "skipped"
+        now = 360.0
+        assert (await flow.run(meta, run, watch=True)).status == ("skipped" if provider == "claude-code-cli" else "success")
+        assert await claims.list() == [original]
 
     asyncio.run(go())
 
@@ -133,7 +197,7 @@ def test_server_name_uses_nonblank_environment_or_hostname(monkeypatch: pytest.M
         monkeypatch.delenv("A2KAY_SERVER", raising=False)
     else:
         monkeypatch.setenv("A2KAY_SERVER", value)
-    monkeypatch.setattr("a2kay.services.jobs.claimed_run.socket.gethostname", lambda: "island")
+    monkeypatch.setattr(socket, "gethostname", lambda: "island")
     assert server_name() == expected
 
 
