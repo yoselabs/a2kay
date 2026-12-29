@@ -12,13 +12,74 @@ import pytest
 from git_porcelain.testing import git as command
 
 from a2kay.core.writes.write_scope import WriteScope
+from a2kay.services.git_blobs import Blobs
 from a2kay.services.history import sync as history_sync
 from a2kay.services.history.commits import GitHistory, recover_at_boot
-from a2kay.services.history.sync import HistorySync, paths, snapshots
-from tests.services.history.sync.test_adapter import BASE, merge, pending, write
+from a2kay.services.history.sync import HistorySync, paths, recovery, snapshots
+from a2kay.services.history.sync.selection import Selection
+from tests.services.history.sync.test_adapter import BASE, counted, merge, pending, write
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+@pytest.mark.parametrize("unchanged", [0, 150])
+@pytest.mark.parametrize(
+    "link",
+    [
+        b"about: ['kay://entity/note/1']",
+        b"about:\n- note/1",
+        b"about:\n- title: Harbor",
+        b"about: [{ref: note/0001}]",
+        b"shared: &target note/1\nabout: [*target]",
+    ],
+)
+def test_deleted_record_reads_only_changed_records_and_link_holders(
+    clones: tuple[Path, Path], unchanged: int, link: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    late, published = clones
+    schema = (late / ".a2kay/ontology/note.yml").read_bytes().replace(b"fields:\n", b"fields:\n  - {name: about, type: 'set[link[any]]'}\n")
+    fixtures = {f"Notes/{i + 100}.md": BASE + f"Unrelated {i}\n".encode() for i in range(unchanged)}
+    holders = {
+        "Notes/2.md": BASE + b"[[note/0001]]\n",
+        "Notes/3.md": BASE.replace(b"tags: []", b"tags: []\nabout: ['note/1']"),
+        "Notes/4.md": BASE + b"[[Harbor]]\n",
+        "Notes/5.md": BASE.replace(b"tags: []", b"tags: []\n" + link),
+    }
+    write(late, {".a2kay/ontology/note.yml": schema, **fixtures, **holders})
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    write(late, {"Notes/1.md": BASE + b"Late edit\n", "Notes/80.md": BASE + b"Late unrelated\n"})
+    write(published, {"Notes/1.md": None})
+    command(published, "push", "-q")
+    command(late, "fetch", "-q")
+    base = command(late, "merge-base", "HEAD", "origin/main").strip()
+    with Blobs(late, os.environ) as blobs:
+        selected = Selection.load(late, (base, "origin/main", "HEAD", "HEAD"), blobs, os.environ)
+        assert selected.selected == {"Notes/1.md", "Notes/80.md", *holders}
+    reads = counted(monkeypatch, Blobs, "read", Blobs.read)
+    parsed = counted(monkeypatch, snapshots, "record", snapshots.record)
+    result = merge(late, published)
+
+    assert result.state == "merged", result.error
+    assert 0 < len(reads) < 100
+    assert 0 < len(parsed) < 500
+    assert not (late / "Notes/1.md").exists()
+    assert all((late / path).read_bytes() == data for path, data in (fixtures | holders).items())
+    assert (late / "Notes/80.md").read_bytes() == BASE + b"Late unrelated\n"
+
+
+def test_recovery_indexes_each_record_once_and_connects_transitive_owners(monkeypatch: pytest.MonkeyPatch) -> None:
+    schemas = snapshots.ontology(
+        {".a2kay/ontology/note.yml": b"name: note\nwhen_to_use: Notes\nid: {type: number}\nfile_pattern: Notes/{id}.md\nshape: leaf\n"}
+    ).schemas
+    files = {f"Notes/{i}.md": BASE + f"[[note/{i + 1}]]\n".encode() for i in range(1, 151)}
+    files["Notes/150.attachments/chart.bin"] = b"\0attachment"
+    parsed = counted(monkeypatch, snapshots, "record", snapshots.record)
+    grouped = recovery.groups((files, dict(files), dict(files)), schemas)
+
+    assert grouped == [set(files)]
+    assert 0 < len(parsed) <= len(files)
 
 
 @pytest.mark.parametrize(

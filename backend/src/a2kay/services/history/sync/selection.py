@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from re import escape
 from typing import TYPE_CHECKING
 
 import git_porcelain as git
 
+from a2kay.core.uri import node_keys, resolution_key
 from a2kay.core.vault.attachments import attachments_dir
 from a2kay.core.vault.vault_paths import is_indexable
 from a2kay.services.history.sync import snapshots
@@ -76,18 +78,9 @@ class Selection:
         return found
 
     def expand(self, revisions: Sequence[str]) -> None:
-        removed = any(key not in index for key in self.indexes[0] for index in self.indexes[1:])
-        introduced = self.indexes[2].keys() - self.indexes[0].keys()
-        patterns = ["-e", "attachments:"]
-        if removed or introduced:
-            patterns.extend(("-e", "\\[\\["))
-            if any(field.link_target is not None or field.fields for schema in self.schemas.values() for field in schema.fields):
-                patterns.extend(("-e", ":"))
-        result = self.reader.try_run(self.reader.path, "grep", "-I", "-l", "-z", *patterns, *revisions, "--", "*.md")
-        if result.rc not in {0, 1}:
-            msg = f"cannot inspect merge references: {result.err}"
-            raise ValueError(msg)
-        self.selected.update(item.partition(":")[2] for item in result.raw.decode("utf-8", "surrogateescape").split("\0") if item)
+        keys = self.reference_keys()
+        if keys:
+            self.select_holders(revisions, keys)
         roots: set[str] = set()
         directories = {parent.as_posix() for path in self.selected for parent in PurePosixPath(path).parents}
         for index in self.indexes:
@@ -104,6 +97,45 @@ class Selection:
         self.selected.update(
             path for tree in self.trees for path in tree if any(parent.as_posix() in roots for parent in PurePosixPath(path).parents)
         )
+
+    def reference_keys(self) -> set[str]:
+        before, sent, late = self.indexes
+        concerned = (before.keys() - sent.keys()) | (before.keys() - late.keys()) | (late.keys() - before.keys())
+        keys: set[str] = set()
+        for index, tree in zip(self.indexes, self.trees, strict=True):
+            for key in concerned & index.keys():
+                data = self.blobs.read(tree[index[key]][1])
+                value = snapshots.record(data)
+                fields = value.fields if value is not None else {}
+                aliases = fields.get("aliases")
+                alias_values: list[object] = aliases if isinstance(aliases, list) else []
+                names = [str(alias) for alias in alias_values]
+                title, legal_name = fields.get("title"), fields.get("legal_name")
+                kind, id_ = key.split("/", 1)
+                keys.update(
+                    node_keys(
+                        kind, id_, title if isinstance(title, str) else None, names, legal_name if isinstance(legal_name, str) else None
+                    )
+                )
+        return keys
+
+    def select_holders(self, revisions: Sequence[str], keys: set[str]) -> None:
+        patterns = _reference_patterns(keys, self.schemas)
+        result = self.reader.try_run(self.reader.path, "grep", "-I", "-l", "-z", "-E", *patterns, *revisions, "--", "*.md")
+        if result.rc not in {0, 1}:
+            msg = f"cannot inspect merge references: {result.err}"
+            raise ValueError(msg)
+        candidates = {item.partition(":")[2] for item in result.raw.decode("utf-8", "surrogateescape").split("\0") if item}
+        seen: set[tuple[str, str]] = set()
+        for tree in self.trees:
+            for path in candidates & tree.keys():
+                mode, oid = tree[path]
+                if mode not in {"100644", "100755"} or path in self.selected or (path, oid) in seen:
+                    continue
+                seen.add((path, oid))
+                data = self.blobs.read(oid)
+                if data is not None and keys & {resolution_key(anchor) for anchor in snapshots.references(path, data, self.schemas)}:
+                    self.selected.add(path)
 
     def snapshots(self) -> list[dict[str, bytes]]:
         special = {path for tree in self.trees for path, (mode, _) in tree.items() if mode not in {"100644", "100755"}}
@@ -142,3 +174,26 @@ def _protect_settings(trees: Sequence[Mapping[str, tuple[str, str]]], blobs: Blo
     if protected:
         msg = f"owner must reconcile settings on both sides: {', '.join(sorted(protected))}"
         raise OwnerRequiredError(msg, tuple(protected))
+
+
+def _reference_patterns(keys: set[str], schemas: Mapping[str, EntityType]) -> list[str]:
+    fields = [spec for schema in schemas.values() for spec in schema.fields]
+    names = {"ref"}
+    while fields:
+        spec = fields.pop()
+        if spec.link_target is not None:
+            names.add(spec.name)
+        fields.extend(spec.fields or ())
+    link_fields = "|".join(escape(name) for name in sorted(names))
+    field_start = rf"(^[[:space:]]*-?[[:space:]]*|[{{,][[:space:]]*)[\"']?({link_fields})[\"']?[[:space:]]*:.*"
+    mapping_title = r"(^[[:space:]]+|^[[:space:]]*-[[:space:]]+|[{,][[:space:]]*)[\"']?title[\"']?[[:space:]]*:.*"
+    patterns: list[str] = []
+    for key in sorted(keys):
+        kind, separator, id_ = key.rpartition("/")
+        target = escape(kind + separator) + ("0*" + escape(id_) if id_.isdigit() else escape(id_))
+        bounded = rf"(^|[^[:alnum:]_.-]){target}($|[^[:alnum:]_./-])"
+        patterns.extend(("-e", rf"\[\[[[:space:]]*{target}([[:space:]#|]|\]|$)"))
+        patterns.extend(("-e", field_start + bounded, "-e", mapping_title + bounded))
+        patterns.extend(("-e", rf"(^[[:space:]]+|^[[:space:]]*-[[:space:]]+)[\"']?{target}([[:space:],\"'}}]|\]|$)"))
+        patterns.extend(("-e", r"&[[:alnum:]_-]+" + bounded))
+    return patterns

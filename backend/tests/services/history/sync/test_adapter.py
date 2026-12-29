@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from threading import get_ident
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, override
 
@@ -444,8 +445,28 @@ def test_moves_merge_into_one_committed_identity(clones: tuple[Path, Path], cont
         assert any(n.field == "path" and unsent in n.reason for pending in pending(late) for n in pending.notices)
 
 
-def test_failed_ask_commits_keep_the_journal_and_retry_without_duplicate_asks(clones: tuple[Path, Path]) -> None:
+def counted[**P, R](monkeypatch: pytest.MonkeyPatch, owner: object, name: str, real: Callable[P, R]) -> list[int]:
+    calls: list[int] = []
+    own_thread = get_ident()
+
+    def counting(*args: P.args, **kwargs: P.kwargs) -> R:
+        if get_ident() == own_thread:
+            calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(owner, name, counting)
+    return calls
+
+
+@pytest.mark.parametrize("unchanged", [0, 150])
+def test_failed_ask_commits_keep_the_journal_and_retry_without_duplicate_asks(
+    clones: tuple[Path, Path], unchanged: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
     late, published = clones
+    if unchanged:
+        write(late, {f"Notes/{i + 2}.md": BASE + f"Unrelated {i}\n".encode() for i in range(unchanged)})
+        command(late, "push", "-q")
+        command(published, "pull", "-q")
     write(late, {"diagram.bin": b"\0late"})
     write(published, {"diagram.bin": b"\0published"})
     assert merge(late, published).state == "merged"
@@ -471,11 +492,19 @@ def test_failed_ask_commits_keep_the_journal_and_retry_without_duplicate_asks(cl
             return DirtyResult(commit=None if self.refused else git.head(late, ambient=os.environ))
 
     history = History()
+    journal_path = next((late / ".git/record-merge-asks").glob("*.json"))
+    journal = journal_path.read_bytes()
+    parsed = counted(monkeypatch, snapshots, "record", snapshots.record)
     with pytest.raises(ValueError, match="not committed"):
         asyncio.run(file_pending(late, Asks(), history))
+    assert 0 < len(parsed) < 20
     assert pending(late)[0].notices[0].content == b"\0late"
     history.refused = False
     asyncio.run(file_pending(late, Asks(), history))
+    committed = command(late, "rev-parse", "HEAD")
+    journal_path.write_bytes(journal)
+    asyncio.run(file_pending(late, Asks(), history))
 
     assert len(creates) == 1
+    assert command(late, "rev-parse", "HEAD") == committed
     assert not pending(late)

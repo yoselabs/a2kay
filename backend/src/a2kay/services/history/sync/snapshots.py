@@ -165,11 +165,11 @@ def deleted_links(before: Sequence[Mapping[str, bytes]], after: Mapping[str, byt
     return broken
 
 
-def references(path: str, data: bytes, schemas: Mapping[str, EntityType]) -> set[str]:
-    held = identity(path, data, schemas)
-    content = record(data)
+def references(path: str, data: bytes, schemas: Mapping[str, EntityType], *, content: Record | None = None) -> set[str]:
+    content = record(data) if content is None else content
     if content is None:
         return set()
+    held = identify(path, content.fields, schemas) if is_indexable(path) else None
     fields = schemas[held.type].fields if held is not None else ()
     parsed = parse_link_fields(fields, content.fields, schemas.keys())
     anchors = {link.anchor for _, _, link in iter_links(fields, parsed) if isinstance(link, Link)}
