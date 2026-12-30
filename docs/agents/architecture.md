@@ -1,7 +1,18 @@
-<!-- rendered by `blueprint gate render` sha256=108baba31be0b2cd: never edit -->
+<!-- rendered by `blueprint gate render` sha256=37228b128b300467: never edit -->
 # Architecture
 
 Layer map: `backend/pyproject.toml [tool.importlinter]`. Declared once, enforced by a tool that fails the gate; prose-only is not a rule.
+
+## Repo layout
+
+Python and node code bases:
+
+```text
+One language?
+  yes -> code at the repo root (a second package -> uv/pnpm workspace at the root)
+  no  -> library: python/ + typescript/ ; app: backend/ + frontend/
+         (a second package -> workspace inside that folder)
+```
 
 ## Rules
 
