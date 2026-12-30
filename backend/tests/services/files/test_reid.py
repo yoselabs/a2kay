@@ -190,3 +190,28 @@ def test_the_plan_names_moves_and_counts_without_writing(vault: Path) -> None:
     assert "move Projects/036-harbor -> Projects/037-harbor (folder)" in report
     assert "rewrite Notes/plan.md: 2 reference(s)" in report
     assert (vault / "Projects/036-harbor/README.md").is_file()
+
+
+def test_attachment_markdown_follows_reid_from_owner_and_other_records(vault: Path) -> None:
+    owner = vault / "Projects/036-harbor/README.md"
+    owner.write_text(owner.read_text() + "\n![map](<attachments/map.txt>)\n")
+    _put(
+        vault,
+        "Notes/map.md",
+        '---\nsummary: "[map](../Projects/036-harbor/attachments/map.txt)"\n'
+        "---\n[map](../Projects/036-harbor/attachments/map.txt)\n"
+        "```md\n[map](../Projects/036-harbor/attachments/map.txt)\n```\n",
+    )
+    plan = plan_reid(vault, _SCHEMAS, {"project/36": "project/37"})
+    assert "![map](<attachments/map.txt>)" in plan.texts.get("Projects/036-harbor/README.md", owner.read_text())
+    rewritten = plan.texts["Notes/map.md"]
+    assert rewritten.count("../Projects/037-harbor/attachments/map.txt") == 2
+    assert "```md\n[map](../Projects/036-harbor/attachments/map.txt)\n```" in rewritten
+
+
+def test_leaf_attachment_destinations_follow_reid(vault: Path) -> None:
+    _put(vault, "Notes/plan.md", "---\ntitle: Plan\n---\n![file](plan.attachments/a.txt)\n")
+    _put(vault, "Notes/link.md", "[file](plan.attachments/a.txt)\n")
+    plan = plan_reid(vault, _SCHEMAS, {"note/plan": "note/next"})
+    assert "(next.attachments/a.txt)" in plan.texts["Notes/plan.md"]
+    assert plan.texts["Notes/link.md"] == "[file](next.attachments/a.txt)\n"

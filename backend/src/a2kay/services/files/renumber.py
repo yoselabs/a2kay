@@ -13,7 +13,7 @@ from a2kay.core.uri import EntityURI, canonical_id
 from a2kay.core.vault.attachments import attachments_dir
 from a2kay.core.vault.vault_paths import is_indexable
 from a2kay.services.files.reid.place import substitute
-from a2kay.services.files.reid.rewrite import Rewriter
+from a2kay.services.files.reid.rewrite import Rewriter, attachment_links
 from a2kay.vaultfiles.identity import identify
 
 if TYPE_CHECKING:
@@ -142,6 +142,9 @@ def _rewrite_files(
             record = by_path.get(path)
             if record is not None:
                 rewritten = _rewrite_fields(original, content, rewritten, plan.schemas[record.identity.type], plan)
+        if isinstance(rewritten, str):
+            prior = base.get(path)
+            rewritten = attachment_links(rewritten, path, destination, plan.moves, base=prior if isinstance(prior, str) else "")
         if path in plan.paths and isinstance(rewritten, str):
             record = by_path[path]
             doc = frontmatter_io.parse(rewritten)

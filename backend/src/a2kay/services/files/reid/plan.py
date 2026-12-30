@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
 from a2kay.services.files.reid.model import ReidPlan, Vault
 from a2kay.services.files.reid.place import place
-from a2kay.services.files.reid.rewrite import rewrite
+from a2kay.services.files.reid.rewrite import rewrite, rewrite_attachment_moves
 from a2kay.services.files.reid.scan import scan
 
 
@@ -32,6 +32,7 @@ def plan_reid(vault: Path, schemas: Mapping[str, EntityType], pairs: Mapping[str
         return plan
     rewrite(seen, plan, problems)
     place(seen, plan, problems)
+    rewrite_attachment_moves(seen, plan)
     retire(plan, schemas, retired)
     if problems:
         raise refused(problems)

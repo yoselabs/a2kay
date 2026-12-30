@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import posixpath
 import re
+from collections import Counter
 from io import StringIO
 from operator import itemgetter
 from typing import TYPE_CHECKING, cast
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from any_markdown import Markdown, WikiLink
 from pydantic import ValidationError
@@ -18,6 +21,7 @@ if TYPE_CHECKING:
 
     from a2kay.services.files.reid.model import ReidPlan, Vault
 
+from a2kay.services.files.reid.place import substitute
 from a2kay.services.files.reid.scan import FRONT, SAFE
 
 _REF_SETTINGS = ("root",)
@@ -182,3 +186,53 @@ def _rewrite_config(vault: Path, plan: ReidPlan, rewriter: Rewriter, problems: l
         return
     plan.texts[rel] = out
     plan.rewrites[rel] = rewriter.count
+
+
+_ATTACHMENT_LINK = re.compile(r"(?<=\]\()(<[^>\n]*>|[^\s)]+)")
+
+
+def attachment_links(text: str, source: str, destination: str, moves: list[tuple[str, str]], *, base: str = "") -> str:
+    head = FRONT.match(text)
+    cut = head.end() if head else 0
+    body = Markdown(text[cut:])
+    base_head = FRONT.match(base)
+    base_cut = base_head.end() if base_head else 0
+    base_body = Markdown(base[base_cut:])
+    preserved = Counter(
+        match[0] for match in _ATTACHMENT_LINK.finditer(base) if match.start() < base_cut or not base_body.is_code(match.start() - base_cut)
+    )
+
+    def replace(match: re.Match[str]) -> str:
+        if match.start() >= cut and body.is_code(match.start() - cut):
+            return match[0]
+        if preserved[match[0]]:
+            preserved[match[0]] -= 1
+            return match[0]
+        raw = match[0]
+        angled = raw.startswith("<")
+        url = urlsplit(raw[1:-1] if angled else raw)
+        if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
+            return raw
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(url.path)))
+        if "/attachments/" not in target and ".attachments/" not in target:
+            return raw
+        moved = substitute(moves, target)
+        relative = posixpath.relpath(moved, posixpath.dirname(destination) or ".")
+        if target == moved and posixpath.dirname(source) == posixpath.dirname(destination):
+            return raw
+        if "%" in url.path:
+            relative = quote(relative, safe="/.-_~")
+        rewritten = urlunsplit(("", "", relative, url.query, url.fragment))
+        return f"<{rewritten}>" if angled else rewritten
+
+    return _ATTACHMENT_LINK.sub(replace, text)
+
+
+def rewrite_attachment_moves(seen: Vault, plan: ReidPlan) -> None:
+    moves = [(move.old, move.new) for move in plan.moves]
+    for rel, original in seen.texts.items():
+        text = plan.texts.get(rel, original)
+        rewritten = attachment_links(text, rel, substitute(moves, rel), moves)
+        if rewritten != text:
+            plan.texts[rel] = rewritten
+            plan.rewrites[rel] = plan.rewrites.get(rel, 0) + 1
