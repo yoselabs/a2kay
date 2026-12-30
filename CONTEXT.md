@@ -742,6 +742,10 @@ Full error envelopes, traces, per-item results and rewritten legacy diagnostics 
 Unexpected spoke and write-recording failures retain their full diagnostics there too; agent-readable
 logs use fixed safe wording. `read-the-call` treats a refusal containing only `duplicate_entity:title`
 findings as already filed and continues with the remaining commitments.
+Its scheduled sweep includes calls of any age, oldest first; an explicit `since` still narrows it.
+Previously filed calls are excluded and identical model prompts reuse retained answers, including empty readings.
+A positive daily attempt limit defers remaining calls until the next UTC day without a failure ask or resolving earlier failures.
+Zero and invalid limits retain their configuration failure behaviour. Overdue unread calls remain covered by the stuck-work warning.
 Failed attachment conversions store `conversion_failed` in projection metadata and retain converter
 warnings in local job history. Reads mask legacy free-text failure reasons with that code; the fixed
 `attachment_unverified` reason remains distinct.
