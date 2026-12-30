@@ -12,11 +12,13 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 from any_proc.run import emit, read_args
 
 from a2kay.core.typed_errors import A2KayError
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.jobsdk.ctx import JobContext, JobCtx, LoopbackCtx
 from a2kay.jobsdk.parent_watch import die_with_parent
 from a2kay.services.jobs.claimed_run import calls_agent
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, failure_run, resolve_failure_asks
+from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import JobMeta
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV, SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 from a2kay.services.llm.budget import BudgetedLLM
@@ -27,7 +29,6 @@ if TYPE_CHECKING:
 
     from pydantic import BaseModel
 
-    from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.jobs.spoke_client import SpokeClient
     from a2kay.wire.models import EntityRead
 
@@ -111,7 +112,6 @@ def _build_direct_ctx(
     job_paid: bool | None = None,
 ) -> JobContext:
     from a2kay.app import build_components  # noqa: PLC0415
-    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
 
     layout = VaultLayout.resolve(instance, vault_root, config_root)
     job = meta.get("name") or job
@@ -136,7 +136,6 @@ def _build_direct_ctx(
 def _build_loopback_ctx(
     meta: _JobMeta, *, instance: str, vault_root: Path, config_root: Path | None, config_for: ConfigFor | None = None
 ) -> tuple[LoopbackCtx, SpokeClient]:
-    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
     from a2kay.services.jobs.spoke_client import SpokeClient  # noqa: PLC0415
 
     layout = VaultLayout.resolve(instance, vault_root, config_root)
@@ -161,11 +160,12 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
     def _invoke_run(ctx: JobCtx) -> object:
         model_job = "llm" in (meta.get("needs") or [])
         full_run = not isinstance(args, dict) or "node_uris" not in args
-        prior: list[EntityRead] = failure_asks(ctx, meta["name"]) if model_job or full_run else []
-        ready = [a for a in prior if model_job and _payload_code(a) == "no_provider"]
-        resolve_failure_asks(ctx, ready)
-        with failure_run():
+        layout = VaultLayout.resolve(instance, vault_root, config_root)
+        with RunHistoryStore.open(layout.runs_db) as history, failure_run(retain=history.record_failure):
+            prior: list[EntityRead] = failure_asks(ctx, meta["name"]) if model_job or full_run else []
+            ready = [a for a in prior if model_job and _payload_code(a) == "no_provider"]
             result: object = run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)
+            resolve_failure_asks(ctx, ready)
             if (model_job and isinstance(ctx.llm, BudgetedLLM) and ctx.llm.completed) or (not model_job and full_run):
                 resolve_failure_asks(ctx, prior)
         return result
@@ -232,18 +232,18 @@ def main(argv: list[str] | None = None) -> int:
     config_root = Path(os.environ["A2KAY_CONFIG"]) if os.environ.get("A2KAY_CONFIG") else None
 
     payload: dict[str, object]
-    try:
-        payload = run_job_file(job_path, instance=instance, vault_root=vault_root, config_root=config_root)
-    except Exception as exc:  # noqa: BLE001
-        payload = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
-        if isinstance(exc, A2KayError):
-            payload["diagnostic"] = exc.to_envelope_dict()
+    layout = VaultLayout.resolve(instance, vault_root, config_root)
+    with RunHistoryStore.open(layout.runs_db) as history, failure_run(retain=history.record_failure):
         try:
-            from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
-
-            payload["ask"] = _failure_ask(job_path, VaultLayout.resolve(instance, vault_root, config_root), exc)
-        except Exception as notice_exc:  # noqa: BLE001
-            payload["notice_error"] = f"{type(notice_exc).__name__}: {notice_exc}"
+            payload = run_job_file(job_path, instance=instance, vault_root=vault_root, config_root=config_root)
+        except Exception as exc:  # noqa: BLE001
+            payload = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
+            if isinstance(exc, A2KayError):
+                payload["diagnostic"] = exc.to_envelope_dict()
+            try:
+                payload["ask"] = _failure_ask(job_path, layout, exc)
+            except Exception as notice_exc:  # noqa: BLE001
+                payload["notice_error"] = f"{type(notice_exc).__name__}: {notice_exc}"
 
     emit(payload)
     return 0 if payload.get("status") == "success" else 1

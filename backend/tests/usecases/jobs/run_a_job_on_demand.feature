@@ -38,6 +38,116 @@ Feature: Run a job on demand and see its outcome
     And the output contains "1d"
     And the output contains "project.created"
 
+  @subprocess @net @bug:a2kay-qm52
+  Scenario Outline: Failure diagnostics stay local while asks and notices disclose only the failure code
+    Given the owner puts the file ".a2kay/jobs/probe.py" in the vault containing:
+      """
+      from a2kay.core.typed_errors import RestrictedError, PrivateWithheldError, ValidationFailedError
+      __a2kay_job__ = {"name": "probe"}
+      def run(ctx):
+          raise <error>("Zephyr confidential task project/zephyr", hint="Open Zephyr confidential task", details={"ref": "project/zephyr", "nested": {"title": "Zephyr confidential task"}})
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And <runtime>
+    When the owner runs "a2kay admin run_job --name probe"
+    Then the last run of "probe" field "error" contains "Zephyr confidential task"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "notices" contains "<code>"
+    And the result field "notices" does not contain "Zephyr"
+    When the agent reads "ask/1"
+    Then the result field "title" contains "<code>"
+    And the result field "title" does not contain "Zephyr"
+    And the result field "body" does not contain "Zephyr"
+    And the result field "fields.payload" does not contain "Zephyr"
+    And the result field "fields.about" is not set
+    When the owner runs "a2kay admin run_job --name probe"
+    Then the entity "ask/1" field "meta.version" is "$version_read"
+    When the owner runs "a2kay admin job_status --name probe"
+    Then the output contains "Zephyr confidential task"
+
+    Examples:
+      | error                 | code              | runtime                                         |
+      | RestrictedError       | restricted        | the owner runs "a2kay admin trust_vault"         |
+      | ValidationFailedError | validation_failed | the owner runs "a2kay admin trust_vault"         |
+      | RestrictedError       | restricted        | the vault is served with its job runtime        |
+      | ValidationFailedError | validation_failed | the vault is served with its job runtime        |
+      | PrivateWithheldError  | private_withheld  | the owner runs "a2kay admin trust_vault"         |
+      | PrivateWithheldError  | private_withheld  | the vault is served with its job runtime        |
+
+  @bug:a2kay-qm52
+  Scenario: Touching a legacy failure ask removes every diagnostic and link once
+    Given the owner puts the file ".a2kay/jobs/probe.py" in the vault containing:
+      """
+      from a2kay.core.typed_errors import RestrictedError
+      from a2kay.services.jobs.failure_asks import ensure_failure_ask
+      __a2kay_job__ = {"name": "probe"}
+      def run(ctx):
+          ensure_failure_ask(ctx, "probe", RestrictedError("Zephyr secret"), ref="project/zephyr")
+          return {}
+      """
+    And a project "Zephyr secret" with:
+      """
+      {"id": "zephyr"}
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "ask", "title": "Job probe failed: Zephyr secret", "body": "Zephyr secret", "fields": {"asked_by": "job-failure:probe", "about": ["project/zephyr"], "options": ["acknowledged"], "payload": {"job": "probe", "code": "restricted", "message": "Zephyr secret", "hint": "Zephyr secret", "details": {"ref": "project/zephyr"}, "extra": {"message": "Zephyr secret"}}}}
+      """
+    And the job "probe" runs through its SDK with:
+      """
+      {}
+      """
+    And the agent reads "ask/1"
+    Then the result field "title" does not contain "Zephyr"
+    And the result field "body" does not contain "Zephyr"
+    And the result field "fields.payload" does not contain "Zephyr"
+    And the result field "fields.about" is not set
+    When the owner runs "a2kay admin job_status --name probe"
+    Then the output contains "Zephyr secret"
+    When the job "probe" runs through its SDK with:
+      """
+      {}
+      """
+    Then the entity "ask/1" field "meta.version" is "$version_read"
+
+  @subprocess @net @bug:a2kay-qm52
+  Scenario Outline: HTTP status withholds raw results even when a job returned item failures successfully
+    Given the owner puts the file ".a2kay/jobs/probe.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "probe"}
+      def run(ctx, args):
+          if args.get("fail"):
+              raise RuntimeError("Zephyr confidential task project/zephyr")
+          return {"failed": 1, "results": [{"ref": "project/zephyr", "reason": "Zephyr confidential task", "error": {"hint": "Open Zephyr"}}]}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the owner runs "a2kay admin run_job --name probe --args '{"fail": <fail>}'"
+    And the vault is served over HTTP
+    When the owner's browser asks for "admin_job_status" over the server's API:
+      """
+      {"name": "probe"}
+      """
+    Then the result does not contain "Zephyr"
+    And the result does not contain "project/zephyr"
+    When the agent calls "<verb>" with:
+      """
+      <args>
+      """
+    Then the result does not contain "Zephyr"
+    And the result does not contain "project/zephyr"
+    When the owner runs "a2kay admin job_status --name probe"
+    Then the output contains "Zephyr confidential task"
+
+    Examples:
+      | fail  | verb  | args                |
+      | false | intro | {}                  |
+      | false | intro | {"view": "stats"}   |
+      | true  | intro | {}                  |
+      | true  | intro | {"view": "stats"}   |
+
   @bug:a2kay-dqi8
   Scenario Outline: Only a full successful free run clears prior recoverable failures
     Given the owner puts the file ".a2kay/jobs/recover.py" in the vault containing:
@@ -104,7 +214,7 @@ Feature: Run a job on demand and see its outcome
       """
     Then the result field "items" has 5 items
 
-  @bug:a2kay-dqi8
+  @bug:a2kay-dqi8 @bug:a2kay-qm52
   Scenario: A legacy failure payload is repaired once and identical repeats leave its version alone
     Given the owner puts the file ".a2kay/jobs/repair.py" in the vault containing:
       """
@@ -116,7 +226,8 @@ Feature: Run a job on demand and see its outcome
           for error in (TimeoutError(), ClosedResourceError(), JobFailedError(""), JobFailedError("typed", details={"nested": {"keep": 1}})):
               ref = ensure_failure_ask(ctx, "repair", error)
               held = ctx.read(ref=ref)
-              assert (str(error) or type(error).__name__) in held.title
+              assert "job_failed" in held.title
+              assert "typed" not in held.title
               expected = held.fields["payload"]
               ctx.update(ref=ref, version=held.meta.version, fields={"payload": {"occurrences": 9, "message": "stale", "hint": "stale", "details": {"legacy": {"count": 3}, "nested": {"legacy": 2}}}})
               before = ctx.read(ref=ref).meta.version

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import ClassVar, Literal, override
+from typing import ClassVar, Literal, Self, override
 
 from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
@@ -53,6 +53,12 @@ class ProjectionInfo(Lean, BaseModel):
     engine: str | None = None
     fidelity: str | None = None
     reason: str | None = None
+
+    @model_validator(mode="after")
+    def _safe_failure(self) -> Self:
+        if self.status == "failed" and self.reason != "attachment_unverified":
+            self.reason = "conversion_failed"
+        return self
 
 
 class AttachmentInfo(Lean, BaseModel):

@@ -1,14 +1,45 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from a2kay.services.jobs.history import PRUNE_EVERY, JobRunResult, RunHistoryStore
+import pytest
+
+from a2kay.core.calls.call_context import Call, entered
+from a2kay.services.jobs.history import PRUNE_EVERY, JobErrorLog, JobRunResult, RunHistoryStore
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+@pytest.mark.parametrize("stamped", [False, True])
+def test_job_wire_logs_keep_the_full_exception_only_in_local_history(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, stamped: bool
+) -> None:
+    path = tmp_path / "runs.sqlite"
+    logger = JobErrorLog(logging.getLogger("test.job.wire"), path)
+    failure = RuntimeError("Zephyr confidential task project/zephyr")
+    if stamped:
+        failure.__dict__["a2kay_job"] = "demo"
+    with entered(Call(principal="job:demo" if not stamped else "cli")):
+        logger.error("internal_error trace_id=%s", "Zephyr confidential task", exc_info=failure)
+    assert "Zephyr" not in caplog.text
+    assert "project/zephyr" not in caplog.text
+    with RunHistoryStore.open(path) as store:
+        assert "Zephyr confidential task" in store.wire_errors("demo")[0]
+        assert store.wire_errors("other") == []
+
+
+def test_failure_diagnostics_are_durable_before_a_run_finishes(tmp_path: Path) -> None:
+    path = tmp_path / "runs.sqlite"
+    with RunHistoryStore.open(path) as store:
+        store.record_failure("demo", {"message": "Zephyr confidential task", "details": {"ref": "project/zephyr"}})
+        with RunHistoryStore.open(path) as reader:
+            assert "Zephyr confidential task" in reader.wire_errors("demo")[0]
+            assert reader.last("demo") is None
 
 
 def _result(

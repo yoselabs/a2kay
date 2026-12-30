@@ -4,6 +4,8 @@ import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+import verbs
+
 from a2kay.core.calls.call_context import CLI_PRINCIPAL, current_call
 from a2kay.core.typed_errors import InvalidArgumentError, JobInvalidError
 from a2kay.routers import _base as verb
@@ -49,13 +51,18 @@ class AdminJobs(verb.Router):
     async def list_jobs(self) -> list[JobSummary]:
         """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""
         out: list[JobSummary] = []
+        call = current_call()
+        owner = verbs.surface() != "api" and (call is None or call.principal == CLI_PRINCIPAL)
         for rec in discover_jobs(self._layout.jobs_dir):
             m = rec.meta
+            reason = rec.reason
+            if reason and not owner:
+                reason = "job_invalid; the owner should inspect the local job definition"
             out.append(
                 JobSummary(
                     name=m.name if m else rec.path.stem,
                     valid=rec.valid,
-                    reason=rec.reason,
+                    reason=reason,
                     schedule=m.schedule if m else None,
                     triggers=list(m.triggers) if m else [],
                     needs=list(m.needs) if m else [],
@@ -126,19 +133,28 @@ class AdminJobs(verb.Router):
         """
         waiting_reason = self.job_flow.waiting_reason(name)
         call = current_call()
-        owner = call is None or call.principal == CLI_PRINCIPAL
+        owner = verbs.surface() != "api" and (call is None or call.principal == CLI_PRINCIPAL)
         if waiting_reason and not owner:
             waiting_reason = "job is waiting; the owner should inspect its local job status"
         with RunHistoryStore.open(self._layout.runs_db) as history:
             row = history.last(name)
+            wire_errors = history.wire_errors(name) if owner else []
         if row is None:
-            return JobStatusReport(name=name, found=False, waiting_reason=waiting_reason)
+            return JobStatusReport(
+                name=name,
+                found=False,
+                waiting_reason=waiting_reason,
+                result={"wire_errors": wire_errors} if wire_errors else None,
+            )
+        result = row.result if owner else None
+        if wire_errors:
+            result = {**(result if isinstance(result, dict) else {"result": result}), "wire_errors": wire_errors}
         return JobStatusReport(
             name=row.name,
             found=True,
             status=row.status,
             duration_ms=row.duration_ms,
-            result=row.result if owner else None,
+            result=result,
             error=row.error if owner else ("job failed; the owner should inspect its local job status" if row.error else None),
             waiting_reason=waiting_reason,
         )

@@ -731,9 +731,20 @@ session the bridge names).
 
 An open ask is a Triage queue (`ui.queue: {empty: answer}`, ADR 0086) and sits on the calendar at `on`.
 
-Job failures use `asked_by: job-failure:<job>` with one question per error code. Their reason and
-hint appear on the next MCP call, including a fresh session. Acknowledgement never enables work;
-successful work resolves unchanged earlier questions. Full traces stay in local job history.
+Job failures use `asked_by: job-failure:<job>` with one question per error code. Titles, bodies and
+payloads carry a known error code and fixed safe wording and hint; failure asks omit entity links.
+The next MCP call announces that safe title, including in a fresh session. A job rewrites legacy
+failure asks when it next touches them; identical safe repeats leave their versions alone.
+Acknowledgement never enables work; successful work resolves unchanged earlier questions.
+Full error envelopes, traces, per-item results and rewritten legacy diagnostics stay in the local
+`<config home>/a2kay/<instance>/runs.sqlite`, outside the vault. The owner's CLI
+`a2kay admin job_status --name <job>` reads them; HTTP job status withholds results and summarizes errors.
+Unexpected spoke and write-recording failures retain their full diagnostics there too; agent-readable
+logs use fixed safe wording. `read-the-call` treats a refusal containing only `duplicate_entity:title`
+findings as already filed and continues with the remaining commitments.
+Failed attachment conversions store `conversion_failed` in projection metadata and retain converter
+warnings in local job history. Reads mask legacy free-text failure reasons with that code; the fixed
+`attachment_unverified` reason remains distinct.
 
 ### handle
 **The number people use for an entity under its parent** — `ADR 0007`, the seventh decision of a project.

@@ -118,7 +118,11 @@ def test_backoff_doubles_caps_resets_and_ignores_skips(tmp_path: Path, monkeypat
 @pytest.mark.parametrize("outcome", ["failed", "timed-out", "raises"])
 @pytest.mark.parametrize("event_driven", [False, True])
 def test_failed_dispatch_holds_and_combines_changes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, outcome: str, event_driven: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    outcome: str,
+    event_driven: bool,
 ) -> None:
     monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
     layout = _layout(tmp_path)
@@ -134,7 +138,7 @@ def test_failed_dispatch_holds_and_combines_changes(
         def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
             calls.append(args)
             if len(calls) == 1 and outcome == "raises":
-                message = "dispatch refused"
+                message = "Zephyr confidential dispatch refused"
                 raise RuntimeError(message)
             return JobRunResult(name=name, status=outcome if len(calls) == 1 else "success", duration_ms=1)
 
@@ -147,6 +151,8 @@ def test_failed_dispatch_holds_and_combines_changes(
                 else:
                     await scheduler.tick()
                 await scheduler.drain()
+                if outcome == "raises":
+                    assert "Zephyr confidential dispatch refused" in history.wire_errors("digest")[0]
                 await scheduler._handle_change(_change())
                 await scheduler._handle_change(replace(_change(), uri="kay://entity/project/2"))
                 await scheduler._handle_change(_change())

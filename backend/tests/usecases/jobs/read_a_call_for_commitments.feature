@@ -63,6 +63,27 @@ Feature: Read a call and file each commitment as a proposed task
       the filing job must never call a Claude model
       """
 
+  @bug:a2kay-qm52
+  Scenario: A duplicate title is already filed and later commitments are still processed
+    Given a task "Review the pricing sheet" with:
+      """
+      {"id": "1", "fields": {"status": "done", "urgency": "later"}, "body": "Previously filed.\n"}
+      """
+    And a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": [{"title": "Review the pricing sheet", "quote": "I will review the pricing sheet.", "assignee": "P39", "firmness": "firm"}, {"title": "Send the rollout plan", "quote": "I'll send Bo the Acme Portal rollout plan by Friday.", "assignee": "P20", "project": "project/acme-portal", "firmness": "firm"}]}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {"conversations": ["conversation/2026-02-02_10-00-00Z"]}
+      """
+    Then the result matches:
+      """
+      {"read": 1, "failed": 0, "filed": 1}
+      """
+    And the entity "task/1" field "title" is "Review the pricing sheet"
+    And the entity "task/2" field "title" is "Send the rollout plan"
+
   @bug:a2kay-j7kh.1
   Scenario Outline: Unusable commitment answers are rejected so the next run can ask again
     Given a fake "codex" on the path that answers in turn:

@@ -40,6 +40,7 @@ from a2kay.services.history.commits import GitHistory
 from a2kay.services.history.sync import MergeLock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs.budgets import job_budgets
+from a2kay.services.jobs.history import JobErrorLog
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.reconciler import reconcile
 from a2kay.services.search.index import SearchStore
@@ -189,7 +190,12 @@ class _WriteSide(NamedTuple):
 def _write_side(opened: _Opened) -> _WriteSide:
     layout, instance, settings, audit = opened.layout, opened.instance, opened.settings, opened.audit
     history = GitHistory(layout.vault_root)
-    write_scope = WriteScope(guard=WriteGuard(), history=history, vault=layout.vault_root)
+    write_scope = WriteScope(
+        guard=WriteGuard(),
+        history=history,
+        vault=layout.vault_root,
+        logger=JobErrorLog(logging.getLogger("a2kay.core.writes.write_scope"), layout.runs_db),
+    )
     leases = LeaseRegistry()
     emitter = AuditEmitter(
         store=audit,
