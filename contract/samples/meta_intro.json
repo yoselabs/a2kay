@@ -39,7 +39,7 @@
         }
       }
     ],
-    "revision": "61a2a337",
+    "revision": "51c4fc87",
     "total": 3
   },
   "next": "Find/read directly. intro(view=\"asks\") lists questions; other views: stats, user, skills, constitution, copilot."

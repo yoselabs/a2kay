@@ -184,6 +184,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
           const ones = calls().filter((c) => c.limit === 1 && !c.counts && !where(c.where).includes("<"));
           expect(ones.map((c) => `${c.type}: ${where(c.where)}`).sort()).toEqual([
             "ask: answer=null",
+            "inbox: status=@open",
             "task: status=@live",
           ]);
         }),
