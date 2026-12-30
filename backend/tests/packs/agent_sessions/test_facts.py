@@ -207,7 +207,7 @@ def test_a_facts_failure_never_fails_the_snapshot(tmp_path: Path, monkeypatch: p
         discover_sessions(claude_home=home, desktop_dir=None, seed_dir=None), store=store, state_dir=tmp_path / "state", batch=10
     )
 
-    assert (report.uploaded, report.failed, report.facts_failed) == (1, 0, 1)
+    assert (report.uploaded, report.retrying, report.facts_failed) == (1, 0, 1)
     assert not list(store.list("facts/"))
 
 
