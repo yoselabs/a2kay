@@ -81,6 +81,13 @@ def pending(late: Path) -> list[Pending]:
     return [Pending.model_validate_json(path.read_text(encoding="utf-8")) for path in (late / ".git/record-merge-asks").glob("*.json")]
 
 
+@pytest.mark.parametrize("directory", ["ontology", "aspects"])
+def test_schema_paths_cannot_escape_the_merge_folder(directory: str) -> None:
+    path = f".a2kay/{directory}/../../../x.yml"
+    with pytest.raises(ValueError, match="unsafe schema path"):
+        snapshots.ontology({path: b"name: escaped\n"})
+
+
 @pytest.mark.parametrize("unchanged", [0, 150])
 def test_one_record_sync_has_a_fixed_git_process_budget(clones: tuple[Path, Path], unchanged: int) -> None:
     late, published = clones

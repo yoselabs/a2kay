@@ -58,7 +58,7 @@ def encoded(value: FileContent) -> bytes | None:
 
 def ontology(files: Mapping[str, bytes]) -> OntologyStore:
     with TemporaryDirectory(prefix="a2kay-merge-schema-") as folder:
-        root = Path(folder)
+        root = Path(folder).resolve()
         for path, data in files.items():
             if path.startswith((".a2kay/ontology/", ".a2kay/aspects/")) and path.endswith(".yml"):
                 destination = root / path

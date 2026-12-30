@@ -7,6 +7,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import tempfile
 import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -57,6 +58,23 @@ class _Gate:
 
     def __getattr__(self, name: str) -> object:
         return getattr(asyncio, name)
+
+
+@given(parsers.parse('sync uses symlinked "{place}" paths'))
+def _symlinked_sync_paths(agent: Agent, place: str) -> None:
+    if place in {"temporary", "temporary and vault"}:
+        real = agent.root / "real-temp"
+        real.mkdir()
+        link = agent.root / "linked-temp"
+        link.symlink_to(real, target_is_directory=True)
+        agent.monkeypatch.setenv("TMPDIR", str(link))
+        agent.monkeypatch.setattr(tempfile, "tempdir", str(link))
+    if place in {"vault", "temporary and vault"}:
+        agent.stop()
+        real = agent.root / "real-vault"
+        agent.vault.rename(real)
+        agent.vault.symlink_to(real, target_is_directory=True)
+        agent.session()
 
 
 @given(parsers.parse("the vault has {count:d} extra loose git objects"))
