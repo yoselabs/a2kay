@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -256,8 +257,8 @@ def build_openapi() -> str:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://a2kay.test") as http:
             return (await http.get("/openapi.json")).text
 
-    with tempfile.TemporaryDirectory() as tmp:
-        document = json.loads(asyncio.run(fetch(_open(Path(tmp)))))
+    with tempfile.TemporaryDirectory() as tmp, contextlib.closing(_open(Path(tmp))) as c:
+        document = json.loads(asyncio.run(fetch(c)))
     _lean_openapi(cast("Schema", document))
     document["info"]["version"] = "0"
     return _text(document)
@@ -284,12 +285,10 @@ def _refusals(c: Components) -> dict[str, object]:
 
 
 def build_samples() -> dict[str, object]:
-    with tempfile.TemporaryDirectory() as tmp:
-        c = _open(Path(tmp))
+    with tempfile.TemporaryDirectory() as tmp, contextlib.closing(_open(Path(tmp))) as c:
         _fill(c)
         samples = _replies(c)
-    with tempfile.TemporaryDirectory() as strict:
-        c = _open(Path(strict), sensitivity=True)
+    with tempfile.TemporaryDirectory() as strict, contextlib.closing(_open(Path(strict), sensitivity=True)) as c:
         asyncio.run(c.entity_router.create(type_="person", title="Ada Quill", fields={"sensitivity": "private"}))
         samples |= _refusals(c)
     return _steady(samples, Path(tmp))

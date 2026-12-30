@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import re
 from dataclasses import dataclass
@@ -223,10 +224,9 @@ def extract_shared_sources(layout: VaultLayout, say: Callable[[str], None], *, a
         return 0
     from a2kay.app import build_components  # noqa: PLC0415
 
-    components = build_components(layout.instance, layout.vault_root, layout.config_root)
-    router = components.entity_router
     created = 0
-    with as_job(_JOB_NAME):
+    with contextlib.closing(build_components(layout.instance, layout.vault_root, layout.config_root)) as components, as_job(_JOB_NAME):
+        router = components.entity_router
         for entry in shared:
             held = components.graph.query_nodes(type_="source", where={"url": entry.url}, limit=1)
             if held:

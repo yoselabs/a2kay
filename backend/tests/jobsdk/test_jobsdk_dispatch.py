@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING
 
 import pytest
@@ -71,6 +72,23 @@ def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch
     assert payload["result"] in {"JobContext", "DirectCtx"}
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_standalone_job_closes_its_app(tmp_path: Path, fails: bool) -> None:
+    built: list[app_mod.Components] = []
+    job = _write_job(tmp_path)
+    if fails:
+        job.write_text("__a2kay_job__ = {'name': 'probe'}\ndef run(ctx):\n    raise RuntimeError('job failed')\n")
+    init_vault("t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    if fails:
+        with app_mod.observe_components(built.append), pytest.raises(RuntimeError, match="job failed"):
+            jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    else:
+        with app_mod.observe_components(built.append):
+            jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    assert len(built) == 1
+    assert built[0].audit.closed
+
+
 def test_loopbackctx_and_jobcontext_share_the_entity_surface() -> None:
     methods = {"read", "list", "create", "update", "delete", "attachment", "write_distilled", "search", "llm"}
     assert methods <= set(dir(LoopbackCtx))
@@ -107,10 +125,17 @@ def test_direct_context_passes_paid_capability_into_verb_calls(
     (tmp_path / "vault").mkdir()
     _git(tmp_path / "vault", "init", "-q", "-b", "main")
     init_vault("t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    ctx = jobsdk._build_direct_ctx(
-        {"name": "probe"}, job="probe", instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config", job_paid=paid
-    )
-    ctx.create(type_="person", id_="robin", title="Robin Vale")
+    with contextlib.ExitStack() as resources:
+        ctx = jobsdk._build_direct_ctx(
+            {"name": "probe"},
+            job="probe",
+            instance="t",
+            vault_root=tmp_path / "vault",
+            config_root=tmp_path / "config",
+            resources=resources,
+            job_paid=paid,
+        )
+        ctx.create(type_="person", id_="robin", title="Robin Vale")
     trailers = _git(tmp_path / "vault", "show", "-s", "--format=%(trailers:only,unfold)")
     if setting == "records":
         assert f"A2kay-Job-Paid: {'yes' if paid else 'no'}" in trailers
