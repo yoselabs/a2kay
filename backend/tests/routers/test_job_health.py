@@ -445,7 +445,13 @@ def test_warning_read_failure_keeps_jobs_and_refreshes_sync(
 
 @pytest.mark.parametrize(
     "counts",
-    [{"read": 1, "remaining": 0}, {"read": 0, "remaining": 0}, {"read": 1, "remaining": 1}, {"read": 1, "remaining": 0, "blocked": 1}],
+    [
+        {"read": 1, "remaining": 0},
+        {"read": 0, "remaining": 0},
+        {"read": 1, "remaining": 1},
+        {"read": 1, "remaining": 0, "blocked": 1},
+        {"read": 1, "remaining": 1, "deferred": 1},
+    ],
 )
 @pytest.mark.parametrize("transcript", [True, False])
 def test_local_read_completion_requires_processed_work_and_no_remainder(

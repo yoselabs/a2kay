@@ -19,6 +19,33 @@ def test_a_doubtful_line_is_left_out_not_included() -> None:
     assert "when in doubt about an idea, leave it out" in _EXTRACT.lower()
 
 
+@pytest.mark.parametrize("since", [None, "2026-02-01"])
+def test_sweep_includes_all_ages_unless_since_is_given(since: str | None) -> None:
+    class Ctx(FakeCtxBase):
+        @override
+        def read(self, **kwargs: object) -> EntityRead:
+            return EntityRead(ref=str(kwargs["ref"]), type="conversation", id="demo", title="Demo")
+
+    ctx = Ctx()
+    ctx.graph = Mock(spec=GraphFacadeLike)
+
+    def query(**kwargs: object) -> FindPage:
+        if kwargs.get("type_") != "conversation":
+            return FindPage(items=[])
+        assert kwargs["order"] == "when"
+        return FindPage(
+            items=[
+                EntityRow(ref="conversation/old", fields={"started_at": "2020-01-01T00:00:00Z"}),
+                EntityRow(ref="conversation/new", fields={"started_at": "2026-02-02T00:00:00Z"}),
+            ]
+        )
+
+    ctx.graph.query = Mock(side_effect=query)
+    result = run(ctx, {"since": since})
+    expected = ["conversation/old", "conversation/new"] if since is None else ["conversation/new"]
+    assert result["results"] == [{"ref": ref, "outcome": "skipped", "reason": "no transcript yet"} for ref in expected]
+
+
 def test_ideas_and_comments_on_a_document_are_not_commitments() -> None:
     text = _EXTRACT.lower()
     assert "suggestion" in text
