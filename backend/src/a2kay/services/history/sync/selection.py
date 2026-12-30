@@ -10,6 +10,7 @@ import git_porcelain as git
 from a2kay.core.uri import node_keys, resolution_key
 from a2kay.core.vault.attachments import attachments_dir
 from a2kay.core.vault.vault_paths import is_indexable
+from a2kay.services.files.placement import RETIRED_IDS, retired_numbers
 from a2kay.services.history.sync import snapshots
 from a2kay.services.history.sync.records import OwnerRequiredError
 from a2kay.vaultfiles.identity import identify
@@ -148,7 +149,9 @@ class Selection:
 
     @property
     def occupied(self) -> set[str]:
-        return set().union(*self.indexes)
+        versions = (tree.get(RETIRED_IDS) for tree in self.trees[1:])
+        retired = (retired_numbers(self.blobs.read(entry[1])) for entry in versions if entry is not None)
+        return set().union(*self.indexes, *retired)
 
     @property
     def occupied_paths(self) -> set[str]:
@@ -165,7 +168,7 @@ class Selection:
 def _protect_settings(trees: Sequence[Mapping[str, tuple[str, str]]], blobs: Blobs) -> None:
     protected: list[str] = []
     for path in set().union(*trees):
-        if not path.startswith((".a2kay/", "ontology/")):
+        if path == RETIRED_IDS or not path.startswith((".a2kay/", "ontology/")):
             continue
         entries = [tree.get(path) for tree in trees]
         if len(set(entries)) == 1 or any(entry is not None and entry[0] not in {"100644", "100755"} for entry in entries):

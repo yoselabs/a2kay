@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
@@ -89,6 +90,37 @@ def test_a_new_link_to_a_record_the_other_side_deletes_never_dangles(clones: tup
     assert not (held.exists() and b"[[note/1]]" in held.read_bytes() and not (late / "Notes/1.md").exists())
     if linking == "late":
         assert any(n.content == added for waiting in pending(late) for n in waiting.notices)
+
+
+RETIRED = ".a2kay/retired-ids.json"
+
+
+@pytest.mark.parametrize("seeded", [False, True])
+def test_ids_retired_on_both_sides_are_all_kept(clones: tuple[Path, Path], seeded: bool) -> None:
+    late, published = clones
+    if seeded:
+        write(late, {RETIRED: b'{"note": 3, "person": ["old"]}\n'})
+        command(late, "push", "-q")
+        command(published, "pull", "-q")
+    write(published, {RETIRED: b'{"note": 9, "person": ["old", "sent"]}\n'})
+    write(late, {RETIRED: b'{"note": 7, "person": ["late", "old"], "topic": ["gone"]}\n'})
+
+    result = merge(late, published)
+
+    assert result.state == "merged", result.error
+    assert json.loads((late / RETIRED).read_bytes()) == {"note": 9, "person": ["late", "old", "sent"], "topic": ["gone"]}
+
+
+def test_renumbering_never_reuses_a_retired_number(clones: tuple[Path, Path]) -> None:
+    late, published = clones
+    write(published, {RETIRED: b'{"note": 5}\n', "Notes/2.md": BASE + b"Published\n"})
+    write(late, {"Notes/2.md": BASE + b"Late\n"})
+
+    result = merge(late, published)
+
+    assert result.state == "merged", result.error
+    assert (late / "Notes/6.md").read_bytes().endswith(b"Late\n")
+    assert not (late / "Notes/3.md").exists()
 
 
 def test_recovery_indexes_each_record_once_and_connects_transitive_owners(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -364,6 +396,24 @@ def test_sync_recovers_untouched_old_merge(clones: tuple[Path, Path], monkeypatc
     assert command(vault, "show", ":Notes/1.md") == staged
     assert (vault / "Notes/1.md").read_bytes() == BASE + b"Uncommitted unstaged edit\n"
     assert len(command(vault, "show", "-s", "--format=%P").split()) == 2
+
+
+def test_sync_recovers_an_old_merge_stuck_on_retired_ids(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    late, published = clones
+    write(published, {RETIRED: b'{"note": 9}\n'})
+    command(published, "push", "-q")
+    write(late, {RETIRED: b'{"topic": ["gone"]}\n'})
+    command(late, "fetch", "-q")
+    with pytest.raises(AssertionError):
+        command(late, "merge", "--no-edit", "origin/main")
+    assert command(late, "diff", "--name-only", "--diff-filter=U").split() == [RETIRED]
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    engine = HistorySync(late, instance="kay-demo", status_path=late.parent / "status.json")
+
+    result = asyncio.run(engine.sync())
+
+    assert result.state == "ok", result
+    assert json.loads((late / RETIRED).read_bytes()) == {"note": 9, "topic": ["gone"]}
 
 
 @pytest.mark.parametrize("edit", ["conflict", "resolved", "clean", "staged", "assumed", "staged-conflict", "settings", "off"])
