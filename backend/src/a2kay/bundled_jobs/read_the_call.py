@@ -27,6 +27,7 @@ from a2kay.core.entity import parse_timestamp
 from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, ValidationFailedError, VersionConflictError
 from a2kay.services.jobs import call_commitment_prompts
+from a2kay.services.jobs.answers.notes import REFUSED_ANSWER, note_unapplied_answer
 from a2kay.services.jobs.call_candidates import paged
 from a2kay.services.jobs.call_pack import closed_roster, read_pack
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
@@ -434,5 +435,7 @@ def apply_answers(ctx: JobCtx) -> None:
             reason = apply_answer(ctx, _PAYLOAD.validate_python(ask.fields.get("payload") or {}), answer)
             if reason is None:
                 ctx.delete(ref=ask.ref, version=ask.meta.version)
+            else:
+                note_unapplied_answer(ctx, ask.ref, reason)
         except A2KayError:
-            continue
+            note_unapplied_answer(ctx, ask.ref, REFUSED_ANSWER)

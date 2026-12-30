@@ -295,5 +295,9 @@ def test_old_inbox_missing_target_clears_the_answer_for_retry(tmp_path: Path, mo
         fields={"asked_by": "adopt-inbox", "about": [item.ref], "answer": "[[project/missing]]"},
     )
     w.sweep()
-    assert not w.ctx.read(ref=ask.ref).fields.get("answer")
+    held = w.ctx.read(ref=ask.ref)
+    assert not held.fields.get("answer")
+    assert held.body == "Your answer could not be applied: the target is unavailable; answer the ask again.\n"
+    w.sweep()
+    assert w.ctx.read(ref=ask.ref).meta.version == held.meta.version
     assert w.ctx.read(ref=item.ref).fields["status"] == "new"

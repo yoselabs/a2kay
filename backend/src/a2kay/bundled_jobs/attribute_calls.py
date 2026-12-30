@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 from pydantic import TypeAdapter
 
 from a2kay.core.typed_errors import A2KayError
+from a2kay.services.jobs.answers.notes import REFUSED_ANSWER, note_unapplied_answer
 from a2kay.services.jobs.call_candidates import known_targets, paged, score_call
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
 
@@ -142,5 +143,7 @@ def apply_answers(ctx: JobCtx) -> None:
             reason = apply_answer(ctx, _PAYLOAD.validate_python(ask.fields.get("payload") or {}), answer)
             if reason is None:
                 ctx.delete(ref=ask.ref, version=ask.meta.version)
+            else:
+                note_unapplied_answer(ctx, ask.ref, reason)
         except A2KayError:
-            continue
+            note_unapplied_answer(ctx, ask.ref, REFUSED_ANSWER)

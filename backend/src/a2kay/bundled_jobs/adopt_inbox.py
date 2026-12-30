@@ -11,6 +11,7 @@ from pydantic import TypeAdapter
 
 from a2kay.core.error_root import A2KayError
 from a2kay.core.typed_errors import ValidationFailedError
+from a2kay.services.jobs.answers.notes import REFUSED_ANSWER, note_unapplied_answer
 from a2kay.services.jobs.call_candidates import paged
 from a2kay.vaultfiles.attachments import (
     _MAX_ATTACHMENT_BYTES,
@@ -77,7 +78,7 @@ def _move(entry: Path, folder: str, *, reason: str | None = None) -> str:
     return f"{folder}/{target.name}"
 
 
-def _inbox(ctx: JobCtx, entry: Path, digest: str) -> str:
+def _inbox(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
     fields = {
         "status": "new",
         "subtype": "file",
@@ -88,14 +89,14 @@ def _inbox(ctx: JobCtx, entry: Path, digest: str) -> str:
     }
     attach = Attach(local_file=str(entry), name=entry.name, role="source")
     try:
-        return ctx.create(type_=INBOX_KIND, title=entry.name, fields=fields, attach=attach).ref
+        return ctx.create(type_=INBOX_KIND, title=entry.name, fields=fields, attach=attach).ref, entry.name
     except ValidationFailedError as exc:
         found = exc.details.get("findings")
         findings: list[object] = found if isinstance(found, list) else []
         if not any(isinstance(f, dict) and f.get("check") == "duplicate_entity" for f in findings):
             raise
     title = f"{entry.name} ({digest[:8]})"
-    return ctx.create(type_=INBOX_KIND, title=title, fields=fields, attach=attach).ref
+    return ctx.create(type_=INBOX_KIND, title=title, fields=fields, attach=attach).ref, title
 
 
 def _skip_reason(entry: Path, now: float) -> str | None:
@@ -146,12 +147,12 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG
             results.append({"name": entry.name, "adopted": False, "reason": "already_adopted", "duplicate_of": existing, "moved_to": moved})
             continue
 
-        ref = _inbox(ctx, entry, digest)
+        ref, title = _inbox(ctx, entry, digest)
         id_ = ref.split("/", 1)[1]
         if not ctx.has_queue("inbox"):
             ctx.create(
                 type_="ask",
-                title=f"What is {entry.name}?",
+                title=f"What is {title}?",
                 fields={"about": [ref], "asked_by": "adopt-inbox"},
                 body="Answer with a link to the entity it belongs to, or anything else to leave it in the inbox.\n",
             )
@@ -206,5 +207,7 @@ def apply_answers(ctx: JobCtx) -> None:
             reason = apply_answer(ctx, ask, str(answer), retry_missing=True)
             if reason is None:
                 ctx.delete(ref=ask.ref, version=ask.meta.version)
+            else:
+                note_unapplied_answer(ctx, ask.ref, reason)
         except A2KayError:
-            continue
+            note_unapplied_answer(ctx, ask.ref, REFUSED_ANSWER)

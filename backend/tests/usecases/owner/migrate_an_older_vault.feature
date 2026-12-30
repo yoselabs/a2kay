@@ -2491,6 +2491,133 @@ Feature: Migrate an older vault
 
 
   @bug:a2kay-1ey3.1 @bundled_jobs
+  Scenario Outline: A deployed job explains an unapplied answer without rewriting it on the next run
+    Given the owner runs "a2kay init"
+    And a fake "codex" on the path that answers in turn:
+      """
+      [{"commitments": []}]
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Harbor
+      ---
+      The plan.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Old question
+      asked_by: <asker>
+      answer: '<answer>'
+      payload: <payload>
+      ---
+      Original question.
+      Your answer could not be applied: an older reason.
+      Keep this paragraph.
+      """
+    When the job "<job>" runs with:
+      """
+      {}
+      """
+    Then the entity "ask/1" matches:
+      """
+      {"fields": {"answer": "<answer>"}, "body": "Original question.\nYour answer could not be applied: <reason>.\nKeep this paragraph.\n"}
+      """
+    When the vault's files and commit are noted
+    And the job "<job>" runs with:
+      """
+      {}
+      """
+    Then the vault's files and commit are as they were noted
+    And the entity "ask/1" matches:
+      """
+      {"fields": {"answer": "<answer>"}, "body": "Original question.\nYour answer could not be applied: <reason>.\nKeep this paragraph.\n"}
+      """
+
+    Examples:
+      | job             | asker               | answer             | payload                                                                  | reason                                                 |
+      | adopt-inbox     | adopt-inbox         | [[project/harbor]] | {}                                                                       | the answer names no inbox item                         |
+      | attribute-calls | attribute-calls     | maybe              | {}                                                                       | unknown attribution answer                             |
+      | read-the-call   | read-the-call:match | same               | {}                                                                       | no candidate commitment to file                        |
+      | attribute-calls | attribute-calls     | yes                | {conversation: conversation/withheld, target: project/harbor}              | the operation was refused; the ask is kept for retry    |
+      | read-the-call   | read-the-call:match | same               | {candidate: {conversation: conversation/withheld, title: Plan, quote: Go, firmness: firm}} | the operation was refused; the ask is kept for retry    |
+
+  @bug:a2kay-1ey3.1 @bundled_jobs
+  Scenario: The deployed adoption job distinguishes same-name files before inbox migration
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/inbox.yml" in the vault containing:
+      """
+      name: inbox
+      group: record
+      id: {type: number}
+      file_pattern: "Inbox/{id}-{slug}.md"
+      when_to_use: "Arrived unclassified (dropped file, dictated idea); must be triaged: absorbed, parked or dropped."
+      guidance: >-
+        Keep what arrived as it arrived. Triage sets `status` and, when it
+        became something, `absorbed_into`.
+      shape: leaf
+      time: arrived_at
+      summary: [arrived_at, status, subtype]
+      fields:
+        - {name: title, type: string, required: true}
+        - name: status
+          type: string
+          enum: [new, parked, triaged, absorbed, dropped]
+          classes: {open: [new, parked], done: [triaged, absorbed, dropped]}
+          default: new
+        - {name: subtype, type: string}
+        - {name: source, type: string}
+        - {name: absorbed_into, type: "link[any]"}
+        - {name: sha256, type: string}
+        - {name: origin_path, type: string}
+        - {name: arrived_at, type: datetime}
+        - {name: trust, type: string, enum: [low]}
+      conditions:
+        - when: {status: absorbed}
+          require: [absorbed_into]
+      """
+    And an inbox folder is set
+    And the owner puts the file "pier-photo.png" in the inbox containing:
+      """
+      PNG first photo
+      """
+    When the job "adopt-inbox" runs with:
+      """
+      {}
+      """
+    Then the result field "adopted" is "1"
+    When the owner puts the file "pier-photo.png" in the inbox containing:
+      """
+      PNG second photo
+      """
+    And the job "adopt-inbox" runs with:
+      """
+      {}
+      """
+    Then the result field "adopted" is "1"
+    And the inbox holds no "pier-photo.png"
+    And the inbox holds "Imported/pier-photo.png"
+    And the inbox holds "Imported/pier-photo (2).png"
+    And the entity "inbox/1" field "title" is "pier-photo.png"
+    And the entity "inbox/2" field "title" starts with "pier-photo.png ("
+    And the entity "ask/1" field "title" is "What is pier-photo.png?"
+    And the entity "ask/2" field "title" starts with "What is pier-photo.png ("
+    When the agent calls "find" with:
+      """
+      {"type": "inbox"}
+      """
+    Then the result field "items" has 2 items
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "items" has 2 items
+
+  @bug:a2kay-1ey3.1 @bundled_jobs
   Scenario Outline: The deployed attribute-calls job applies old answers before retirement
     Given the owner runs "a2kay init"
     And the owner puts the file ".a2kay/ontology/inbox.yml" in the vault containing:

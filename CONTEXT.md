@@ -735,6 +735,10 @@ Bundled jobs ask only when the answer matters and only the owner knows it (ADR 0
 deliberate direct link between the document and an open, unbacked assessment; shared parents, subject links, search hits,
 provenance and evidence fields do not qualify. Weak call mentions remain proposed attribution rows without asks.
 Old incidental asks are retired only by `a2kay migrate --retire-asks` (report only; `--apply` writes and preserves answers).
+Before retirement, adoption, attribution and commitment jobs keep an unapplied answer and explain it in one body line:
+`Your answer could not be applied: <reason>.` Reasons use fixed wording; exception text never enters the ask.
+A changed reason replaces the previous line, preserving other prose; an identical line causes no write. A refused note
+leaves the ask in place. Adoption clears an unavailable target answer for retry and adds the reason to that ask too.
 
 Job failures use `asked_by: job-failure:<job>` with one question per error code. Titles, bodies and
 payloads carry a known error code and fixed safe wording and hint; failure asks omit entity links.
