@@ -2,6 +2,7 @@
 # Install: `mise install`, then `just install`. Python is uv's (backend/.python-version); just is pinned here (ADR 0023, amended: the Python stack lives in backend/).
 # Bump a pin by commit: edit the version, run `mise lock`, commit both files.
 [tools]
+conftest = "0.71.1"
 uv = "0.13.0"
 just = "1.58.0"
 prek = "0.5.5"
