@@ -30,7 +30,16 @@ reads oldest first. Hand-made tasks without firmness and ask-cleanup commits do 
 24 hours. A local successful read with processed calls, no failed or blocked items and no remainder
 also clears earlier calls that have transcripts, even when it produces no task; skipped calls without
 transcripts warn about the missing transcript. Any valid, applicable job warns after three consecutive
-failed runs, starting at the oldest retained failure in that streak, until the next good run.
+failed runs, including successful processes reporting failed or blocked items, until the next good run.
+The first-failure time names the oldest actually failed or timed-out run in that streak; when only
+item failures were reported, it names the oldest such report. Network-only failures wait four hours
+from the first failed run after the most recent success or non-network failure before raising an ask
+or warning. Their exception types and causal chains determine the category, never error text;
+every member of an aggregate failure must be a network failure. A successful run, including a
+partial success, ends the network outage streak. Retries use the scheduler's one-minute exponential
+backoff capped at one hour, even when the normal schedule is longer. Warning reads do not raise asks;
+the next failing attempt after four hours raises the usual safe failure ask. Other failures keep
+their existing threshold and ask behaviour.
 An incapable server ignores its local failure streaks and budgets; it reports `provider_refused`
 only when work has waited at least 24 hours, allowing peers time to complete it.
 Each server publishes only machine-specific local issues to `refs/a2kay/status/<server-id>` on the vault

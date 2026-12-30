@@ -226,6 +226,15 @@ def _failed_runs(agent: Agent, name: str, count: int) -> None:
     _clock_moves(agent, "31s")
 
 
+@given(parsers.parse('the job "{name}" has run history:'))
+def _run_history(agent: Agent, name: str, docstring: str) -> None:
+    with RunHistoryStore.open(agent.c.layout.runs_db) as history:
+        for row in maps(json.loads(docstring)):
+            at = datetime.fromisoformat(str(row["at"]))
+            history.record(JobRunResult(name, str(row["status"]), 1, result=row.get("result")), started_at=at, finished_at=at)
+    _clock_moves(agent, "31s")
+
+
 @given("the scheduled model providers are ready")
 def _ready_providers(agent: Agent, request: pytest.FixtureRequest) -> None:
     request.getfixturevalue("ready_model_providers")
@@ -269,12 +278,13 @@ def _load_job(agent: Agent, name: str) -> ModuleType:
 
 @given(parsers.parse('only the bundled jobs "{names}" run'))
 def _only_bundled(agent: Agent, names: str) -> None:
-    real = bundled_jobs_dir()
+    shipped = (bundled_jobs_dir(), *job_manifest.pack_jobs_dirs())
     only = agent.root / "bundled-jobs-held-to"
     only.mkdir(exist_ok=True)
     for name in (n.strip() for n in names.split(",")):
         stem = name.replace("-", "_")
-        (only / f"{stem}.py").write_bytes((real / f"{stem}.py").read_bytes())
+        source = next(folder / f"{stem}.py" for folder in shipped if (folder / f"{stem}.py").exists())
+        (only / f"{stem}.py").write_bytes(source.read_bytes())
     agent.monkeypatch.setattr(job_manifest, "bundled_jobs_dir", lambda: only)
     agent.monkeypatch.setattr(job_manifest, "pack_jobs_dirs", list)
 

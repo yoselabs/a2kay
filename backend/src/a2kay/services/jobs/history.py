@@ -11,6 +11,7 @@ from pydantic import TypeAdapter
 from sqlite_sidecar import connect, from_text_utc, to_text, transaction
 
 from a2kay.core.calls.call_context import current_call
+from a2kay.services.jobs.outages import network_run
 
 _ANY: TypeAdapter[object] = TypeAdapter(object)
 
@@ -149,12 +150,26 @@ class RunHistoryStore:
             SELECT name, status, duration_ms, result, error, started_at, finished_at
             FROM job_runs
             WHERE name = ?
-            ORDER BY finished_at DESC
+            ORDER BY finished_at DESC, rowid DESC
             LIMIT 1
             """,
             [name],
         ).fetchone()
         return _row_to_run(row) if row else None
+
+    def network_since(self, name: str) -> datetime | None:
+        rows = self._conn.execute(
+            "SELECT status, result, started_at FROM job_runs WHERE name = ? ORDER BY finished_at DESC, rowid DESC", (name,)
+        )
+        since = None
+        for status, result, at in rows:
+            if status == "skipped":
+                continue
+            if status != "failed" or not network_run(json.loads(result) if result else None):
+                break
+            started = from_text_utc(at)
+            since = min(since, started) if since is not None else started
+        return since
 
     def record_wire_error(self, name: str, error: str) -> None:
         self._conn.execute("INSERT INTO job_wire_errors (name, error) VALUES (?, ?)", (name, error))

@@ -15,6 +15,24 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@pytest.mark.parametrize("reset", ["success", "partial", "failed", "skipped"])
+def test_network_streak_uses_run_status_and_deterministic_order(tmp_path: Path, reset: str) -> None:
+    at = datetime(2026, 12, 30, 11, 37, 59, tzinfo=UTC)
+    with RunHistoryStore.open(tmp_path / "runs.sqlite") as store:
+        for minute in (0, 1):
+            started = at + timedelta(minutes=minute)
+            store.record(JobRunResult("demo", "failed", 1, result={"network_outage": True}), started_at=started, finished_at=started)
+        assert store.network_since("demo") == at
+        assert store.network_since("other") is None
+        status = "success" if reset == "partial" else reset
+        store.record(
+            JobRunResult("demo", status, 1, result={"failed": 1} if reset == "partial" else None),
+            started_at=at + timedelta(minutes=1),
+            finished_at=at + timedelta(minutes=1),
+        )
+        assert store.network_since("demo") == (at if reset == "skipped" else None)
+
+
 @pytest.mark.parametrize("stamped", [False, True])
 def test_job_wire_logs_keep_the_full_exception_only_in_local_history(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, stamped: bool

@@ -6,6 +6,7 @@ import inspect
 import os
 import sys
 import traceback
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 
@@ -19,7 +20,8 @@ from a2kay.jobsdk.parent_watch import die_with_parent
 from a2kay.services.jobs.claimed_run import calls_agent
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, failure_run, resolve_failure_asks
 from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import JobMeta
+from a2kay.services.jobs.manifest import JobMeta, discover
+from a2kay.services.jobs.outages import NETWORK_GRACE, network_failure
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV, SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 from a2kay.services.llm.budget import BudgetedLLM
 
@@ -196,8 +198,6 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
 
 
 def _failure_ask(job_path: Path, layout: VaultLayout, exc: Exception) -> str:
-    from a2kay.services.jobs.manifest import discover  # noqa: PLC0415
-
     meta = next(r.meta for r in discover(job_path.parent) if r.path == job_path and r.meta is not None)
     neutral: _JobMeta = {"name": meta.name, "needs": []}
     if SPOKE_URL_ENV in os.environ and SPOKE_TOKEN_ENV in os.environ:
@@ -217,6 +217,13 @@ def _failure_ask(job_path: Path, layout: VaultLayout, exc: Exception) -> str:
             job_paid=calls_agent(meta, layout.registry_path) if record_merge_on() else None,
         )
         return ensure_failure_ask(direct, meta.name, exc)
+
+
+def _network_grace(job_path: Path, history: RunHistoryStore) -> bool:
+    meta = next((r.meta for r in discover(job_path.parent) if r.path == job_path and r.meta is not None), None)
+    name = meta.name if meta is not None else job_path.stem
+    since = history.network_since(name)
+    return since is None or datetime.now(UTC) - since < NETWORK_GRACE
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -240,8 +247,12 @@ def main(argv: list[str] | None = None) -> int:
             payload = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
             if isinstance(exc, A2KayError):
                 payload["diagnostic"] = exc.to_envelope_dict()
+            outage = network_failure(exc)
+            if outage:
+                payload["network_outage"] = True
             try:
-                payload["ask"] = _failure_ask(job_path, layout, exc)
+                if not outage or not _network_grace(job_path, history):
+                    payload["ask"] = _failure_ask(job_path, layout, exc)
             except Exception as notice_exc:  # noqa: BLE001
                 payload["notice_error"] = f"{type(notice_exc).__name__}: {notice_exc}"
 

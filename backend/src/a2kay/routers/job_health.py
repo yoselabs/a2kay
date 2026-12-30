@@ -22,6 +22,7 @@ from a2kay.services.history.sync.status import alert_text, read_status, sync_sto
 from a2kay.services.jobs.budgets import job_budgets
 from a2kay.services.jobs.capability import JobCapability
 from a2kay.services.jobs.manifest import discover_all, missing_kinds
+from a2kay.services.jobs.outages import NETWORK_GRACE, network_run
 from a2kay.vaultfiles.walk import read_document
 from a2kay.wire.models.intro import JobWarning
 
@@ -246,16 +247,32 @@ class JobHealth:
                 return from_text_utc(at)
         return None
 
-    def _failed(self, name: str) -> tuple[datetime, str] | None:
-        streak = []
-        for status, error, at, result in self._runs(name):
+    def _failed(self, name: str) -> tuple[datetime, str | None] | None:
+        streak: list[datetime] = []
+        network: list[datetime] = []
+        runs = self._runs(name)
+        for status, _error, at, result in runs:
+            if status == "skipped":
+                continue
+            if status != "failed" or not network_run(json.loads(result) if result else None):
+                break
+            network.append(from_text_utc(at))
+        if network:
+            since = min(network)
+            if self.now() - since < NETWORK_GRACE:
+                return since, None
+            return since, "network unavailable for at least four hours; job retries with backoff"
+        failed_runs: list[datetime] = []
+        for status, _error, at, result in runs:
             counts = json.loads(result) if result else None
             reported = isinstance(counts, dict) and any(isinstance(counts.get(k), int) and counts[k] > 0 for k in ("failed", "blocked"))
             if status not in {"failed", "timed-out"} and not reported:
                 break
-            streak.append((from_text_utc(at), error or "job reported failed or blocked work"))
+            if status in {"failed", "timed-out"}:
+                failed_runs.append(from_text_utc(at))
+            streak.append(from_text_utc(at))
         if len(streak) >= FAILURE_THRESHOLD:
-            return min(at for at, _ in streak), f"{len(streak)} consecutive failures: job reported failed or blocked work"
+            return min(failed_runs or streak), f"{len(streak)} consecutive failures: job reported failed or blocked work"
         return None
 
     def _jobs(self, now: datetime) -> list[JobWarning]:
@@ -274,7 +291,7 @@ class JobHealth:
                     warnings.append(_warning(meta.name, "provider_refused", arrived, now=now, detail=(reason, fix)))
                 continue
             failed = self._failed(meta.name)
-            if not failed and meta.name not in waiting:
+            if (failed is not None and failed[1] is None) or (failed is None and meta.name not in waiting):
                 continue
             since = failed[0] if failed else waiting[meta.name]
             age = now - since
@@ -284,7 +301,7 @@ class JobHealth:
                 f"inspect `a2kay admin job_status --name {meta.name}` and run the job after fixing the cause",
             )
             budget = budgets.get(meta.name)
-            if failed:
+            if failed and failed[1] is not None:
                 code, reason = "repeated_failure", failed[1]
             elif age >= REFUSAL_GRACE and budget is not None and (budget.error or budget.limit == 0):
                 code, reason = "budget_refused", "invalid daily limit on this machine" if budget.error else "no daily limit on this machine"

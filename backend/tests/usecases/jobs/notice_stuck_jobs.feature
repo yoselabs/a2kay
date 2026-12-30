@@ -187,6 +187,38 @@ Feature: Notice work that jobs have left waiting
       | 2     | does not contain |
       | 3     | contains         |
 
+  @bug:a2kay-gk1x
+  Scenario: Partial successes do not backdate a later network outage
+    Given the scheduled model providers are ready
+    And the job "write-call-minutes" has run history:
+      """
+      [{"at": "2026-12-30T09:35:00Z", "status": "success", "result": {"failed": 1}},
+       {"at": "2026-12-30T10:36:00Z", "status": "success", "result": {"failed": 2}},
+       {"at": "2026-12-30T11:37:59Z", "status": "failed", "result": {"network_outage": true}}]
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" does not contain "since 2026-12-30T09:35:00"
+    When the owner runs "a2kay doctor"
+    Then the output does not contain "since 2026-12-30T09:35:00"
+
+  @bug:a2kay-gk1x
+  Scenario: A clean success ends the previous failure streak
+    Given the scheduled model providers are ready
+    And the job "write-call-minutes" has run history:
+      """
+      [{"at": "2026-12-30T09:35:00Z", "status": "failed"},
+       {"at": "2026-12-30T10:36:00Z", "status": "success", "result": {"failed": 0}},
+       {"at": "2026-12-30T11:37:59Z", "status": "failed"}]
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" does not contain "consecutive failures"
+
   Scenario: Work still waiting with a ready provider is overdue after a day
     Given the scheduled model providers are ready
     And the owner puts the file "a2kay/registry.yml" in the config home containing:

@@ -105,7 +105,7 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
             duration_ms=out.duration_ms,
             error=f"no result emitted (exit {out.returncode}): {out.stderr.strip()}",
         )
-    diagnostic = {key: payload[key] for key in ("diagnostic", "traceback", "ask", "notice_error") if key in payload}
+    diagnostic = {key: payload[key] for key in ("diagnostic", "traceback", "ask", "notice_error", "network_outage") if key in payload}
     if out.stderr:
         diagnostic["stderr"] = out.stderr
     if payload.get("status") == "success":
