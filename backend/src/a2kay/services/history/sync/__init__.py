@@ -5,7 +5,7 @@ import logging
 import os
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import git_porcelain as git
 from atomic_io import atomic_write_text
@@ -14,6 +14,7 @@ from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.core.vault.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL, read_only
 from a2kay.core.writes.write_scope import WriteScope
+from a2kay.services.history import maintenance
 from a2kay.services.history.commits import (
     COMMITTER,
     EXTERNAL_EDIT,
@@ -21,7 +22,7 @@ from a2kay.services.history.commits import (
     NullHistory,
     edited_by_hand,
 )
-from a2kay.services.history.sync import adapter
+from a2kay.services.history.sync import adapter, support
 from a2kay.services.history.sync.lock import LOCK_EXEMPT, LOCK_HINT, MergeLock
 from a2kay.services.history.sync.report import history_report, pending_paths, sync_result
 from a2kay.services.history.sync.status import (
@@ -48,9 +49,6 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-RemoteMode = Literal["auto", "off"]
-
-
 PUSH_DELAY = timedelta(seconds=30)
 FETCH_EVERY = timedelta(minutes=10)
 OFFLINE_ALERT_AFTER = timedelta(hours=24)
@@ -71,7 +69,7 @@ def history_sync_for(
         layout.vault_root,
         instance=layout.instance,
         status_path=layout.history_status_path,
-        mode=remote_mode(),
+        mode=support.remote_mode(),
         scope=scope,
         history=history,
         reindex=reindex,
@@ -81,12 +79,6 @@ def history_sync_for(
     )
 
 
-def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
-
-    value = (environ if environ is not None else dict(os.environ)).get("A2KAY_HISTORY_REMOTE", "auto").strip().lower()
-    return "off" if value == "off" else "auto"
-
-
 class HistorySync:
     def __init__(
         self,
@@ -94,7 +86,7 @@ class HistorySync:
         *,
         instance: str,
         status_path: Path,
-        mode: RemoteMode | str = "auto",
+        mode: support.RemoteMode | str = "auto",
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         scope: WriteScope | None = None,
         history: History | None = None,
@@ -105,7 +97,7 @@ class HistorySync:
         self.vault = vault
         self.instance = instance
         self.status_path = status_path
-        self.mode: RemoteMode = "off" if mode == "off" else "auto"
+        self.mode: support.RemoteMode = "off" if mode == "off" else "auto"
         self.clock = clock
         self.classify: Callable[[str], git.RemoteFailure] = git.classify_remote_failure
         self.lock = MergeLock(vault, status_path)
@@ -131,6 +123,12 @@ class HistorySync:
         return self._set("pending", unpushed=self._ahead())
 
     async def sync(self, *, finish: bool = True, fetch_timeout: float = 120) -> HistorySyncResult:
+        try:
+            return await self._sync(finish=finish, fetch_timeout=fetch_timeout)
+        finally:
+            await asyncio.to_thread(self._maintain)
+
+    async def _sync(self, *, finish: bool, fetch_timeout: float) -> HistorySyncResult:
         if not record_merge_on():
             self.lock.clear_record_lock()
         if (early := self._early(locked_too=False)) is not None:
@@ -170,9 +168,19 @@ class HistorySync:
                 log.exception("the check after a merge failed")
                 if record_merge_on():
                     raise
-        await asyncio.to_thread(self.push_now)
+        await asyncio.to_thread(self._push_now)
 
     def push_now(self) -> HistoryStatus:
+        status = self._push_now()
+        self._maintain()
+        return status
+
+    def _maintain(self) -> None:
+        if self.mode == "off" or read_only() or not self._history.health().tracked:
+            return
+        maintenance.pack_loose(self.vault, merge_locked=self.lock.locked)
+
+    def _push_now(self) -> HistoryStatus:
         if (early := self._early()) is not None:
             return early
         self._m.auth_blocked = False
@@ -376,18 +384,13 @@ class HistorySync:
             log.exception("history: could not write %s", self.status_path)
 
 
-def head_commit_time(vault: Path) -> datetime | None:
-    out = git.try_git(vault, "log", "-1", "--format=%cI", ambient=os.environ).strip()
-    return datetime.fromisoformat(out) if out else None
-
-
 def make_history_sync_service(
     sync: HistorySync,
     *,
     tick: float = 5.0,
     commit_time: Callable[[], datetime | None] | None = None,
 ) -> Callable[[object], Coroutine[object, object, None]]:
-    last_commit = commit_time or (lambda: head_commit_time(sync.vault))
+    last_commit = commit_time or (lambda: support.head_commit_time(sync.vault))
 
     async def service(_ctx: object) -> None:
         try:
@@ -425,7 +428,6 @@ __all__ = [
     "HistorySync",
     "MergeLock",
     "alert_text",
-    "head_commit_time",
     "history_report",
     "history_sync_for",
     "make_history_sync_service",
@@ -433,7 +435,6 @@ __all__ = [
     "read_status",
     "read_status_for_surface",
     "record_format_refusal",
-    "remote_mode",
     "stop_line",
     "sync_result",
 ]

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 import threading
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from datetime import datetime
+from typing import TYPE_CHECKING, Literal
 
 import git_porcelain as git
 
@@ -10,8 +12,19 @@ from a2kay.core.writes.read_only import SYNC_PRINCIPAL
 from a2kay.services.history.sync.status import HistoryStatus
 
 if TYPE_CHECKING:
-    from datetime import datetime
     from pathlib import Path
+
+RemoteMode = Literal["auto", "off"]
+
+
+def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
+    value = (environ if environ is not None else dict(os.environ)).get("A2KAY_HISTORY_REMOTE", "auto").strip().lower()
+    return "off" if value == "off" else "auto"
+
+
+def head_commit_time(vault: Path) -> datetime | None:
+    out = git.try_git(vault, "log", "-1", "--format=%cI", ambient=os.environ).strip()
+    return datetime.fromisoformat(out) if out else None
 
 
 @dataclass
