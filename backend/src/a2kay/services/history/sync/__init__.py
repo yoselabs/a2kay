@@ -11,7 +11,6 @@ import git_porcelain as git
 from atomic_io import atomic_write_text
 
 from a2kay.core.vault.merge_switch import record_merge_on
-from a2kay.core.vault.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL, read_only
 from a2kay.core.writes.write_scope import WriteScope
 from a2kay.services.history import maintenance
@@ -206,7 +205,7 @@ class HistorySync:
             remote, _branch = split_upstream(upstream)
             git.fetch(self.vault, remote, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
             lfs = upstream is not None and self._history.lfs_ready()
-            if (problem := self._upstream_format_problem()) is not None:
+            if (problem := support.upstream_format_problem(self.vault)) is not None:
                 raise FormatRefusedError(problem)
             if lfs:
                 git.lfs_fetch(self.vault, remote, upstream, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
@@ -282,21 +281,9 @@ class HistorySync:
             return self._set("conflict")
         if git.upstream(self.vault, ambient=os.environ) is None:
             return self._set("no_remote", unpushed=0)
-        if (problem := self._local_format_problem()) is not None:
+        if (problem := support.local_format_problem(self.vault)) is not None:
             return self._set("format", last_error=problem)
         return None
-
-    def _local_format_problem(self) -> str | None:
-        recorded = read_format(self.vault)
-        return format_problem(recorded) if recorded is not None and recorded > VAULT_FORMAT else None
-
-    def _upstream_format_problem(self) -> str | None:
-        upstream = git.upstream(self.vault, ambient=os.environ)
-        if upstream is None:
-            return None
-        text = git.try_git(self.vault, "show", f"{upstream}:.a2kay/{FORMAT_FILE}", ambient=os.environ)
-        recorded = parse_format(text)
-        return format_problem(recorded) if recorded is not None and recorded > VAULT_FORMAT else None
 
     def _ahead(self) -> int:
         out = git.try_git(self.vault, "rev-list", "--count", "@{upstream}..HEAD", ambient=os.environ).strip()

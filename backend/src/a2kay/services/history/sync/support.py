@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Literal
 
 import git_porcelain as git
 
+from a2kay.core.vault.vault_format import FORMAT_FILE, VAULT_FORMAT, format_problem, parse_format, read_format
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL
 from a2kay.services.history.sync.status import HistoryStatus
 
@@ -25,6 +26,20 @@ def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
 def head_commit_time(vault: Path) -> datetime | None:
     out = git.try_git(vault, "log", "-1", "--format=%cI", ambient=os.environ).strip()
     return datetime.fromisoformat(out) if out else None
+
+
+def local_format_problem(vault: Path) -> str | None:
+    recorded = read_format(vault)
+    return format_problem(recorded) if recorded is not None and recorded > VAULT_FORMAT else None
+
+
+def upstream_format_problem(vault: Path) -> str | None:
+    upstream = git.upstream(vault, ambient=os.environ)
+    if upstream is None:
+        return None
+    text = git.try_git(vault, "show", f"{upstream}:.a2kay/{FORMAT_FILE}", ambient=os.environ)
+    recorded = parse_format(text)
+    return format_problem(recorded) if recorded is not None and recorded > VAULT_FORMAT else None
 
 
 @dataclass
