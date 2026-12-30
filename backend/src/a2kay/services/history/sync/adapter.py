@@ -10,6 +10,7 @@ from git_porcelain.history import log_range
 from git_porcelain.tree_merge import MergePath, advance_merge, commit_merge
 
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL
+from a2kay.services.files.placement import RETIRED_IDS
 from a2kay.services.files.renumber import Reservations
 from a2kay.services.git_blobs import Blobs
 from a2kay.services.history.commits import COMMITTER, SERVER_COMMIT_CONFIG
@@ -60,7 +61,8 @@ def _resolve_selected(
     protected = tuple(
         path
         for path in base.keys() | published.keys() | late.keys()
-        if path.startswith((".a2kay/", "ontology/"))
+        if path != RETIRED_IDS
+        and path.startswith((".a2kay/", "ontology/"))
         and published.get(path) != late.get(path)
         and base.get(path) not in {published.get(path), late.get(path)}
     )

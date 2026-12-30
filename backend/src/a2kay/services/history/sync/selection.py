@@ -10,6 +10,7 @@ import git_porcelain as git
 from a2kay.core.uri import node_keys, resolution_key
 from a2kay.core.vault.attachments import attachments_dir
 from a2kay.core.vault.vault_paths import is_indexable
+from a2kay.services.files.placement import RETIRED_IDS, retired_numbers
 from a2kay.services.history.sync import snapshots
 from a2kay.services.history.sync.records import OwnerRequiredError
 from a2kay.vaultfiles.identity import identify
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
     from a2kay.services.git_blobs import Blobs
+    from a2kay.vaultfiles.identity import FileIdentity
 
 
 @dataclass
@@ -53,21 +55,19 @@ class Selection:
             result = reader.run(vault, "diff-tree", "-r", "--no-renames", "--name-only", "-z", revisions[0], tip)
             changed.update(result.raw.decode("utf-8", "surrogateescape").split("\0")[:-1])
         selection = cls(reader, blobs, entries[:3], schemas, [], changed)
-        selection.indexes = [selection.index(tree) for tree in selection.trees]
-        selection.expand(revisions[:3])
+        identities: dict[tuple[str, str], FileIdentity | None] = {}
+        selection.indexes = [selection.index(tree, identities) for tree in selection.trees]
+        selection.expand(revisions[0])
         return selection
 
-    def index(self, tree: Mapping[str, tuple[str, str]]) -> dict[str, str]:
+    def index(self, tree: Mapping[str, tuple[str, str]], identities: dict[tuple[str, str], FileIdentity | None]) -> dict[str, str]:
         found: dict[str, str] = {}
         for path, (mode, oid) in tree.items():
             if mode not in {"100644", "100755"} or not is_indexable(path):
                 continue
-            matches = [schema.placement.match(path) for schema in self.schemas.values()]
-            matches = [match for match in matches if match is not None]
-            if len(matches) == 1 and "id" in matches[0]:
-                held = identify(path, {}, self.schemas)
-            else:
-                held = snapshots.identity(path, self.blobs.read(oid), self.schemas)
+            if (path, oid) not in identities:
+                identities[path, oid] = self.identity(path, oid)
+            held = identities[path, oid]
             if held is None:
                 continue
             key = held.uri.anchor
@@ -77,10 +77,17 @@ class Selection:
                 found[key] = path
         return found
 
-    def expand(self, revisions: Sequence[str]) -> None:
+    def identity(self, path: str, oid: str) -> FileIdentity | None:
+        matches = [schema.placement.match(path) for schema in self.schemas.values()]
+        matches = [match for match in matches if match is not None]
+        if len(matches) == 1 and "id" in matches[0]:
+            return identify(path, {}, self.schemas)
+        return snapshots.identity(path, self.blobs.read(oid), self.schemas)
+
+    def expand(self, base: str) -> None:
         keys = self.reference_keys()
         if keys:
-            self.select_holders(revisions, keys)
+            self.select_holders(base, keys)
         roots: set[str] = set()
         directories = {parent.as_posix() for path in self.selected for parent in PurePosixPath(path).parents}
         for index in self.indexes:
@@ -119,23 +126,19 @@ class Selection:
                 )
         return keys
 
-    def select_holders(self, revisions: Sequence[str], keys: set[str]) -> None:
+    def select_holders(self, base: str, keys: set[str]) -> None:
         patterns = _reference_patterns(keys, self.schemas)
-        result = self.reader.try_run(self.reader.path, "grep", "-I", "-l", "-z", "-E", *patterns, *revisions, "--", "*.md")
+        result = self.reader.try_run(self.reader.path, "grep", "-I", "-l", "-z", "-E", *patterns, base, "--", "*.md")
         if result.rc not in {0, 1}:
             msg = f"cannot inspect merge references: {result.err}"
             raise ValueError(msg)
         candidates = {item.partition(":")[2] for item in result.raw.decode("utf-8", "surrogateescape").split("\0") if item}
-        seen: set[tuple[str, str]] = set()
-        for tree in self.trees:
-            for path in candidates & tree.keys():
-                mode, oid = tree[path]
-                if mode not in {"100644", "100755"} or path in self.selected or (path, oid) in seen:
-                    continue
-                seen.add((path, oid))
-                data = self.blobs.read(oid)
-                if data is not None and keys & {resolution_key(anchor) for anchor in snapshots.references(path, data, self.schemas)}:
-                    self.selected.add(path)
+        tree = self.trees[0]
+        for path in candidates & tree.keys() - self.selected:
+            mode, oid = tree[path]
+            data = self.blobs.read(oid) if mode in {"100644", "100755"} else None
+            if data is not None and keys & {resolution_key(anchor) for anchor in snapshots.references(path, data, self.schemas)}:
+                self.selected.add(path)
 
     def snapshots(self) -> list[dict[str, bytes]]:
         special = {path for tree in self.trees for path, (mode, _) in tree.items() if mode not in {"100644", "100755"}}
@@ -146,7 +149,9 @@ class Selection:
 
     @property
     def occupied(self) -> set[str]:
-        return set().union(*self.indexes)
+        versions = (tree.get(RETIRED_IDS) for tree in self.trees[1:])
+        retired = (retired_numbers(self.blobs.read(entry[1])) for entry in versions if entry is not None)
+        return set().union(*self.indexes, *retired)
 
     @property
     def occupied_paths(self) -> set[str]:
@@ -163,7 +168,7 @@ class Selection:
 def _protect_settings(trees: Sequence[Mapping[str, tuple[str, str]]], blobs: Blobs) -> None:
     protected: list[str] = []
     for path in set().union(*trees):
-        if not path.startswith((".a2kay/", "ontology/")):
+        if path == RETIRED_IDS or not path.startswith((".a2kay/", "ontology/")):
             continue
         entries = [tree.get(path) for tree in trees]
         if len(set(entries)) == 1 or any(entry is not None and entry[0] not in {"100644", "100755"} for entry in entries):
@@ -187,13 +192,17 @@ def _reference_patterns(keys: set[str], schemas: Mapping[str, EntityType]) -> li
     link_fields = "|".join(escape(name) for name in sorted(names))
     field_start = rf"(^[[:space:]]*-?[[:space:]]*|[{{,][[:space:]]*)[\"']?({link_fields})[\"']?[[:space:]]*:.*"
     mapping_title = r"(^[[:space:]]+|^[[:space:]]*-[[:space:]]+|[{,][[:space:]]*)[\"']?title[\"']?[[:space:]]*:.*"
-    patterns: list[str] = []
+    targets: list[str] = []
     for key in sorted(keys):
         kind, separator, id_ = key.rpartition("/")
-        target = escape(kind + separator) + ("0*" + escape(id_) if id_.isdigit() else escape(id_))
-        bounded = rf"(^|[^[:alnum:]_.-]){target}($|[^[:alnum:]_./-])"
-        patterns.extend(("-e", rf"\[\[[[:space:]]*{target}([[:space:]#|]|\]|$)"))
-        patterns.extend(("-e", field_start + bounded, "-e", mapping_title + bounded))
-        patterns.extend(("-e", rf"(^[[:space:]]+|^[[:space:]]*-[[:space:]]+)[\"']?{target}([[:space:],\"'}}]|\]|$)"))
-        patterns.extend(("-e", r"&[[:alnum:]_-]+" + bounded))
-    return patterns
+        targets.append(escape(kind + separator) + ("0*" + escape(id_) if id_.isdigit() else escape(id_)))
+    target = f"({'|'.join(targets)})"
+    bounded = rf"(^|[^[:alnum:]_.-]){target}($|[^[:alnum:]_./-])"
+    patterns = (
+        rf"\[\[[[:space:]]*{target}([[:space:]#|]|\]|$)",
+        field_start + bounded,
+        mapping_title + bounded,
+        rf"(^[[:space:]]+|^[[:space:]]*-[[:space:]]+)[\"']?{target}([[:space:],\"'}}]|\]|$)",
+        r"&[[:alnum:]_-]+" + bounded,
+    )
+    return [argument for pattern in patterns for argument in ("-e", pattern)]

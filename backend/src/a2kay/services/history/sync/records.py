@@ -4,6 +4,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from a2kay.core.record_merge import Field, Side, SideName, Writer, merge_record
+from a2kay.services.files.placement import RETIRED_IDS, union_retired
 from a2kay.services.files.renumber import Reservations, renumber_collisions
 from a2kay.services.history.sync import paths, recovery, snapshots
 from a2kay.services.history.sync.notices import Notice
@@ -101,8 +102,8 @@ class _Plan:
         old, sent, unsent = self.base.get(path), self.published.get(path), self.late.get(path)
         if unsent in {sent, old}:
             return sent
-        if sent == old:
-            return unsent
+        if sent == old or path == RETIRED_IDS:
+            return unsent if sent == old else union_retired(sent, unsent)
         if path.startswith((".a2kay/", "ontology/")):
             msg = f"owner must reconcile settings on both sides: {path}"
             raise OwnerRequiredError(msg)
