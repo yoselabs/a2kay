@@ -71,13 +71,12 @@ class Selection:
             changed.update(result.raw.decode("utf-8", "surrogateescape").split("\0")[:-1])
         selection = cls(reader, blobs, entries[:3], schemas, [], changed, IdentityCache(vault))
         identities: dict[tuple[str, str], FileIdentity | None] = {}
-        complete = False
         try:
             selection.indexes = [selection.index(tree, identities) for tree in selection.trees]
-            complete = True
-        finally:
-            seen = {oid for tree in selection.trees for _, oid in tree.values()} if complete else None
-            selection.identity_cache.save(seen)
+        except TimeoutError:
+            selection.identity_cache.save(None)
+            raise
+        selection.identity_cache.save({oid for tree in selection.trees for _, oid in tree.values()})
         selection.expand()
         return selection
 

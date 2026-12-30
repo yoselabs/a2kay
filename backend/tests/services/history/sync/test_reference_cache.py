@@ -50,10 +50,10 @@ def test_invalid_reference_cache_is_rebuilt(clones: tuple[Path, Path], corrupt: 
 
 def test_schema_changes_recompute_reference_fields(clones: tuple[Path, Path]) -> None:
     vault, _ = clones
-    write(vault, {"Notes/1.md": b"---\ntitle: Holder\nabout: [note/2]\n---\n"})
+    write(vault, {"Notes/1.md": b"---\ntitle: Holder\nberth: [note/2]\n---\n"})
     assert references(vault, "Notes/1.md") == set()
     schema = (
-        (vault / ".a2kay/ontology/note.yml").read_bytes().replace(b"fields:\n", b"fields:\n  - {name: about, type: 'set[link[any]]'}\n")
+        (vault / ".a2kay/ontology/note.yml").read_bytes().replace(b"fields:\n", b"fields:\n  - {name: berth, type: 'set[link[any]]'}\n")
     )
     write(vault, {".a2kay/ontology/note.yml": schema})
     assert references(vault, "Notes/1.md") == {"note/2"}
