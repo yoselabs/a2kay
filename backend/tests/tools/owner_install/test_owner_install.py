@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import runpy
+import shlex
 import subprocess
 import sys
 import tomllib
@@ -71,3 +72,25 @@ def test_the_desktop_extra_is_the_macs_alone() -> None:
     extra = tomllib.loads((BACKEND / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]["desktop"]
 
     assert [requirement for requirement in extra if not requirement.endswith("; sys_platform == 'darwin'")] == []
+
+
+def test_each_update_rebuilds_the_checkout_even_at_the_same_version_without_reinstalling_registry_dependencies(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = _refuse_to_run(monkeypatch)
+    lock = tomllib.loads((BACKEND / "uv.lock").read_text(encoding="utf-8"))
+    local = {package["name"] for package in lock["package"] if set(package["source"]) & {"editable", "directory"}}
+
+    for _ in range(2):
+        assert _run(monkeypatch, "install", "--dry-run") == 0
+        export, install = (shlex.split(line) for line in capsys.readouterr().out.splitlines())
+        rebuilt = {install[i + 1] for i, flag in enumerate(install) if flag == "--reinstall-package"}
+
+        assert rebuilt == local == {"a2kay"}
+        assert not {"--reinstall", "--force-reinstall", "--refresh", "--upgrade", "--no-cache"} & set(install)
+        assert install[install.index("--editable") + 1] == "./backend[desktop]"
+        assert "--frozen" in export
+        assert "--no-emit-project" in export
+        assert export[export.index("--extra") + 1] == "desktop"
+        assert install[install.index("--constraints") + 1] == export[export.index("--output-file") + 1]
+    assert ran() == []

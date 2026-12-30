@@ -98,9 +98,32 @@ Feature: Migrate an older vault at start
     When the owner runs "git tag --list"
     Then the output is ""
 
-  Scenario: A vault another a2kay is serving is refused and nothing is written
+  @bug:a2kay-izad
+  Scenario: A vault another a2kay keeps serving is refused after a bounded wait and nothing is written
     Given the vault is at format 13 and its upstream is at format 13
-    And another a2kay holds the vault
+    And another a2kay holds the vault and keeps serving
+    And the vault's files and commit are noted
+    When the vault is served over HTTP from this process, and it refuses to start
+    Then the server log contains "is already serving vault"
+    And the vault's files and commit are as they were noted
+
+  @bug:a2kay-izad
+  Scenario: A restart waits for the previous server to release the vault and migrates by itself
+    Given the vault is at format 13 and its upstream is at format 13
+    And another a2kay holds the vault and releases it during restart
+    When the vault is served over HTTP from this process
+    Then the server log contains "ready"
+    And the vault file ".a2kay/vault-format.yml" contains "format: 15"
+
+  @bug:a2kay-izad
+  Scenario: A restart of a current vault waits for the previous server and comes up by itself
+    Given another a2kay holds the vault and releases it during restart
+    When the vault is served over HTTP from this process
+    Then the server log contains "ready"
+
+  @bug:a2kay-izad
+  Scenario: A second server on a current vault is refused while the healthy owner keeps serving
+    Given another a2kay holds the vault and keeps serving
     And the vault's files and commit are noted
     When the vault is served over HTTP from this process, and it refuses to start
     Then the server log contains "is already serving vault"

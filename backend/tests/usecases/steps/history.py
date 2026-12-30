@@ -7,6 +7,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -15,6 +16,7 @@ import git_porcelain as git_api
 import git_porcelain.lfs as git_lfs
 import pytest
 from git_porcelain.testing import git
+from process_lock import ProcessLock
 from pytest_bdd import given, parsers, then, when
 from watchfiles import Change
 
@@ -30,9 +32,11 @@ from tests._helpers import dig
 from tests.usecases.steps.jobs import duration, wait_until
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
     from pathlib import Path
     from types import SimpleNamespace
+
+    from process_lock import Waiting
 
     from a2kay.core.vault.layout import VaultLayout
     from a2kay.core.writes.write_scope import WriteScope
@@ -147,6 +151,42 @@ def _remote(agent: Agent, state: str) -> None:
     _on_the_scenario_clock(agent)
     agent.serve(services=(_sync_service(agent),))
     agent.session()
+    agent.runner.run(wait_until(lambda: gate.passes > 0))
+
+
+@given(parsers.parse("the startup history fetch takes {seconds:d} seconds"), target_fixture="startup_fetch")
+def _busy_startup_fetch(agent: Agent, seconds: int) -> tuple[threading.Event, _Gate]:
+    agent.stop()
+    started, release = threading.Event(), threading.Event()
+    fetch = history_sync.git.fetch
+
+    def busy_fetch(
+        repo: Path, remote: str | None = None, *, ambient: Mapping[str, str], timeout: float = 120, config: Mapping[str, str] | None = None
+    ) -> git_api.CommandResult:
+        started.set()
+        assert release.wait(5)
+        if timeout < seconds:
+            msg = "fetch timed out"
+            raise git_api.RemoteError(msg, reason="offline")
+        return fetch(repo, remote, ambient=ambient, timeout=timeout, config=config)
+
+    agent.monkeypatch.setattr(history_sync.git, "fetch", busy_fetch)
+    gate = _Gate()
+    agent.monkeypatch.setattr(history_sync, "asyncio", gate)
+    agent.extra["gate"] = gate
+    agent.cleanups.append(release.set)
+    agent.serve(services=(_sync_service(agent),))
+    agent.session()
+    agent.runner.run(wait_until(started.is_set))
+    assert not release.is_set()
+    assert gate.passes == 0
+    return release, gate
+
+
+@when("the startup history fetch finishes")
+def _startup_fetch_finishes(agent: Agent, startup_fetch: tuple[threading.Event, _Gate]) -> None:
+    release, gate = startup_fetch
+    release.set()
     agent.runner.run(wait_until(lambda: gate.passes > 0))
 
 
@@ -316,8 +356,8 @@ def _vault_without_git(agent: Agent) -> None:
     shutil.rmtree(agent.vault / ".git")
 
 
-@given("another a2kay holds the vault")
-def _another_holds_the_vault(agent: Agent) -> None:
+@given(parsers.re(r"another a2kay holds the vault(?: and (?P<state>keeps serving|releases it during restart))?$"))
+def _another_holds_the_vault(agent: Agent, state: str | None) -> None:
     from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
     from tests.usecases.conftest import INSTANCE  # noqa: PLC0415
 
@@ -326,6 +366,21 @@ def _another_holds_the_vault(agent: Agent) -> None:
     held = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(held, fcntl.LOCK_EX)
     agent.cleanups.append(lambda: os.close(held))
+    if state is None:
+        return
+    acquire = ProcessLock.acquire
+
+    def waiting(_waiting: Waiting) -> None:
+        if state == "releases it during restart":
+            fcntl.flock(held, fcntl.LOCK_UN)
+
+    def take(cls: type[ProcessLock], path: Path, *, timeout: float = 0.0) -> ProcessLock:
+        if timeout > 0:
+            assert timeout == 10
+            return acquire(path, timeout=0.1, on_wait=waiting)
+        return acquire(path, timeout=timeout)
+
+    agent.monkeypatch.setattr(ProcessLock, "acquire", classmethod(take))
 
 
 @given("the vault has a commit its upstream lacks")

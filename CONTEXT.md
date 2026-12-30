@@ -489,7 +489,7 @@ contacting the remote. Start the server or set `A2KAY_SYNC_MERGE=records` to syn
 server with the switch off removes the marker. Login item installation carries an explicit
 setting from the environment, otherwise retaining the installed item's value.
 
-A push or fetch is stopped only after ten minutes without progress over HTTP, or after an hour in all (server start and the quick sync keep their short limits). After sync or a delayed push, failed or not, writable tracked history packs accumulated loose objects regardless
+A push or fetch is stopped only after ten minutes without progress over HTTP, or after an hour in all. The first background history sync allows 60 seconds for its fetch without delaying server readiness; quick sync keeps its short limit. After sync or a delayed push, failed or not, writable tracked history packs accumulated loose objects regardless
 of `A2KAY_SYNC_MERGE`. Above 1,000 loose objects it packs batches of up to 1,000 for up to about 30
 seconds, holding the vault's git write lock for one batch at a time (`git pack-objects`, then
 `git prune-packed`; nothing is dropped, unreachable objects included). Conflict locks and merges in
@@ -534,10 +534,15 @@ verb there instead of opening the vault, so a CLI write needs no restart. Calls 
 principal `cli`. ADR 0044; spec serve-single-owner.
 
 ### readiness stage
-**What a starting server is still waiting for** before it can serve: cloning the vault, pulling
+**What a starting server is still waiting for** before it can serve: ownership, cloning the vault, pulling
 models, importing the model libraries (`imports`), indexing, or a conflict lock. `/healthz` names the stage and its progress, and answers
 503 until none is left. Distinct from [Doctor](#doctor), which judges the vault's content, not
 whether the server is up. ADR 0066.
+
+HTTP startup waits up to 10 seconds for the previous server to release the vault's owner lock,
+before fetching, migrating or opening stores. A restart continues by itself once the lock is released;
+a healthy owner that keeps the lock causes an `owner_conflict` refusal when the wait expires.
+The startup lock remains held until the server's stores have closed, including on failure or cancellation.
 
 ### conflict lock
 While a merge of the remote **waits on a person**, the knowledge base is locked: every verb refuses

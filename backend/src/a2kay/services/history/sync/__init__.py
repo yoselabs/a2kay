@@ -380,7 +380,7 @@ def make_history_sync_service(
 
     async def service(_ctx: object) -> None:
         try:
-            await sync.sync(finish=False, fetch_timeout=15.0)
+            await sync.sync(finish=False, fetch_timeout=60.0)
         except Exception:
             log.exception("first sync failed; inspect local history", exc_info=RuntimeError("details withheld"))
         last_sync = sync.clock()

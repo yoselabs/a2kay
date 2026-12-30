@@ -21,9 +21,9 @@ class OwnerLock:
     _lock: ProcessLock
 
     @classmethod
-    def acquire(cls, path: Path, *, vault: Path) -> OwnerLock:
+    def acquire(cls, path: Path, *, vault: Path, timeout: float = 0.0) -> OwnerLock:
         try:
-            lock = ProcessLock.acquire(path)
+            lock = ProcessLock.acquire(path, timeout=timeout)
         except LockHeldError as exc:
             msg = (
                 f"a2kay {OWNER_CONFLICT_PHRASE} {vault} in another session "
