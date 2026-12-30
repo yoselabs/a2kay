@@ -69,6 +69,28 @@ def test_deleted_record_reads_only_changed_records_and_link_holders(
     assert (late / "Notes/80.md").read_bytes() == BASE + b"Late unrelated\n"
 
 
+@pytest.mark.parametrize("linking", ["late", "published"])
+@pytest.mark.parametrize("holder", ["edited", "new"])
+def test_a_new_link_to_a_record_the_other_side_deletes_never_dangles(clones: tuple[Path, Path], linking: str, holder: str) -> None:
+    late, published = clones
+    if holder == "edited":
+        write(late, {"Notes/2.md": BASE})
+        command(late, "push", "-q")
+        command(published, "pull", "-q")
+    added = BASE + b"[[note/1]]\n"
+    deleting, adding = (published, late) if linking == "late" else (late, published)
+    write(adding, {"Notes/2.md": added})
+    write(deleting, {"Notes/1.md": None})
+
+    result = merge(late, published)
+
+    assert result.state == "merged", result.error
+    held = late / "Notes/2.md"
+    assert not (held.exists() and b"[[note/1]]" in held.read_bytes() and not (late / "Notes/1.md").exists())
+    if linking == "late":
+        assert any(n.content == added for waiting in pending(late) for n in waiting.notices)
+
+
 def test_recovery_indexes_each_record_once_and_connects_transitive_owners(monkeypatch: pytest.MonkeyPatch) -> None:
     schemas = snapshots.ontology(
         {".a2kay/ontology/note.yml": b"name: note\nwhen_to_use: Notes\nid: {type: number}\nfile_pattern: Notes/{id}.md\nshape: leaf\n"}
