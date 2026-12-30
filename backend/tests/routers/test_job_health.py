@@ -88,6 +88,66 @@ def test_live_health_reads_are_cached_without_creating_files(vault: Vault, monke
     assert not vault.layout.runs_db.exists()
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        "Traceback (most recent call last):\n"
+        '  File "<frozen runpy>", line 198, in _run_module_as_main\n'
+        + '  File "fictional_job.py", line 12, in run\n' * 20
+        + "RuntimeError: fictional provider refused completion\n\n",
+        "RuntimeError: " + "fictional failure " * 100,
+        "\n\n",
+    ],
+)
+def test_failure_reason_keeps_the_final_error_within_300_characters(vault: Vault, monkeypatch: pytest.MonkeyPatch, error: str) -> None:
+    clock = [_ARRIVED]
+    health = _health(vault, monkeypatch, clock)
+    with RunHistoryStore.open(vault.layout.runs_db) as history:
+        for _ in range(3):
+            history.record(JobRunResult("write-call-minutes", "failed", 1, error=error), started_at=clock[0], finished_at=clock[0])
+    warning = health.warnings()[0]
+    assert len(warning.reason) <= 300
+    assert warning.reason.startswith("3 consecutive failures: ")
+    assert "Traceback" not in warning.reason
+    assert "runpy" not in warning.reason
+    assert "\n" not in warning.reason
+    assert ("RuntimeError:" if error.strip() else "job reported failed or blocked work") in warning.reason
+    if "refused completion" in error:
+        assert warning.reason.endswith("RuntimeError: fictional provider refused completion")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("write-call-minutes:split", "", "conversation/2026-12-27_10-00-00Z", "write-call-minutes"),
+        ("write-call-minutes:split", "one_call", "conversation/2026-12-27_10-00-00Z", None),
+        ("write-call-minutes:split", "", "conversation/2026-12-28_10-00-00Z", None),
+        ("read-the-call:match", "", "conversation/2026-12-27_10-00-00Z", "read-the-call"),
+        ("read-the-call:match", "same", "conversation/2026-12-27_10-00-00Z", "read-the-call"),
+        ("read-the-call:match", "", "conversation/2026-12-28_10-00-00Z", None),
+        ("other-job:question", "", "conversation/2026-12-27_10-00-00Z", None),
+    ],
+)
+def test_call_questions_hold_only_the_recorded_call_and_job_until_removed(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, case: tuple[str, str, str, str | None]
+) -> None:
+    asker, answer, target, held = case
+    clock = [_ARRIVED + timedelta(days=2)]
+    health = _health(vault, monkeypatch, clock)
+    (vault.layout.jobs_dir / "read.py").write_text("__a2kay_job__ = {'name': 'read-the-call'}\ndef run(ctx): return None\n")
+    ask_uri = "kay://entity/ask/1"
+    vault.graph.upsert_node(Node(uri=ask_uri, type="ask", id="1", path="question.md", props=(("asked_by", asker),)))
+    about = "conversation/2026-12-26_10-00-00Z" if asker == "read-the-call:match" else target
+    (vault.layout.vault_root / "question.md").write_text(
+        f"---\nasked_by: {asker}\nanswer: '{answer}'\nabout:\n- '[[{about}|Harbor call]]'\npayload:\n  key: '{target}@00:00:04'\n---\n"
+    )
+    expected = {"write-call-minutes", "read-the-call"} - {held}
+    assert {w.subject for w in health.warnings()} == expected
+    vault.graph.delete_node(ask_uri)
+    clock[0] += HEALTH_TTL
+    assert {w.subject for w in health.warnings()} == {"write-call-minutes", "read-the-call"}
+
+
 def test_read_call_watermark_ignores_asks_and_accepts_another_servers_work(vault: Vault, monkeypatch: pytest.MonkeyPatch) -> None:
     def commit(at: datetime, path: str) -> Commit:
         return Commit(
@@ -213,6 +273,13 @@ def test_incapable_server_ignores_old_failures_and_waits_for_overdue_work(
         assert warnings[0].code == "provider_refused"
         assert warnings[0].since == _ARRIVED
         assert "provider" in warnings[0].reason.lower()
+        assert len(warnings[0].reason) <= 300
+        assert "PATH" not in warnings[0].reason
+        assert "no server has completed it in a day" in warnings[0].reason
+        assert "this server cannot run it" in warnings[0].reason
+        assert "server that runs model jobs" in warnings[0].fix
+        assert "daily limit and login" in warnings[0].fix
+        assert "or set up" in warnings[0].fix
         assert "consecutive failures" not in warnings[0].message
 
 
