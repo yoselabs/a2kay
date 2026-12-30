@@ -189,6 +189,7 @@ down gracefully (compose gives it 30 s).
 | `A2KAY_VAULT_SSH_KEY_FILE` | the same key as the path of a file (a compose secret, `/run/secrets/...`), read at start; it keeps the key out of `docker inspect`. An ssh remote needs one of the two (an https remote needs none): neither is refused, both is refused, an unreadable or empty file is refused with its path |
 | `A2KAY_VAULT=/data/vault`, `A2KAY_CONFIG_HOME=/data/config`, `HF_HOME=/data/models` | the container's paths (image defaults) |
 | `A2KAY_HISTORY_REMOTE=auto` | sync pulls and pushes when the vault has an upstream (`off` keeps history local) |
+| `A2KAY_SYNC_MERGE` | `records` enables record sync merging; unset or empty keeps it off |
 
 **Volumes.** `/data/vault` holds the vault, a git clone. `/data/models` holds the embedder and the
 reranker, pulled once per volume, never baked into the image. `/data/config` is the config home:

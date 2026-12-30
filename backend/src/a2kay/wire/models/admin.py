@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel
 
 
@@ -20,6 +22,13 @@ class LocateResult(BaseModel):
     file: str
     attachments: str | None = None
     node: str
+
+
+@dataclass(frozen=True)
+class SyncFailure:
+    time: str
+    state: str
+    reason: str
 
 
 class HistoryReport(BaseModel):
@@ -46,6 +55,8 @@ class HistoryReport(BaseModel):
     refused: list[str] = []
     checked_at: str | None = None
     synced_at: str | None = None
+    failures: list[SyncFailure] = []
+    failure_count: int = 0
 
 
 class PendingPaths(BaseModel):

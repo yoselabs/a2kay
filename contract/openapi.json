@@ -1571,6 +1571,8 @@
               "alerts": [],
               "checked_at": null,
               "conflicted": [],
+              "failure_count": 0,
+              "failures": [],
               "last_error": null,
               "push_access": null,
               "refused": [],
@@ -1641,6 +1643,19 @@
               "type": "string"
             },
             "title": "Conflicted",
+            "type": "array"
+          },
+          "failure_count": {
+            "default": 0,
+            "title": "Failure Count",
+            "type": "integer"
+          },
+          "failures": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SyncFailure"
+            },
+            "title": "Failures",
             "type": "array"
           },
           "last_error": {
@@ -3871,6 +3886,24 @@
           }
         },
         "title": "StatsSection",
+        "type": "object"
+      },
+      "SyncFailure": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "title": "SyncFailure",
         "type": "object"
       },
       "TypeLine": {

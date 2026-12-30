@@ -101,7 +101,6 @@
   "noqa:PLC0415 backend/src/a2kay/menubar/app.py": 2,
   "noqa:PLC0415 backend/src/a2kay/owner/bridge.py": 2,
   "noqa:PLC0415 backend/src/a2kay/owner/daemon.py": 10,
-  "noqa:PLC0415 backend/src/a2kay/owner/login_item.py": 1,
   "noqa:PLC0415 backend/src/a2kay/routers/entity.py": 1,
   "noqa:PLC0415 backend/src/a2kay/serve.py": 1,
   "noqa:PLC0415 backend/src/a2kay/services/audit/middleware.py": 3,

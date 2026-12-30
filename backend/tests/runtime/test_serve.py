@@ -8,6 +8,7 @@ import pytest
 from anyio import ClosedResourceError
 from asgi_gate import ResponseOnceMiddleware
 from fastmcp import Client, FastMCP
+from git_porcelain.testing import git
 
 from a2kay.serve import (
     _install_sse_writer_noise_filter,
@@ -33,6 +34,18 @@ _FROZEN_MCP_TOOLS = {"read", "find", "create", "update", "delete", "attachment",
 
 def _components(tmp_path: Path) -> Components:
     return init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+
+
+def test_server_records_its_merge_setting_and_removes_it_when_disabled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    git(c.layout.vault_root, "init", "-q")
+    marker = c.layout.vault_root / ".git/a2kay-sync-merge"
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    build_serve_server(c, services=())
+    assert marker.read_text() == "records\n"
+    monkeypatch.delenv("A2KAY_SYNC_MERGE")
+    build_serve_server(c, services=())
+    assert not marker.exists()
 
 
 def test_serve_server_serves_tools_and_entity_resources(tmp_path: Path) -> None:

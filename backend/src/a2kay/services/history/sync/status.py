@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, cast
 
 from atomic_io import atomic_write_text
+from pydantic import TypeAdapter
 
 from a2kay.services.history.migration_notice import peek as peek_notice
+from a2kay.wire.models.admin import SyncFailure
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
+
+    from a2kay.services.history.commits import HistoryHealth
 
 HistoryState = Literal[
     "ok", "pending", "offline", "failed", "auth", "conflict", "blocked", "format", "degraded", "no_remote", "off", "untracked", "unknown"
@@ -20,8 +24,6 @@ HistoryState = Literal[
 
 @dataclass(frozen=True)
 class HistoryStatus:
-    """One snapshot of history's health, as the operator surfaces show it."""
-
     state: HistoryState = "unknown"
     alerts: tuple[str, ...] = ()
     unpushed: int = 0
@@ -34,6 +36,8 @@ class HistoryStatus:
     checked_at: str | None = None
     synced_at: str | None = None
     stopped_since: str | None = None
+    failures: tuple[SyncFailure, ...] = ()
+    failure_count: int = 0
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
@@ -55,6 +59,8 @@ class HistoryStatus:
             checked_at=cast("str | None", raw.get("checked_at", d.checked_at)),
             synced_at=cast("str | None", raw.get("synced_at", d.synced_at)),
             stopped_since=value if isinstance(value := raw.get("stopped_since"), str) else None,
+            failures=TypeAdapter(tuple[SyncFailure, ...]).validate_python(raw.get("failures", ()))[-10:],
+            failure_count=value if isinstance(value := raw.get("failure_count"), int) else 0,
         )
 
 
@@ -73,6 +79,29 @@ def read_status_for_surface(path: Path) -> HistoryStatus:
     status = read_status(path)
     notice = peek_notice(path)
     return status if notice is None else replace(status, alerts=(*status.alerts, NOTICE_ALERT + notice))
+
+
+def history_alerts(state: HistoryState, health: HistoryHealth | None, offline_since: datetime | None, now: datetime) -> tuple[str, ...]:
+    alerts: list[str] = []
+    if state in {"auth", "conflict", "blocked", "failed"}:
+        alerts.append(state)
+    if state == "format":
+        alerts.append(FORMAT_ALERT + ALERT_TEXT["format"])
+    since = offline_since if state in {"offline", "failed"} else None
+    if since is not None and now - since > timedelta(hours=24):
+        alerts.append(f"{state}>24h")
+    if health is not None:
+        alerts.extend(
+            name
+            for name, present in (
+                ("degraded", health.degraded),
+                ("refused", bool(health.refused)),
+                ("lfs_missing", health.lfs_missing),
+                ("attributes_stale", health.attributes_stale),
+            )
+            if present
+        )
+    return tuple(alerts)
 
 
 ALERT_TEXT = {
@@ -120,6 +149,14 @@ def stop_line(path: Path) -> str | None:
 
 
 def record_format_refusal(status_path: Path, problem: str) -> None:
-    status = HistoryStatus(state="format", alerts=(FORMAT_ALERT + problem,), last_error=problem, checked_at=datetime.now(UTC).isoformat())
+    previous = read_status(status_path)
+    status = HistoryStatus(
+        state="format",
+        alerts=(FORMAT_ALERT + problem,),
+        last_error=problem,
+        checked_at=datetime.now(UTC).isoformat(),
+        failures=previous.failures,
+        failure_count=previous.failure_count,
+    )
     status_path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(status_path, status.to_json())

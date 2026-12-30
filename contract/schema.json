@@ -924,6 +924,19 @@
           "title": "Conflicted",
           "type": "array"
         },
+        "failure_count": {
+          "default": 0,
+          "title": "Failure Count",
+          "type": "integer"
+        },
+        "failures": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SyncFailure"
+          },
+          "title": "Failures",
+          "type": "array"
+        },
         "last_error": {
           "anyOf": [
             {
@@ -2506,6 +2519,24 @@
       "title": "StatsSection",
       "type": "object"
     },
+    "SyncFailure": {
+      "properties": {
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "time": {
+          "title": "Time",
+          "type": "string"
+        }
+      },
+      "title": "SyncFailure",
+      "type": "object"
+    },
     "TypeLine": {
       "description": "One routing line per registered kind — the intro menu.\n\nL0 answers the question a cold agent has at connect time — *which kind do I reach\nfor* — with its name, its ``when_to_use`` trigger and its count. The write-time\nstructure is L1-only (``detail=True``); one kind's fields are ``intro(kinds=[…])``.",
       "properties": {
@@ -2958,6 +2989,8 @@
             "alerts": [],
             "checked_at": null,
             "conflicted": [],
+            "failure_count": 0,
+            "failures": [],
             "last_error": null,
             "push_access": null,
             "refused": [],
