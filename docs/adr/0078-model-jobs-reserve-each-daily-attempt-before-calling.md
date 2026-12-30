@@ -68,8 +68,10 @@ The owner approved an explicit daily attempt limit with default zero for future 
   are cached for three minutes. An incapable server leaves the job to its peers without a failure ask;
   an explicit run by hand still reports the error.
 - One live, machine-local warning list checks waiting work: call conversations whose minutes are pending,
-  and calls arriving after the latest non-ask `job:read-the-call` commit in shared vault history (a bounded
-  read of the latest 100 matching commits). The latter is a completion watermark, not a per-call receipt:
+  and calls arriving after the latest arrival (`created`) of a call referenced through `derived_from`
+  by a task with firmness. Graph evidence replaces git history: cleanup commits and hand-made tasks
+  without firmness cannot advance it. Calls with tasks or match asks are done; older arrivals count as
+  read with nothing to file because the sweep reads oldest first. This is a completion point, not a per-call receipt:
   a local successful run starting after arrival also clears calls with transcripts if it read at least one
   call, reported no failed or blocked items and has no remainder. This covers analyses producing no task.
   Skipped calls without a transcript still warn, naming that missing input. Arrival is `created`, never the call's date.
