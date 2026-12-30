@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
+from any_agent import ClaudeHarness, CodexHarness
 from any_llm import AnyLLMError, build_adapter
 from any_llm.select import DEFAULT_PROVIDER
 from ruamel.yaml import YAML
@@ -86,7 +87,7 @@ def _unusable_message(cli: str | None, env: dict[str, str], original: str) -> st
     )
 
 
-def select_provider(registry_path: Path, provider: str | None = None) -> LLMAdapter:
+def select_provider(registry_path: Path, provider: str | None = None, *, require_login: bool = False) -> LLMAdapter:
     cfg = _read_llm_config(registry_path)
     provider = provider or str(cfg.get("provider") or DEFAULT_PROVIDER)
     cli = _CLI_PROGRAMS.get(provider)
@@ -98,6 +99,12 @@ def select_provider(registry_path: Path, provider: str | None = None) -> LLMAdap
         if "not usable" in text:
             text = _unusable_message(cli, env, text)
         raise NoProviderError(text, hint=exc.hint) from exc
+    if require_login and cli:
+        harness = ClaudeHarness(env=env) if cli == "claude" else CodexHarness(env=env)
+        logged_in, _ = harness.login_probe(timeout=3.0)
+        if logged_in is False:
+            message = f"{provider} login is missing or could not be verified"
+            raise NoProviderError(message, hint=f"Check `{cli}` login status on this server")
     return _A2kayLLMAdapter(inner)
 
 

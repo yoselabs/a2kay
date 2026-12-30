@@ -1,0 +1,321 @@
+@agent @spec:job-scheduler @bug:a2kay-1xkr @bundled_jobs
+Feature: Notice work that jobs have left waiting
+  The owner and agents see one live warning per problem, without an ask or a vault write.
+
+  Background:
+    Given a fresh vault served over MCP
+    And only the bundled jobs "write-call-minutes, read-the-call" run
+    And the agent calls "create" with:
+      """
+      {"type": "conversation", "title": "Harbor planning", "body": "Fictional harbor planning notes.", "fields": {"medium": "call", "started_at": "2026-12-29T10:00:00Z", "minutes": "pending"}}
+      """
+    Then the result field "ref" is "conversation/2026-12-29_10-00-00Z"
+
+  Scenario: A local refusal waits for a peer before warning once in each session
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "notices" does not contain "Warning:"
+    When the clock moves on "3h"
+    And the agent calls "intro" with:
+      """
+      {"view": "overview"}
+      """
+    Then the result field "notices" contains "Warning:"
+    And the result field "notices" contains "tell the owner"
+    And the result field "warnings.0.subject" is "read-the-call"
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings.1.subject" is "write-call-minutes"
+    And the result field "notices" does not contain "Warning:"
+    When someone else calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "notices" contains "Warning:"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "0"
+
+  Scenario: A peer writing the minutes clears the local refusal without a warning
+    When the clock moves on "1h"
+    And someone else calls "update" with:
+      """
+      {"ref": "conversation/2026-12-29_10-00-00Z", "fields": {"minutes": null}}
+      """
+    And the clock moves on "2h"
+    And the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" does not contain "write-call-minutes"
+    And the result field "notices" does not contain "write-call-minutes"
+
+  Scenario: A refusal clears after another server writes the minutes
+    When the clock moves on "3h"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "warnings" contains "write-call-minutes"
+    When someone else calls "update" with:
+      """
+      {"ref": "conversation/2026-12-29_10-00-00Z", "fields": {"minutes": null}}
+      """
+    And the clock moves on "31s"
+    And the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" does not contain "write-call-minutes"
+
+  Scenario Outline: Repeated failures warn after the third attempt
+    Given the job "write-call-minutes" has failed <count> consecutive times
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" <comparison> "consecutive failures"
+    When the owner runs "a2kay doctor"
+    Then the output <comparison> "consecutive failures"
+
+    Examples:
+      | count | comparison       |
+      | 2     | does not contain |
+      | 3     | contains         |
+
+  Scenario: Work still waiting with a ready provider is overdue after a day
+    Given the scheduled model providers are ready
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: 10
+          write-call-minutes: 10
+      """
+    When the clock moves on "25h"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "warnings.0.code" is "overdue"
+    And the result field "warnings.1.code" is "overdue"
+    When the owner runs "a2kay doctor"
+    Then the output contains "no server has completed it"
+
+  Scenario: A provider refusal becomes visible with a positive daily limit
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: 10
+          write-call-minutes: 10
+      """
+    When the clock moves on "3h"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "warnings.0.code" is "provider_refused"
+    And the result field "warnings.1.code" is "provider_refused"
+    When the owner runs "a2kay doctor"
+    Then the output contains "install and log in"
+
+  Scenario Outline: A zero or invalid daily limit explains how to restore waiting work
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: <limit>
+          write-call-minutes: <limit>
+      """
+    When the clock moves on "3h"
+    And the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings.0.code" is "budget_refused"
+    And the result field "warnings.1.code" is "budget_refused"
+    And the result field "warnings.0.fix" contains "llm.daily_attempt_limits.read-the-call"
+    And the result field "warnings.1.fix" contains "llm.daily_attempt_limits.write-call-minutes"
+
+    Examples:
+      | limit    |
+      | 0        |
+      | -1       |
+      | true     |
+      | nonsense |
+
+  Scenario: A ready server does not warn until waiting work is overdue
+    Given the scheduled model providers are ready
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: 10
+          write-call-minutes: 10
+      """
+    When the clock moves on "3h"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "notices" does not contain "Warning:"
+    And the result field "warnings" is not set
+
+  Scenario Outline: Stopped sync is immediately actionable and clears on recovery
+    Given sync reports "<state>"
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "warnings.0.subject" is "sync"
+    And the result field "warnings.0.message" contains "Projects/harbor/README.md"
+    And the result field "warnings.0.message" contains "2 changes waiting to sync"
+    And the result field "warnings.0.message" contains "since"
+    And the result field "warnings.0.fix" contains "a2kay sync"
+    And the result field "notices" contains "STOP"
+    And the result field "notices" contains "2 changes waiting to sync"
+    And the result field "notices" does not contain "Warning:"
+    When the owner runs "a2kay doctor"
+    Then the output contains "2 changes waiting to sync"
+    Given sync reports "ok"
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" is not set
+    And the result field "notices" does not contain "STOP"
+
+    Examples:
+      | state    |
+      | conflict |
+      | auth     |
+      | blocked  |
+      | degraded |
+
+  Scenario: A new refusal reason is announced once to an existing session
+    When the clock moves on "3h"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "notices" contains "Warning:"
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: 10
+          write-call-minutes: 10
+      """
+    When the clock moves on "31s"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "warnings.0.code" is "provider_refused"
+    And the result field "notices" contains "Warning:"
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "notices" does not contain "Warning:"
+
+  Scenario: New waiting work is announced even when the session missed the old work clearing
+    When the clock moves on "3h"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "notices" contains "write-call-minutes"
+    When someone else calls "update" with:
+      """
+      {"ref": "conversation/2026-12-29_10-00-00Z", "fields": {"minutes": null}}
+      """
+    And the clock moves on "1h"
+    And someone else calls "create" with:
+      """
+      {"type": "conversation", "title": "Fictional pier review", "body": "Pier review notes.", "fields": {"medium": "call", "started_at": "2026-12-29T11:00:00Z", "minutes": "pending"}}
+      """
+    And the clock moves on "3h"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "notices" contains "Warning:"
+    And the result field "notices" contains "write-call-minutes"
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "notices" does not contain "Warning:"
+
+  Scenario: A job without a call workload reports its failure streak and clears after a good run
+    Given the owner puts the file ".a2kay/jobs/match.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "match-evidence"}
+      def run(ctx):
+          return {}
+      """
+    And the job "match-evidence" has failed 3 consecutive times
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "warnings" contains "match-evidence"
+    And the result field "notices" contains "match-evidence"
+    When the owner runs "a2kay doctor"
+    Then the output contains "match-evidence"
+    Given the job "match-evidence" last returned:
+      """
+      {}
+      """
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "warnings" does not contain "match-evidence"
+
+  Scenario: A skipped call without a transcript explains the missing input
+    Given the scheduled model providers are ready
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: 10
+          write-call-minutes: 10
+      """
+    And the job "read-the-call" last returned:
+      """
+      {"read": 0, "remaining": 0, "failed": 0, "blocked": 0}
+      """
+    When the clock moves on "25h"
+    And the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings.0.reason" contains "no transcript yet"
+    When the owner runs "a2kay doctor"
+    Then the output contains "no transcript yet"
+
+  Scenario: A local read with no commitments clears a transcribed call without a task write
+    When someone else calls "update" with:
+      """
+      {"ref": "conversation/2026-12-29_10-00-00Z", "transcript": "Fictional harbor chat with no commitments."}
+      """
+    And the clock moves on "1h"
+    Given the job "read-the-call" last returned:
+      """
+      {"read": 1, "remaining": 0, "failed": 0, "blocked": 0}
+      """
+    When the clock moves on "25h"
+    And the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" does not contain "read-the-call"

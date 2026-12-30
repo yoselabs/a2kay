@@ -352,3 +352,17 @@ def _sse_shutdown_state_is_this_tests(monkeypatch: pytest.MonkeyPatch) -> None:
 
     sse.AppStatus.should_exit = False
     monkeypatch.setattr(sse, "_get_uvicorn_server", lambda: None)
+
+
+@pytest.fixture
+def ready_model_providers(monkeypatch: pytest.MonkeyPatch) -> None:
+    def available(_self: object) -> bool:
+        return True
+
+    def login(_self: object, *, timeout: float) -> tuple[bool, str]:
+        return True, "Fictional logged-in provider"
+
+    for adapter in ("claude_code_cli.ClaudeCodeCliAdapter", "codex_cli.CodexCliAdapter"):
+        monkeypatch.setattr(f"any_llm.providers.{adapter}.available", available)
+    for harness in ("ClaudeHarness", "CodexHarness"):
+        monkeypatch.setattr(f"any_agent.{harness}.login_probe", login)

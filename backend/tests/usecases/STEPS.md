@@ -268,6 +268,10 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the owner sees the waiting reason until the retained inputs run` | implemented | job_status exposes the in-memory reason before retry, including without history, and clears it after execution |
 | `a scheduled "{provider}" job retries during a record-merge outage at "{source}"` | implemented | Claude and Codex scheduled jobs wait ten minutes after sync or real Git claim transport fails; claims learned during sync keep untried jobs waiting until timeout plus 300 seconds |
 | `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
+| `the job "{name}" has failed {count:d} consecutive times` | implemented | seeds machine-local run history with failed runs, then advances beyond the warning cache |
+| `the job "{name}" last returned:` + docstring | implemented | seeds a successful machine-local run with that JSON result, then advances beyond the warning cache |
+| `the scheduled model providers are ready` | implemented | fakes the capability boundary as usable without a provider process or model call |
+| `sync reports "{state}"` | implemented | seeds the machine-local sync snapshot with a time, two pending changes and a fictional file |
 | `the HTTP server restarts` | implemented | closes the sessions and stops the server of `over HTTP from this process`, then starts it again on the same vault and config home; the agent connects anew |
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
 | `the first HTTP health probe sees a closed listener` | implemented | refuses exactly the first health probe at the scenario's port, covering the gap between a startup stage event and the HTTP listener |

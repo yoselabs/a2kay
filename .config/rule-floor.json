@@ -38,7 +38,6 @@
   "biome:style/useAtIndex frontend/tests/areas/overview/pulse.test.ts": 1,
   "biome:style/useBlockStatements frontend/orval.config.ts": 2,
   "biome:style/useBlockStatements frontend/public/theme-init.js": 1,
-  "biome:style/useBlockStatements frontend/src/app/shell.tsx": 2,
   "biome:style/useBlockStatements frontend/src/areas/entity/components/entity-header.tsx": 3,
   "biome:style/useBlockStatements frontend/src/areas/entity/components/entity-links.tsx": 1,
   "biome:style/useBlockStatements frontend/src/areas/entity/lib/entity-body.ts": 4,

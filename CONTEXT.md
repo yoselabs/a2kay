@@ -20,6 +20,24 @@ keep their slots. An absent limit is zero. This counts job completion attempts, 
 HTTP retries, harness turns, tokens, or dollars. Accounting lives in machine-local `runs.sqlite`,
 independent of run-history retention (ADR 0078).
 
+### Job warning
+
+A live, computed problem on a server (ADR 0078), never an entity or an ask.
+Pending call minutes age from arrival; unread calls are compared with the latest non-ask write by
+`job:read-the-call` in shared git history. Local refusal warns after two hours, overdue work after
+24 hours. A local successful read with processed calls, no failed or blocked items and no remainder
+also clears earlier calls that have transcripts, even when it produces no task; skipped calls without
+transcripts warn about the missing transcript. Any valid, applicable job warns after three consecutive
+failed runs, starting at the oldest retained failure in that streak, until the next good run.
+A peer completing call work clears its overdue or refusal warning. Sync locks or stopped sync appear immediately with files, since when, pending changes
+and the repair. Intro, doctor, the web shell and MCP consume the same briefly cached list; MCP asks
+the agent to tell the owner once per session and new problem. Capability checks use the job's pinned
+provider and a three-minute cached CLI login probe; only a definite logged-out result refuses an
+available adapter. Scheduled jobs an incapable server cannot run are left to peers without a failure
+ask. Manual runs still fail loudly. Health read failures retain the last known list; sync and jobs
+refresh independently. The web shell polls every five minutes. Scheduled full sweeps use the last
+unscoped run persisted in the local sidecar, so event runs and restarts cannot postpone the backstop.
+
 ### Job claim
 
 One run's ownership of a job working on shared records, by job name. Job metadata declares

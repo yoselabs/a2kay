@@ -37,7 +37,7 @@ The owner approved an explicit daily attempt limit with default zero for future 
   jobs have separate limits. No automatic provider fallback or quota increase is introduced.
 - `doctor` names actual budget refusals or invalid job limits. Idle, disabled jobs are not failures.
   `intro(view="stats")` reports bounded aggregate counts for jobs with current-day attempts or refusals.
-  Status reads neither create accounting files nor probe providers. A refusal is recorded separately
+  Status reads never create accounting files or make paid model calls. A refusal is recorded separately
   from charged attempts; a successful reservation clears its previous refusal marker.
 - Job failures, including provider setup before a context exists, reuse one durable ask per job/error code.
   The next MCP call names the reason and library hint, including after reconnect; repeats are deduplicated.
@@ -62,6 +62,32 @@ The owner approved an explicit daily attempt limit with default zero for future 
   without pending inputs waits for its normal schedule. Both record-merge modes use the same failure hold.
 - The engine and deterministic ingestion remain model-free. This policy does not enable jobs,
   approve a paid run, or grant permission to process the live vault.
+- Before starting or claiming a model job, the scheduler checks its pinned provider (otherwise the registry
+  provider), program availability and CLI login through any-agent. Only a definite logged-out probe
+  refuses an available adapter; an inconclusive probe allows the attempt. Positive and negative checks
+  are cached for three minutes. An incapable server leaves the job to its peers without a failure ask;
+  an explicit run by hand still reports the error.
+- One live, machine-local warning list checks waiting work: call conversations whose minutes are pending,
+  and calls arriving after the latest non-ask `job:read-the-call` commit in shared vault history (a bounded
+  read of the latest 100 matching commits). The latter is a completion watermark, not a per-call receipt:
+  a local successful run starting after arrival also clears calls with transcripts if it read at least one
+  call, reported no failed or blocked items and has no remainder. This covers analyses producing no task.
+  Skipped calls without a transcript still warn, naming that missing input. Arrival is `created`, never the call's date.
+  A local zero, absent or invalid limit, or unavailable provider, warns after two hours; otherwise waiting
+  work warns after 24 hours. Any valid, applicable job warns after three consecutive failed or timed-out runs,
+  including successful processes reporting failed or blocked items, regardless of call work. Its start is
+  the oldest retained failure in the streak; a good run clears it. Call overdue and refusal warnings clear
+  after completion, even on a peer. Reads are cached for 30 seconds; no warning is written to the vault.
+  Warning reads log errors and retain their last known list; sync and jobs refresh independently.
+  The scheduler's full-sweep clock uses only unscoped runs, persisted in the local history sidecar; old
+  rows count as full and retention preserves the latest full run even amid frequent event runs.
+- Sync locks and stopped sync warn immediately with files, the first stopped timestamp, pending change count
+  and repair instructions. Intro overview/stats, doctor and the web shell consume the same list; the web
+  shell polls every five minutes. MCP appends
+  one `Warning:` line per session and new problem (job, cause and waiting-work arrival), asking the agent
+  to tell the owner; new work warns even when the session missed the previous work clearing. Sync details enrich
+  the existing STOP line. The menu-bar glyph changes for stopped sync. Native notifications and publishing
+  server status to the remote remain deferred.
 
 ## Alternatives
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import functools
 import inspect
 import json
@@ -17,6 +18,7 @@ from a2kay.core.calls.call_context import trace_of, via_cli_endpoint
 from a2kay.core.lean_reply import lean, wire_json
 from a2kay.core.typed_errors import A2KayError, UnknownArgumentError
 from a2kay.core.writes.read_only import read_only
+from a2kay.routers.job_health import JobHealth, JobNotices
 from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit.middleware import bridged_session
 from a2kay.services.history.migration_notice import take as take_migration_notice
@@ -125,15 +127,16 @@ class AskNoticeMiddleware(Middleware):
         self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
     ) -> ToolResult:
         result = await call_next(context)
-        line = self._notices.line(_session_of(context))
+        line = await asyncio.to_thread(self._notices.line, _session_of(context))
         if line is not None:
             result.content = [*result.content, TextContent(type="text", text=line)]
         return result
 
 
 class SyncStopMiddleware(Middleware):
-    def __init__(self, status_path: Path) -> None:
+    def __init__(self, status_path: Path, health: JobHealth | None = None) -> None:
         self._status_path = status_path
+        self._health = health
 
     @override
     async def on_call_tool(
@@ -141,6 +144,26 @@ class SyncStopMiddleware(Middleware):
     ) -> ToolResult:
         result = await call_next(context)
         line = stop_line(self._status_path)
+        if self._health is not None:
+            warnings = await asyncio.to_thread(self._health.warnings)
+            sync = next((w for w in warnings if w.subject == "sync"), None)
+            if sync is not None:
+                line = f"STOP, the sync is failing: {sync.message}. Do not write or update until a person has resolved it."
+        if line is not None:
+            result.content = [*result.content, TextContent(type="text", text=line)]
+        return result
+
+
+class JobNoticeMiddleware(Middleware):
+    def __init__(self, notices: JobNotices) -> None:
+        self._notices = notices
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        result = await call_next(context)
+        line = await asyncio.to_thread(self._notices.line, _session_of(context))
         if line is not None:
             result.content = [*result.content, TextContent(type="text", text=line)]
         return result
@@ -291,7 +314,8 @@ def fastmcp_server_from_components(
     middleware: list[Middleware] = [
         LeanReplyMiddleware(keep_structured=False, tsv=True),
         AskNoticeMiddleware(AskNotices(graph=c.graph)),
-        SyncStopMiddleware(c.layout.history_status_path),
+        JobNoticeMiddleware(JobNotices(c.job_health)),
+        SyncStopMiddleware(c.layout.history_status_path, c.job_health),
         MigrationNoticeMiddleware(c.layout.history_status_path),
     ]
     if renderer is not None:
@@ -333,6 +357,6 @@ def build_cli_server(c: Components) -> FastMCP:
             LeanReplyMiddleware(),
             CliEndpointMiddleware(),
             CliAskNoticeMiddleware(c.graph),
-            SyncStopMiddleware(c.layout.history_status_path),
+            SyncStopMiddleware(c.layout.history_status_path, c.job_health),
         ],
     )

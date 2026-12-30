@@ -353,7 +353,9 @@ def _set_limit(layout: VaultLayout, limit: int) -> None:
         (timedelta(hours=1), 2, 2),
     ],
 )
-def test_a_model_job_its_daily_limit_refused_is_not_started_again_that_day(tmp_path: Path, later: timedelta, limit: int, runs: int) -> None:
+def test_a_model_job_its_daily_limit_refused_is_not_started_again_that_day(
+    tmp_path: Path, ready_model_providers: None, later: timedelta, limit: int, runs: int
+) -> None:
     layout = _layout(tmp_path)
     _spent_model_job(layout, limit=1)
     _set_limit(layout, limit)
@@ -671,5 +673,39 @@ def test_skipped_trigger_inputs_are_deduplicated_and_bounded_until_the_next_tick
                 assert len(spawner.calls) == 1
             finally:
                 scheduler.close()
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("setting", ["off", "records"])
+def test_reactive_runs_do_not_starve_full_sweep_across_restart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    layout = _layout(tmp_path)
+    _write_job(layout, "digest", schedule="30s")
+    job = layout.jobs_dir / "digest.py"
+    job.write_text(job.read_text().replace("'schedule': '30s'", "'schedule': '30s', 'triggers': ['project.*']"))
+    clock = [_T0]
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        with RunHistoryStore.open(layout.runs_db) as history:
+            sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="demo", now=lambda: clock[0])
+            await sched.tick()
+            await sched.drain()
+            for second in (10, 20):
+                clock[0] = _T0 + timedelta(seconds=second)
+                await sched._handle_change(_change())
+                await sched.drain()
+            sched.close()
+        with RunHistoryStore.open(layout.runs_db) as history:
+            sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="demo", now=lambda: clock[0])
+            await sched.tick()
+            await sched.drain()
+            assert len(spawner.calls) == 3
+            clock[0] = _T0 + timedelta(seconds=30)
+            await sched.tick()
+            await sched.drain()
+            assert spawner.args == [None, {"node_uris": [_change().uri]}, {"node_uris": [_change().uri]}, None]
+            sched.close()
 
     asyncio.run(go())

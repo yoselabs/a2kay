@@ -113,3 +113,31 @@ def test_codex_is_found_in_a_configured_folder_when_path_lacks_it(tmp_path: Path
     assert "`codex`" in str(info.value)
     reg.write_text(f"llm:\n  cli_dirs:\n    - {tools}\n", encoding="utf-8")
     assert select_provider(reg, "codex-cli").name == "codex-cli"
+
+
+@pytest.mark.parametrize(("provider", "harness"), [("claude-code-cli", "ClaudeHarness"), ("codex-cli", "CodexHarness")])
+@pytest.mark.parametrize("logged_in", [True, False, None])
+def test_scheduled_selection_refuses_only_definite_logged_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str, harness: str, logged_in: bool | None
+) -> None:
+    def available(_adapter: object) -> bool:
+        return True
+
+    monkeypatch.setattr(ClaudeCodeCliAdapter, "available", available)
+    monkeypatch.setattr(CodexCliAdapter, "available", available)
+    probes: list[float] = []
+
+    def probe(_self: object, *, timeout: float) -> tuple[bool | None, str]:
+        probes.append(timeout)
+        return logged_in, "Fictional login status"
+
+    monkeypatch.setattr(f"any_agent.{harness}.login_probe", probe)
+    reg = tmp_path / "registry.yml"
+    assert select_provider(reg, provider).name == provider
+    assert probes == []
+    if logged_in is not False:
+        assert select_provider(reg, provider, require_login=True).name == provider
+    else:
+        with pytest.raises(NoProviderError, match="login"):
+            select_provider(reg, provider, require_login=True)
+    assert probes == [3.0]

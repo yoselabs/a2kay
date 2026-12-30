@@ -305,6 +305,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     When the server stops
     Given only the bundled jobs "write-call-minutes" run
+    And the scheduled model providers are ready
     When the owner runs "a2kay admin trust_vault"
     Given the vault is served with its job runtime
     When the scheduler ticks
@@ -357,6 +358,7 @@ Feature: Turn pending call transcripts into reviewable minutes
       """
     When the server stops
     Given only the bundled jobs "write-call-minutes" run
+    And the scheduled model providers are ready
     When the owner runs "a2kay admin trust_vault"
     Given the vault is served with its job runtime
     When the scheduler ticks

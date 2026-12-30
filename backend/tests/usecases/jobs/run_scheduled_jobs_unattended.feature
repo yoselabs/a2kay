@@ -28,6 +28,35 @@ Feature: Run scheduled jobs unattended
     And the scheduler ticks
     Then the job "nightly-digest" run count is "2"
 
+  @bug:a2kay-1xkr
+  Scenario Outline: A server leaves an unavailable pinned model job unclaimed without a failure ask
+    Given the owner sets "A2KAY_SYNC_MERGE" to "<setting>" in the environment
+    And the owner puts the file ".a2kay/jobs/unavailable.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "unavailable", "schedule": "30s", "needs": ["llm"], "llm_provider": "fictional-provider", "triggers": ["project.created"]}
+      def run(ctx):
+          raise RuntimeError("Must not start")
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    And the agent calls "create" with:
+      """
+      {"type": "project", "id": "harbor", "title": "Fictional harbor", "body": "Harbor notes."}
+      """
+    And the scheduler finishes its runs
+    Then the job "unavailable" run count is "0"
+    When the agent calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "total" is "0"
+
+    Examples:
+      | setting |
+      | off     |
+      | records |
+
   # slow: two real child interpreters exercise the scheduled process boundary; the fake spawner lane covers the same hold in process.
   @slow @bug:a2kay-dqi8
   Scenario Outline: A failed scheduled job waits a minute before trying again

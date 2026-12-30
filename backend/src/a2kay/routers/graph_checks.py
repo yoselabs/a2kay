@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from a2kay.services.graph.store import Edge, GraphReads
     from a2kay.services.jobs.budgets import BudgetStatus
     from a2kay.services.validation import ValidationService
+    from a2kay.wire.models.intro import JobWarning
 
 
 class GraphChecks:
@@ -35,6 +36,7 @@ class GraphChecks:
     _vault: Path
     _jobs_dir: Path | None
     _budget_status: Callable[[], list[BudgetStatus]]
+    job_warnings: Callable[[], list[JobWarning]] = list
 
     def _broken_row(self, edge: Edge) -> BrokenRefRow:
         _, candidates = self._graph.resolve(edge.text or "", "unknown")
@@ -164,7 +166,18 @@ class GraphChecks:
                 for f in (*result.warnings, *result.errors)
             )
         rows.extend(self._removed_plugin_notes(read))
-        rows.extend(budget_findings(self._budget_status()))
+        warnings = self.job_warnings()
+        warned = {w.subject for w in warnings}
+        rows.extend(budget_findings([b for b in self._budget_status() if b.job not in warned]))
+        rows.extend(
+            SchemaFindingRow(
+                type="job" if w.subject != "sync" else "sync",
+                check="stuck_job" if w.subject != "sync" else "sync_stopped",
+                reason=w.message,
+                severity="warn",
+            )
+            for w in warnings
+        )
         rows.extend(
             SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
             for f in (*content_findings(read, schemas), *gap_findings(read, schemas))

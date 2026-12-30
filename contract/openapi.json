@@ -2050,6 +2050,13 @@
               }
             ],
             "default": null
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/JobWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "title": "IntroResult",
@@ -2287,6 +2294,37 @@
           "valid"
         ],
         "title": "JobSummary",
+        "type": "object"
+      },
+      "JobWarning": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "fix": {
+            "title": "Fix",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "title": "JobWarning",
         "type": "object"
       },
       "KindAspect": {

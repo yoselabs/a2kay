@@ -441,6 +441,16 @@ Feature: Sync the vault with a remote
     When the owner runs "a2kay sync"
     Then the output field "state" is "conflict"
     And the vault file "Projects/7/README.md" contains "<<<<<<<"
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings.0.subject" is "sync"
+    And the result field "warnings.0.message" contains "Projects/7/README.md"
+    And the result field "warnings.0.message" contains "since"
+    When the owner runs "a2kay doctor"
+    Then the output contains "changes waiting to sync"
+    And the output contains "a2kay sync"
 
   @bug:a2kay-esqi.3
   Scenario: Record sync leaves settings on both sides for the owner without starting a git merge

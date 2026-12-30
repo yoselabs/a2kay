@@ -809,6 +809,15 @@ export interface UserSection {
   text?: string | null;
 }
 
+export interface JobWarning {
+  code?: string;
+  fix?: string;
+  message?: string;
+  reason?: string;
+  since?: string;
+  subject?: string;
+}
+
 /**
  * A bounded catalog page, one explicit view, or kind contracts (ADR 0068).
  *
@@ -838,6 +847,7 @@ export interface IntroResult {
   skills?: SkillsSection | null;
   stats?: StatsSection | null;
   user?: UserSection | null;
+  warnings?: JobWarning[];
 }
 
 export type JobStatesStates = {[key: string]: number};

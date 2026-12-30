@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Protocol
 from due_schedule import schedule_is_due
 
 from a2kay.core.vault.merge_switch import record_merge_on
+from a2kay.services.jobs.capability import JobCapability
 from a2kay.services.jobs.claimed_run import ClaimedRun
 from a2kay.services.jobs.claims import InMemoryClaims
 from a2kay.services.jobs.history import RUNS_KEPT_PER_JOB, RunHistoryStore
@@ -75,6 +76,7 @@ class JobScheduler:
         max_concurrent: int = _DEFAULT_MAX_CONCURRENT_JOBS,
         registered: Callable[[], Collection[str]] | None = None,
         job_flow: ClaimedRun | None = None,
+        capability: JobCapability | None = None,
     ) -> None:
         self._layout = layout
         self._registered = registered
@@ -86,6 +88,7 @@ class JobScheduler:
         self._history = history
         self._spoke_url = spoke_url
         self._now = now or _utcnow
+        self._capability = capability or JobCapability(layout.registry_path, now=self._now)
         self._tick_seconds = tick_seconds
         self._in_flight: set[str] = set()
         self._pending: dict[str, dict[str, None]] = {}
@@ -119,16 +122,21 @@ class JobScheduler:
             if (
                 not (name in self._held_until and name in self._pending)
                 and not (record_merge_on() and name in self._retry)
-                and (meta.schedule is None or not schedule_is_due(meta.schedule, self._history.last_run_at(name), now))
+                and (meta.schedule is None or not schedule_is_due(meta.schedule, self._history.last_full_run_at(name), now))
             ):
                 continue
             if self._spent(meta, now):
+                continue
+            if not await asyncio.to_thread(self._capable, meta):
                 continue
             self._retry.discard(name)
             self._schedule(name, loop)
 
     def _spent(self, meta: JobMeta, now: datetime) -> bool:
         return "llm" in meta.needs and spent_today(self._layout, meta.name, now)
+
+    def _capable(self, meta: JobMeta) -> bool:
+        return "llm" not in meta.needs or self._capability.refusal(meta.llm_provider) is None
 
     def _held(self, name: str, now: datetime) -> bool:
         until = self._held_until.get(name)
@@ -158,6 +166,8 @@ class JobScheduler:
         now = self._now()
         for name in jobs_for_event(records, event, registered=registered):
             if event.principal == f"job:{name}":
+                continue
+            if not await asyncio.to_thread(self._capable, metas[name]):
                 continue
             if self._held(name, now):
                 self._schedule(name, loop, uris=[event.uri])
@@ -206,6 +216,8 @@ class JobScheduler:
 
         try:
             meta = next(r.meta for r in discover_all(self._layout.jobs_dir) if r.meta is not None and r.meta.name == name)
+            if not await asyncio.to_thread(self._capable, meta):
+                return
             result = await self._job_flow.run(meta, run, watch=True)
             self._outcome(result, uris=uris, started=started)
         except Exception:
@@ -228,7 +240,7 @@ class JobScheduler:
             self._held_until.pop(name, None)
         if record_merge_on() and result.status == "skipped":
             self._retain_for_retry(name, uris)
-        self._record_result(result, started=started)
+        self._record_result(result, started=started, full_run=not uris)
 
     def _retain_for_retry(self, name: str, uris: list[str]) -> None:
         pending = dict.fromkeys(uris)
@@ -239,7 +251,7 @@ class JobScheduler:
             self._pending[name] = pending
         self._retry.add(name)
 
-    def _record_result(self, result: JobRunResult, *, started: datetime) -> None:
+    def _record_result(self, result: JobRunResult, *, started: datetime, full_run: bool) -> None:
         name = result.name
         if result.status == "skipped":
             key = (name, result.error)
@@ -248,7 +260,7 @@ class JobScheduler:
                 self._logged_skips.add(key)
         else:
             self._logged_skips = {key for key in self._logged_skips if key[0] != name}
-            self._history.record(result, started_at=started, finished_at=self._now())
+            self._history.record(result, started_at=started, finished_at=self._now(), full_run=full_run)
 
     def _run_blocking(self, name: str, args: dict[str, object] | None) -> JobRunResult:
         return self._spawner.run(name, spoke_url=self._spoke_url, args=args)

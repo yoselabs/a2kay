@@ -24,6 +24,7 @@ from a2kay.core.writes.write_scope import WriteScope
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
+from a2kay.routers.job_health import JobHealth
 from a2kay.routers.meta import MetaRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
@@ -80,6 +81,7 @@ class Components:
     meta_router: MetaRouter
     search_router: SearchRouter
     owner: OwnerLock
+    job_health: JobHealth
 
     @property
     def routers(self) -> list[Router]:
@@ -222,6 +224,22 @@ def _entity_side(opened: _Opened, write: _WriteSide, events: ChangeEventBus) -> 
     return retrieval, entity_store, entity_router
 
 
+def _graph_side(opened: _Opened, retrieval: Retrieval, guard: WriteGuard) -> tuple[GraphRouter, JobHealth]:
+    layout, ontology_store, graph = opened.layout, opened.ontology, opened.graph
+    job_health = JobHealth(layout, graph, registered=ontology_store.names)
+    graph_router = GraphRouter(
+        graph=graph,
+        validation=opened.validation,
+        vault=layout.vault_root,
+        retrieval=retrieval,
+        jobs_dir=layout.jobs_dir,
+        budget_status=lambda: job_budgets(layout),
+        guard=guard,
+    )
+    graph_router.job_warnings = job_health.warnings
+    return graph_router, job_health
+
+
 def _wire_components(opened: _Opened) -> Components:
     layout, ontology_store, graph, audit, search, validation = (
         opened.layout,
@@ -238,15 +256,7 @@ def _wire_components(opened: _Opened) -> Components:
         store=ontology_store, validation=validation, constitution_path=layout.constitution_path, write_scope=write_scope
     )
     retrieval, entity_store, entity_router = _entity_side(opened, write, events)
-    graph_router = GraphRouter(
-        graph=graph,
-        validation=validation,
-        vault=layout.vault_root,
-        retrieval=retrieval,
-        jobs_dir=layout.jobs_dir,
-        budget_status=lambda: job_budgets(layout),
-        guard=write_scope.guard,
-    )
+    graph_router, job_health = _graph_side(opened, retrieval, write_scope.guard)
     feedback_store = FeedbackStore(layout=layout, audit=audit)
     admin_router = AdminRouter(
         layout=layout,
@@ -262,7 +272,14 @@ def _wire_components(opened: _Opened) -> Components:
         feedback=feedback_store,
         leases=leases,
     )
-    meta_router = MetaRouter(layout=layout, ontology=ontology_store, graph=graph, write_scope=write_scope, feedback=feedback_store)
+    meta_router = MetaRouter(
+        layout=layout,
+        ontology=ontology_store,
+        graph=graph,
+        write_scope=write_scope,
+        feedback=feedback_store,
+    )
+    meta_router.job_warnings = job_health.warnings
     search_router = SearchRouter(
         layout=layout, ontology=ontology_store, store=search, graph=graph, retrieval=retrieval, guard=write_scope.guard
     )
@@ -297,6 +314,7 @@ def _wire_components(opened: _Opened) -> Components:
         meta_router=meta_router,
         search_router=search_router,
         owner=opened.owner,
+        job_health=job_health,
     )
 
 

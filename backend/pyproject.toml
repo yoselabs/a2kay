@@ -35,6 +35,7 @@ dependencies = [
     # The extra IS the attachment-projection capability, not an optimization.
     "convert-md[documents]",
     "any-llm[agent]",
+    "any-agent",
     # `[llamacpp]`: the embedder (`services/search/embed.py`) is embeddinggemma-300m as GGUF Q8_0 on
     # llama.cpp (Metal) — `anyembed.LlamaCppEmbedder`, with `anyembed.EmbeddingCache`.
     "anyembed[llamacpp]",
