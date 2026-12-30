@@ -17,6 +17,9 @@ if TYPE_CHECKING:
 
 RemoteMode = Literal["auto", "off"]
 
+TRANSFER_TIMEOUT = 3600.0
+STALLED_TRANSFER: dict[str, str] = {"http.lowSpeedLimit": "1", "http.lowSpeedTime": "600"}
+
 
 def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
     value = (environ if environ is not None else dict(os.environ)).get("A2KAY_HISTORY_REMOTE", "auto").strip().lower()

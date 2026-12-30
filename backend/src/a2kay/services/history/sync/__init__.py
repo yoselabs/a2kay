@@ -48,6 +48,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+_TRANSFER_CONFIG = {**SERVER_COMMIT_CONFIG, **support.STALLED_TRANSFER}
 PUSH_DELAY = timedelta(seconds=30)
 FETCH_EVERY = timedelta(minutes=10)
 OFFLINE_ALERT_AFTER = timedelta(hours=24)
@@ -121,7 +122,7 @@ class HistorySync:
     def mark_pending(self) -> HistoryStatus:
         return self._set("pending", unpushed=self._ahead())
 
-    async def sync(self, *, finish: bool = True, fetch_timeout: float = 120) -> HistorySyncResult:
+    async def sync(self, *, finish: bool = True, fetch_timeout: float = support.TRANSFER_TIMEOUT) -> HistorySyncResult:
         try:
             return await self._sync(finish=finish, fetch_timeout=fetch_timeout)
         finally:
@@ -191,7 +192,7 @@ class HistorySync:
                 if self._history.lfs_ready():
                     remote, _branch = split_upstream(git.upstream(self.vault, ambient=os.environ))
                     git.lfs_push(self.vault, remote, "HEAD", config=SERVER_COMMIT_CONFIG, ambient=os.environ)
-                git.push(self.vault, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
+                git.push(self.vault, config=_TRANSFER_CONFIG, ambient=os.environ, timeout=support.TRANSFER_TIMEOUT)
         except git.RemoteError as exc:
             return self._failed(exc)
         self._m.offline_since = None
@@ -203,7 +204,7 @@ class HistorySync:
         with remote_lock(self.vault):
             upstream = git.upstream(self.vault, ambient=os.environ)
             remote, _branch = split_upstream(upstream)
-            git.fetch(self.vault, remote, timeout=fetch_timeout, config=SERVER_COMMIT_CONFIG, ambient=os.environ)
+            git.fetch(self.vault, remote, timeout=fetch_timeout, config=_TRANSFER_CONFIG, ambient=os.environ)
             lfs = upstream is not None and self._history.lfs_ready()
             if (problem := support.upstream_format_problem(self.vault)) is not None:
                 raise FormatRefusedError(problem)

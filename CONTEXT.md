@@ -427,7 +427,7 @@ waiting, merge the remote branch (a fast-forward, or a merge commit by principal
 what arrived, push. It runs at start, every ~10 minutes, after a rejected push, and on `a2kay sync`
 or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
-After sync or a delayed push, writable tracked history packs accumulated loose objects regardless
+A push or fetch is stopped only after ten minutes without progress over HTTP, or after an hour in all (server start and the quick sync keep their short limits). After sync or a delayed push, failed or not, writable tracked history packs accumulated loose objects regardless
 of `A2KAY_SYNC_MERGE`. Above 1,000 loose objects it packs batches of up to 1,000 for up to about 30
 seconds, holding the vault's git write lock for one batch at a time (`git pack-objects`, then
 `git prune-packed`; nothing is dropped, unreachable objects included). Conflict locks and merges in
