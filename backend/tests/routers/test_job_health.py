@@ -181,6 +181,41 @@ def test_any_job_failure_streak_clears_only_on_good_run(vault: Vault, monkeypatc
     assert all(w.subject != "match-evidence" for w in health.warnings())
 
 
+@pytest.mark.parametrize("hours", [None, 3, 23, 24, 25])
+@pytest.mark.parametrize("limit", [0, 10])
+def test_incapable_server_ignores_old_failures_and_waits_for_overdue_work(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, hours: int | None, limit: int
+) -> None:
+    clock = [_ARRIVED + timedelta(days=18)]
+    health = _health(vault, monkeypatch, clock)
+    vault.layout.registry_path.write_text(f"llm:\n  daily_attempt_limits:\n    write-call-minutes: {limit}\n")
+
+    def unavailable(_self: object) -> bool:
+        return False
+
+    for adapter in ("claude_code_cli.ClaudeCodeCliAdapter", "codex_cli.CodexCliAdapter"):
+        monkeypatch.setattr(f"any_llm.providers.{adapter}.available", unavailable)
+    with RunHistoryStore.open(vault.layout.runs_db) as history:
+        for _ in range(1000):
+            history.record(
+                JobRunResult("write-call-minutes", "failed", 1, error="NoProviderError"),
+                started_at=_ARRIVED,
+                finished_at=_ARRIVED,
+            )
+    _pending(vault, pending=hours is not None)
+    if hours is not None:
+        clock[0] = _ARRIVED + timedelta(hours=hours)
+    warnings = health.warnings()
+    if hours is None or hours < 24:
+        assert warnings == []
+    else:
+        assert len(warnings) == 1
+        assert warnings[0].code == "provider_refused"
+        assert warnings[0].since == _ARRIVED
+        assert "provider" in warnings[0].reason.lower()
+        assert "consecutive failures" not in warnings[0].message
+
+
 @pytest.mark.parametrize("fault", ["registry", "sqlite", "git", "graph"])
 def test_warning_read_failure_keeps_jobs_and_refreshes_sync(
     vault: Vault, monkeypatch: pytest.MonkeyPatch, fault: str, caplog: pytest.LogCaptureFixture

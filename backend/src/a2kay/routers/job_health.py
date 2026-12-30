@@ -79,7 +79,7 @@ class JobHealth:
         capability: JobCapability | None = None,
     ) -> None:
         self._layout, self._graph, self._registered, self.now = layout, graph, registered, now
-        self._capability = capability or JobCapability(layout.registry_path, now=now)
+        self._capability = capability or JobCapability(layout.registry_path, now=self._now)
         self._cached: list[JobWarning] = []
         self._sync_cached: list[JobWarning] = []
         self._no_transcript: set[str] = set()
@@ -87,6 +87,9 @@ class JobHealth:
         self._sync_since: datetime | None = None
         self._lock = MergeLock(layout.vault_root, layout.history_status_path)
         self._guard = RLock()
+
+    def _now(self) -> datetime:
+        return self.now()
 
     def warnings(self) -> list[JobWarning]:
         with self._guard:
@@ -197,6 +200,15 @@ class JobHealth:
             meta = record.meta
             if not record.valid or meta is None or missing_kinds(meta, self._registered()):
                 continue
+            if "llm" in meta.needs and (refusal := self._capability.refusal(meta.llm_provider)) is not None:
+                arrived = waiting.get(meta.name)
+                if arrived is not None and now - arrived >= OVERDUE_WORK:
+                    fix = (
+                        f"install and log in to {meta.llm_provider or 'the configured provider'} on this server; "
+                        "check llm.provider and llm.cli_dirs"
+                    )
+                    warnings.append(_warning(meta.name, "provider_refused", arrived, now=now, detail=(refusal, fix)))
+                continue
             failed = self._failed(meta.name)
             if not failed and meta.name not in waiting:
                 continue
@@ -213,12 +225,6 @@ class JobHealth:
             elif age >= REFUSAL_GRACE and budget is not None and (budget.error or budget.limit == 0):
                 code, reason = "budget_refused", budget.error or "no daily limit on this machine"
                 fix = f"set llm.daily_attempt_limits.{meta.name} to a positive integer in the machine registry"
-            elif age >= REFUSAL_GRACE and "llm" in meta.needs and (refusal := self._capability.refusal(meta.llm_provider)):
-                code, reason = "provider_refused", refusal
-                fix = (
-                    f"install and log in to {meta.llm_provider or 'the configured provider'} on this server; "
-                    "check llm.provider and llm.cli_dirs"
-                )
             elif age < OVERDUE_WORK:
                 continue
             if code == "overdue" and meta.name in self._no_transcript:

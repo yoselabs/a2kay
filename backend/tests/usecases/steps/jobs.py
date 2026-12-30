@@ -192,8 +192,9 @@ def _failed_runs(agent: Agent, name: str, count: int) -> None:
 
 
 @given("the scheduled model providers are ready")
-def _ready_providers(ready_model_providers: None) -> None:
-    return ready_model_providers
+def _ready_providers(agent: Agent, request: pytest.FixtureRequest) -> None:
+    request.getfixturevalue("ready_model_providers")
+    _clock_moves(agent, "181s")
 
 
 @given(parsers.parse('the job "{name}" last returned:'))
