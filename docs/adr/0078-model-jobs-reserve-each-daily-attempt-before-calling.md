@@ -73,8 +73,9 @@ The owner approved an explicit daily attempt limit with default zero for future 
   a local successful run starting after arrival also clears calls with transcripts if it read at least one
   call, reported no failed or blocked items and has no remainder. This covers analyses producing no task.
   Skipped calls without a transcript still warn, naming that missing input. Arrival is `created`, never the call's date.
-  A local zero, absent or invalid limit, or unavailable provider, warns after two hours; otherwise waiting
-  work warns after 24 hours. Any valid, applicable job warns after three consecutive failed or timed-out runs,
+  An incapable server ignores local failure streaks and budgets; it warns with `provider_refused` only
+  when work has waited at least 24 hours. On a capable server a zero, absent or invalid limit warns after
+  two hours; otherwise waiting work warns after 24 hours. A valid, applicable job this server can run warns after three consecutive failed or timed-out runs,
   including successful processes reporting failed or blocked items, regardless of call work. Its start is
   the oldest retained failure in the streak; a good run clears it. Call overdue and refusal warnings clear
   after completion, even on a peer. Reads are cached for 30 seconds; no warning is written to the vault.

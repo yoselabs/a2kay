@@ -24,11 +24,13 @@ independent of run-history retention (ADR 0078).
 
 A live, computed problem on a server (ADR 0078), never an entity or an ask.
 Pending call minutes age from arrival; unread calls are compared with the latest non-ask write by
-`job:read-the-call` in shared git history. Local refusal warns after two hours, overdue work after
+`job:read-the-call` in shared git history. A capable server's budget refusal warns after two hours, overdue work after
 24 hours. A local successful read with processed calls, no failed or blocked items and no remainder
 also clears earlier calls that have transcripts, even when it produces no task; skipped calls without
 transcripts warn about the missing transcript. Any valid, applicable job warns after three consecutive
 failed runs, starting at the oldest retained failure in that streak, until the next good run.
+An incapable server ignores its local failure streaks and budgets; it reports `provider_refused`
+only when work has waited at least 24 hours, allowing peers time to complete it.
 A peer completing call work clears its overdue or refusal warning. Sync locks or stopped sync appear immediately with files, since when, pending changes
 and the repair. Intro, doctor, the web shell and MCP consume the same briefly cached list; MCP asks
 the agent to tell the owner once per session and new problem. Capability checks use the job's pinned

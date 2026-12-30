@@ -12,6 +12,7 @@ Feature: Notice work that jobs have left waiting
     Then the result field "ref" is "conversation/2026-12-29_10-00-00Z"
 
   Scenario: A local refusal waits for a peer before warning once in each session
+    Given the scheduled model providers are ready
     When the agent calls "intro" with:
       """
       {"view": "stats"}
@@ -57,6 +58,7 @@ Feature: Notice work that jobs have left waiting
     And the result field "notices" does not contain "write-call-minutes"
 
   Scenario: A refusal clears after another server writes the minutes
+    Given the scheduled model providers are ready
     When the clock moves on "3h"
     And the agent calls "intro" with:
       """
@@ -75,7 +77,8 @@ Feature: Notice work that jobs have left waiting
     Then the result field "warnings" does not contain "write-call-minutes"
 
   Scenario Outline: Repeated failures warn after the third attempt
-    Given the job "write-call-minutes" has failed <count> consecutive times
+    Given the scheduled model providers are ready
+    And the job "write-call-minutes" has failed <count> consecutive times
     When the agent calls "intro" with:
       """
       {"view": "stats"}
@@ -121,13 +124,20 @@ Feature: Notice work that jobs have left waiting
       """
       {}
       """
+    Then the result field "warnings" is not set
+    When the clock moves on "22h"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
     Then the result field "warnings.0.code" is "provider_refused"
     And the result field "warnings.1.code" is "provider_refused"
     When the owner runs "a2kay doctor"
     Then the output contains "install and log in"
 
   Scenario Outline: A zero or invalid daily limit explains how to restore waiting work
-    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+    Given the scheduled model providers are ready
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
       """
       llm:
         daily_attempt_limits:
@@ -200,6 +210,7 @@ Feature: Notice work that jobs have left waiting
       | degraded |
 
   Scenario: A new refusal reason is announced once to an existing session
+    Given the scheduled model providers are ready
     When the clock moves on "3h"
     And the agent calls "intro" with:
       """
@@ -213,12 +224,12 @@ Feature: Notice work that jobs have left waiting
           read-the-call: 10
           write-call-minutes: 10
       """
-    When the clock moves on "31s"
+    When the clock moves on "22h"
     And the agent calls "intro" with:
       """
       {}
       """
-    Then the result field "warnings.0.code" is "provider_refused"
+    Then the result field "warnings.0.code" is "overdue"
     And the result field "notices" contains "Warning:"
     When the agent calls "intro" with:
       """
@@ -227,6 +238,7 @@ Feature: Notice work that jobs have left waiting
     Then the result field "notices" does not contain "Warning:"
 
   Scenario: New waiting work is announced even when the session missed the old work clearing
+    Given the scheduled model providers are ready
     When the clock moves on "3h"
     And the agent calls "intro" with:
       """
