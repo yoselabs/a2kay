@@ -24,7 +24,7 @@ services:
       A2KAY_VAULT_SSH_KEY: ${A2KAY_VAULT_SSH_KEY:-}
       A2KAY_VAULT_SSH_KEY_FILE: ${A2KAY_VAULT_SSH_KEY_FILE:-}
       # The name other servers see in status notes and job claims; a container's hostname changes on every deploy.
-      A2KAY_SERVER: ${A2KAY_SERVER:-shared}
+      A2KAY_SERVER: shared
     restart: unless-stopped
     # The server's stdout is its only log (`docker logs`); without a cap it grows until the disk is full.
     logging:
