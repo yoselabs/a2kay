@@ -80,6 +80,43 @@ def _remote_head(remote: Path, ref: str = "main") -> str:
     return _git(remote, "rev-parse", ref).strip()
 
 
+def test_transfers_get_an_hour_and_stop_only_when_stalled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vault, _ = _setup(tmp_path)
+    _commit(vault, "latest.md")
+    fetched = Mock(wraps=git_porcelain.fetch)
+    pushed = Mock(wraps=git_porcelain.push)
+    monkeypatch.setattr(git_porcelain, "fetch", fetched)
+    monkeypatch.setattr(git_porcelain, "push", pushed)
+    engine = HistorySync(vault, instance="box", status_path=tmp_path / "status.json", history=GitHistory(vault))
+
+    assert run(engine.sync()).state == "ok"
+
+    for call in (fetched, pushed):
+        assert call.call_args.kwargs["timeout"] == 3600
+        assert call.call_args.kwargs["config"]["http.lowSpeedTime"] == "600"
+
+
+def test_a_sync_whose_upload_timed_out_still_packs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vault, _ = _setup(tmp_path)
+    _commit(vault, "latest.md")
+    objects = tmp_path / "loose-inputs"
+    objects.mkdir()
+    inputs: list[str] = []
+    for i in range(1100):
+        path = objects / str(i)
+        path.write_text(f"survey {i}\n", encoding="utf-8")
+        inputs.append(str(path))
+    _git(vault, "hash-object", "-w", *inputs)
+    timed_out = git_porcelain.RemoteError("git push timed out after 3600s", reason="offline")
+    monkeypatch.setattr(git_porcelain, "push", Mock(side_effect=timed_out))
+    engine = HistorySync(vault, instance="box", status_path=tmp_path / "status.json", history=GitHistory(vault))
+
+    assert run(engine.sync()).state == "offline"
+
+    stats = dict(line.split(": ", 1) for line in _git(vault, "count-objects", "-v").splitlines())
+    assert int(stats["count"]) <= 1000
+
+
 @pytest.mark.parametrize("action", ["sync", "push"])
 @pytest.mark.parametrize("failure", [git_porcelain.GitError("pack failed"), git_porcelain.GitTimeout("pack timed out")])
 def test_packing_failure_does_not_change_the_sync_result(
