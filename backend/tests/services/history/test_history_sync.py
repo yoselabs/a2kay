@@ -685,3 +685,30 @@ def test_a_start_up_fetch_that_times_out_does_not_hold_a_later_commit_back_for_a
     run(scenario())
 
     assert _remote_head(remote) == _git(vault, "rev-parse", "HEAD").strip(), "the commit never reached the remote"
+
+
+@pytest.mark.parametrize(
+    ("message", "state"),
+    [
+        ("git -c exited 2: Could not scan for Git LFS files", "failed"),
+        ("git -c exited 2: dial tcp: lookup github.com: no such host", "offline"),
+        ("git push exited 128: fatal: the remote end hung up unexpectedly", "offline"),
+    ],
+)
+def test_a_failure_on_this_machine_is_not_reported_as_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, message: str, state: str
+) -> None:
+    vault, _remote = _setup(tmp_path)
+    _commit(vault, "latest.md")
+    failure = git_porcelain.RemoteError(message, reason=git_porcelain.classify_remote_failure(message))
+    monkeypatch.setattr(git_porcelain, "push", Mock(side_effect=failure))
+    clock = _Clock()
+    engine = _engine(vault, tmp_path, clock)
+
+    first = engine.push_now()
+    clock.now += timedelta(hours=25)
+    later = engine.push_now()
+
+    assert (first.state, later.state) == (state, state)
+    assert f"{state}>24h" in later.alerts
+    assert ("failed" in first.alerts) is (state == "failed")

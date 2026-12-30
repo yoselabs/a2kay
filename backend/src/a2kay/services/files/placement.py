@@ -177,22 +177,53 @@ def union_retired(*versions: bytes | None) -> bytes:
     merged: dict[str, int | list[str]] = {}
     kinds: dict[str, bool] = {}
     for data in versions:
-        if data is None:
-            continue
-        raw: dict[str, int | list[str]] = json.loads(data)
-        for type_, held in raw.items():
-            numeric = isinstance(held, int)
-            if kinds.setdefault(type_, numeric) is not numeric:
-                msg = f"retired ids of {type_} are numbers on one side and names on the other"
-                raise ValueError(msg)
-            for id_ in [str(held)] if isinstance(held, int) else held:
-                _ = retire_id(merged, type_, id_, numeric=numeric)
+        for raw in _readings(data):
+            for type_, held in raw.items():
+                numeric = isinstance(held, int)
+                if kinds.setdefault(type_, numeric) is not numeric:
+                    msg = f"retired ids of {type_} are numbers on one side and names on the other"
+                    raise ValueError(msg)
+                for id_ in [str(held)] if isinstance(held, int) else held:
+                    _ = retire_id(merged, type_, id_, numeric=numeric)
     return (json.dumps(dict(sorted(merged.items())), indent=2) + "\n").encode("utf-8")
 
 
+def _readings(data: bytes | None) -> list[dict[str, int | list[str]]]:
+    if data is None:
+        return []
+    halves = [_half(data, keep_first=True), _half(data, keep_first=False)]
+    try:
+        return [json.loads(half) for half in dict.fromkeys(halves)]
+    except ValueError as exc:
+        msg = f"{RETIRED_IDS} cannot be read, not even side by side; repair it by hand"
+        raise ValueError(msg) from exc
+
+
+def _half(data: bytes, *, keep_first: bool) -> bytes:
+    kept: list[bytes] = []
+    section = ""
+    for line in data.splitlines(keepends=True):
+        if line.startswith(b"<<<<<<<"):
+            section = "first"
+        elif section and line.startswith(b"|||||||"):
+            section = "base"
+        elif section and line.startswith(b"======="):
+            section = "second"
+        elif section and line.startswith(b">>>>>>>"):
+            section = ""
+        elif section in {"", "first" if keep_first else "second"}:
+            kept.append(line)
+    return b"".join(kept)
+
+
 def retired_numbers(data: bytes | None) -> set[str]:
-    raw: dict[str, int | list[str]] = {} if data is None else json.loads(data)
-    return {f"{type_}/{number}" for type_, held in raw.items() if isinstance(held, int) for number in range(1, held + 1)}
+    return {
+        f"{type_}/{number}"
+        for raw in _readings(data)
+        for type_, held in raw.items()
+        if isinstance(held, int)
+        for number in range(1, held + 1)
+    }
 
 
 def write_retired(vault: Path, retired: dict[str, int | list[str]]) -> None:

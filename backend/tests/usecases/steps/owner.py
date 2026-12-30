@@ -20,8 +20,7 @@ from pytest_bdd import given, parsers, then, when
 
 from a2kay.__main__ import main as a2kay_main
 from a2kay.app import init_vault
-from a2kay.services.history.sync.support import remote_lock
-from a2kay.services.history.write_lock import git_write_lock
+from a2kay.services.history.write_lock import git_write_lock, remote_lock
 from tests._helpers import as_map, dig, untsv
 from tests._vault import write_config
 

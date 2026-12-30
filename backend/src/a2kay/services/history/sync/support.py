@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-import threading
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal
@@ -19,6 +19,15 @@ RemoteMode = Literal["auto", "off"]
 
 TRANSFER_TIMEOUT = 3600.0
 STALLED_TRANSFER: dict[str, str] = {"http.lowSpeedLimit": "1", "http.lowSpeedTime": "600"}
+_NETWORK_FAILURE = re.compile(
+    r"no such host|dial tcp|i/o timeout|no route to host|connection reset|hung up unexpectedly|early eof|"
+    r"tls handshake|operation too slow|rpc failed",
+    re.IGNORECASE,
+)
+
+
+def unreachable(reason: git.RemoteFailure, message: str) -> bool:
+    return reason == "offline" or (reason == "other" and _NETWORK_FAILURE.search(message) is not None)
 
 
 def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
@@ -53,15 +62,6 @@ class Memory:
     offline_since: datetime | None = None
     failures: int = 0
     next_attempt: datetime | None = None
-
-
-REMOTE_LOCKS: dict[Path, threading.Lock] = {}
-REMOTE_LOCKS_GUARD = threading.Lock()
-
-
-def remote_lock(vault: Path) -> threading.Lock:
-    with REMOTE_LOCKS_GUARD:
-        return REMOTE_LOCKS.setdefault(vault.resolve(), threading.Lock())
 
 
 def split_upstream(upstream: str | None) -> tuple[str, str | None]:

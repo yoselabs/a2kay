@@ -29,6 +29,8 @@ _RESTARTABLE = frozenset(
     {DaemonState.starting, DaemonState.up, DaemonState.unresponsive, DaemonState.down, DaemonState.skewed, DaemonState.conflict}
 )
 
+_STOPPING_ALERTS = frozenset({"conflict", "blocked", "auth", "degraded", "offline>24h", "failed>24h"})
+
 
 @dataclass(frozen=True)
 class MenuModel:
@@ -72,8 +74,7 @@ def menu_model(
     history = "; ".join(alert_text(alert) for alert in history_alerts) or None
     return MenuModel(
         title="⛔"
-        if state in {DaemonState.up, DaemonState.skewed}
-        and any(a in {"conflict", "blocked", "auth", "degraded", "offline>24h"} or a.startswith("format: ") for a in history_alerts)
+        if state in {DaemonState.up, DaemonState.skewed} and any(a in _STOPPING_ALERTS or a.startswith("format: ") for a in history_alerts)
         else _GLYPHS.get(state, "?"),
         status_line=line,
         restart_enabled=state in _RESTARTABLE,

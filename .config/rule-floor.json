@@ -755,7 +755,7 @@
   "ruff:PLR6201 backend/src/a2kay/services/discovery/views.py": 1,
   "ruff:PLR6201 backend/src/a2kay/services/excerpts.py": 1,
   "ruff:PLR6201 backend/src/a2kay/services/files/store.py": 1,
-  "ruff:PLR6201 backend/src/a2kay/services/history/sync/__init__.py": 4,
+  "ruff:PLR6201 backend/src/a2kay/services/history/sync/__init__.py": 2,
   "ruff:PLR6201 backend/src/a2kay/services/jobs/manifest.py": 1,
   "ruff:PLR6201 backend/src/a2kay/services/jobs/triggers.py": 2,
   "ruff:PLR6201 backend/src/a2kay/services/query_filter.py": 1,

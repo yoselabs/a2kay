@@ -150,7 +150,10 @@ class Selection:
     @property
     def occupied(self) -> set[str]:
         versions = (tree.get(RETIRED_IDS) for tree in self.trees[1:])
-        retired = (retired_numbers(self.blobs.read(entry[1])) for entry in versions if entry is not None)
+        try:
+            retired = [retired_numbers(self.blobs.read(entry[1])) for entry in versions if entry is not None]
+        except ValueError as exc:
+            raise OwnerRequiredError(str(exc), (RETIRED_IDS,)) from exc
         return set().union(*self.indexes, *retired)
 
     @property
