@@ -15,8 +15,9 @@ Switching it on for a real vault is the owner's decision.
 
 Switch both within a few minutes.
 
-**Shared server (container).** Set `A2KAY_SYNC_MERGE=records` in the deploy's environment (`deploy/compose.yml` passes it
-through) and redeploy. Check: `docker exec <a2kay container> printenv A2KAY_SYNC_MERGE`.
+**Shared server (container).** Add the literal line `A2KAY_SYNC_MERGE: records` to the service's `environment` in
+`deploy/compose.yml` and merge it; the merge deploys. Do not write it as a `${…}` variable: the homelab refuses a compose
+variable its stack does not declare, and the whole deploy fails. Check: `docker exec <a2kay container> printenv A2KAY_SYNC_MERGE`.
 
 **Mac (login item).** Right after:
 
@@ -51,7 +52,7 @@ The trial did not cover this. It is safe but not fully protective.
 
 1. While still switched on, run `a2kay sync` on both and make sure `.git/record-merge-asks/` in each vault is empty.
    Asks still waiting there are not filed once the switch is off.
-2. Shared server: remove the variable and redeploy. Mac: change the plist value to `off`
+2. Shared server: remove the line from `deploy/compose.yml` and merge. Mac: change the plist value to `off`
    (`PlistBuddy -c "Set :EnvironmentVariables:A2KAY_SYNC_MERGE off"`), then stop and start. Start the server once: it
    removes the marker that makes a serverless `a2kay sync` refuse.
 
