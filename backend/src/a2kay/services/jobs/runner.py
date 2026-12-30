@@ -20,7 +20,9 @@ if TYPE_CHECKING:
 
 _DEFAULT_MEM_BYTES = 2 * 1024 * 1024 * 1024
 _DEFAULT_FSIZE_BYTES = 512 * 1024 * 1024
-_DEFAULT_NPROC = 256
+_DEFAULT_NPROC = 8192
+
+_STDERR_TAIL = 2000
 
 
 class JobExecutor(Protocol):
@@ -92,7 +94,7 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
             name=name,
             status="failed",
             duration_ms=out.duration_ms,
-            error=f"no result emitted (exit {out.returncode}): {out.stderr.strip()[:300]}",
+            error=f"no result emitted (exit {out.returncode}): {out.stderr.strip()[-_STDERR_TAIL:]}",
         )
     if payload.get("status") == "success":
         return JobRunResult(name=name, status="success", duration_ms=out.duration_ms, result=payload.get("result"))
