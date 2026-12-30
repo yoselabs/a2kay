@@ -36,7 +36,11 @@ class MergeLock:
 
     def locked(self) -> bool:
         head = self._head_file()
-        return head is not None and (head.exists() or self.record_lock())
+        return head is not None and (head.exists() or self.record_lock() or self.recovering())
+
+    def recovering(self) -> bool:
+        head = self._head_file()
+        return head is not None and (head.parent / "record-merge-recovery").exists()
 
     def record_lock(self) -> bool:
         if not record_merge_on():
@@ -56,6 +60,10 @@ class MergeLock:
     def message(self) -> str | None:
         if not self.locked():
             return None
+        head = self._head_file()
+        reason = head.parent / "record-merge-recovery-reason" if head is not None else None
+        if record_merge_on() and reason is not None and reason.exists():
+            return f"History is locked: {reason.read_text(encoding='utf-8')}"
         if self.record_lock():
             head = self._head_file()
             reason = (head.parent / "record-merge-owner").read_text(encoding="utf-8") if head is not None else "owner decision required"

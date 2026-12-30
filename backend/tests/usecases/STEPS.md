@@ -325,6 +325,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the refusal suggests "{values}"` | implemented | each value is in `details.allowed`, a finding's `allowed`, or a candidate's `ref` |
 | `"{ref}" does not exist` | implemented | a `read` of `ref` is refused with `not_found` |
 | `the remote {has} the latest local commit` | implemented | the remote's `main` is, or is not, the vault's `HEAD` |
+| `the vault has {count} extra loose git objects` | implemented | writes fictional unreachable blobs into the temporary vault's object store |
+| `the vault has packed its loose objects and every original object is readable` | implemented | a sync or served push leaves at most 1,000 loose objects, some packed, and every seeded blob readable |
 | `the vault's files and commit are as they were noted` | implemented | every vault file's content hash and `HEAD` equal what `are noted` remembered |
 | `the {place} {holds} "{glob}"` | implemented | some path, or no path, under that folder matches the glob |
 | `at most {n:d} of the jobs "{names}" ran at the same time` | implemented | single use: from each job's returned `{start, end}`, no instant is inside more than `n` runs |

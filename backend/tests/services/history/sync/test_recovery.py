@@ -1,17 +1,85 @@
 from __future__ import annotations
 
+import asyncio
 import os
+import sys
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
+import git_porcelain as git
 import pytest
 from git_porcelain.testing import git as command
 
-from a2kay.services.history.sync import paths, snapshots
-from tests.services.history.sync.test_adapter import BASE, merge, pending, write
+from a2kay.core.writes.write_scope import WriteScope
+from a2kay.services.git_blobs import Blobs
+from a2kay.services.history import sync as history_sync
+from a2kay.services.history.commits import GitHistory, recover_at_boot
+from a2kay.services.history.sync import HistorySync, paths, recovery, snapshots
+from a2kay.services.history.sync.selection import Selection
+from tests.services.history.sync.test_adapter import BASE, counted, merge, pending, write
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+@pytest.mark.parametrize("unchanged", [0, 150])
+@pytest.mark.parametrize(
+    "link",
+    [
+        b"about: ['kay://entity/note/1']",
+        b"about:\n- note/1",
+        b"about:\n- title: Harbor",
+        b"about: [{ref: note/0001}]",
+        b"shared: &target note/1\nabout: [*target]",
+    ],
+)
+def test_deleted_record_reads_only_changed_records_and_link_holders(
+    clones: tuple[Path, Path], unchanged: int, link: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    late, published = clones
+    schema = (late / ".a2kay/ontology/note.yml").read_bytes().replace(b"fields:\n", b"fields:\n  - {name: about, type: 'set[link[any]]'}\n")
+    fixtures = {f"Notes/{i + 100}.md": BASE + f"Unrelated {i}\n".encode() for i in range(unchanged)}
+    holders = {
+        "Notes/2.md": BASE + b"[[note/0001]]\n",
+        "Notes/3.md": BASE.replace(b"tags: []", b"tags: []\nabout: ['note/1']"),
+        "Notes/4.md": BASE + b"[[Harbor]]\n",
+        "Notes/5.md": BASE.replace(b"tags: []", b"tags: []\n" + link),
+    }
+    write(late, {".a2kay/ontology/note.yml": schema, **fixtures, **holders})
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    write(late, {"Notes/1.md": BASE + b"Late edit\n", "Notes/80.md": BASE + b"Late unrelated\n"})
+    write(published, {"Notes/1.md": None})
+    command(published, "push", "-q")
+    command(late, "fetch", "-q")
+    base = command(late, "merge-base", "HEAD", "origin/main").strip()
+    with Blobs(late, os.environ) as blobs:
+        selected = Selection.load(late, (base, "origin/main", "HEAD", "HEAD"), blobs, os.environ)
+        assert selected.selected == {"Notes/1.md", "Notes/80.md", *holders}
+    reads = counted(monkeypatch, Blobs, "read", Blobs.read)
+    parsed = counted(monkeypatch, snapshots, "record", snapshots.record)
+    result = merge(late, published)
+
+    assert result.state == "merged", result.error
+    assert 0 < len(reads) < 100
+    assert 0 < len(parsed) < 500
+    assert not (late / "Notes/1.md").exists()
+    assert all((late / path).read_bytes() == data for path, data in (fixtures | holders).items())
+    assert (late / "Notes/80.md").read_bytes() == BASE + b"Late unrelated\n"
+
+
+def test_recovery_indexes_each_record_once_and_connects_transitive_owners(monkeypatch: pytest.MonkeyPatch) -> None:
+    schemas = snapshots.ontology(
+        {".a2kay/ontology/note.yml": b"name: note\nwhen_to_use: Notes\nid: {type: number}\nfile_pattern: Notes/{id}.md\nshape: leaf\n"}
+    ).schemas
+    files = {f"Notes/{i}.md": BASE + f"[[note/{i + 1}]]\n".encode() for i in range(1, 151)}
+    files["Notes/150.attachments/chart.bin"] = b"\0attachment"
+    parsed = counted(monkeypatch, snapshots, "record", snapshots.record)
+    grouped = recovery.groups((files, dict(files), dict(files)), schemas)
+
+    assert grouped == [set(files)]
+    assert 0 < len(parsed) <= len(files)
 
 
 @pytest.mark.parametrize(
@@ -181,3 +249,199 @@ def test_new_conversation_keeps_minutes_and_one_sided_fields(clones: tuple[Path,
         assert any(notice.content == unsent for notice in notices)
     assert paths.identities(final, snapshots.ontology(final).schemas)
     assert all(marker not in value for value in final.values() for marker in (b"<<<<<<<", b"=======", b">>>>>>>"))
+
+
+def old_conversation_merge(
+    clones: tuple[Path, Path], *, settings: bool = False, filtered: bool = False, colliding: bool = False
+) -> tuple[Path, str]:
+    late, published = clones
+    schema = b"name: conversation\nwhen_to_use: Demo calls\nid: {type: given}\nfile_pattern: Conversations/{id}.md\nshape: leaf\n"
+    write(late, {".a2kay/ontology/conversation.yml": schema})
+    if filtered:
+        write(late, {".gitattributes": b"*.md text eol=crlf\n"})
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    path = "Conversations/demo.md"
+    if settings:
+        write(late, {".a2kay/ontology/conversation.yml": schema + b"group: local\n"})
+        write(published, {".a2kay/ontology/conversation.yml": schema + b"group: published\n"})
+    write(late, {path: b"---\ntitle: Demo\n---\n## Minutes\nLocal minutes.\n"}, principal="job:minutes", run="late")
+    write(late, {"Notes/80.md": BASE + b"Hand edit before merge\n"}, principal="fs")
+    write(published, {path: b"---\ntitle: Demo\n---\n## Transcript\nPublished words.\n", "Notes/90.md": BASE})
+    if colliding:
+        write(late, {"Notes/2.md": BASE + b"Local creation\n"})
+        write(published, {"Notes/2.md": BASE + b"Published creation\n"})
+    command(published, "push", "-q")
+    command(late, "fetch", "-q")
+    result = git.RealRepo(late, ambient=os.environ).try_run(
+        late, "-c", "user.name=Demo", "-c", "user.email=demo@example.invalid", "merge", "origin/main"
+    )
+    assert result.rc == 1
+    assert b"<<<<<<<" in (late / path).read_bytes()
+    return late, path
+
+
+def merge_state(vault: Path, path: str) -> tuple[bytes, ...]:
+    return tuple((vault / name).read_bytes() for name in (path, ".git/index", ".git/MERGE_HEAD", ".git/MERGE_MSG"))
+
+
+def test_old_merge_preserves_git_checkout_filters(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    vault, path = old_conversation_merge(clones, filtered=True)
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    engine = HistorySync(vault, instance="kay-demo", status_path=vault.parent / "status.json")
+
+    result = asyncio.run(engine.sync())
+
+    assert result.state == "ok", result
+    assert b"Local minutes." in (vault / path).read_bytes()
+    assert b"Published words." in (vault / path).read_bytes()
+    assert b"\r\n" in (vault / path).read_bytes()
+    assert not command(vault, "status", "--porcelain")
+
+
+def test_old_merge_preserves_an_uncommitted_renumber_destination(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    vault, path = old_conversation_merge(clones, colliding=True)
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    (vault / "Notes/3.md").write_bytes(b"Uncommitted text in the way\n")
+    before = merge_state(vault, path)
+    conflicted = (vault / "Notes/2.md").read_bytes()
+    engine = HistorySync(vault, instance="kay-demo", status_path=vault.parent / "status.json")
+
+    result = asyncio.run(engine.sync())
+
+    assert result.state == "conflict"
+    assert merge_state(vault, path) == before
+    assert (vault / "Notes/2.md").read_bytes() == conflicted
+    assert (vault / "Notes/3.md").read_bytes() == b"Uncommitted text in the way\n"
+    assert "Notes/3.md" in (engine.lock.message() or "")
+
+
+@pytest.mark.parametrize("finish", [False, True])
+def test_sync_recovers_untouched_old_merge(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, finish: bool) -> None:
+    vault, path = old_conversation_merge(clones)
+    (vault / "unrelated.txt").write_bytes(b"uncommitted unrelated text")
+    (vault / "Notes/1.md").write_bytes(BASE + b"Uncommitted staged edit\n")
+    command(vault, "add", "Notes/1.md")
+    (vault / "Notes/1.md").write_bytes(BASE + b"Uncommitted unstaged edit\n")
+    staged = command(vault, "show", ":Notes/1.md")
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    engine = HistorySync(vault, instance="kay-demo", status_path=vault.parent / "status.json")
+
+    result = asyncio.run(engine.sync(finish=finish))
+
+    assert result.state == "ok", result
+    assert result.merge == "merged"
+    assert not engine.lock.locked()
+    text = (vault / path).read_bytes()
+    assert b"Local minutes." in text
+    assert b"Published words." in text
+    assert not any(marker in text for marker in (b"<<<<<<<", b"=======", b">>>>>>>"))
+    assert (vault / "unrelated.txt").read_bytes() == b"uncommitted unrelated text"
+    assert (vault / "Notes/80.md").read_bytes() == BASE + b"Hand edit before merge\n"
+    assert (vault / "Notes/90.md").read_bytes() == BASE
+    assert command(vault, "show", ":Notes/1.md") == staged
+    assert (vault / "Notes/1.md").read_bytes() == BASE + b"Uncommitted unstaged edit\n"
+    assert len(command(vault, "show", "-s", "--format=%P").split()) == 2
+
+
+@pytest.mark.parametrize("edit", ["conflict", "resolved", "clean", "staged", "assumed", "staged-conflict", "settings", "off"])
+def test_old_merge_refuses_to_discard_edits(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, edit: str) -> None:
+    vault, path = old_conversation_merge(clones, settings=edit == "settings")
+    if edit in {"conflict", "resolved"}:
+        (vault / path).write_bytes(b"Hand resolution\n" if edit == "resolved" else (vault / path).read_bytes() + b"Hand edit\n")
+    if edit == "assumed":
+        command(vault, "update-index", "--assume-unchanged", "Notes/90.md")
+    if edit in {"clean", "staged", "assumed"}:
+        (vault / "Notes/90.md").write_bytes(b"Hand edit to clean merge\n")
+        if edit == "staged":
+            command(vault, "add", "Notes/90.md")
+    if edit == "staged-conflict":
+        command(vault, "add", path)
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "off" if edit == "off" else "records")
+    before = merge_state(vault, path)
+    head = command(vault, "rev-parse", "HEAD")
+    engine = HistorySync(vault, instance="kay-demo", status_path=vault.parent / "status.json")
+
+    result = asyncio.run(engine.sync())
+
+    assert result.state == "conflict"
+    assert engine.lock.locked()
+    assert merge_state(vault, path) == before
+    assert command(vault, "rev-parse", "HEAD") == head
+    if edit not in {"off", "settings"}:
+        assert "edit" in (engine.lock.message() or "").lower()
+
+
+@pytest.mark.parametrize("crash", [False, True])
+@pytest.mark.parametrize("phase", ["advance", "cleanup"])
+def test_old_merge_advancement_can_be_recovered_after_interruption(
+    clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, crash: bool, phase: str
+) -> None:
+    vault, path = old_conversation_merge(clones)
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    before = merge_state(vault, path)
+    engine = HistorySync(vault, instance="kay-demo", status_path=vault.parent / "status.json")
+    (vault / "Notes/77.md").write_bytes(BASE + b"Uncommitted before recovery\n")
+
+    class Crash(BaseException):
+        pass
+
+    active = True
+
+    def interrupted(event: str, arguments: tuple[object, ...]) -> None:
+        nonlocal active
+        advancing = phase == "advance" and event == "subprocess.Popen" and "update-ref" in str(arguments[1])
+        cleaning = phase == "cleanup" and event == "os.remove" and str(arguments[0]).endswith("/MERGE_MSG")
+        if active and (advancing or cleaning):
+            active = False
+            raise Crash if crash else OSError("advance interrupted")
+
+    sys.addaudithook(interrupted)
+    try:
+        if crash:
+            with pytest.raises(Crash):
+                asyncio.run(engine.sync())
+        else:
+            result = asyncio.run(engine.sync())
+            assert result.state == ("conflict" if phase == "advance" else "ok")
+            if phase == "advance":
+                assert merge_state(vault, path) == before
+    finally:
+        active = False
+    if crash:
+        boot = asyncio.run(recover_at_boot(WriteScope(), GitHistory(vault)))
+        assert boot.commit is None
+    restarted = HistorySync(vault, instance="kay-demo", status_path=vault.parent / "status.json")
+    result = asyncio.run(restarted.sync(finish=False))
+    assert result.state == "ok", result
+    assert not restarted.lock.locked()
+    assert b"Local minutes." in (vault / path).read_bytes()
+    assert b"Published words." in (vault / path).read_bytes()
+    assert (vault / "Notes/77.md").read_bytes() == BASE + b"Uncommitted before recovery\n"
+
+
+@pytest.mark.parametrize("periodic", [False, True])
+def test_service_recovers_old_merge_at_startup_and_periodically(
+    clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, periodic: bool
+) -> None:
+    vault, path = old_conversation_merge(clones)
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "off" if periodic else "records")
+    now = [datetime(2026, 12, 29, 12, tzinfo=UTC)]
+
+    def clock() -> datetime:
+        now[0] += timedelta(minutes=11)
+        if periodic:
+            monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+        return now[0]
+
+    async def stop_after_merge() -> None:
+        raise asyncio.CancelledError
+
+    engine = HistorySync(vault, instance="kay-demo", status_path=vault.parent / "status.json", clock=clock, after_merge=stop_after_merge)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(history_sync.make_history_sync_service(engine)(None))
+
+    assert not engine.lock.locked()
+    assert b"Local minutes." in (vault / path).read_bytes()
+    assert b"Published words." in (vault / path).read_bytes()
+    assert b"<<<<<<<" not in (vault / path).read_bytes()

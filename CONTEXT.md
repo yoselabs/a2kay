@@ -445,6 +445,13 @@ waiting, merge the remote branch (a fast-forward, or a merge commit by principal
 what arrived, push. It runs at start, every ~10 minutes, after a rejected push, and on `a2kay sync`
 or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
+After sync or a delayed push, writable tracked history packs accumulated loose objects regardless
+of `A2KAY_SYNC_MERGE`. Above 1,000 loose objects it packs batches of up to 1,000 for up to about 30
+seconds, holding the vault's git write lock for one batch at a time (`git pack-objects`, then
+`git prune-packed`; nothing is dropped, unreachable objects included). Conflict locks and merges in
+progress prevent it; read-only, history-off and untracked vaults skip it. A slow or failed batch
+logs once and leaves the sync result unchanged; after a timeout the next pass uses half the batch.
+
 Opt-in record sync (`A2KAY_SYNC_MERGE=records`) plans from base, published and late file contents
 and their writers before changing the checkout. A result equal to either side keeps that side's
 bytes; mixed fields use the published document's comment-preserving writer. Only a clash that drops
@@ -496,6 +503,13 @@ vault folder and runs `a2kay sync`. ADR 0040.
 
 Record sync keeps its owner lock in the git directory as `record-merge-owner`, without conflict
 markers in vault files. The owner reconciles the sides and runs `a2kay sync` to retry the plan.
+
+With record sync enabled, explicit, startup and periodic sync recover an untouched older git merge
+from HEAD and MERGE_HEAD. Git's AUTO_MERGE tree proves the conflict files are still its original
+output. Hand edits or staged resolutions keep the lock with a reason; unrelated uncommitted edits
+survive untouched. A durable recovery journal retains the old index and overwritten files until
+the prepared merge advances HEAD. Interrupted advancement restores the old lock on the next sync;
+an already advanced merge completes cleanup. Settings needing the owner keep the old merge locked.
 
 ### a2kay skill
 An instruction set an agent loads by name, stored as a `skill` entity (ADR 0091). Its id is its name (at most 64

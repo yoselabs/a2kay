@@ -90,6 +90,7 @@ Extra = TypedDict(
         "page location": str,
         "sync": "HistorySync",
         "remote": Path,
+        "loose_objects": list[str],
         "hand edits": list[str],
         "noted vault": dict[str, str],
     },
