@@ -78,7 +78,7 @@ class StatusNotes:
     def exchange(self, local: StatusNote) -> list[StatusNote]:
         try:
             self._exchange(local, dict(os.environ))
-        except (git.GitError, SyncPointUnreachableError, OSError, TimeoutError, ValueError) as exc:
+        except (git.GitError, SyncPointUnreachableError, OSError, ValueError) as exc:
             self.log_error(f"status notes unavailable: {exc}")
         return list(self._peers.values())
 
@@ -138,7 +138,7 @@ def make_status_note_service(
                 ]
                 peers = await asyncio.to_thread(notes.exchange, StatusNote(server=name, issues=issues, unpushed=pending()))
                 receive([warning for peer in peers for warning in peer.warnings()])
-            except (git.GitError, SyncPointUnreachableError, OSError, TimeoutError, ValueError) as exc:
+            except (git.GitError, SyncPointUnreachableError, OSError, ValueError) as exc:
                 notes.log_error(str(exc))
             await asyncio.sleep(POLL_SECONDS)
 
