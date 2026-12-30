@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Self, override
 
 import httpx
 import pytest
+from git_porcelain import RefTaken
 from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 
@@ -33,6 +34,7 @@ from a2kay.services.jobs.manifest import JobMeta, bundled_jobs_dir, discover_all
 from a2kay.services.jobs.runner import run_job
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
+from a2kay.services.jobs.status_notes import StatusNote, StatusNotes
 from a2kay.services.llm.budget import BudgetedLLM, ModelAttempts
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 from a2kay.wire.models import HistorySyncResult, JobRunReport
@@ -49,6 +51,39 @@ if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
 
 _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
+
+
+@when(parsers.parse('peer "{server}" last reported "{age}" ago and status fetching is "{fetch}"'))
+def _peer_status(agent: Agent, server: str, age: str, fetch: str) -> None:
+    note = StatusNote(
+        server=server,
+        format_version=2,
+        written_at=agent.clock.now() - timedelta(hours=int(age.removesuffix("h"))),
+    )
+
+    def empty_commit(*_args: object, **_kwargs: object) -> str:
+        return "local-token"
+
+    def push_refs(*_args: object, **_kwargs: object) -> list[RefTaken]:
+        return [RefTaken("refs/a2kay/status/harbor")]
+
+    def run(_vault: Path, *args: str, **_kwargs: object) -> str:
+        if fetch == "unavailable":
+            message = "offline"
+            raise OSError(message)
+        if args[0] == "ls-remote":
+            return f"peer-token\trefs/a2kay/status/{server}"
+        if args[0] == "show":
+            return note.model_dump_json()
+        return ""
+
+    with agent.monkeypatch.context() as patch:
+        patch.setattr("git_porcelain.run_git", run)
+        patch.setattr("git_porcelain.empty_commit", empty_commit)
+        patch.setattr("git_porcelain.push_refs", push_refs)
+        notes = StatusNotes(agent.vault, "harbor", now=agent.clock.now, remote=lambda _ambient: "origin")
+        notes.exchange(StatusNote(server="harbor", format_version=2))
+        agent.c.job_health.set_peers(notes.warnings())
 
 
 @when(parsers.re(r'the job runner runs "(?P<name>[^"]+)" through (?P<execution>direct|loopback)'))

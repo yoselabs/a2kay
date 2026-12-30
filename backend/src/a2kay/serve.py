@@ -41,7 +41,7 @@ from a2kay.services.history.vault_clone import (
 )
 from a2kay.services.history.watcher import make_fs_watcher_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
-from a2kay.services.jobs.status_notes import make_status_note_service
+from a2kay.services.jobs.status_notes import StatusNotes, make_status_note_service, status_server_name
 from a2kay.services.search import rerank
 from a2kay.services.search.embed import models_faked
 from a2kay.services.search.model_cache import ModelCache
@@ -130,7 +130,7 @@ def default_services(
     return (
         make_job_trigger_service(c, job_flow=c.admin_router.job_flow),
         make_status_note_service(
-            c.layout.vault_root,
+            StatusNotes(c.layout.vault_root, status_server_name(c.layout.config_root), now=c.job_health.now),
             local=c.job_health.publishable_warnings,
             receive=c.job_health.set_peers,
             pending=lambda: read_status(c.layout.history_status_path).unpushed,

@@ -89,14 +89,22 @@ The owner approved an explicit daily attempt limit with default zero for future 
   shell polls every five minutes. MCP appends
   one `Warning:` line per session and new problem (job, cause and waiting-work arrival), asking the agent
   to tell the owner; new work warns even when the session missed the previous work clearing. Sync details enrich
-  the existing STOP line. The menu-bar glyph changes for stopped sync. Native notifications remain
-  deferred. Server status uses one parentless empty-tree JSON commit per
-  server at `refs/a2kay/status/<server-id>`, with the same identity and upstream resolution as job claims.
-  Notes contain server name, issues (subject, code, since, reason capped at 300 characters, fix), and
+  the existing STOP line. The menu-bar glyph changes for stopped sync. Native notifications are
+  delivered once per current problem, including across menu-bar restarts. Server status uses one parentless empty-tree JSON commit per
+  server at `refs/a2kay/status/<server-id>`, with the same upstream resolution as job claims.
+  `A2KAY_SERVER` overrides status identity; otherwise the first hostname is atomically persisted in
+  `<config-root>/a2kay/status-server`, outside the vault and shared across instances. Network hostname
+  changes cannot leave ghost refs. Job-claim identity is unchanged.
+  Notes contain server name, issues (subject, code, since, fixed reason and fix wording), and
   pending sync count. A background service exchanges them every three minutes, including while locked.
-  Only a changed set of (subject, code) writes; an unchanged set preserves the remote payload, including
-  since times. No issues deletes the ref, with no heartbeat or branch commit. Restart compares remote
-  identities before writing. Overdue work is never published; provider refusal is published only if local
+  Format 2 adds a UTC-aware `written_at` heartbeat, including when there are no issues. A changed set
+  of (subject, code) or format version writes immediately; otherwise the note refreshes every six hours,
+  preserving the issues' since times. Restart compares the remote payload before writing. A successful
+  exchange warns for format-2 notes older than 36 hours with `peer:<server>:silent` and
+  `<server> has been silent since <time>`. Older formats never imply silence. A fresh note or removed ref
+  clears the warning. Failed exchanges retain cached peer issues but suppress silence: a local outage
+  cannot accuse a peer. The fix gives `git push <upstream-remote> --delete refs/a2kay/status/<server-id>`
+  to retire a server permanently. No branch commit or status history accumulates. Overdue work is never published; provider refusal is published only if local
   history contains a successful run of that job. Stopped sync, budget refusal and repeated failures are
   published as machine-specific issues. Errors log once per outage and retain
   cached peers. Warning reads never access the network; peer issues replace local provider/overdue

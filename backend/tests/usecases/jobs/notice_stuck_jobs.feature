@@ -11,6 +11,59 @@ Feature: Notice work that jobs have left waiting
       """
     Then the result field "ref" is "conversation/2026-12-29_10-00-00Z"
 
+  @bug:a2kay-seox @owner
+  Scenario: A silent peer warns through the shared surfaces and clears after a heartbeat
+    Given a menu bar watching job warnings
+    When peer "island" last reported "37h" ago and status fetching is "available"
+    And the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings.0.code" is "peer:island:silent"
+    And the result field "warnings.0.message" contains "island has been silent since"
+    And the result field "warnings.0.fix" contains "git push origin --delete refs/a2kay/status/island"
+    And the result field "notices" contains "tell the owner"
+    When someone else calls "find" with:
+      """
+      {"type": "ask"}
+      """
+    Then the result field "notices" contains "island has been silent since"
+    When the owner runs "a2kay doctor"
+    Then the output contains "island has been silent since"
+    When the menu bar checks job warnings
+    And the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "1"
+    And the menu bar field "warning_lines" contains "island has been silent since"
+    When the menu bar restarts its warning watcher
+    And the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "1"
+    When peer "island" last reported "0h" ago and status fetching is "available"
+    And the menu bar checks job warnings
+    Then the menu bar field "warning_lines" does not contain "silent"
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" is not set
+    When the owner runs "a2kay doctor"
+    Then the output does not contain "has been silent"
+
+  @bug:a2kay-seox
+  Scenario Outline: Overnight sleep and local outages do not blame a peer
+    When peer "island" last reported "<age>" ago and status fetching is "<fetch>"
+    And the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" is not set
+    When the owner runs "a2kay doctor"
+    Then the output does not contain "has been silent"
+
+    Examples:
+      | age | fetch       |
+      | 12h | available   |
+      | 48h | unavailable |
+
   @owner
   Scenario: The menu bar announces a problem once across restarts and again after recovery
     Given the scheduled model providers are ready

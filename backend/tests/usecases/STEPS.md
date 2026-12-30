@@ -277,6 +277,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the first HTTP health probe sees a closed listener` | implemented | refuses exactly the first health probe at the scenario's port, covering the gap between a startup stage event and the HTTP listener |
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
 | `a menu bar watching job warnings` | implemented | stats intro feeds a persistent warning monitor; the OS notification seam records messages |
+| `peer "{server}" last reported "{age}" ago and status fetching is "{fetch}"` | implemented | exchange a heartbeat through the git boundary fake with the injected clock; fetch is `available` or `unavailable` |
 | `the menu bar checks job warnings` | implemented | poll the same stats surface; `menu bar` exposes `notification_count` and `warning_lines` |
 | `the menu bar restarts its warning watcher` | implemented | reopen the persisted warning identities without clearing recorded notifications |
 | `the server finishes pulling its models` | implemented | the supervised server's /healthz stage ends: its probe answers up from then on |

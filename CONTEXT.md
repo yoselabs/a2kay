@@ -38,9 +38,17 @@ remote. A background service exchanges notes every three minutes; warning reads 
 Overdue work is never published. Provider refusal is published only after a successful local run of
 that job; stopped sync, budget refusal and repeated failures are published as local machine problems.
 Peer warnings name their server and replace local provider-refused or overdue warnings for that subject.
-Peer sync problems never lock local writes or produce a local STOP. Notes have no heartbeat: a changed
-set of (subject, code), or a new note format version, replaces the note; an unchanged set preserves the remote note, including its
-original since times. Clearing all issues deletes it, and offline reads keep the last known peers.
+Peer sync problems never lock local writes or produce a local STOP. Every server keeps a format-2
+heartbeat note, including with no issues, with a UTC-aware `written_at`. A changed set of (subject,
+code), or a new note format version, replaces it immediately; otherwise it refreshes every six hours,
+preserving the issues' original since times. Notes remain parentless empty-tree commits, force-replaced
+with a lease, outside vault branches. After a successful ref exchange, a format-2 peer note older than
+36 hours warns `<server> has been silent since <time>` (`peer:<server>:silent`). A fresh note or deleted
+ref clears it. Older note formats never imply silence. Failed exchanges keep the last known peer issues
+but suppress silence warnings. The repair names the upstream remote's exact ref-deletion command to
+retire a server permanently. Status-note identity uses `A2KAY_SERVER` when nonblank; otherwise it freezes
+the first hostname in `<config-root>/a2kay/status-server`, outside the vault and shared across instances.
+Network hostname changes cannot rename it. Job-claim identity is unchanged.
 A peer completing call work clears its overdue or refusal warning. Sync locks or stopped sync appear immediately with files, since when, pending changes
 and the repair. Warnings and lock refusals count every affected file and name only paths positively
 indexed as normal, including inherited project sensitivity. Private, restricted, unindexed, deleted,
