@@ -894,7 +894,7 @@
       "type": "object"
     },
     "HistoryReport": {
-      "description": "The vault's history, as the operator sees it (server-owned-history D18, D29).\n\n``state`` is what the serve process last reported: ``ok``, ``pending`` (commits\nwaiting for the push delay), ``offline``, ``auth``, ``conflict`` (the knowledge base is\nlocked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a\nmerge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server\nhas reported.\n``alerts`` are what a human must act on. Identity is not reported: the server supplies\none per commit, so a missing git user never stops history.",
+      "description": "The vault's history, as the operator sees it (server-owned-history D18, D29).\n\n``state`` is what the serve process last reported: ``ok``, ``pending`` (commits\nwaiting for the push delay), ``offline`` (the remote is\nunreachable), ``failed`` (the sync broke on this machine), ``auth``, ``conflict`` (the knowledge base is\nlocked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a\nmerge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server\nhas reported.\n``alerts`` are what a human must act on. Identity is not reported: the server supplies\none per commit, so a missing git user never stops history.",
       "properties": {
         "alerts": {
           "default": [],
