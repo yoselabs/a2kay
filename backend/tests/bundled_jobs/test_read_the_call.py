@@ -1,19 +1,48 @@
 from __future__ import annotations
 
 from typing import override
+from unittest.mock import Mock
 
 import pytest
 
-from a2kay.bundled_jobs.read_the_call import _EXTRACT, file_task, merge_saying
+from a2kay.bundled_jobs.read_the_call import _EXTRACT, file_task, merge_saying, run
 from a2kay.core.calls.call_commitments import Candidate
 from a2kay.core.typed_errors import ValidationFailedError, VersionConflictError
-from a2kay.wire.models import CreateResult, EntityMeta, EntityRead, WriteResult
+from a2kay.jobsdk.ctx import GraphFacadeLike
+from a2kay.wire.models import CreateResult, EntityMeta, EntityRead, EntityRow, FindPage, WriteResult
 from tests._helpers import FakeCtxBase
 
 
 def test_a_doubtful_line_is_left_out_not_included() -> None:
     assert "when unclear whether something is an action item, include it" not in _EXTRACT
     assert "when in doubt about an idea, leave it out" in _EXTRACT.lower()
+
+
+@pytest.mark.parametrize("since", [None, "2026-02-01"])
+def test_sweep_includes_all_ages_unless_since_is_given(since: str | None) -> None:
+    class Ctx(FakeCtxBase):
+        @override
+        def read(self, **kwargs: object) -> EntityRead:
+            return EntityRead(ref=str(kwargs["ref"]), type="conversation", id="demo", title="Demo")
+
+    ctx = Ctx()
+    ctx.graph = Mock(spec=GraphFacadeLike)
+
+    def query(**kwargs: object) -> FindPage:
+        if kwargs.get("type_") != "conversation":
+            return FindPage(items=[])
+        assert kwargs["order"] == "when"
+        return FindPage(
+            items=[
+                EntityRow(ref="conversation/old", fields={"started_at": "2020-01-01T00:00:00Z"}),
+                EntityRow(ref="conversation/new", fields={"started_at": "2026-02-02T00:00:00Z"}),
+            ]
+        )
+
+    ctx.graph.query = Mock(side_effect=query)
+    result = run(ctx, {"since": since})
+    expected = ["conversation/old", "conversation/new"] if since is None else ["conversation/new"]
+    assert result["results"] == [{"ref": ref, "outcome": "skipped", "reason": "no transcript yet"} for ref in expected]
 
 
 def test_ideas_and_comments_on_a_document_are_not_commitments() -> None:

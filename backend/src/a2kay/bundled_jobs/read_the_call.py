@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 from typing import TYPE_CHECKING, cast
 
 from pydantic import TypeAdapter
@@ -51,7 +51,6 @@ __a2kay_job__ = {
 
 _STOP_AFTER_SECONDS = 420
 _WRITE_ATTEMPTS = 3
-_SWEEP_DAYS = 3
 _CONVERSATION_URI = "kay://entity/"
 
 SAME = "same"
@@ -320,16 +319,11 @@ def _read(ctx: JobCtx, ref: str, filed: list[Filed], results: list[dict[str, str
 
 
 def _calls(ctx: JobCtx) -> list[tuple[str, date]]:
-    found: list[tuple[str, date]] = []
-    for row in paged(ctx, type_="conversation", where={"medium": "call"}, order="when", fields=["started_at"]):
-        started = parse_timestamp((row.fields or {}).get("started_at"))
-        if started is not None:
-            found.append((row.ref, started.date()))
-    return found
-
-
-def _held(filed: list[Filed]) -> set[str]:
-    return {c for task in filed for c in task.derived_from}
+    return [
+        (row.ref, started.date())
+        for row in paged(ctx, type_="conversation", where={"medium": "call"}, order="when", fields=["started_at"])
+        if (started := parse_timestamp((row.fields or {}).get("started_at"))) is not None
+    ]
 
 
 def _targets(ctx: JobCtx, args: dict[str, object], filed: list[Filed]) -> list[str]:
@@ -342,7 +336,7 @@ def _targets(ctx: JobCtx, args: dict[str, object], filed: list[Filed]) -> list[s
         return [ref for ref, _ in _calls(ctx) if ref in wanted]
     since = args.get("since")
     if since is None:
-        floor = datetime.now(UTC).date() - timedelta(days=_SWEEP_DAYS)
+        floor = date.min
     elif isinstance(since, str):
         try:
             floor = datetime.fromisoformat(since).date()
@@ -352,7 +346,7 @@ def _targets(ctx: JobCtx, args: dict[str, object], filed: list[Filed]) -> list[s
     else:
         msg = f"since {since!r} is not a date"
         raise InvalidArgumentError(msg)
-    held = _held(filed)
+    held = {c for task in filed for c in task.derived_from}
     return [ref for ref, day in _calls(ctx) if day >= floor and ref not in held]
 
 
@@ -369,8 +363,7 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     pending = old_asks(ctx)
     held = {str(_PAYLOAD.validate_python(a.fields.get("payload") or {}).get("key", "")).split("@", 1)[0] for a in pending}
     targets = [ref for ref in _targets(ctx, args, filed) if ref not in held]
-    read = 0
-    started_calls = 0
+    read = started_calls = 0
     for ref in targets:
         if (limit is not None and started_calls >= limit) or time.monotonic() - started >= stop_after:
             break
@@ -378,14 +371,21 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
         try:
             read += _read(ctx, ref, filed, results)
         except ModelBudgetExceededError as exc:
+            budget = exc.details.get("limit")
+            if isinstance(budget, int) and not isinstance(budget, bool) and budget > 0 and "day" in exc.details:
+                results.append({"ref": ref, "outcome": "deferred", "reason": str(exc)})
+                break
             results.append({"ref": ref, "outcome": "blocked", "reason": str(exc), "ask": ensure_failure_ask(ctx, _JOB, exc, ref=ref)})
             break
         except A2KayError as exc:
             results.append({"ref": ref, "outcome": "failed", "reason": str(exc), "ask": ensure_failure_ask(ctx, _JOB, exc, ref=ref)})
-    count = {o: sum(r["outcome"] == o for r in results) for o in ("filed", "merged", "asked", "unchanged", "skipped", "failed", "blocked")}
-    if read and not count["failed"] and not count["blocked"]:
+    count = {
+        o: sum(r["outcome"] == o for r in results)
+        for o in ("filed", "merged", "asked", "unchanged", "skipped", "failed", "blocked", "deferred")
+    }
+    if read and not any(count[k] for k in ("failed", "blocked", "deferred")):
         resolve_failure_asks(ctx, prior)
-    return {"read": read, **count, "remaining": max(len(targets) - started_calls, 0), "results": results}
+    return {"read": read, **count, "remaining": max(len(targets) - started_calls + count["deferred"], 0), "results": results}
 
 
 _PAYLOAD = TypeAdapter(dict[str, object])

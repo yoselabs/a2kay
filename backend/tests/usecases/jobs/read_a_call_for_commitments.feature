@@ -63,6 +63,71 @@ Feature: Read a call and file each commitment as a proposed task
       the filing job must never call a Claude model
       """
 
+  @bug:a2kay-g66z
+  Scenario: The scheduled sweep includes old calls and reuses a completed empty reading
+    Given a fake "codex" on the path that answers in turn:
+      """
+      {"commitments": []}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"read": 1, "failed": 0}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"read": 1, "failed": 0}
+      """
+    When the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result matches:
+      """
+      {"stats": {"model_budget": {"jobs": 1, "attempts": 1}}}
+      """
+
+  @bug:a2kay-g66z
+  Scenario: Daily exhaustion leaves earlier failure asks alone and creates none
+    Given the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: 1
+      """
+    And a fake "codex" on the path that answers in turn:
+      """
+      not json
+      """
+    When the job "read-the-call" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"failed": 1}
+      """
+    When the job "read-the-call" runs with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"read": 0, "blocked": 0, "failed": 0, "remaining": 1}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "job-failure:read-the-call"}}
+      """
+    Then the result field "items" has 1 items
+
   @bug:a2kay-qm52
   Scenario: A duplicate title is already filed and later commitments are still processed
     Given a task "Review the pricing sheet" with:

@@ -248,8 +248,8 @@ def test_failure_reason_does_not_repeat_job_error_text(vault: Vault, monkeypatch
         ("write-call-minutes:split", "", "conversation/2026-12-27_10-00-00Z", "write-call-minutes"),
         ("write-call-minutes:split", "one_call", "conversation/2026-12-27_10-00-00Z", None),
         ("write-call-minutes:split", "", "conversation/2026-12-28_10-00-00Z", None),
-        ("read-the-call:match", "", "conversation/2026-12-27_10-00-00Z", "read-the-call"),
-        ("read-the-call:match", "same", "conversation/2026-12-27_10-00-00Z", "read-the-call"),
+        ("read-the-call:match", "", "conversation/2026-12-27_10-00-00Z", None),
+        ("read-the-call:match", "same", "conversation/2026-12-27_10-00-00Z", None),
         ("read-the-call:match", "", "conversation/2026-12-28_10-00-00Z", None),
         ("other-job:question", "", "conversation/2026-12-27_10-00-00Z", None),
     ],
@@ -445,7 +445,13 @@ def test_warning_read_failure_keeps_jobs_and_refreshes_sync(
 
 @pytest.mark.parametrize(
     "counts",
-    [{"read": 1, "remaining": 0}, {"read": 0, "remaining": 0}, {"read": 1, "remaining": 1}, {"read": 1, "remaining": 0, "blocked": 1}],
+    [
+        {"read": 1, "remaining": 0},
+        {"read": 0, "remaining": 0},
+        {"read": 1, "remaining": 1},
+        {"read": 1, "remaining": 0, "blocked": 1},
+        {"read": 1, "remaining": 1, "deferred": 1},
+    ],
 )
 @pytest.mark.parametrize("transcript", [True, False])
 def test_local_read_completion_requires_processed_work_and_no_remainder(

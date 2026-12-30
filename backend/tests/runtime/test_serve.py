@@ -2,15 +2,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING
+import threading
+from typing import TYPE_CHECKING, override
 
 import pytest
 from anyio import ClosedResourceError
 from asgi_gate import ResponseOnceMiddleware
 from fastmcp import Client, FastMCP
 from git_porcelain.testing import git
+from process_lock import ProcessLock, probe
 
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.serve import (
+    HttpServer,
     _install_sse_writer_noise_filter,
     _SseWriterNoiseFilter,
     build_agent_http_app,
@@ -19,6 +23,7 @@ from a2kay.serve import (
 )
 from a2kay.services.discovery.sections import connect_pitch
 from a2kay.transport.endpoint import serve_mcp
+from a2kay.transport.readiness import Readiness
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -30,6 +35,50 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 _FROZEN_MCP_TOOLS = {"read", "find", "create", "update", "delete", "attachment", "intro", "feedback"}
+
+
+def test_http_startup_owns_the_vault_before_boot_work_and_releases_it_on_failure(tmp_path: Path) -> None:
+    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+
+    class FailingServer(HttpServer):
+        @override
+        async def _boot_stages(self, publish: object) -> None:
+            assert probe(layout.owner_lock).held
+            msg = "startup failed"
+            raise ValueError(msg)
+
+    server = FailingServer("kay-test", readiness=Readiness(), vault_root=layout.vault_root, config_root=tmp_path / "config")
+    with pytest.raises(ValueError, match="startup failed"):
+        asyncio.run(server._boot(lambda _app: None))
+    assert not probe(layout.owner_lock).held
+
+
+def test_cancelling_http_startup_while_waiting_does_not_leave_a_late_owner_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+    server = HttpServer("kay-test", readiness=Readiness(), vault_root=layout.vault_root, config_root=tmp_path / "config")
+    waiting, release = threading.Event(), threading.Event()
+    acquire = ProcessLock.acquire
+
+    def take(cls: type[ProcessLock], path: Path, *, timeout: float = 0.0) -> ProcessLock:
+        assert timeout == 10
+        waiting.set()
+        assert release.wait(1.0)
+        return acquire(path)
+
+    monkeypatch.setattr(ProcessLock, "acquire", classmethod(take))
+
+    async def cancel() -> None:
+        task = asyncio.create_task(server._boot(lambda _app: None))
+        try:
+            assert await asyncio.to_thread(waiting.wait, 1.0)
+            task.cancel()
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(cancel())
+    assert not probe(layout.owner_lock).held
 
 
 def _components(tmp_path: Path) -> Components:

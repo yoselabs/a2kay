@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast, override
 
 from asgi_gate import ResponseOnceMiddleware
-from async_scope import ResourceScope
+from async_scope import ResourceScope, to_thread_joined
 from atomic_io import atomic_write_text
 
 from a2kay.app import build_components
@@ -19,6 +19,7 @@ from a2kay.core.ports import DEFAULT_PORT
 from a2kay.core.typed_errors import VaultFormatError
 from a2kay.core.vault.config_home import default_vault_root
 from a2kay.core.vault.layout import VaultLayout
+from a2kay.core.vault.owner_lock import OwnerLock
 from a2kay.core.web_base import WEB_URL_ENV, startup_web_url
 from a2kay.core.writes.read_only import read_only
 from a2kay.mcp.loopback import serve_internal_spoke
@@ -41,7 +42,7 @@ from a2kay.services.history.vault_clone import (
 )
 from a2kay.services.history.watcher import make_fs_watcher_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
-from a2kay.services.jobs.status_notes import make_status_note_service
+from a2kay.services.jobs.status_notes import StatusNotes, make_status_note_service, status_server_name
 from a2kay.services.search import rerank
 from a2kay.services.search.embed import models_faked
 from a2kay.services.search.model_cache import ModelCache
@@ -72,6 +73,7 @@ if TYPE_CHECKING:
     from a2kay.transport.readiness import Blocker
 
 _log = logging.getLogger(__name__)
+OWNER_RELEASE_WAIT = 10.0
 
 
 def resolve_instructions(_c: Components, *, web_url: str | None = None) -> str:
@@ -130,7 +132,7 @@ def default_services(
     return (
         make_job_trigger_service(c, job_flow=c.admin_router.job_flow),
         make_status_note_service(
-            c.layout.vault_root,
+            StatusNotes(c.layout.vault_root, status_server_name(c.layout.config_root), now=c.job_health.now),
             local=c.job_health.publishable_warnings,
             receive=c.job_health.set_peers,
             pending=lambda: read_status(c.layout.history_status_path).unpushed,
@@ -321,9 +323,18 @@ class HttpServer:
         return f"{self.readiness.current().name}; rerank {rerank_state}, search {search_state}"
 
     async def _boot(self, publish: Callable[[ASGIApp], None]) -> None:
-        watchdog = LoopLagWatchdog(logging.getLogger(STARTUP_LOGGER), stage=self._where, threshold=self._lag_threshold)
-        async with watchdog.watching():
-            await self._boot_stages(publish)
+        layout = VaultLayout.resolve(self._instance, self._vault_root, self._config_root)
+        with contextlib.ExitStack() as ownership:
+
+            def acquire_owner() -> None:
+                owner = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root, timeout=OWNER_RELEASE_WAIT)
+                _ = ownership.callback(owner.release)
+
+            with self.readiness.stage("ownership", f"waiting up to {OWNER_RELEASE_WAIT:g}s for the previous server to release the vault"):
+                await to_thread_joined(acquire_owner)
+            watchdog = LoopLagWatchdog(logging.getLogger(STARTUP_LOGGER), stage=self._where, threshold=self._lag_threshold)
+            async with watchdog.watching():
+                await self._boot_stages(publish)
 
     async def _boot_stages(self, publish: Callable[[ASGIApp], None]) -> None:
         await self._fetch_vault()

@@ -221,7 +221,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `another server migrates and pushes the upstream just after this server reads it` | implemented | Mac and Sol start together: once this server has read the upstream's format, a second clone runs `a2kay migrate` and pushes, so this server's own identical migration push is rejected (a2kay-0fw0.6) |
 | `the vault is at format {n} under git, with no upstream` | implemented | commits format `n`; no remote |
 | `the vault is in a merge conflict on "{path}"` | implemented | two branches write `path` differently and the merge stops: git's MERGE_HEAD, the conflict lock |
-| `another a2kay holds the vault` | implemented | a second descriptor holds the owner lock's flock, as another process serving the vault would |
+| `another a2kay holds the vault` / `... and keeps serving` / `... and releases it during restart` | implemented | a second descriptor holds the owner lock's flock, as another process serving the vault would; the restart variants shorten the bounded wait and either retain the lock or release it only when startup has encountered contention |
 | `the vault is not under git` | implemented | removes the vault's `.git` |
 | `the vault has a commit its upstream lacks` | implemented | one local commit, so the vault and its upstream have diverged |
 | `the vault's upstream is unreachable` | implemented | `origin` points at a path that does not exist |
@@ -277,6 +277,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the first HTTP health probe sees a closed listener` | implemented | refuses exactly the first health probe at the scenario's port, covering the gap between a startup stage event and the HTTP listener |
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
 | `a menu bar watching job warnings` | implemented | stats intro feeds a persistent warning monitor; the OS notification seam records messages |
+| `peer "{server}" last reported "{age}" ago and status fetching is "{fetch}"` | implemented | exchange a heartbeat through the git boundary fake with the injected clock; fetch is `available` or `unavailable` |
 | `the menu bar checks job warnings` | implemented | poll the same stats surface; `menu bar` exposes `notification_count` and `warning_lines` |
 | `the menu bar restarts its warning watcher` | implemented | reopen the persisted warning identities without clearing recorded notifications |
 | `the server finishes pulling its models` | implemented | the supervised server's /healthz stage ends: its probe answers up from then on |
@@ -330,6 +331,8 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the remote {has} the latest local commit` | implemented | the remote's `main` is, or is not, the vault's `HEAD` |
 | `the vault has {count} extra loose git objects` | implemented | writes fictional unreachable blobs into the temporary vault's object store |
 | `the vault has packed its loose objects and every original object is readable` | implemented | a sync or served push leaves at most 1,000 loose objects, some packed, and every seeded blob readable |
+| `the startup history fetch takes {seconds} seconds` | implemented | restarts with a fetch held at the Git boundary; compares the requested timeout with simulated duration, without waiting real seconds |
+| `the startup history fetch finishes` | implemented | releases that fetch and waits for the first background sync to finish |
 | `the vault's files and commit are as they were noted` | implemented | every vault file's content hash and `HEAD` equal what `are noted` remembered |
 | `the {place} {holds} "{glob}"` | implemented | some path, or no path, under that folder matches the glob |
 | `at most {n:d} of the jobs "{names}" ran at the same time` | implemented | single use: from each job's returned `{start, end}`, no instant is inside more than `n` runs |

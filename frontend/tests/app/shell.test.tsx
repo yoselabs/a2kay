@@ -13,20 +13,34 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("shows job and sync warnings from the server on every page and clears resolved problems", async () => {
-  const warning = {
-    subject: "read-the-call",
-    code: "budget_refused",
-    since: "2026-12-26T10:00:00Z",
-    reason: "no daily limit on this machine",
-    fix: "set llm.daily_attempt_limits.read-the-call",
-    message:
-      "read-the-call has waited 3 days: no daily limit on this machine; set llm.daily_attempt_limits.read-the-call",
-  };
-  const server = new Server().answer("meta_intro", { warnings: [warning] }).install();
+it("shows job and silent-peer warnings on every page and clears them after recovery", async () => {
+  const warnings = [
+    {
+      subject: "read-the-call",
+      code: "budget_refused",
+      since: "2026-12-26T10:00:00Z",
+      reason: "no daily limit on this machine",
+      fix: "set llm.daily_attempt_limits.read-the-call",
+      message:
+        "read-the-call has waited 3 days: no daily limit on this machine; set llm.daily_attempt_limits.read-the-call",
+    },
+    {
+      subject: "island",
+      code: "peer:island:silent",
+      since: "2026-12-26T10:00:00Z",
+      reason: "island has been silent since 2026-12-26T10:00:00Z",
+      fix: "git push origin --delete refs/a2kay/status/island",
+      message:
+        "island has been silent since 2026-12-26T10:00:00Z; check that server; to retire it permanently, run git push origin --delete refs/a2kay/status/island",
+    },
+  ];
+  const server = new Server().answer("meta_intro", { warnings }).install();
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   render(<App />);
-  expect((await screen.findByRole("status", { name: "Server warnings" })).textContent).toContain(warning.message);
+  const banner = await screen.findByRole("status", { name: "Server warnings" });
+  for (const warning of warnings) {
+    expect(banner.textContent).toContain(warning.message);
+  }
   server.answer("meta_intro", {});
   const calls = server.asked("meta_intro").length;
   await act(() => vi.advanceTimersByTimeAsync(299_999));

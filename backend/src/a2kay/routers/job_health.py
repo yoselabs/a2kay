@@ -209,26 +209,17 @@ class JobHealth:
 
     def _held_calls(self) -> dict[str, set[str]]:
         held: dict[str, set[str]] = {"write-call-minutes": set(), "read-the-call": set()}
-        for job, asker in (("write-call-minutes", "write-call-minutes:split"), ("read-the-call", "read-the-call:match")):
-            after: str | None = None
-            while asks := self._graph.query_nodes(type_="ask", where={"asked_by": asker}, limit=200, after_uri=after):
-                for ask in asks:
-                    doc = read_document(self._layout.vault_root, ask.path) if ask.path else None
-                    if doc is None:
-                        continue
-                    if job == "write-call-minutes":
-                        if doc.frontmatter.get("answer"):
-                            continue
-                        about = _LINKS.validate_python(doc.frontmatter.get("about") or [])
-                        link = parse_link(about[0], {"conversation"}) if about else None
-                        if link is not None and link.ref is not None:
-                            held[job].add(str(link.ref))
-                    else:
-                        payload = doc.frontmatter.get("payload")
-                        key = payload.get("key") if isinstance(payload, dict) else None
-                        if isinstance(key, str):
-                            held[job].add(f"kay://entity/{key.split('@', 1)[0]}")
-                after = asks[-1].uri
+        after: str | None = None
+        while asks := self._graph.query_nodes(type_="ask", where={"asked_by": "write-call-minutes:split"}, limit=200, after_uri=after):
+            for ask in asks:
+                doc = read_document(self._layout.vault_root, ask.path) if ask.path else None
+                if doc is None or doc.frontmatter.get("answer"):
+                    continue
+                about = _LINKS.validate_python(doc.frontmatter.get("about") or [])
+                link = parse_link(about[0], {"conversation"}) if about else None
+                if link is not None and link.ref is not None:
+                    held["write-call-minutes"].add(str(link.ref))
+            after = asks[-1].uri
         return held
 
     def _runs(self, name: str) -> list[tuple[str, str | None, str, str | None]]:

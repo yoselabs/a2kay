@@ -38,9 +38,17 @@ remote. A background service exchanges notes every three minutes; warning reads 
 Overdue work is never published. Provider refusal is published only after a successful local run of
 that job; stopped sync, budget refusal and repeated failures are published as local machine problems.
 Peer warnings name their server and replace local provider-refused or overdue warnings for that subject.
-Peer sync problems never lock local writes or produce a local STOP. Notes have no heartbeat: a changed
-set of (subject, code), or a new note format version, replaces the note; an unchanged set preserves the remote note, including its
-original since times. Clearing all issues deletes it, and offline reads keep the last known peers.
+Peer sync problems never lock local writes or produce a local STOP. Every server keeps a format-2
+heartbeat note, including with no issues, with a UTC-aware `written_at`. A changed set of (subject,
+code), or a new note format version, replaces it immediately; otherwise it refreshes every six hours,
+preserving the issues' original since times. Notes remain parentless empty-tree commits, force-replaced
+with a lease, outside vault branches. After a successful ref exchange, a format-2 peer note older than
+36 hours warns `<server> has been silent since <time>` (`peer:<server>:silent`). A fresh note or deleted
+ref clears it. Older note formats never imply silence. Failed exchanges keep the last known peer issues
+but suppress silence warnings. The repair names the upstream remote's exact ref-deletion command to
+retire a server permanently. Status-note identity uses `A2KAY_SERVER` when nonblank; otherwise it freezes
+the first hostname in `<config-root>/a2kay/status-server`, outside the vault and shared across instances.
+Network hostname changes cannot rename it. Job-claim identity is unchanged.
 A peer completing call work clears its overdue or refusal warning. Sync locks or stopped sync appear immediately with files, since when, pending changes
 and the repair. Warnings and lock refusals count every affected file and name only paths positively
 indexed as normal, including inherited project sensitivity. Private, restricted, unindexed, deleted,
@@ -481,7 +489,7 @@ contacting the remote. Start the server or set `A2KAY_SYNC_MERGE=records` to syn
 server with the switch off removes the marker. Login item installation carries an explicit
 setting from the environment, otherwise retaining the installed item's value.
 
-A push or fetch is stopped only after ten minutes without progress over HTTP, or after an hour in all (server start and the quick sync keep their short limits). After sync or a delayed push, failed or not, writable tracked history packs accumulated loose objects regardless
+A push or fetch is stopped only after ten minutes without progress over HTTP, or after an hour in all. The first background history sync allows 60 seconds for its fetch without delaying server readiness; quick sync keeps its short limit. After sync or a delayed push, failed or not, writable tracked history packs accumulated loose objects regardless
 of `A2KAY_SYNC_MERGE`. Above 1,000 loose objects it packs batches of up to 1,000 for up to about 30
 seconds, holding the vault's git write lock for one batch at a time (`git pack-objects`, then
 `git prune-packed`; nothing is dropped, unreachable objects included). Conflict locks and merges in
@@ -526,10 +534,15 @@ verb there instead of opening the vault, so a CLI write needs no restart. Calls 
 principal `cli`. ADR 0044; spec serve-single-owner.
 
 ### readiness stage
-**What a starting server is still waiting for** before it can serve: cloning the vault, pulling
+**What a starting server is still waiting for** before it can serve: ownership, cloning the vault, pulling
 models, importing the model libraries (`imports`), indexing, or a conflict lock. `/healthz` names the stage and its progress, and answers
 503 until none is left. Distinct from [Doctor](#doctor), which judges the vault's content, not
 whether the server is up. ADR 0066.
+
+HTTP startup waits up to 10 seconds for the previous server to release the vault's owner lock,
+before fetching, migrating or opening stores. A restart continues by itself once the lock is released;
+a healthy owner that keeps the lock causes an `owner_conflict` refusal when the wait expires.
+The startup lock remains held until the server's stores have closed, including on failure or cancellation.
 
 ### conflict lock
 While a merge of the remote **waits on a person**, the knowledge base is locked: every verb refuses
@@ -751,6 +764,10 @@ Full error envelopes, traces, per-item results and rewritten legacy diagnostics 
 Unexpected spoke and write-recording failures retain their full diagnostics there too; agent-readable
 logs use fixed safe wording. `read-the-call` treats a refusal containing only `duplicate_entity:title`
 findings as already filed and continues with the remaining commitments.
+Its scheduled sweep includes calls of any age, oldest first; an explicit `since` still narrows it.
+Previously filed calls are excluded and identical model prompts reuse retained answers, including empty readings.
+A positive daily attempt limit defers remaining calls until the next UTC day without a failure ask or resolving earlier failures.
+Zero and invalid limits retain their configuration failure behaviour. Overdue unread calls remain covered by the stuck-work warning.
 Failed attachment conversions store `conversion_failed` in projection metadata and retain converter
 warnings in local job history. Reads mask legacy free-text failure reasons with that code; the fixed
 `attachment_unverified` reason remains distinct.

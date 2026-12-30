@@ -11,6 +11,33 @@ Feature: Sync the vault with a remote
       """
     And the vault's remote is shared with another machine
 
+  @bug:a2kay-i4ql
+  Scenario Outline: A busy startup fetch catches up while the server answers requests
+    Given the owner sets "A2KAY_SYNC_MERGE" to "<mode>" in the environment
+    And another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Pier extension
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Drive new piles.
+      """
+    And the startup history fetch takes 20 seconds
+    When the agent reads "project/7"
+    Then the section text contains "Move the harbor."
+    When the startup history fetch finishes
+    And the owner runs "a2kay admin history_status"
+    Then the output field "history.state" is "ok"
+    When the agent reads "project/12"
+    Then the section text contains "Drive new piles."
+
+    Examples:
+      | mode    |
+      | off     |
+      | records |
+
   @bug:a2kay-2ki7
   Scenario Outline: Owner sync packs accumulated loose objects with record merging disabled
     Given the owner sets "A2KAY_SYNC_MERGE" to "off" in the environment
