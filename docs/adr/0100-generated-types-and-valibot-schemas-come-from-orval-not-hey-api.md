@@ -65,7 +65,7 @@ The owner decided on 2026-12-10, after a spike, to replace it. Options and facts
 - Keep hey-api with the override: the TypeScript 5 package stays, the override stays, and the generator is stalled.
 - TanStack's own generator: TanStack ships none (`@tanstack/openapi-react-query` does not exist on npm, 2026-12-10).
 - GraphQL, gRPC or JSON-RPC: each adds a second schema beside the MCP verbs and the command line, and loses the lean wire
-  of ADR 0085, to solve a typing problem the OpenAPI already solves.
+  of ADR 0104, to solve a typing problem the OpenAPI already solves.
 - `openapi-typescript` with `openapi-fetch`: types only, no runtime check, and the same TypeScript 5 constraint.
 - Kubb, and a hand-rolled generator: untested here.
 - Orval's `react-query` client with `runtimeValidation`, or hey-api's TanStack plugin: it replaces the hand-written client for

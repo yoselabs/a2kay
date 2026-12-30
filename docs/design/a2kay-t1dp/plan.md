@@ -251,7 +251,7 @@ is required. The contract must deterministically expose the correct choices,
 guidance and supported actions; it cannot guarantee that a caller chooses them.
 
 Use throwaway fictional vaults only. No live vault edits, job activation, model
-calls or deployments are part of this epic. Keep tests under 3.5 seconds each
+calls or deployments are part of this epic. Keep tests within 10 s CPU each, including subprocess CPU in the call phase
 and use fakes at expensive boundaries. Done requires `uv run just check` green
 over the entire codebase, plus the bead's scenarios and change-report review.
 No code commit, merge or push is authorized by this plan alone.

@@ -12,7 +12,7 @@ updated: 2026-12-10
 
 ## Context
 
-The UI was plain ES modules with no bundler (ADR 0078 item 6, ADR 0093 item 8). Its size and the views the owner wants
+The UI was plain ES modules with no bundler (ADR 0103 item 6, ADR 0093 item 8). Its size and the views the owner wants
 (an overview, a work page, a graph, a component page) outgrew hand-written DOM code: state, routing, server data and
 components were each rebuilt by hand. The owner chose a component stack over more plain JavaScript (2026-12-09, grill).
 The old UI is kept at the git tag `ui-legacy-plain-js`.
@@ -31,7 +31,7 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
    kind; kinds, fields, relations and `ui:` hints come from `ontology_ui`. A hard-coded shape is allowed only for a page's
    own layout (Overview, Entity, Work), never for a kind. The rule is revisited only if a page is shown impossible to
    derive, with that page as the evidence.
-4. **Still read-only** (ADR 0078 items 3 and 4 stand). Nothing creates, updates or deletes.
+4. **Still read-only** (ADR 0103 items 3 and 4 stand). Nothing creates, updates or deletes.
 5. **The OpenAPI is the source of truth.** `contract/openapi.json` generates the TypeScript types and the valibot
    schemas; both are committed and a gate step regenerates and diffs them. Query hooks take their types from them. This
    extends ADR 0093 item 3: the contract's `schema.json` and samples stay, and the generated types are checked against
@@ -47,7 +47,7 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
 8. **UI behaviour is tested as scenarios.** `.feature` files under `frontend/tests/areas/` and `frontend/tests/app/` run through vitest-cucumber on
    happy-dom inside `just check`, tests first, at the highest level that observes the behaviour (the rule of ADR 0047).
    A real browser runs a few smoke checks outside the gate, as the evals do for models.
-9. **Browser security** (item 7 of ADR 0078) is the shelf's `asgi-gate` `BrowserGuard`, not a local module.
+9. **Browser security** (item 7 of ADR 0103) is the shelf's `asgi-gate` `BrowserGuard`, not a local module.
 10. **Gate**: blueprint's node module rows (`lint`, `types`, `deps`, `arch`, `test`, `dep-audit`, `build-check`) apply
     unchanged; no override.
 
@@ -68,7 +68,7 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
 ## History
 
 - 2026-12-11: the styling is utilities and shadcn on a theme-token file, no bespoke CSS (ADR 0099 item 6 amended); the foundation page is `/ui/kit`, not `/ui/palette`.
-- 2026-12-09: owner decided in a grill. Amends ADR 0078 item 6 and ADR 0093 items 2, 4 and 8.
+- 2026-12-09: owner decided in a grill. Amends ADR 0103 item 6 and ADR 0093 items 2, 4 and 8.
 - 2026-12-09: scaffold (a2kay-lsdg.1). TypeScript 7.0.2 is stable, so item 1's caveat no longer applies; dependency-cruiser cannot
   read TypeScript 7, so it parses through `@swc/core` (`parser: "swc"`). Routes use browser history under `/ui` (owner, same day, over a first hash-history cut): `ui_static` falls back to the page for a
   route, and the `/e/<kind>/<id>` redirect lands on `/ui/e/<kind>/<id>` (ADR 0089 amended). Vite `base` is `/ui/`. The build is flat (`index.html`, `app.js`,
@@ -82,7 +82,7 @@ The old UI is kept at the git tag `ui-legacy-plain-js`.
 - 2026-12-10: Markdown body (a2kay-lsdg.13) is `marked` 18.4.1, not `markdown-it`: its lexer returns a nested token tree (no flat nesting
   stack to rebuild), it takes the `[[kind/id|name]]` wikilink as an inline extension, ships its own types and has no dependencies
   (about 60 KB source against markdown-it's plus linkify-it, mdurl, punycode and `@types/markdown-it`); only the lexer is used, nothing is
-  rendered to HTML, so item 6 of ADR 0078 holds by construction (a raw HTML token is drawn as text).
+  rendered to HTML, so item 6 of ADR 0103 holds by construction (a raw HTML token is drawn as text).
 - 2026-12-10: kind list page (a2kay-lsdg.5.5) is virtualised by `@tanstack/react-virtual` 3.14.34 (fixed 37 px rows; the headless virtualiser keeps the
   real `<table>`, with two spacer rows set through the CSSOM because the page allows no inline `style`). Columns are the kind's `summary` fields;
   the only order is `-when`, since `find.order` documents no other (G9 stays open).

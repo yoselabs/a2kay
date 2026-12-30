@@ -1,7 +1,7 @@
 # Security review: web UI and owner API (2026-11-12)
-Scope: `transport/owner_api.py`, `transport/ui_static.py`, mount `serve.py:500`, `mcp/server.py:497`, `ui/*.js`, ADR 0078/0082, 68d0fd1d.
+Scope: `transport/owner_api.py`, `transport/ui_static.py`, mount `serve.py:500`, `mcp/server.py:497`, `ui/*.js`, ADR 0103/0082, 68d0fd1d.
 PROVEN = traced in code (nothing run live). SUSPECTED = needs a runtime check.
-ADR 0078 item 7 records the owner's choice of no Host/Origin check; F1-F3 argue against it.
+ADR 0103 item 7 records the owner's choice of no Host/Origin check; F1-F3 argue against it.
 | id | sev | status | title |
 |----|-----|--------|-------|
 | F1 | P0 | PROVEN | `/api/*` and `/ui/*` sit outside Host/Origin protection: DNS rebinding reads the vault |
@@ -64,7 +64,7 @@ semaphore of 2 on heavy verbs.
 **F3 (P1)** Where: `owner_api.py:61-67` forwards the body untouched; `services/consent.py:58-60` grants `private` to any
 non-job caller with no prompt. With sensitivity on, an F1/F2 caller sends
 `{"ref":"person/x","sensitive":{"level":"private","reason":"x"}}` and gets private content. `restricted` is refused
-(`consent.py:85`: no session can elicit): the good half. ADR 0078 item 4 says the UI sees what the owner's call sees; the
+(`consent.py:85`: no session can elicit): the good half. ADR 0103 item 4 says the UI sees what the owner's call sees; the
 API gives more than normal visibility to anyone. The UI never needs the opt-in. Fix: drop or reject `sensitive` (and
 `refs[].sensitive`) in `OwnerApi`; the surface stays at normal visibility. SUSPECTED, untraced: whether aggregate verbs
 (`graph_overview`, `kind_links`, `activity`, `recent`, `walk`) filter private titles and counts; `instance_info` counts at FULL

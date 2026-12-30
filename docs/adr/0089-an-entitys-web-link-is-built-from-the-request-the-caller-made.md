@@ -13,7 +13,7 @@ updated: 2026-11-19
 ## Context
 
 An agent says "saved as doc/q3-notes" and the ref is not clickable. The owner wants a click to show the entity in the
-web UI (ADR 0078). The server runs on the owner's Mac, on Sol, or in a container behind a reverse proxy, and one vault
+web UI (ADR 0103). The server runs on the owner's Mac, on Sol, or in a container behind a reverse proxy, and one vault
 may be served by two instances (ADR 0040): no single address is right for every caller, and an address in the
 git-synced vault config would give one instance's address to the other.
 
@@ -27,7 +27,7 @@ git-synced vault config would give one instance's address to the other.
    It is an environment variable, never in `.a2kay/config.yml`. With no HTTP server (stdio) there is no base: nothing
    serves the web UI there. `X-Forwarded-Prefix` still chooses the path prefix the page and the redirect are mounted under.
 3. **The pattern is in the connect-time instructions, once**: the pitch adds "Name an entity in a reply as
-   `[type/id](<base>/e/type/id)`" (about 30 tokens, once per session). No write result, `intro` or TSV (ADR 0085) carries a
+   `[type/id](<base>/e/type/id)`" (about 30 tokens, once per session). No write result, `intro` or TSV (ADR 0104) carries a
    link: it costs nothing per write, whether one entity or fifty, and it covers an entity a `read` or `find` returns too.
    `A2KAY_MCP_INSTRUCTIONS` (ADR 0022) still replaces the whole pitch.
 4. **The guard lets a cross-site click through to two places only**: a top-level `GET`/`HEAD` with

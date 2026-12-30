@@ -301,8 +301,9 @@ Counts are Python forks; children are extra. Medians of 5 runs.
 - **The markers do not mark the slow tests.** `git` and `subprocess` exist only on the use-case
   scenarios.
 - **Plan.**
-  1. Mark the history tier `git`, e2e/CLI `subprocess` and coldvault `slow`. The inner loop then
-     drops them, at about 100 s ✅.
+  1. Superseded duration-tier proposal: excluding expensive scenarios from the inner loop was
+     estimated at about 100 s. Current rule (2026-12-30): `just test <path>` selects work;
+     every test in a reached suite runs in the gate, under one 10 s CPU limit.
   2. Run unscanned: a Defender or Fortinet exclusion, or a Linux container. This is the only way
      the full gate reaches ≤2 min. Unverified.
   3. Fewer git forks (`a2kay-ekuh`): about −70 s wall.

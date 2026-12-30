@@ -176,8 +176,8 @@ Feature: Check vault health
     Then the output field "summary.stage_not_of_project" is "1"
     And the exit code is "1"
 
-  # slow: a real a2kay server child on a real port, started and stopped within the scenario (5 s alone); the process boundary is what it proves
-  @net @subprocess @slow
+  # Process boundary: a real a2kay server child on a real port, started and stopped within the scenario (5 s alone); the process boundary is what it proves
+  @net @subprocess
   Scenario: Beside a running server, doctor still runs and status reports the server and its history
     Given the vault is served over HTTP
     When the owner runs "a2kay doctor"

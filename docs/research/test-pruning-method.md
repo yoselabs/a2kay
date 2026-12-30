@@ -242,7 +242,7 @@ use_git_change_detection = false
 track_dependencies = false
 also_copy = ["README.md", "docs/", "AGENTS.md", "CLAUDE.md", "openspec/"]
 pytest_add_cli_args = ["-n", "0", "-p", "no:cov", "-p", "no:cacheprovider", "-p", "no:randomly",
-  "-m", "not git and not subprocess and not net and not model and not slow and not macos"]
+  "-m", "not git and not subprocess and not net and not model and not macos"]
 pytest_add_cli_args_test_selection = ["tests/services/search/test_find_fuzzy_tier.py"]
 ```
 

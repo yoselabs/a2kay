@@ -5,7 +5,7 @@ statement: Use cases are Gherkin goals, one feature file per actor goal in a dom
 concerns: [tests]
 status: accepted
 decided_by: owner
-updated: 2026-10-21
+updated: 2026-12-30
 ---
 
 # 0047 — Use cases are tested as Gherkin goals through the real surface
@@ -29,8 +29,9 @@ updated: 2026-10-21
 5. **`@pending` scenarios are collected and skipped.** A missing step without the tag fails.
 6. **Tags:**
    - `@spec:` and `@bug:` are traceability.
-   - Actor tags (`@agent @owner @scheduler`) and cost tags (`@net @git @subprocess @slow @macos`) are pytest markers.
-   - Markers name slices of `make check`; they never exclude from it.
+   - Actor tags (`@agent @owner @scheduler`) and capability tags (`@net @git @subprocess @macos`) are pytest markers.
+   - Markers name slices of `just check`; they never exclude from it. Every test in a reached suite runs;
+     one limit of 10 s CPU per test includes subprocess CPU in the call phase. No duration tier.
 7. **A workflow bug's regression test is a scenario in its goal's feature**, tagged `@bug:`, and
    it covers the sibling paths too, for example every verb that takes the id, not only the one
    that broke.
@@ -133,6 +134,8 @@ updated: 2026-10-21
 - The unit suite does not shrink yet. Its 8 duplicate clusters wait for mutation testing.
 
 ## History
+
+- 2026-12-30: owner replaces duration tiers with one 10 s call-phase CPU limit per test, including subprocesses; every test in a reached suite runs.
 
 - 2026-10-09: decided (owner, 2026-10-08/09, after the research in `docs/research/testing-strategy.md`, a two-journey spike, a 39-goal inventory and a vocabulary merge; OpenSpec change `use-case-layer`). Amends AGENTS.md §2 "Tests-first".
 - 2026-10-10: amended (owner): Gherkin is allowed inside shelf packages where steps are shared; each generic step or test double moves to the package most related to it (see the "What goes to the shelf" table; the earlier verdicts are shown there as "Was ❌").

@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
     from a2kay.services.jobs.history import JobRunResult
 
-pytestmark = [pytest.mark.slow, pytest.mark.git]
+pytestmark = [pytest.mark.git]
 
 
 async def compete(rig: Rig) -> tuple[list[str], list[str]]:

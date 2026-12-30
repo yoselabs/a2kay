@@ -1,6 +1,6 @@
 @owner @net @subprocess @spec:serve-single-owner @spec:owner-web-ui
 Feature: Read the vault over the server's owner API
-  The owner's web UI (ADR 0078) reads through one local HTTP/JSON surface that calls the same
+  The owner's web UI (ADR 0103) reads through one local HTTP/JSON surface that calls the same
   read verbs an agent does. It takes no token and never writes: v1 is read-only.
 
   Background:

@@ -30,7 +30,7 @@ Wanted:
 
 ## 2. No node profile for "package.json is build tooling, the code is plain browser JS tested from Python"
 
-Evidence (a2kay): `package.json` only compiles Tailwind (`npm run ui-css`, ADR 0078). The UI is ~3k lines of plain ES modules in
+Evidence (a2kay): `package.json` only compiles Tailwind (`npm run ui-css`, ADR 0103). The UI is ~3k lines of plain ES modules in
 `src/a2kay/ui/*.js` (no bundler, vendored d3-force), tested by Python tests that run the modules under node (`tests/ui/_node.py`).
 The engine detects a `node` stack from `package.json` and reports 9 provisional rows: pnpm/engines pins, Biome, strict `tsc`, knip,
 vitest, vitest coverage, dependency-cruiser, prek hooks. Also `stack.edges` (python-uv and node share the repo, no `[[edge]]`).

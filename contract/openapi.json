@@ -7583,7 +7583,7 @@
     },
     "/v1/graph_recent": {
       "post": {
-        "description": "The newest entities and edits across every kind, newest write first (ADR 0078).\n\nEach row says whether the entity is ``new`` (written once) or ``changed`` (written again),\nwith its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``\n(days, \"2026-01-31\", both inclusive) keep what was last written in between, by the UTC day of its ``updated``\nstamp, as ``graph_activity`` counts it: the owner's year pulse opens one day with ``since`` = ``until``. One page,\nat most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.",
+        "description": "The newest entities and edits across every kind, newest write first (ADR 0103).\n\nEach row says whether the entity is ``new`` (written once) or ``changed`` (written again),\nwith its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``\n(days, \"2026-01-31\", both inclusive) keep what was last written in between, by the UTC day of its ``updated``\nstamp, as ``graph_activity`` counts it: the owner's year pulse opens one day with ``since`` = ``until``. One page,\nat most ``limit`` rows (default 25, up to 200). A withheld entity is not listed.",
         "operationId": "graph_recent",
         "requestBody": {
           "content": {

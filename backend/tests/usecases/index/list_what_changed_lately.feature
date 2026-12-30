@@ -1,6 +1,6 @@
 @owner @net @subprocess @spec:graph-index @spec:owner-web-ui
 Feature: List what changed lately
-  The owner's web UI shows the newest entities and edits across every kind (ADR 0078), told
+  The owner's web UI shows the newest entities and edits across every kind (ADR 0103), told
   apart as new or changed. It asks the server's owner API for `graph_recent`, a read that is
   not on the agent's eight tools.
 

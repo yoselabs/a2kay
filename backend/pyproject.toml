@@ -189,7 +189,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/a2kay", "src/a2kay_migrations"]
 
-# The UI is its own project (`frontend/`, ADR 0078, a2kay-bde0): `just build` (tools/build_static.py) copies its committed Vite build
+# The UI is its own project (`frontend/`, ADR 0103, a2kay-bde0): `just build` (tools/build_static.py) copies its committed Vite build
 # (`frontend/dist/`, ADR 0098) into `src/a2kay/ui` (gitignored), where `a2kay.transport.ui_static.ui_root` finds them in an installed wheel. Hatch leaves
 # ignored files out, so the folder is named as an artifact. tests/packaging/test_wheel_ui.py fails when the wheel and
 # `frontend/dist/` disagree. The UI's node tooling stays out.
@@ -375,6 +375,8 @@ output-format = "concise"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+# One call-phase CPU limit, including subprocesses; no duration tiers (owner, 2026-12-30).
+test_budget_s = 10
 # A leaked process, file, socket or loop fails the test that made it. The one scoped ignore is a third party's own import-time
 # notice: a SWIG-built extension (pulled in by the PDF/OCR converter stack) names its types without a `__module__`; raised as an
 # error mid-import it left the extension half-loaded and the suite segfaulted at random later.
@@ -395,17 +397,14 @@ tmp_path_retention_count = 1
 # substrate. The shelf's PROMOTE step requires that lane to travel WITH the promotion
 # (a skip-forbidden real-substrate gate, not a TODO), and a2kay could not express one.
 #
-# `addopts` carries no `-m`: a bare `pytest` runs everything. `just test` leaves out one layer
-# (owner decision 2026-10-11): `slow` runs only as `uv run pytest -n auto -m slow`. No test loads a real model
-# (ADR 0067): those checks are evals (`src/evals/`, `just eval`). Every other marker names a slice and
-# carves nothing out (AGENTS.md §1).
+# Every test in a reached suite runs in the normal gate; markers name capabilities, not duration tiers.
+# No test loads a real model (ADR 0067): those checks are evals (`src/evals/`, `just eval`).
 markers = [
     "bundled_jobs: the test runs a2kay's own bundled jobs from the package (every other test sees none: ADR 0080)",
     "git: shells out to a real `git` binary — init, commit, a bare remote, push",
     "real_git: a use case whose writes make real git commits (every other scenario records them: a2kay-jvwc)",
     "net: binds a real loopback TCP port and speaks MCP over it (the spoke rig)",
     "subprocess: starts a2kay or a job as a child process",
-    "slow: takes over 3.5 s for a reason the test states (real time it cannot fake); out of the gate, run by `uv run pytest -m slow`",
     "macos: needs launchd or the menubar; skipped elsewhere",
     "agent: a use case an agent performs over MCP (tests/usecases)",
     "owner: a use case the owner performs at the CLI, daemon or menubar (tests/usecases)",
@@ -868,7 +867,7 @@ image-pins = true
 adr-index = true
 # The one compose image not pinned by digest: a2kay's own, built from the same commit; the deploy names the tag CI built and smoked.
 image-pin-exempt = ["ghcr.io/yoselabs/a2kay:${IMAGE_TAG:?"]
-# `just check-all`: every step over everything, the slow layer too, before a release.
+# `just check-all`: every step over everything before a release; the same per-test CPU limit.
 release-gate = true
 # The browser lane (`just ui-browser`, a2kay-lsdg.29): a step of its own so `check-all` runs it. Blueprint has no node step that only the
 # release gate runs, so `.config/gate-inputs.toml` gives it inputs no change ever matches: `check` skips it, `check-all` never does.
@@ -899,7 +898,7 @@ reads = ["frontend/orval.config.ts", "frontend/src/shared/api/mutator.ts", "fron
 # already passed is skipped. A change to shared code (core, wire) changes the key of every unit that reaches it (17 of 19 folders
 # reach it), so the skipping pays for leaf and documentation changes. No coverage is measured and no floor declared.
 # `--dist loadgroup` keeps each `xdist_group` on one worker (the cold-vault contracts in tests/contracts build one vault); the
-# pool size is the runner's. The gate leaves one layer out: `slow` (`uv run pytest -n auto -m slow`).
+# pool size is the runner's. Every test in a reached suite runs, under the same CPU limit.
 [tool.blueprint.test]
 pytest-args = ["--dist", "loadgroup", "-q"]
 

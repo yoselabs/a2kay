@@ -11,7 +11,7 @@ from a2kay.core.files import frontmatter_io
 from a2kay.vaultfiles.identity import identify
 from tests.rehearsal.rig import MergeRuleUnmetError, Rig, documents, execute, head, person_update
 
-pytestmark = [pytest.mark.slow, pytest.mark.git]
+pytestmark = [pytest.mark.git]
 
 
 def require(condition: bool, observed: object) -> None:
