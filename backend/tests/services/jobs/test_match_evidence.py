@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.bundled_jobs import match_evidence
+from a2kay.core.typed_errors import RestrictedError
 from a2kay.jobsdk.ctx import JobContext
 from tests._helpers import as_str, dig, latest, run
 from tests._vault import init_and_build
@@ -36,7 +38,8 @@ class _World:
         return _URI + created.ref
 
     def doc(self, id_: str = "offer", title: str = "Signed offer") -> str:
-        created = run(self.c.entity_router.create(type_="doc", id_=id_, parent="project/7", title=title))
+        links = " ".join(f"[[{r.ref}]]" for r in self.ctx.graph.query(type_="assessment").items)
+        created = run(self.c.entity_router.create(type_="doc", id_=id_, parent="project/7", title=title, body=links))
         return _URI + created.ref
 
     def job(self, *uris: str) -> dict[str, object]:
@@ -60,7 +63,7 @@ def _world(tmp_path: Path) -> _World:
     return _World(init_and_build("t", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg"))
 
 
-def test_a_document_beside_the_assessment_is_asked_about(tmp_path: Path) -> None:
+def test_a_document_naming_the_assessment_is_asked_about(tmp_path: Path) -> None:
     w = _world(tmp_path)
     assessment = w.assessment()
     uri = w.doc()
@@ -212,7 +215,7 @@ def test_full_queue_applies_answers_without_reading_candidates(tmp_path: Path, m
     assert "owner" in str(out).lower()
 
 
-def test_an_unlinked_document_matches_on_its_text(tmp_path: Path) -> None:
+def test_an_unlinked_document_does_not_match_on_its_text(tmp_path: Path) -> None:
     w = _world(tmp_path)
     w.assessment("Robin signed the Zorptastic offer")
     created = run(
@@ -221,5 +224,112 @@ def test_an_unlinked_document_matches_on_its_text(tmp_path: Path) -> None:
 
     w.job(_URI + created.ref)
 
-    (ask,) = w.asks()
-    assert dig(ask, "payload", "document") == _URI + created.ref
+    assert w.asks() == []
+
+
+@pytest.mark.parametrize("relation", [None, "derived_from", "about", "evidence", "counter_evidence", "rejected_evidence", "related"])
+def test_only_deliberate_direct_links_make_candidates(tmp_path: Path, relation: str | None) -> None:
+    w = _world(tmp_path)
+    doc = w.ctx.create(type_="doc", id_="scan", title="Scan", parent="project/7")
+    assessment = w.assessment()
+    source, target = assessment.removeprefix(_URI), doc.ref
+    if relation:
+        held = w.ctx.read(ref=source)
+        fields: dict[str, object] = {"source_lost": None} if relation == "derived_from" else {}
+        w.ctx.update(ref=source, version=held.meta.version, fields=fields, add={relation: [target]})
+
+    w.job()
+
+    assert len(w.asks()) == int(relation == "related")
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("body", [False, True])
+def test_direct_links_work_in_both_directions(tmp_path: Path, reverse: bool, body: bool) -> None:
+    w = _world(tmp_path)
+    assessment = w.assessment()
+    doc = w.ctx.create(type_="source", id_="scan", title="Scan")
+    source, target = (doc.ref, assessment.removeprefix(_URI)) if reverse else (assessment.removeprefix(_URI), doc.ref)
+    held = w.ctx.read(ref=source)
+    if body:
+        w.ctx.update(ref=source, version=held.meta.version, body=f"See [[{target}]].\n")
+    else:
+        w.ctx.update(ref=source, version=held.meta.version, add={"related": [target]})
+
+    w.job(assessment)
+
+    assert len(w.asks()) == 1
+    ask = w.ctx.read(ref=w.ctx.graph.query(type_="ask").items[0].ref)
+    assert "directly" in (ask.body or "")
+
+
+def test_a_document_linking_the_subject_is_not_a_candidate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    w = _world(tmp_path)
+    w.assessment(about=["project/7"])
+    w.ctx.create(type_="source", id_="scan", title="Scan", body="See [[project/7]].\n")
+    query = w.ctx.graph.query
+
+    def only_typed_queries(**kwargs: object) -> object:
+        assert kwargs.get("type_") is not None, "a sweep starts at assessments, never at every entity"
+        return query(**kwargs)
+
+    def no_search(*args: object, **kwargs: object) -> object:
+        pytest.fail("direct links never require lexical search")
+
+    monkeypatch.setattr(w.ctx.graph, "query", only_typed_queries)
+    monkeypatch.setattr(w.ctx, "search", no_search)
+
+    w.job()
+
+    assert w.asks() == []
+
+
+@pytest.mark.parametrize("reactive", [True, False])
+def test_walks_are_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reactive: bool) -> None:
+    w = _world(tmp_path)
+    w.assessment()
+    w.assessment("Another claim")
+    document = w.doc()
+    for i in range(match_evidence._MAX_OPEN - 1):
+        w.ctx.create(type_="ask", title=f"Waiting {i}", fields={"asked_by": "match-evidence"})
+    walk = w.ctx.graph.walk
+    walks = []
+
+    def counted(*, type_: str, id_: str, steps: int = 1) -> object:
+        walks.append((type_, id_, steps))
+        if reactive:
+            assert type_ == "doc"
+        return walk(type_=type_, id_=id_, steps=steps)
+
+    monkeypatch.setattr(w.ctx.graph, "walk", counted)
+    assert (w.job(document) if reactive else w.job())["asked"] == 1
+    assert len(walks) == 1
+
+
+def test_sweep_budget_includes_graph_walks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    w = _world(tmp_path)
+    w.assessment()
+
+    def no_walk(**kwargs: object) -> object:
+        pytest.fail("budget expired before walk")
+
+    monkeypatch.setattr(w.ctx.graph, "walk", no_walk)
+    assert list(match_evidence._pairs(w.ctx, [], time.monotonic() - match_evidence._SWEEP_SECONDS - 1)) == []
+
+
+@pytest.mark.parametrize("restricted", ["assessment", "document"])
+def test_restricted_entities_are_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restricted: str) -> None:
+    w = _world(tmp_path)
+    assessment = w.assessment(sensitivity="restricted")
+    document = w.doc()
+    denied = assessment if restricted == "assessment" else document
+    read = w.ctx.read
+
+    def guarded(*, ref: str, section: str | None = None) -> object:
+        if ref == denied.removeprefix(_URI):
+            msg = "restricted entity"
+            raise RestrictedError(msg)
+        return read(ref=ref, section=section)
+
+    monkeypatch.setattr(w.ctx, "read", guarded)
+    assert w.job(document)["asked"] == 0

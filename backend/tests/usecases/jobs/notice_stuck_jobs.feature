@@ -234,7 +234,7 @@ Feature: Notice work that jobs have left waiting
     And the output contains "daily limit and login"
     And the output contains "or set up"
 
-  Scenario Outline: An open question holds only its job's work for that call
+  Scenario Outline: Only a splitting question holds its job's work for that call
     Given the scheduled model providers are ready
     When the agent calls "create" with:
       """
@@ -245,16 +245,16 @@ Feature: Notice work that jobs have left waiting
       """
       {"view": "stats"}
       """
-    Then the result field "warnings" does not contain "<held_job>"
+    Then the result field "warnings" <comparison> "<held_job>"
     And the result field "warnings" contains "<other_job>"
     When the owner runs "a2kay doctor"
-    Then the output does not contain "<held_job> has waited"
+    Then the output <comparison> "<held_job> has waited"
     And the output contains "<other_job> has waited"
 
     Examples:
-      | asked_by                 | held_job           | other_job          | first    | second    |
-      | write-call-minutes:split | write-call-minutes | read-the-call      | one_call | split     |
-      | read-the-call:match       | read-the-call      | write-call-minutes | same     | different |
+      | asked_by                | held_job           | other_job          | first    | second    | comparison       |
+      | write-call-minutes:split | write-call-minutes | read-the-call      | one_call | split     | does not contain |
+      | read-the-call:match      | read-the-call      | write-call-minutes | same     | different | contains         |
 
   Scenario Outline: A zero or invalid daily limit explains how to restore waiting work
     Given the scheduled model providers are ready

@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from a2kay.core.typed_errors import A2KayError, ValidationFailedError
-from a2kay.services.asks import ASK_KIND
+from pydantic import TypeAdapter
+
+from a2kay.core.error_root import A2KayError
+from a2kay.core.typed_errors import ValidationFailedError
+from a2kay.services.jobs.answers.notes import REFUSED_ANSWER, note_unapplied_answer
+from a2kay.services.jobs.call_candidates import paged
 from a2kay.vaultfiles.attachments import (
     _MAX_ATTACHMENT_BYTES,
     _media_type_allowed,
@@ -18,11 +21,11 @@ from a2kay.vaultfiles.attachments import (
 from a2kay.wire.models import Attach
 
 if TYPE_CHECKING:
-    from a2kay.jobsdk import JobCtx
+    from a2kay.jobsdk.ctx import QueueJobCtx as JobCtx
+    from a2kay.wire.models import EntityRead
 
 
 INBOX_KIND = "inbox"
-ABSORBED = "absorbed"
 
 __a2kay_job__: dict[str, object] = {
     "name": "adopt-inbox",
@@ -75,48 +78,6 @@ def _move(entry: Path, folder: str, *, reason: str | None = None) -> str:
     return f"{folder}/{target.name}"
 
 
-_ASKER = "adopt-inbox"
-
-_LINK = re.compile(r"^\[\[[^\]]+\]\]$")
-
-
-def _ask_about(ctx: JobCtx, id_: str, name: str) -> None:
-    ctx.create(
-        type_=ASK_KIND,
-        title=f"What is {name}?",
-        fields={"about": [f"{INBOX_KIND}/{id_}"], "asked_by": _ASKER},
-        body="Answer with a link to the entity it belongs to, e.g. `[[project/7]]`, or anything else to leave it in the inbox.\n",
-    )
-
-
-def _apply_answers(ctx: JobCtx) -> int:
-    applied = 0
-    for summary in ctx.graph.query(type_=ASK_KIND, where={"asked_by": _ASKER}, limit=1000).items:
-        ask = ctx.read(ref=summary.ref)
-        answer = ask.fields.get("answer")
-        if not answer:
-            continue
-        about = _about_inbox(ask.fields.get("about"))
-        if about is not None and _LINK.match(str(answer).strip()):
-            if not _names_an_entity(ctx, str(answer)):
-                ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": None})
-                continue
-            inbox = ctx.read(ref=f"{INBOX_KIND}/{about}")
-            ctx.update(ref=inbox.ref, version=inbox.meta.version, fields={"absorbed_into": str(answer).strip(), "status": ABSORBED})
-        ctx.delete(ref=summary.ref)
-        applied += 1
-    return applied
-
-
-def _names_an_entity(ctx: JobCtx, answer: str) -> bool:
-    target = answer.strip().removeprefix("[[").removesuffix("]]").split("|", 1)[0]
-    try:
-        ctx.read(ref=target)
-    except A2KayError:
-        return False
-    return True
-
-
 def _inbox(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
     fields = {
         "status": "new",
@@ -138,15 +99,6 @@ def _inbox(ctx: JobCtx, entry: Path, digest: str) -> tuple[str, str]:
     return ctx.create(type_=INBOX_KIND, title=title, fields=fields, attach=attach).ref, title
 
 
-def _about_inbox(about: object) -> str | None:
-    values: list[object] = about if isinstance(about, list) else []
-    for value in values:
-        ref = value.get("ref") if isinstance(value, dict) else None
-        if isinstance(ref, str) and ref.startswith(f"{INBOX_KIND}/"):
-            return ref.split("/", 1)[1]
-    return None
-
-
 def _skip_reason(entry: Path, now: float) -> str | None:
     by_name = _name_skip_reason(entry.name)
     if by_name is not None:
@@ -164,13 +116,13 @@ def _skip_reason(entry: Path, now: float) -> str | None:
 
 
 def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG001
-    applied = _apply_answers(ctx)
+    apply_answers(ctx)
     configured = os.environ.get("A2KAY_INBOX_DIR", "").strip()
     if not configured:
-        return {"adopted": 0, "applied": applied, "skipped": "no inbox configured"}
+        return {"adopted": 0, "skipped": "no inbox configured"}
     inbox_dir = Path(configured).expanduser()
     if not inbox_dir.is_dir():
-        return {"adopted": 0, "applied": applied, "skipped": "no inbox configured"}
+        return {"adopted": 0, "skipped": "no inbox configured"}
 
     now = time.time()
     known: dict[str, str] = {}
@@ -197,9 +149,65 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: ARG
 
         ref, title = _inbox(ctx, entry, digest)
         id_ = ref.split("/", 1)[1]
-        _ask_about(ctx, id_, title)
+        if not ctx.has_queue("inbox"):
+            ctx.create(
+                type_="ask",
+                title=f"What is {title}?",
+                fields={"about": [ref], "asked_by": "adopt-inbox"},
+                body="Answer with a link to the entity it belongs to, or anything else to leave it in the inbox.\n",
+            )
         known[digest] = ref
         adopted += 1
         results.append({"name": entry.name, "adopted": True, "sha256": digest, "id": id_, "moved_to": _move(entry, IMPORTED)})
 
-    return {"adopted": adopted, "applied": applied, "results": results}
+    return {"adopted": adopted, "results": results}
+
+
+_PAYLOAD = TypeAdapter(dict[str, object])
+_ITEMS = TypeAdapter(list[object])
+_ROWS = TypeAdapter(list[dict[str, object]])
+
+
+def _ref(value: object) -> str:
+    raw = value.get("ref", "") if isinstance(value, dict) else value
+    return str(raw or "").removeprefix("kay://entity/").removeprefix("[[").removesuffix("]]").split("|", 1)[0].strip()
+
+
+def apply_answer(ctx: JobCtx, ask: EntityRead, answer: str, *, retry_missing: bool = False) -> str | None:
+    text = answer.strip()
+    if not (text.startswith("[[") and text.endswith("]]")):
+        return None
+    try:
+        ctx.read(ref=_ref(text))
+    except A2KayError:
+        if not retry_missing:
+            raise
+        ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": None})
+        return "the target is unavailable; answer the ask again"
+    about = ask.fields.get("about")
+    refs = [_ref(item) for item in _ITEMS.validate_python(about)] if isinstance(about, list) else []
+    inbox_ref = next((ref for ref in refs if ref.startswith("inbox/")), None)
+    if inbox_ref is None:
+        return "the answer names no inbox item"
+    inbox = ctx.read(ref=inbox_ref)
+    ctx.update(ref=inbox.ref, version=inbox.meta.version, fields={"absorbed_into": text, "status": "absorbed"})
+    return None
+
+
+def old_asks(ctx: JobCtx) -> list[EntityRead]:
+    return [ctx.read(ref=row.ref) for row in paged(ctx, type_="ask", where={"asked_by": "adopt-inbox"})]
+
+
+def apply_answers(ctx: JobCtx) -> None:
+    for ask in old_asks(ctx):
+        answer = ask.fields.get("answer")
+        if not answer:
+            continue
+        try:
+            reason = apply_answer(ctx, ask, str(answer), retry_missing=True)
+            if reason is None:
+                ctx.delete(ref=ask.ref, version=ask.meta.version)
+            else:
+                note_unapplied_answer(ctx, ask.ref, reason)
+        except A2KayError:
+            note_unapplied_answer(ctx, ask.ref, REFUSED_ANSWER)

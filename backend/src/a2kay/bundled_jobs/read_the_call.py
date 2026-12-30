@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import asdict
+from dataclasses import replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, cast
+
+from pydantic import TypeAdapter
 
 from a2kay.core.calls.call_commitments import (
     CallPack,
@@ -22,15 +24,10 @@ from a2kay.core.calls.call_commitments import (
     resolve_party,
 )
 from a2kay.core.entity import parse_timestamp
-from a2kay.core.typed_errors import (
-    A2KayError,
-    InvalidArgumentError,
-    ModelBudgetExceededError,
-    NotFoundError,
-    ValidationFailedError,
-    VersionConflictError,
-)
+from a2kay.core.sensitivity import rank
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, ValidationFailedError, VersionConflictError
 from a2kay.services.jobs import call_commitment_prompts
+from a2kay.services.jobs.answers.notes import REFUSED_ANSWER, note_unapplied_answer
 from a2kay.services.jobs.call_candidates import paged
 from a2kay.services.jobs.call_pack import closed_roster, read_pack
 from a2kay.services.jobs.failure_asks import ensure_failure_ask, failure_asks, resolve_failure_asks
@@ -56,10 +53,8 @@ _STOP_AFTER_SECONDS = 420
 _WRITE_ATTEMPTS = 3
 _CONVERSATION_URI = "kay://entity/"
 
-MATCH_ASKER = "read-the-call:match"
 SAME = "same"
 DIFFERENT = "different"
-_VERDICTS = (SAME, DIFFERENT, "unsure")
 _FIRMNESS = ("unaccepted", "hedged", "firm")
 _PROMPT_BYTES = 250_000
 _EVIDENCE = "Evidence follows as JSON:\n"
@@ -169,7 +164,7 @@ def _candidate(item: dict[str, object], held: EntityRead, around: CallPack, tran
             owed_to.append(ref)
     due = resolve_due(_text(item.get("due_words")), around.call_date)
     words = f"{item['title']} {quote}"
-    sensitivity = held.fields.get("sensitivity")
+    sensitivity = held.sensitivity or held.fields.get("sensitivity")
     return Candidate(
         conversation=held.ref,
         title=str(item["title"]).strip(),
@@ -190,7 +185,7 @@ def _text(value: object) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def _filed(ctx: JobCtx) -> list[Filed]:
+def filed_tasks(ctx: JobCtx) -> list[Filed]:
     tasks: list[Filed] = []
     for row in paged(ctx, type_="task", fields=["status", "derived_from", "assignee"]):
         fields = row.fields or {}
@@ -218,21 +213,27 @@ def _loaded(ctx: JobCtx, task: Filed) -> Filed:
     return Filed(task.ref, task.title, task.status, task.derived_from, excerpts, task.assignee)
 
 
-def _saying(ctx: JobCtx, filed: list[Filed], cand: Candidate) -> Filed | None:
+def filed_saying(ctx: JobCtx, filed: list[Filed], cand: Candidate) -> Filed | None:
     return already_filed([_loaded(ctx, t) for t in filed if cand.conversation in t.derived_from], cand.conversation, cand.at, cand.quote)
 
 
-def _file(ctx: JobCtx, cand: Candidate) -> str | None:
-    try:
-        created = ctx.create(type_="task", title=cand.title, parent=cand.parent, fields=cand.task_fields(), body=f"> {cand.quote}\n")
-    except ValidationFailedError as exc:
-        if duplicate_title(exc.details.get("findings")):
-            return None
-        raise
-    return created.ref
+def file_task(ctx: JobCtx, cand: Candidate, similar: Sequence[str] = (), *, distinct: bool = False) -> str | None:
+    body = f"> {cand.quote}\n"
+    if similar:
+        body += "\nThis may be the same commitment as " + ", ".join(f"[[{ref}]]" for ref in similar) + ".\n"
+    titles = [cand.title]
+    if similar or distinct:
+        titles.append(f"{cand.title} ({cand.conversation} at {cand.at})")
+    for title in titles:
+        try:
+            return ctx.create(type_="task", title=title, parent=cand.parent, fields=cand.task_fields(), body=body).ref
+        except ValidationFailedError as exc:
+            if not duplicate_title(exc.details.get("findings")):
+                raise
+    return None
 
 
-def _merge(ctx: JobCtx, ref: str, cand: Candidate) -> None:
+def merge_saying(ctx: JobCtx, ref: str, cand: Candidate) -> None:
     excerpt: dict[str, object] = {"record": cand.conversation, "at": cand.at, "quote": cand.quote}
     for attempt in range(_WRITE_ATTEMPTS):
         held = ctx.read(ref=ref)
@@ -265,84 +266,17 @@ def _judge(ctx: JobCtx, cand: Candidate, options: list[Filed]) -> tuple[str, str
         raise
     verdict, task = answer.get("verdict"), answer.get("task")
     refs = {t.ref for t in options}
+    named = task if isinstance(task, str) and task in refs else None
+    if task is not None and named is None:
+        return "unsure", None
     if verdict == DIFFERENT:
         return DIFFERENT, None
-    if verdict == SAME and task in refs:
-        return SAME, task
-    return "unsure", task if task in refs else None
+    if verdict == SAME and named:
+        return SAME, named
+    return "unsure", named
 
 
-def _key(cand: Candidate) -> str:
-    return f"{cand.conversation}@{cand.at}"
-
-
-def _match_asks(ctx: JobCtx) -> list[EntityRead]:
-    rows: list[EntityRead] = []
-    cursor: str | None = None
-    while True:
-        page = ctx.graph.query(type_="ask", where={"asked_by": MATCH_ASKER}, limit=200, cursor=cursor)
-        rows.extend(ctx.read(ref=r.ref) for r in page.items)
-        cursor = page.next_cursor
-        if not cursor:
-            return rows
-
-
-def _ask(ctx: JobCtx, cand: Candidate, task: str | None, options: list[Filed]) -> str:
-    target = task or options[0].ref
-    title = f"Is “{cand.title}” the same commitment as {target}?"[:300]
-    others = ", ".join(t.ref for t in options if t.ref != target)
-    body = (
-        f"Heard in {cand.conversation} at {cand.at}: “{cand.quote}”\n\n"
-        f"It resembles {target}" + (f" (also {others})" if others else "") + ". Answer `same` to add this call to that task, "
-        "or `different` to file it as a task of its own.\n"
-    )
-    return ctx.create(
-        type_="ask",
-        title=title,
-        fields={
-            "asked_by": MATCH_ASKER,
-            "options": [SAME, DIFFERENT],
-            "about": [cand.conversation, target],
-            "payload": {"key": _key(cand), "task": target, "candidate": asdict(cand)},
-        },
-        body=body,
-    ).ref
-
-
-def _payload(ask: EntityRead) -> dict[str, object]:
-    return cast("dict[str, object]", ask.fields.get("payload") or {})
-
-
-def _apply_answers(ctx: JobCtx, filed: list[Filed], results: list[dict[str, str]]) -> None:
-    for ask in _match_asks(ctx):
-        answer = ask.fields.get("answer")
-        payload = _payload(ask)
-        if answer not in {SAME, DIFFERENT} or not isinstance(payload.get("candidate"), dict):
-            continue
-        cand = Candidate.from_payload(cast("dict[str, object]", payload["candidate"]))
-        try:
-            if _saying(ctx, filed, cand) is not None:
-                pass
-            elif answer == SAME:
-                _merge(ctx, str(payload["task"]), cand)
-                results.append({"ref": cand.conversation, "outcome": "merged", "task": str(payload["task"])})
-            else:
-                ref = _file(ctx, cand)
-                if ref is None:
-                    results.append({"ref": cand.conversation, "outcome": "unchanged"})
-                else:
-                    results.append({"ref": cand.conversation, "outcome": "filed", "task": ref})
-            ctx.delete(ref=ask.ref, version=ask.meta.version)
-        except NotFoundError:
-            continue
-        except VersionConflictError:
-            continue
-        except A2KayError as exc:
-            results.append({"ref": cand.conversation, "outcome": "failed", "reason": str(exc)})
-    filed[:] = _filed(ctx)
-
-
-def _read(ctx: JobCtx, ref: str, filed: list[Filed], asked: set[str], results: list[dict[str, str]]) -> bool:
+def _read(ctx: JobCtx, ref: str, filed: list[Filed], results: list[dict[str, str]]) -> bool:
     held = ctx.read(ref=ref)
     if not any(a.role == "transcript" for a in held.meta.attachments):
         results.append({"ref": ref, "outcome": "skipped", "reason": "no transcript yet"})
@@ -361,27 +295,26 @@ def _read(ctx: JobCtx, ref: str, filed: list[Filed], asked: set[str], results: l
         if cand is None:
             results.append({"ref": ref, "outcome": "skipped", "reason": f"quote not in the transcript: {str(item['quote'])[:80]}"})
             continue
-        if _saying(ctx, filed, cand) is not None or _key(cand) in asked:
+        if filed_saying(ctx, filed, cand) is not None:
             results.append({"ref": ref, "outcome": "unchanged", "at": cand.at or ""})
             continue
+        similar: list[str] = []
         options = near(cand.title, cand.assignee, filed, ref)
         if options:
             verdict, task = _judge(ctx, cand, options)
             if verdict == SAME and task:
-                _merge(ctx, task, cand)
+                merge_saying(ctx, task, cand)
                 results.append({"ref": ref, "outcome": "merged", "task": task})
-                filed[:] = _filed(ctx)
+                filed[:] = filed_tasks(ctx)
                 continue
             if verdict != DIFFERENT:
-                results.append({"ref": ref, "outcome": "asked", "ask": _ask(ctx, cand, task, options)})
-                asked.add(_key(cand))
-                continue
-        created = _file(ctx, cand)
+                similar = [t.ref for t in options]
+        created = file_task(ctx, cand, similar)
         if created is None:
             results.append({"ref": ref, "outcome": "unchanged", "at": cand.at or ""})
         else:
             results.append({"ref": ref, "outcome": "filed", "task": created})
-        filed[:] = _filed(ctx)
+        filed[:] = filed_tasks(ctx)
     return True
 
 
@@ -414,11 +347,11 @@ def _targets(ctx: JobCtx, args: dict[str, object], filed: list[Filed]) -> list[s
         msg = f"since {since!r} is not a date"
         raise InvalidArgumentError(msg)
     held = {c for task in filed for c in task.derived_from}
-    held |= {str(_payload(ask).get("key")).split("@", 1)[0] for ask in _match_asks(ctx)}
     return [ref for ref, day in _calls(ctx) if day >= floor and ref not in held]
 
 
 def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
+    apply_answers(ctx)
     started = time.monotonic()
     given_stop = args.get("stop_after_seconds", _STOP_AFTER_SECONDS)
     stop_after = given_stop if isinstance(given_stop, int | float) else _STOP_AFTER_SECONDS
@@ -426,17 +359,17 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     limit = int(given) if isinstance(given, int | str) and given else None
     results: list[dict[str, str]] = []
     prior = failure_asks(ctx, _JOB)
-    filed = _filed(ctx)
-    targets = _targets(ctx, args, filed)
-    _apply_answers(ctx, filed, results)
-    asked = {str(_payload(a).get("key")) for a in _match_asks(ctx)}
+    filed = filed_tasks(ctx)
+    pending = old_asks(ctx)
+    held = {str(_PAYLOAD.validate_python(a.fields.get("payload") or {}).get("key", "")).split("@", 1)[0] for a in pending}
+    targets = [ref for ref in _targets(ctx, args, filed) if ref not in held]
     read = started_calls = 0
     for ref in targets:
         if (limit is not None and started_calls >= limit) or time.monotonic() - started >= stop_after:
             break
         started_calls += 1
         try:
-            read += _read(ctx, ref, filed, asked, results)
+            read += _read(ctx, ref, filed, results)
         except ModelBudgetExceededError as exc:
             budget = exc.details.get("limit")
             if isinstance(budget, int) and not isinstance(budget, bool) and budget > 0 and "day" in exc.details:
@@ -453,3 +386,56 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
     if read and not any(count[k] for k in ("failed", "blocked", "deferred")):
         resolve_failure_asks(ctx, prior)
     return {"read": read, **count, "remaining": max(len(targets) - started_calls + count["deferred"], 0), "results": results}
+
+
+_PAYLOAD = TypeAdapter(dict[str, object])
+_ITEMS = TypeAdapter(list[object])
+_ROWS = TypeAdapter(list[dict[str, object]])
+
+
+def apply_answer(ctx: JobCtx, payload: dict[str, object], answer: object) -> str | None:
+    raw = payload.get("candidate")
+    if not isinstance(raw, dict):
+        return "no candidate commitment to file"
+    if answer and answer not in {"same", "different"}:
+        return "unknown commitment answer"
+    cand = Candidate.from_payload(_PAYLOAD.validate_python(raw))
+    if not cand.title.strip() or not cand.quote.strip() or not cand.conversation.startswith("conversation/"):
+        return "the candidate has no title, saying or source conversation"
+    source = ctx.read(ref=cand.conversation)
+    sensitivity = source.sensitivity or source.fields.get("sensitivity")
+    if isinstance(sensitivity, str) and rank(sensitivity) > rank(cand.sensitivity):
+        cand = replace(cand, sensitivity=sensitivity)
+    filed = filed_tasks(ctx)
+    if filed_saying(ctx, filed, cand) is not None:
+        return None
+    target = _ref(payload.get("task"))
+    reason = None
+    if answer == "same":
+        if not target.startswith("task/"):
+            return "the answer names no task to merge into"
+        merge_saying(ctx, target, cand)
+    else:
+        similar = [target] if not answer and target.startswith("task/") else []
+        if file_task(ctx, cand, similar, distinct=answer == "different") is None:
+            reason = "the task title and source-qualified title are already taken; candidate unchanged"
+    return reason
+
+
+def old_asks(ctx: JobCtx) -> list[EntityRead]:
+    return [ctx.read(ref=row.ref) for row in paged(ctx, type_="ask", where={"asked_by": "read-the-call:match"})]
+
+
+def apply_answers(ctx: JobCtx) -> None:
+    for ask in old_asks(ctx):
+        answer = ask.fields.get("answer")
+        if not answer:
+            continue
+        try:
+            reason = apply_answer(ctx, _PAYLOAD.validate_python(ask.fields.get("payload") or {}), answer)
+            if reason is None:
+                ctx.delete(ref=ask.ref, version=ask.meta.version)
+            else:
+                note_unapplied_answer(ctx, ask.ref, reason)
+        except A2KayError:
+            note_unapplied_answer(ctx, ask.ref, REFUSED_ANSWER)

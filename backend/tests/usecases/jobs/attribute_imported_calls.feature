@@ -2,7 +2,7 @@
 Feature: Link each imported call to the projects it is about, with the evidence
   The `attribute-calls` job reads a call's calendar title and what is said in it. A project the title names, or the
   call names three times in two turns, is linked with its evidence (status `auto`). A project named once or twice is
-  an ask for the owner, never a link. An answer is remembered: a rejected link is not proposed again.
+  a proposed attribution row for review, never a link or an ask.
 
   Background:
     Given a fresh vault served over MCP
@@ -39,14 +39,14 @@ Feature: Link each imported call to the projects it is about, with the evidence
       {}
       """
 
-  Scenario: A title that names a project links it with its evidence, and a name said once is only asked about
+  Scenario: A title that names a project links it with its evidence, and a name said once stays proposed without an ask
     When the job "attribute-calls" runs with:
       """
       {}
       """
     Then the result matches:
       """
-      {"attributed": 1, "linked": 1, "asked": 1}
+      {"attributed": 1, "linked": 1, "proposed": 1}
       """
     And the entity "conversation/2026-10-06_10-00-00Z" matches:
       """
@@ -63,47 +63,16 @@ Feature: Link each imported call to the projects it is about, with the evidence
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.attribution" is not set
     And the entity "conversation/2026-10-06_10-00-00Z" field "fields.projects" has 1 items
 
-  Scenario: An owner's no is remembered, so the project is not proposed again
-    Given the job "attribute-calls" runs with:
+    When the agent calls "find" with:
       """
-      {}
+      {"type": "ask", "where": {"asked_by": "attribute-calls"}}
       """
-    When the owner answers the ask "Is Acme harbor sync, 2026-10-06 10:00:00Z about Fabrikam berth?" with "no"
-    And the job "attribute-calls" runs with:
-      """
-      {}
-      """
-    Then the entity "conversation/2026-10-06_10-00-00Z" matches:
-      """
-      {"fields": {"attributions": [{"target": "project/acme", "status": "auto"}, {"target": "project/fabrikam", "status": "rejected"}]}}
-      """
-    And the entity "conversation/2026-10-06_10-00-00Z" field "fields.projects" has 1 items
+    Then nothing is found
     When the job "attribute-calls" runs with:
       """
       {}
       """
     Then the result matches:
       """
-      {"attributed": 0, "linked": 0, "asked": 0}
-      """
-
-  Scenario: An owner's yes links the proposed project and confirms its row
-    Given the job "attribute-calls" runs with:
-      """
-      {}
-      """
-    When the owner answers the ask "Is Acme harbor sync, 2026-10-06 10:00:00Z about Fabrikam berth?" with "yes"
-    And the job "attribute-calls" runs with:
-      """
-      {}
-      """
-    Then the result field "answered" is "1"
-    And the entity "conversation/2026-10-06_10-00-00Z" matches:
-      """
-      {
-        "fields": {
-          "projects": [{"ref": "project/acme"}, {"ref": "project/fabrikam"}],
-          "attributions": [{"target": "project/acme", "status": "auto"}, {"target": "project/fabrikam", "status": "confirmed"}]
-        }
-      }
+      {"attributed": 0, "linked": 0, "proposed": 0}
       """

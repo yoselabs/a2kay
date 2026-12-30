@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import asdict
 from typing import override
 from unittest.mock import Mock
 
 import pytest
 
-from a2kay.bundled_jobs.read_the_call import _EXTRACT, run
+from a2kay.bundled_jobs.read_the_call import _EXTRACT, file_task, merge_saying, run
 from a2kay.core.calls.call_commitments import Candidate
-from a2kay.core.typed_errors import VersionConflictError
+from a2kay.core.typed_errors import ValidationFailedError, VersionConflictError
 from a2kay.jobsdk.ctx import GraphFacadeLike
-from a2kay.wire.models import CreateResult, DeleteResult, EntityMeta, EntityRead, EntityRow, FindPage, WriteResult
+from a2kay.wire.models import CreateResult, EntityMeta, EntityRead, EntityRow, FindPage, WriteResult
 from tests._helpers import FakeCtxBase
 
 
@@ -86,22 +85,12 @@ def test_a_merge_reapplies_to_the_edited_task_without_duplicating_its_excerpt(al
     fresh.meta.version = "v2"
     fresh.body = "Owner's edit."
     fresh.fields = {"excerpts": [prior, excerpt] if already_added else [prior], "derived_from": [cand.conversation]}
-    ask = EntityRead(
-        ref="ask/demo",
-        type="ask",
-        id="demo",
-        title="Same commitment?",
-        meta=EntityMeta(version="v1"),
-        fields={"answer": "same", "payload": {"task": held.ref, "candidate": asdict(cand)}},
-    )
 
     class Ctx(FakeCtxBase):
         writes = 0
 
         @override
         def read(self, **kwargs: object) -> EntityRead:
-            if kwargs["ref"] == ask.ref:
-                return ask
             return held if self.writes == 0 else fresh
 
         @override
@@ -113,23 +102,40 @@ def test_a_merge_reapplies_to_the_edited_task_without_duplicating_its_excerpt(al
             assert kwargs == {"ref": held.ref, "version": "v2", "fields": {"excerpts": [prior, excerpt]}}
             return WriteResult(ref=held.ref, version="v3")
 
-        @override
-        def delete(self, **kwargs: object) -> DeleteResult:
-            return DeleteResult(ref=ask.ref)
+    ctx = Ctx()
+    if conflicts == 3 and not already_added:
+        with pytest.raises(VersionConflictError):
+            merge_saying(ctx, held.ref, cand)
+    else:
+        merge_saying(ctx, held.ref, cand)
+    assert ctx.writes == (1 if already_added else min(conflicts + 1, 3))
+    assert fresh.body == "Owner's edit."
+
+
+@pytest.mark.parametrize(("similar", "distinct"), [((), False), (("task/1",), False), ((), True)])
+@pytest.mark.parametrize("collisions", [1, 2])
+def test_title_collisions_preserve_distinct_sayings(similar: tuple[str, ...], distinct: bool, collisions: int) -> None:
+    cand = Candidate.from_payload(
+        {"conversation": "conversation/demo", "title": "Send plan", "quote": "I will send it.", "at": "00:12", "firmness": "firm"}
+    )
+
+    class Ctx(FakeCtxBase):
+        titles: list[object]
+
+        def __init__(self) -> None:
+            self.titles = []
 
         @override
         def create(self, **kwargs: object) -> CreateResult:
-            return CreateResult(ref="ask/failure", version="v1")
+            self.titles.append(kwargs["title"])
+            assert kwargs["fields"] == cand.task_fields()
+            if len(self.titles) <= collisions:
+                msg = "title already taken"
+                raise ValidationFailedError(msg, details={"findings": [{"check": "duplicate_entity", "field": "title"}]})
+            return CreateResult(ref="task/new", version="v1")
 
     ctx = Ctx()
-    ctx.graph = Mock(spec=GraphFacadeLike)
-
-    def query(**kwargs: object) -> FindPage:
-        return FindPage(items=[EntityRow(ref=ask.ref)] if kwargs.get("where") == {"asked_by": "read-the-call:match"} else [])
-
-    ctx.graph.query = Mock(side_effect=query)
-    result = run(ctx, {})
-    assert result["failed"] == 0
-    assert result["merged"] == int(conflicts < 3 or already_added)
-    assert ctx.writes == (1 if already_added else min(conflicts + 1, 3))
-    assert fresh.body == "Owner's edit."
+    result = file_task(ctx, cand, similar, distinct=distinct)
+    retry = bool(similar) or distinct
+    assert result == ("task/new" if retry and collisions == 1 else None)
+    assert ctx.titles == ([cand.title, "Send plan (conversation/demo at 00:12)"] if retry else [cand.title])
