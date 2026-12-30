@@ -15,6 +15,7 @@ from a2kay.services.jobs.claimed_run import ClaimedRun
 from a2kay.services.jobs.claims import InMemoryClaims
 from a2kay.services.jobs.history import RUNS_KEPT_PER_JOB, RunHistoryStore
 from a2kay.services.jobs.manifest import discover_all, missing_kinds
+from a2kay.services.jobs.outages import network_run
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.triggers import jobs_for_event
 from a2kay.services.llm.budget import spent_today
@@ -94,6 +95,7 @@ class JobScheduler:
         self._in_flight: set[str] = set()
         self._pending: dict[str, dict[str, None]] = {}
         self._retry: set[str] = set()
+        self._network_retry: set[str] = set()
         self._failures: dict[str, int] = {}
         self._held_until: dict[str, datetime] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -122,6 +124,7 @@ class JobScheduler:
                 continue
             if (
                 not (name in self._held_until and name in self._pending)
+                and name not in self._network_retry
                 and not (record_merge_on() and name in self._retry)
                 and (meta.schedule is None or not schedule_is_due(meta.schedule, self._history.last_full_run_at(name), now))
             ):
@@ -222,6 +225,7 @@ class JobScheduler:
             result = await self._job_flow.run(meta, run, watch=True)
             self._outcome(result, uris=uris, started=started)
         except Exception:
+            self._network_retry.discard(name)
             self._failed(name, uris)
             self._history.record_wire_error(name, traceback.format_exc())
             log.exception(
@@ -241,9 +245,14 @@ class JobScheduler:
         name = result.name
         if result.status in {"failed", "timed-out"}:
             self._failed(name, uris)
+            if network_run(result.result):
+                self._network_retry.add(name)
+            else:
+                self._network_retry.discard(name)
         elif result.status == "success":
             self._failures.pop(name, None)
             self._held_until.pop(name, None)
+            self._network_retry.discard(name)
         if record_merge_on() and result.status == "skipped":
             self._retain_for_retry(name, uris)
         self._record_result(result, started=started, full_run=not uris)

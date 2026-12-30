@@ -25,6 +25,48 @@ _T0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("setting", ["off", "records"])
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_network_failure_retries_without_waiting_for_the_schedule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, scheduled: bool
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", setting)
+    layout = _layout(tmp_path)
+    _write_job(layout, "digest", schedule="6h" if scheduled else None)
+    clock = [_T0]
+    calls: list[dict[str, object] | None] = []
+
+    class Spawner:
+        def run(self, name: str, *, spoke_url: str, args: dict[str, object] | None = None) -> JobRunResult:
+            calls.append(args)
+            return JobRunResult(name, "failed" if len(calls) < 3 else "success", 1, result={"network_outage": len(calls) < 3})
+
+    async def go() -> None:
+        with RunHistoryStore.open(layout.runs_db) as history:
+            scheduler = JobScheduler(layout=layout, spawner=Spawner(), history=history, spoke_url="unused", now=lambda: clock[0])
+            try:
+                scheduler._schedule("digest", asyncio.get_running_loop(), uris=[] if scheduled else [_change().uri])
+                await scheduler.drain()
+                for count, seconds in ((1, 60), (2, 120)):
+                    clock[0] += timedelta(seconds=seconds - 1)
+                    await scheduler.tick()
+                    await scheduler.drain()
+                    assert len(calls) == count
+                    clock[0] += timedelta(seconds=1)
+                    await scheduler.tick()
+                    await scheduler.drain()
+                    assert len(calls) == count + 1
+                assert calls == ([None] * 3 if scheduled else [{"node_uris": [_change().uri]}] * 3)
+                clock[0] += timedelta(hours=1)
+                await scheduler.tick()
+                await scheduler.drain()
+                assert len(calls) == 3
+            finally:
+                scheduler.close()
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("setting", ["off", "records"])
 @pytest.mark.parametrize("pending", [False, True])
 def test_failed_six_hour_job_only_runs_early_for_pending_changes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str, pending: bool

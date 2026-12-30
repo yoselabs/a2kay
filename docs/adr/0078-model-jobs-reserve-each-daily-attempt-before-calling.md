@@ -58,8 +58,17 @@ The owner approved an explicit daily attempt limit with default zero for future 
   doubling per consecutive failure up to one hour. Success resets the count; skips neither count nor
   reset it. The hold is in memory. Trigger inputs remain deduplicated and bounded to 1,000 URIs,
   earlier inputs first, until a later eligible tick runs them together. Daily spending and claim retry
-  rules still apply. Hold expiry permits an early run only for pending trigger inputs; a failed run
-  without pending inputs waits for its normal schedule. Both record-merge modes use the same failure hold.
+  rules still apply. Hold expiry permits an early run for pending trigger inputs or a network-only
+  failure; other failed runs without pending inputs wait for their normal schedule. Both record-merge
+  modes use the same failure hold.
+- Network-only run failures defer failure asks and warnings for four hours from the first failed run
+  of the current network streak. Exception types and causal chains classify DNS, connection and remote
+  timeout failures; aggregate failures qualify only when every member qualifies. Successful runs,
+  including partial successes, and non-network failures end that streak. The category persists in
+  local run history, so separate job processes share the same grace period. Health warns after the
+  grace period; a subsequent failed attempt raises the usual safe ask. A full successful non-model
+  run clears prior recoverable failure asks through either context, including scheduled `claim: false`
+  jobs. Network retries retain trigger inputs and use the same exponential hold, capped at one hour.
 - The engine and deterministic ingestion remain model-free. This policy does not enable jobs,
   approve a paid run, or grant permission to process the live vault.
 - Before starting or claiming a model job, the scheduler checks its pinned provider (otherwise the registry
@@ -79,7 +88,9 @@ The owner approved an explicit daily attempt limit with default zero for future 
   when work has waited at least 24 hours. On a capable server a zero, absent or invalid limit warns after
   two hours; otherwise waiting work warns after 24 hours. A valid, applicable job this server can run warns after three consecutive failed or timed-out runs,
   including successful processes reporting failed or blocked items, regardless of call work. Its start is
-  the oldest retained failure in the streak; a good run clears it. Call overdue and refusal warnings clear
+  the oldest retained failed or timed-out run in the streak, falling back to the oldest item-failure
+  report when no run itself failed; a good run clears it. Network-only failures use the four-hour
+  grace period instead of this count. Call overdue and refusal warnings clear
   after completion, even on a peer. Reads are cached for 30 seconds; no warning is written to the vault.
   Warning reads log errors and retain their last known list; sync and jobs refresh independently.
   The scheduler's full-sweep clock uses only unscoped runs, persisted in the local history sidecar; old
@@ -118,6 +129,10 @@ The owner approved an explicit daily attempt limit with default zero for future 
 - Count completed runs: rejected; misses multiple completions, failed attempts, and process death.
 
 ## History
+
+- 2026-12-30: a2kay-gk1x. Separate network outage duration from item-failure counts, retain all
+  archive failure causes, retry network failures before the next schedule, and date a warning from
+  the first actual failed run rather than an earlier partial success.
 
 - 2026-11-09: owner selected explicit daily attempt limits, default zero, after reviewing the
   difference between an attempt ceiling and a dollar ceiling. No live processing authorized.

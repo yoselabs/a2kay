@@ -7,6 +7,32 @@ Feature: The owner archives local agent sessions into an object store
   Background:
     Given a vault with no jobs
 
+  @bundled_jobs @subprocess @bug:a2kay-gk1x
+  Scenario: A successful scheduled archive clears its earlier failure ask without a claim
+    Given only the bundled jobs "archive-agent-sessions" run
+    And the owner puts the file "a2kay/jobs/archive-agent-sessions.toml" in the config home containing:
+      """
+      [store]
+      kind = "local"
+      path = "~/archive-store"
+      """
+    And the owner puts the file ".claude/projects/-Users-robin-acme/s-1.jsonl" in the home containing:
+      """
+      {"type":"user","message":{"role":"user","content":"Fictional planning notes."}}
+      """
+    And the vault is served with its job runtime
+    When the agent calls "create" with:
+      """
+      {"type": "ask", "title": "Earlier archive failure", "fields": {"asked_by": "job-failure:archive-agent-sessions", "options": ["acknowledged"], "payload": {"job": "archive-agent-sessions", "code": "job_failed"}}}
+      """
+    And the scheduler ticks
+    Then the last run of "archive-agent-sessions" field "status" is "success"
+    When the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "job-failure:archive-agent-sessions"}}
+      """
+    Then the result field "total" is "0"
+
   @bundled_jobs @subprocess
   Scenario: Without a store configured the job does nothing
     When the owner runs "a2kay admin run_job --name archive-agent-sessions"

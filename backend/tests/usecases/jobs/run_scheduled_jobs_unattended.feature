@@ -146,6 +146,65 @@ Feature: Run scheduled jobs unattended
       | unreachable | none     |
       | unreachable | 7d       |
 
+  @bug:a2kay-gk1x @subprocess
+  Scenario: A scheduled unclaimed network failure retries early without asking the owner
+    Given the owner puts the file ".a2kay/jobs/probe.py" in the vault containing:
+      """
+      import socket
+      __a2kay_job__ = {"name": "probe", "schedule": "6h", "claim": False}
+      def run(ctx):
+          raise socket.gaierror(-2, "Zephyr private endpoint")
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the last run of "probe" field "status" is "failed"
+    When the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "job-failure:probe"}}
+      """
+    Then the result field "total" is "0"
+    When the clock moves on "59s"
+    And the scheduler ticks
+    Then the job "probe" run count is "1"
+    When the clock moves on "1s"
+    And the scheduler ticks
+    Then the job "probe" run count is "2"
+
+  @bug:a2kay-gk1x @subprocess
+  Scenario: A scheduled unclaimed job resolves its failure ask after recovery
+    Given the owner puts the file ".a2kay/jobs/probe.py" in the vault containing:
+      """
+      from pathlib import Path
+      __a2kay_job__ = {"name": "probe", "schedule": "1h", "claim": False}
+      def run(ctx):
+          if not Path(__file__).with_suffix(".ready").exists():
+              raise ValueError("Zephyr private failure")
+          return {"failed": 0}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    And the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "job-failure:probe"}}
+      """
+    Then the result field "items" has 1 items
+    And the result field "items" does not contain "Zephyr"
+    Given the owner puts the file ".a2kay/jobs/probe.ready" in the vault containing:
+      """
+      ready
+      """
+    And the owner runs "a2kay admin trust_vault"
+    When the clock moves on "1h"
+    And the scheduler ticks
+    Then the last run of "probe" field "status" is "success"
+    When the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "job-failure:probe"}}
+      """
+    Then the result field "total" is "0"
+
   Scenario: An untrusted vault runs nothing on schedule
     Given the vault is served with its job runtime
     When the scheduler ticks

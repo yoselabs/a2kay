@@ -22,7 +22,9 @@ _MAX_CONSECUTIVE_FAILURES = 5
 
 
 class ArchiveAbortedError(RuntimeError):
-    pass
+    def __init__(self, message: str, exceptions: list[Exception]) -> None:
+        super().__init__(message)
+        self.exceptions = tuple(exceptions)
 
 
 @dataclass
@@ -58,6 +60,7 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
     report = Report(scanned=len(sessions), already_archived=enqueued.states.get("done", 0))
     scratch = Path(tempfile.mkdtemp(prefix="snapshots-", dir=state_dir))
     streak = 0
+    failures: list[Exception] = []
     try:
         attempted = 0
         while attempted < batch and (claimed := work.claim(_KIND)) is not None:
@@ -74,12 +77,13 @@ def run_archive(sessions: list[Session], *, store: ObjectStore, state_dir: Path,
                     put_marker(store, Marker(session.key, snapshot.sha256, snapshot.size, session.files[0].size))
                     report.facts_failed += not _put_facts(store, session, snapshot.sha256)
                 except Exception as exc:
+                    failures.append(exc)
                     claimed.finish(Failure(Kind.TRANSIENT, f"{type(exc).__name__}: {exc}"))
                     report.failed += 1
                     streak += 1
                     if streak >= _MAX_CONSECUTIVE_FAILURES:
                         msg = f"{streak} snapshots in a row failed; last: {type(exc).__name__}: {exc}"
-                        raise ArchiveAbortedError(msg) from exc
+                        raise ArchiveAbortedError(msg, failures) from exc
                     continue
                 finally:
                     shutil.rmtree(scratch, ignore_errors=True)

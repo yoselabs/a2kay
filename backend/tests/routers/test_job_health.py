@@ -92,6 +92,33 @@ def test_live_health_reads_are_cached_without_creating_files(vault: Vault, monke
     assert not vault.layout.runs_db.exists()
 
 
+@pytest.mark.parametrize("elapsed", [timedelta(0), timedelta(hours=4)])
+@pytest.mark.parametrize("network", [False, True])
+def test_failure_time_starts_at_the_failed_run_after_partial_successes(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, elapsed: timedelta, *, network: bool
+) -> None:
+    first = _ARRIVED.replace(hour=11, minute=37, second=59)
+    health = _health(vault, monkeypatch, [first + elapsed])
+    _pending(vault, pending=False)
+    with RunHistoryStore.open(vault.layout.runs_db) as history:
+        for hour, minute in ((9, 35), (10, 36)):
+            at = _ARRIVED.replace(hour=hour, minute=minute)
+            history.record(JobRunResult("write-call-minutes", "success", 1, result={"failed": 2}), started_at=at, finished_at=at)
+        history.record(
+            JobRunResult("write-call-minutes", "failed", 1, result={"network_outage": network}, error="Zephyr private endpoint"),
+            started_at=first,
+            finished_at=first,
+        )
+    warnings = health.warnings()
+    if network and elapsed < timedelta(hours=4):
+        assert warnings == []
+    else:
+        assert len(warnings) == 1
+        assert warnings[0].since == first
+        assert warnings[0].code == "repeated_failure"
+        assert "Zephyr" not in warnings[0].message
+
+
 @pytest.mark.parametrize("level", [0, 1, 2])
 @pytest.mark.parametrize("frontmatter", ["title: Harbor", "<<<<<<< ours\nsensitivity: restricted\n=======\n>>>>>>> theirs"])
 @pytest.mark.parametrize("inherited", [False, True])

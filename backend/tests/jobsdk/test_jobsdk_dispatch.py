@@ -1,6 +1,12 @@
 from __future__ import annotations
 
 import contextlib
+import errno
+import io
+import socket
+import sys
+from contextlib import redirect_stdout
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,14 +15,58 @@ from git_porcelain.testing import git as _git
 import a2kay.app as app_mod
 import a2kay.services.jobs.spoke_client as spoke_client_mod
 from a2kay.app import init_vault
+from a2kay.core.vault.layout import VaultLayout
 from a2kay.jobsdk import main as jobsdk
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
+from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
 _JOB_SRC = "__a2kay_job__ = {'name': 'probe'}\ndef run(ctx):\n    return type(ctx).__name__\n"
+
+
+@pytest.mark.parametrize("elapsed", [None, timedelta(hours=3), timedelta(hours=4)])
+@pytest.mark.parametrize(
+    ("error", "network"),
+    [
+        (socket.gaierror(-2, "Zephyr private host"), True),
+        (ConnectionRefusedError(errno.ECONNREFUSED, "Zephyr"), True),
+        (TimeoutError("Zephyr"), True),
+        (PermissionError("Zephyr"), False),
+        (RuntimeError("DNS lookup failed"), False),
+    ],
+)
+def test_network_failure_defers_the_ask_until_four_hours(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    elapsed: timedelta | None,
+    error: Exception,
+    *,
+    network: bool,
+) -> None:
+    job = _write_job(tmp_path)
+    job.write_text(f"from socket import gaierror\n__a2kay_job__ = {{'name': 'probe'}}\ndef run(ctx):\n    raise {error!r}\n")
+    init_vault("t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    layout = VaultLayout.resolve("t", tmp_path / "vault", tmp_path / "config")
+    now = datetime.now(UTC)
+    if elapsed is not None:
+        with RunHistoryStore.open(layout.runs_db) as history:
+            at = now - elapsed
+            history.record(JobRunResult("probe", "failed", 1, result={"network_outage": True}), started_at=at, finished_at=at)
+    monkeypatch.setenv("A2KAY_INSTANCE", "t")
+    monkeypatch.setenv("A2KAY_VAULT", str(layout.vault_root))
+    monkeypatch.setenv("A2KAY_CONFIG", str(layout.config_root))
+    monkeypatch.delenv("A2KAY_SPOKE_URL", raising=False)
+    monkeypatch.delenv("A2KAY_SPOKE_TOKEN", raising=False)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    captured = io.StringIO()
+    with redirect_stdout(captured):
+        assert jobsdk.main([str(job)]) == 1
+    output = captured.getvalue()
+    assert ('"network_outage": true' in output) is network
+    assert ('"ask":' in output) is (not network or (elapsed is not None and elapsed >= timedelta(hours=4)))
 
 
 def _write_job(tmp_path: Path) -> Path:

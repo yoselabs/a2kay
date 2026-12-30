@@ -21,6 +21,24 @@ if TYPE_CHECKING:
     from a2kay.core.vault.layout import VaultLayout
 
 
+def test_child_network_classification_survives_the_process_boundary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def execute(*_args: object, **_kwargs: object) -> Outcome:
+        return Outcome(
+            result={"status": "failed", "network_outage": True, "error": "private endpoint", "traceback": "private trace"},
+            returncode=1,
+            stderr="",
+            duration_ms=1,
+            timed_out=False,
+        )
+
+    monkeypatch.setattr("any_proc.run.call", execute)
+    record = JobRecord(path=tmp_path / "probe.py", meta=JobMeta(name="probe"), valid=True)
+    result = runner.execute_job_subprocess(record, "probe", {})
+    assert result.status == "failed"
+    assert as_map(result.result)["network_outage"] is True
+    assert as_map(result.result)["traceback"] == "private trace"
+
+
 @pytest.mark.parametrize("status", ["failed", "timed-out", "success"])
 def test_a_child_retains_its_complete_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> None:
     stderr = "Zephyr confidential diagnostic\n" + "fictional trace\n" * 300

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 from any_objectstore import LocalStore, ObjectStore, Stored
 
-from a2kay.packs.agent_sessions.archive import run_archive
+from a2kay.packs.agent_sessions.archive import ArchiveAbortedError, run_archive
 from a2kay.packs.agent_sessions.discover import discover_sessions
 from tests.packs.agent_sessions._tree import write_session
 
@@ -22,6 +22,22 @@ def _run(home: Path, store: ObjectStore, state: Path, *, batch: int = 200) -> Re
 
 def _objects(store: ObjectStore) -> list[str]:
     return [o.key for o in store.list("snapshots/")]
+
+
+def test_an_aborted_archive_preserves_every_failure_type(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home, store, state = tmp_path / "h", LocalStore(tmp_path / "store"), tmp_path / "state"
+    for index in range(5):
+        write_session(home, str(index))
+    errors = [PermissionError("private file"), *[ConnectionRefusedError("private endpoint") for _ in range(4)]]
+    remaining = iter(errors)
+
+    def put(*_args: object, **_kwargs: object) -> Stored:
+        raise next(remaining)
+
+    monkeypatch.setattr(store, "put", put)
+    with pytest.raises(ArchiveAbortedError) as caught:
+        _run(home, store, state)
+    assert list(caught.value.exceptions) == errors
 
 
 def test_a_second_run_uploads_nothing(tmp_path: Path) -> None:
