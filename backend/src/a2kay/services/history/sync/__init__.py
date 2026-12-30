@@ -13,7 +13,7 @@ from atomic_io import atomic_write_text
 from a2kay.core.vault.merge_switch import record_merge_on
 from a2kay.core.writes.read_only import SYNC_PRINCIPAL, read_only
 from a2kay.core.writes.write_scope import WriteScope
-from a2kay.services.history import maintenance
+from a2kay.services.history import maintenance, own_files
 from a2kay.services.history.commits import (
     COMMITTER,
     EXTERNAL_EDIT,
@@ -36,8 +36,8 @@ from a2kay.services.history.sync.status import (
     stop_line,
     sync_stopped,
 )
-from a2kay.services.history.sync.support import FormatRefusedError, Memory, remote_lock, split_upstream, sync_identity
-from a2kay.services.history.write_lock import git_write_lock
+from a2kay.services.history.sync.support import FormatRefusedError, Memory, split_upstream, sync_identity
+from a2kay.services.history.write_lock import git_write_lock, remote_lock
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
@@ -166,9 +166,7 @@ class HistorySync:
             try:
                 await self._after_merge()
             except Exception:
-                log.exception(
-                    "the check after a merge failed; the owner should inspect the vault locally", exc_info=RuntimeError("details withheld")
-                )
+                log.exception("post-merge check failed; inspect the vault locally", exc_info=RuntimeError("details withheld"))
                 if record_merge_on():
                     raise
         await asyncio.to_thread(self._push_now)
@@ -262,6 +260,8 @@ class HistorySync:
             if outcome.state not in {"conflict", "blocked"}:
                 self.lock.clear_record_lock()
             return outcome
+        if (held := own_files.unfinished_merge(self.vault)) is not None:
+            return held
         return git.finish_merge(
             self.vault,
             self.lock.conflicted(),
@@ -302,22 +302,24 @@ class HistorySync:
         if reason == "rejected":
             self._m.needs_sync = True
             return self._set("pending", unpushed=self._ahead())
+        state: HistoryState = "offline" if support.unreachable(reason, str(exc)) else "failed"
         self._m.offline_since = self._m.offline_since or now
         self._m.failures += 1
         factor: int = 2 ** min(self._m.failures, 10)
         wait = min(PUSH_DELAY * factor, _BACKOFF_MAX)
         self._m.next_attempt = now + wait
-        log.warning("history sync: offline (%s); %s commit(s) waiting, next attempt in %s", type(exc).__name__, self._ahead(), wait)
-        return self._set("offline", last_error=str(exc), unpushed=self._ahead())
+        log.warning("history sync: %s (%s); %s commit(s) waiting, next attempt in %s", state, type(exc).__name__, self._ahead(), wait)
+        return self._set(state, last_error=str(exc), unpushed=self._ahead())
 
     def _alerts(self, state: HistoryState, health: HistoryHealth | None, last_error: str | None) -> tuple[str, ...]:
         alerts: list[str] = []
-        if state in ("auth", "conflict", "blocked"):
+        if state in {"auth", "conflict", "blocked", "failed"}:
             alerts.append(state)
         if state == "format":
             alerts.append(FORMAT_ALERT + (last_error or "the vault's format is not the one this a2kay reads"))
-        if state == "offline" and self._m.offline_since is not None and self.clock() - self._m.offline_since > OFFLINE_ALERT_AFTER:
-            alerts.append("offline>24h")
+        since = self._m.offline_since if state in {"offline", "failed"} else None
+        if since is not None and self.clock() - since > OFFLINE_ALERT_AFTER:
+            alerts.append(f"{state}>24h")
         if health is not None and health.degraded:
             alerts.append("degraded")
         if health is not None and health.refused:
@@ -356,7 +358,9 @@ class HistorySync:
             conflicted=(previous.conflicted if conflicted is None else conflicted) if state == "conflict" else (),
             merge=merge if merge is not None else previous.merge,
             last_error=(
-                last_error if state in ("offline", "auth", "blocked", "format") or (state == "conflict" and record_merge_on()) else None
+                last_error
+                if state in {"offline", "failed", "auth", "blocked", "format"} or (state == "conflict" and record_merge_on())
+                else None
             ),
             degraded=bool(health and health.degraded),
             refused=health.refused if health else (),
@@ -390,10 +394,7 @@ def make_history_sync_service(
         try:
             await sync.sync(finish=False, fetch_timeout=_START_TIMEOUT)
         except Exception:
-            log.exception(
-                "history sync service: the first sync failed; the owner should inspect local history",
-                exc_info=RuntimeError("details withheld"),
-            )
+            log.exception("first sync failed; inspect local history", exc_info=RuntimeError("details withheld"))
         last_sync = sync.clock()
         while True:
             try:
@@ -408,9 +409,7 @@ def make_history_sync_service(
                     else:
                         await asyncio.to_thread(sync.mark_pending)
             except Exception:
-                log.exception(
-                    "history sync service: tick failed; the owner should inspect local history", exc_info=RuntimeError("details withheld")
-                )
+                log.exception("sync tick failed; inspect local history", exc_info=RuntimeError("details withheld"))
             await asyncio.sleep(tick)
 
     return service

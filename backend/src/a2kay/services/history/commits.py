@@ -16,6 +16,7 @@ from a2kay.core.secret_names import SECRET_NAME_PATTERNS, secret_pattern
 from a2kay.core.vault import vault_paths
 from a2kay.core.vault.layout import gitattributes_current
 from a2kay.core.vault.merge_switch import record_merge_on
+from a2kay.services.history import own_files
 from a2kay.services.history.write_lock import git_write_lock
 
 if TYPE_CHECKING:
@@ -290,7 +291,7 @@ class GitHistory:
     def _commit_paths(self, paths: list[str], label: str, author: git.Identity, trailers: Iterable[tuple[str, str]]) -> str | None:
         return git.commit_paths(
             self._vault,
-            paths,
+            own_files.sound(self._vault, paths, self._state.refused),
             label,
             author=author,
             committer=COMMITTER,

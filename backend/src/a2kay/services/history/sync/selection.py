@@ -12,6 +12,7 @@ from a2kay.core.vault.attachments import attachments_dir
 from a2kay.core.vault.vault_paths import is_indexable
 from a2kay.services.files.placement import RETIRED_IDS, retired_numbers
 from a2kay.services.history.sync import snapshots
+from a2kay.services.history.sync.identity_cache import IdentityCache
 from a2kay.services.history.sync.records import OwnerRequiredError
 from a2kay.vaultfiles.identity import identify
 
@@ -31,6 +32,7 @@ class Selection:
     schemas: Mapping[str, EntityType]
     indexes: list[dict[str, str]]
     selected: set[str]
+    identity_cache: IdentityCache
 
     @classmethod
     def load(cls, vault: Path, revisions: Sequence[str], blobs: Blobs, ambient: Mapping[str, str]) -> Selection:
@@ -54,9 +56,10 @@ class Selection:
         for tip in revisions[1:3]:
             result = reader.run(vault, "diff-tree", "-r", "--no-renames", "--name-only", "-z", revisions[0], tip)
             changed.update(result.raw.decode("utf-8", "surrogateescape").split("\0")[:-1])
-        selection = cls(reader, blobs, entries[:3], schemas, [], changed)
+        selection = cls(reader, blobs, entries[:3], schemas, [], changed, IdentityCache(vault))
         identities: dict[tuple[str, str], FileIdentity | None] = {}
         selection.indexes = [selection.index(tree, identities) for tree in selection.trees]
+        selection.identity_cache.save({oid for tree in selection.trees for _, oid in tree.values()})
         selection.expand(revisions[0])
         return selection
 
@@ -82,7 +85,7 @@ class Selection:
         matches = [match for match in matches if match is not None]
         if len(matches) == 1 and "id" in matches[0]:
             return identify(path, {}, self.schemas)
-        return snapshots.identity(path, self.blobs.read(oid), self.schemas)
+        return self.identity_cache.identity(path, oid, self.blobs, self.schemas)
 
     def expand(self, base: str) -> None:
         keys = self.reference_keys()
@@ -150,7 +153,10 @@ class Selection:
     @property
     def occupied(self) -> set[str]:
         versions = (tree.get(RETIRED_IDS) for tree in self.trees[1:])
-        retired = (retired_numbers(self.blobs.read(entry[1])) for entry in versions if entry is not None)
+        try:
+            retired = [retired_numbers(self.blobs.read(entry[1])) for entry in versions if entry is not None]
+        except ValueError as exc:
+            raise OwnerRequiredError(str(exc), (RETIRED_IDS,)) from exc
         return set().union(*self.indexes, *retired)
 
     @property

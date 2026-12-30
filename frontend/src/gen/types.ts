@@ -547,7 +547,8 @@ export interface GroupLine {
  * The vault's history, as the operator sees it (server-owned-history D18, D29).
  *
  * ``state`` is what the serve process last reported: ``ok``, ``pending`` (commits
- * waiting for the push delay), ``offline``, ``auth``, ``conflict`` (the knowledge base is
+ * waiting for the push delay), ``offline`` (the remote is
+ * unreachable), ``failed`` (the sync broke on this machine), ``auth``, ``conflict`` (the knowledge base is
  * locked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a
  * merge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server
  * has reported.

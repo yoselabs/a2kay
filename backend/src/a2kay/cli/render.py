@@ -21,7 +21,7 @@ _KIND_LABEL = {
     "bug": "Internal error",
 }
 _DETAILS_CHARS = 2_000
-_SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
+_SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth", "failed"})
 
 
 def render(payload: object, *, tsv: bool = False) -> str:

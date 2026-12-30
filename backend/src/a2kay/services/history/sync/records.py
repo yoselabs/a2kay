@@ -41,6 +41,13 @@ class MergePlan:
     sources: tuple[dict[str, str], ...] = ()
 
 
+def _retired(old: bytes | None, sent: bytes | None, unsent: bytes | None) -> bytes:
+    try:
+        return union_retired(old, sent, unsent)
+    except ValueError as exc:
+        raise OwnerRequiredError(str(exc), (RETIRED_IDS,)) from exc
+
+
 def plan(
     base: Mapping[str, bytes],
     published: Mapping[str, bytes],
@@ -100,10 +107,10 @@ class _Plan:
 
     def resolve_path(self, path: str) -> bytes | None:
         old, sent, unsent = self.base.get(path), self.published.get(path), self.late.get(path)
-        if unsent in {sent, old}:
-            return sent
-        if sent == old or path == RETIRED_IDS:
-            return unsent if sent == old else union_retired(sent, unsent)
+        if path == RETIRED_IDS:
+            return _retired(old, sent, unsent)
+        if sent == old or unsent in {sent, old}:
+            return unsent if sent == old else sent
         if path.startswith((".a2kay/", "ontology/")):
             msg = f"owner must reconcile settings on both sides: {path}"
             raise OwnerRequiredError(msg)

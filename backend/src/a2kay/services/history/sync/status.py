@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 HistoryState = Literal[
-    "ok", "pending", "offline", "auth", "conflict", "blocked", "format", "degraded", "no_remote", "off", "untracked", "unknown"
+    "ok", "pending", "offline", "failed", "auth", "conflict", "blocked", "format", "degraded", "no_remote", "off", "untracked", "unknown"
 ]
 
 
@@ -81,6 +81,8 @@ ALERT_TEXT = {
     "blocked": "History: a local file is in the way of the sync — see `a2kay admin history_status`",
     "auth": "History: the remote refused the push — check its credentials",
     "offline>24h": "History: not pushed for over a day — the remote is unreachable",
+    "failed": "History: the sync is failing on this machine, not for lack of network — see `a2kay admin history_status`",
+    "failed>24h": "History: not pushed for over a day — the sync keeps failing on this machine",
     "degraded": "History: commits are failing — see the logs",
     "refused": "History: files that look like secrets were kept out of history",
     "lfs_missing": "History: git-lfs is not installed — binary attachments are refused and left uncommitted; install git-lfs",
@@ -102,10 +104,11 @@ def alert_text(alert: str) -> str:
 
 
 _STOP_STATES = frozenset({"conflict", "blocked", "auth", "format", "degraded"})
+_DAY_LONG = frozenset({"offline>24h", "failed>24h"})
 
 
 def sync_stopped(status: HistoryStatus) -> bool:
-    return status.state in _STOP_STATES or "offline>24h" in status.alerts
+    return status.state in _STOP_STATES or not _DAY_LONG.isdisjoint(status.alerts)
 
 
 def stop_line(path: Path) -> str | None:

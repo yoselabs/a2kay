@@ -30,6 +30,14 @@ _REPOS: dict[Path, _Repo] = {}
 _REPOS_GUARD = threading.Lock()
 
 
+_REMOTE_LOCKS: dict[Path, threading.Lock] = {}
+
+
+def remote_lock(vault: Path) -> threading.Lock:
+    with _REPOS_GUARD:
+        return _REMOTE_LOCKS.setdefault(vault.resolve(), threading.Lock())
+
+
 def lock_path(vault: Path) -> Path | None:
     found = git.git_dir(vault)
     return found / LOCK_NAME if found is not None else None
@@ -84,4 +92,4 @@ def git_write_lock(vault: Path, *, timeout: float | None = None) -> Generator[No
         repo.thread.release()
 
 
-__all__ = ["LOCK_NAME", "TIMEOUT", "git_write_lock", "lock_path"]
+__all__ = ["LOCK_NAME", "TIMEOUT", "git_write_lock", "lock_path", "remote_lock"]

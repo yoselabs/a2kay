@@ -5,7 +5,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import httpx
 import pytest
@@ -138,17 +138,18 @@ def test_a_failure_is_a_problem_with_the_status_its_error_declares(
 
 
 @pytest.mark.parametrize("verb", ["admin_health", "admin_history_status", "graph_doctor", "graph_validate_vault"])
-def test_diagnostics_do_not_expose_unclassified_files(vault: Components, verb: str) -> None:
+@pytest.mark.parametrize("state", ["blocked", "failed"])
+def test_diagnostics_do_not_expose_unclassified_files(vault: Components, verb: str, state: Literal["blocked", "failed"]) -> None:
     path = vault.layout.vault_root / "Stray" / "secret-dock.md"
     path.parent.mkdir(exist_ok=True)
     path.write_text("---\ntype: note\nsensitivity: restricted\n---\nSecret dock\n")
     vault.layout.history_status_path.write_text(
         HistoryStatus(
-            state="blocked",
+            state=state,
             conflicted=("Stray/secret-dock.md",),
             refused=("Stray/secret-dock.md",),
-            alerts=("format: secret-dock",),
-            last_error="secret-dock",
+            alerts=("format: secret-dock", "failed>24h"),
+            last_error="fix these files before the merge can be committed: Stray/secret-dock.md",
         ).to_json()
     )
     try:

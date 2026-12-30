@@ -34,7 +34,7 @@ from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history.commits import GitHistory, History
 from a2kay.services.history.sync import history_report, history_sync_for, pending_paths
 from a2kay.services.history.sync.notices import file_pending
-from a2kay.services.history.sync.support import remote_lock
+from a2kay.services.history.write_lock import remote_lock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs.claimed_run import ClaimedRun
 from a2kay.services.jobs.claims import GitClaims, InMemoryClaims

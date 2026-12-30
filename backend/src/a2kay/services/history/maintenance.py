@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import time
@@ -12,10 +13,10 @@ import git_porcelain as git
 from atomic_io import atomic_write_text
 
 from a2kay.core.writes.read_only import read_only
-from a2kay.services.history.write_lock import git_write_lock
+from a2kay.services.history.write_lock import git_write_lock, remote_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator, Iterator
 
 log = logging.getLogger(__name__)
 
@@ -80,18 +81,34 @@ def _pack_loose(vault: Path, merge_locked: Callable[[], bool], timeout: float) -
         if not more:
             break
         time.sleep(0.01)
-    repo.run(vault, "multi-pack-index", "write", "--no-progress", timeout=timeout)
+    with _between_transfers(vault) as free:
+        if free:
+            repo.run(vault, "multi-pack-index", "write", "--no-progress", timeout=timeout)
+
+
+@contextlib.contextmanager
+def _between_transfers(vault: Path) -> Generator[bool]:
+    lock = remote_lock(vault)
+    free = lock.acquire(blocking=False)
+    try:
+        yield free
+    finally:
+        if free:
+            lock.release()
 
 
 def _locked_batch(repo: git.RealRepo, run: _Pass, size: int) -> bool | None:
-    with git_write_lock(run.vault):
-        if _blocked(run.git_dir, run.merge_locked):
+    with _between_transfers(run.vault) as free:
+        if not free:
             return None
-        try:
-            return _pack_batch(repo, run, size)
-        except git.GitTimeout:
-            atomic_write_text(run.git_dir / _BATCH_SIZE_FILE, f"{max(1, size // 2)}\n")
-            raise
+        with git_write_lock(run.vault):
+            if _blocked(run.git_dir, run.merge_locked):
+                return None
+            try:
+                return _pack_batch(repo, run, size)
+            except git.GitTimeout:
+                atomic_write_text(run.git_dir / _BATCH_SIZE_FILE, f"{max(1, size // 2)}\n")
+                raise
 
 
 def _blocked(git_dir: Path, merge_locked: Callable[[], bool]) -> bool:
