@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.core import lock_drift
+from a2kay.core.calls.call_context import CLI_PRINCIPAL, current_call
 from a2kay.core.schema.aspects import plugin_of, removed_keys
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import canonical_id
@@ -37,6 +38,23 @@ class GraphChecks:
     _jobs_dir: Path | None
     _budget_status: Callable[[], list[BudgetStatus]]
     job_warnings: Callable[[], list[JobWarning]] = list
+
+    @staticmethod
+    def diagnostic_report(report: ValidateVaultReport) -> ValidateVaultReport:
+        call = current_call()
+        if call is None or call.principal == CLI_PRINCIPAL:
+            return report
+        return report.model_copy(
+            update={
+                "broken_refs": [],
+                "schema_findings": [
+                    row
+                    if row.check in {"stuck_job", "sync_stopped", "model_budget_exhausted"}
+                    else row.model_copy(update={"reason": "vault finding; the owner should run `a2kay doctor` locally for details"})
+                    for row in report.schema_findings
+                ],
+            }
+        )
 
     def _broken_row(self, edge: Edge) -> BrokenRefRow:
         _, candidates = self._graph.resolve(edge.text or "", "unknown")

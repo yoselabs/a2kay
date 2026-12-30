@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 import git_porcelain as git
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from a2kay.services.jobs.claimed_run import server_name
 from a2kay.services.jobs.claims import GitClaims, SyncPointUnreachableError
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 PREFIX = "refs/a2kay/status/"
 POLL_SECONDS = 180.0
-REASON_LIMIT = 300
+FORMAT_VERSION = 1
 TIMEOUT = 15.0
 IDENTITY = git.Identity("a2kay-status", "status@a2kay.invalid")
 
@@ -32,6 +32,17 @@ class StatusIssue(BaseModel):
     since: datetime
     reason: str
     fix: str
+    file_count: int | None = Field(default=None, ge=0)
+
+    @field_validator("reason")
+    @classmethod
+    def safe_reason(cls, _value: str) -> str:
+        return "work is stopped on this server"
+
+    @field_validator("fix")
+    @classmethod
+    def safe_fix(cls, _value: str) -> str:
+        return "the owner should inspect `a2kay admin history_status` or `a2kay admin job_status` on that server"
 
     @property
     def identity(self) -> tuple[str, str]:
@@ -39,6 +50,7 @@ class StatusIssue(BaseModel):
 
 
 class StatusNote(BaseModel):
+    format_version: int = 0
     server: str
     issues: list[StatusIssue] = Field(default_factory=list)
     unpushed: int = 0
@@ -53,9 +65,11 @@ class StatusNote(BaseModel):
                 subject=i.subject,
                 code=f"peer:{self.server}:{i.code}",
                 since=i.since,
-                reason=i.reason,
+                reason=i.reason + (f"; {i.file_count} file(s) affected" if i.file_count is not None else ""),
                 fix=i.fix,
-                message=f"on {self.server}: {i.subject} since {i.since.isoformat()}: {i.reason}; {i.fix}"
+                message=f"on {self.server}: {i.subject} since {i.since.isoformat()}: {i.reason}"
+                + (f"; {i.file_count} file(s) affected" if i.file_count is not None else "")
+                + f"; {i.fix}"
                 + (f"; {self.unpushed} changes waiting to sync" if i.subject == "sync" else ""),
             )
             for i in self.issues
@@ -79,7 +93,7 @@ class StatusNotes:
         try:
             self._exchange(local, dict(os.environ))
         except (git.GitError, SyncPointUnreachableError, OSError, ValueError) as exc:
-            self.log_error(f"status notes unavailable: {exc}")
+            self.log_error(f"status notes unavailable: {type(exc).__name__}")
         return list(self._peers.values())
 
     def _exchange(self, local: StatusNote, ambient: Mapping[str, str]) -> None:
@@ -104,7 +118,9 @@ class StatusNotes:
         self._error = None
 
     def _publish(self, remote: str, ambient: Mapping[str, str], local: StatusNote, token: str | None, previous: StatusNote | None) -> None:
-        if (previous.identities if previous else set()) == local.identities:
+        if (previous.identities if previous else set()) == local.identities and (
+            previous is None or previous.format_version == local.format_version
+        ):
             return
         replacement = None
         if local.issues:
@@ -125,7 +141,12 @@ class StatusNotes:
 
 
 def make_status_note_service(
-    vault: Path, *, local: Callable[[], list[JobWarning]], receive: Callable[[list[JobWarning]], None], pending: Callable[[], int]
+    vault: Path,
+    *,
+    local: Callable[[], list[JobWarning]],
+    receive: Callable[[list[JobWarning]], None],
+    pending: Callable[[], int],
+    affected: Callable[[], int] | None = None,
 ) -> Callable[[SimpleNamespace], Awaitable[None]]:
     async def service(_ctx: SimpleNamespace) -> None:
         name = server_name()
@@ -133,13 +154,24 @@ def make_status_note_service(
         while True:
             try:
                 warnings = await asyncio.to_thread(local)
+                count = await asyncio.to_thread(affected) if affected is not None else None
                 issues = [
-                    StatusIssue(subject=w.subject, code=w.code, since=w.since, reason=w.reason[:REASON_LIMIT], fix=w.fix) for w in warnings
+                    StatusIssue(
+                        subject=w.subject,
+                        code=w.code,
+                        since=w.since,
+                        reason=w.reason,
+                        fix=w.fix,
+                        file_count=count if w.subject == "sync" else None,
+                    )
+                    for w in warnings
                 ]
-                peers = await asyncio.to_thread(notes.exchange, StatusNote(server=name, issues=issues, unpushed=pending()))
+                peers = await asyncio.to_thread(
+                    notes.exchange, StatusNote(server=name, issues=issues, unpushed=pending(), format_version=FORMAT_VERSION)
+                )
                 receive([warning for peer in peers for warning in peer.warnings()])
             except (git.GitError, SyncPointUnreachableError, OSError, ValueError) as exc:
-                notes.log_error(str(exc))
+                notes.log_error(f"status notes unavailable: {type(exc).__name__}")
             await asyncio.sleep(POLL_SECONDS)
 
     return service

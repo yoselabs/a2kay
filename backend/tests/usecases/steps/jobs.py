@@ -443,7 +443,7 @@ def _coordinated_job_skipped(agent: Agent, claim_request: _ClaimRequest, caplog:
         assert report.error is not None
         assert "island" in report.error
     else:
-        assert any(name in record.message and "island" in record.message for record in caplog.records)
+        assert any(name in record.message and "skipped" in record.message for record in caplog.records)
     with RunHistoryStore.open(agent.c.layout.runs_db) as history:
         assert history.last(name) is None
     status = agent.runner.run(agent.c.admin_router.job_status(name=name))

@@ -18,6 +18,7 @@ from verbs.testing_stale304 import assert_writes_invalidate_reads
 
 from a2kay.core.typed_errors import A2KayError
 from a2kay.mcp.server import OwnerCallMiddleware, build_app, owner_api, owner_shape
+from a2kay.services.history.sync.status import HistoryStatus
 from tests._helpers import as_map
 from tests._verbs import verbs_of
 
@@ -134,6 +135,29 @@ def test_a_failure_is_a_problem_with_the_status_its_error_declares(
 ) -> None:
     reply = _failure(vault, verb, arguments)
     assert (reply.status_code, reply.headers["content-type"], reply.json()["code"]) == (status, "application/problem+json", code)
+
+
+@pytest.mark.parametrize("verb", ["admin_health", "admin_history_status", "graph_doctor", "graph_validate_vault"])
+def test_diagnostics_do_not_expose_unclassified_files(vault: Components, verb: str) -> None:
+    path = vault.layout.vault_root / "Stray" / "secret-dock.md"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("---\ntype: note\nsensitivity: restricted\n---\nSecret dock\n")
+    vault.layout.history_status_path.write_text(
+        HistoryStatus(
+            state="blocked",
+            conflicted=("Stray/secret-dock.md",),
+            refused=("Stray/secret-dock.md",),
+            alerts=("format: secret-dock",),
+            last_error="secret-dock",
+        ).to_json()
+    )
+    try:
+        reply = _failure(vault, verb, {})
+        assert reply.status_code == 200
+        assert "secret-dock" not in reply.text
+    finally:
+        path.unlink()
+        vault.layout.history_status_path.unlink(missing_ok=True)
 
 
 def test_a_stale_version_is_a_409_over_a_server_that_writes(vault: Components) -> None:

@@ -127,7 +127,7 @@ class GitHistory:
             try:
                 self._lfs = git.lfs_setup(self._vault, ambient=os.environ)
             except git.GitError as exc:
-                _log.warning("history: could not configure git LFS: %s", exc)
+                _log.warning("history: could not configure git LFS: %s", type(exc).__name__)
                 return False
             if self._lfs:
                 self._state.lfs_skipped.clear()
@@ -148,7 +148,7 @@ class GitHistory:
         owned: set[str] = git.lfs_paths(self._vault, present, ambient=os.environ) if present else set()
         for path in owned:
             if path not in self._state.lfs_skipped:
-                _log.warning("history: left %s uncommitted: git-lfs is missing", path)
+                _log.warning("history: left a file uncommitted: git-lfs is missing")
             self._state.lfs_skipped[path] = None
         return [p for p in paths if p not in owned]
 
@@ -220,7 +220,7 @@ class GitHistory:
                 continue
             if refused(path):
                 if path not in self._state.refused:
-                    _log.warning("history: refused to stage %s (refuse-list)", path)
+                    _log.warning("history: refused to stage a file (refuse-list)")
                 self._state.refused[path] = None
             else:
                 keep.append(path)
@@ -245,7 +245,7 @@ class GitHistory:
             return None
         job = _Queued(tuple(paths), job.label, job.principal, job.trailers)
         if self._merging():
-            _log.info("history: %r not committed while a merge is in progress", job.label)
+            _log.info("history: a write was not committed while a merge is in progress")
             return None
         while self._state.queued:
             first = self._state.queued[0]
@@ -258,7 +258,7 @@ class GitHistory:
                     self._fail(job, exc)
                     return None
             self._state.queued.pop(0)
-            _log.info("history: made the commit %r given up before (%d of its paths)", first.label, len(own))
+            _log.info("history: made a commit given up before (%d of its paths)", len(own))
         try:
             sha = self._attempt(job)
         except git.GitError as exc:
@@ -285,8 +285,7 @@ class GitHistory:
             self._state.queued.append(job)
         self._state.degraded = True
         self._state.last_error = str(exc)
-        what = f"{job.label!r} queued for the next commit" if job is not None else "of the dirty tree left for the next batch"
-        _log.error("history: commit %s: %s", what, exc)
+        _log.error("history: commit failed (%s)", type(exc).__name__)
 
     def _commit_paths(self, paths: list[str], label: str, author: git.Identity, trailers: Iterable[tuple[str, str]]) -> str | None:
         return git.commit_paths(

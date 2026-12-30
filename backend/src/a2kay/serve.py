@@ -132,6 +132,7 @@ def default_services(
             local=c.job_health.publishable_warnings,
             receive=c.job_health.set_peers,
             pending=lambda: read_status(c.layout.history_status_path).unpushed,
+            affected=c.job_health.affected_files,
         ),
         make_fs_watcher_service(c),
         make_workspace_sweep_service(c),
@@ -199,8 +200,8 @@ def conflict_lock_blocker(lock: MergeLock) -> Blocker:
     def held() -> Stage | None:
         if not lock.locked():
             return None
-        files = lock.conflicted()
-        return Stage("conflict_lock", f"conflict lock on {len(files)} file(s): resolve them, then run `a2kay sync`", files=files)
+        files = lock.disclosure()
+        return Stage("conflict_lock", f"conflict lock: {files.summary}; resolve them, then run `a2kay sync`", files=files.named)
 
     return held
 
@@ -326,7 +327,11 @@ class HttpServer:
         await self._parse_tokenizers()
         with self.readiness.stage("opening", "opening the vault and its derived stores"):
             c = await self._open()
-        remove_blocker = self.readiness.add_blocker(conflict_lock_blocker(MergeLock(c.layout.vault_root, c.layout.history_status_path)))
+        remove_blocker = self.readiness.add_blocker(
+            conflict_lock_blocker(
+                MergeLock(c.layout.vault_root, c.layout.history_status_path, graph=c.graph, schemas=lambda: c.ontology.schemas)
+            )
+        )
         booted = asyncio.Event()
         remove_listener = self.readiness.subscribe(lambda event, _stage: booted.set() if event == "ready" else None)
         try:

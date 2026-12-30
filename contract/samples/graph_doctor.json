@@ -2,13 +2,13 @@
   "schema_findings": [
     {
       "check": "source_lost",
-      "reason": "decision/1: source lost: fixture",
+      "reason": "vault finding; the owner should run `a2kay doctor` locally for details",
       "severity": "info",
       "type": "decision"
     },
     {
       "check": "source_lost",
-      "reason": "decision/2: source lost: fixture",
+      "reason": "vault finding; the owner should run `a2kay doctor` locally for details",
       "severity": "info",
       "type": "decision"
     }

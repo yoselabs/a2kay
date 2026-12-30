@@ -159,7 +159,7 @@ def fast_forward_older_vault(vault: Path) -> bool:
         if lfs:
             git_lfs.lfs_checkout(vault, ambient=os.environ)
     except git.GitError as exc:
-        log.warning("the vault records format %s and was not fast-forwarded from its upstream: %s", recorded, exc)
+        log.warning("the vault records format %s and was not fast-forwarded from its upstream: %s", recorded, type(exc).__name__)
         return False
     log.info("the vault recorded format %s; fast-forwarded it to its upstream, which is in format %s", recorded, VAULT_FORMAT)
     return True

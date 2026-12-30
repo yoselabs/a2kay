@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from a2kay.core.calls.call_context import CLI_PRINCIPAL, current_call
 from a2kay.core.typed_errors import InvalidArgumentError, JobInvalidError
 from a2kay.routers import _base as verb
 from a2kay.services.audit.middleware import audited
@@ -124,6 +125,10 @@ class AdminJobs(verb.Router):
         and clears when the next execution starts.
         """
         waiting_reason = self.job_flow.waiting_reason(name)
+        call = current_call()
+        owner = call is None or call.principal == CLI_PRINCIPAL
+        if waiting_reason and not owner:
+            waiting_reason = "job is waiting; the owner should inspect its local job status"
         with RunHistoryStore.open(self._layout.runs_db) as history:
             row = history.last(name)
         if row is None:
@@ -133,8 +138,8 @@ class AdminJobs(verb.Router):
             found=True,
             status=row.status,
             duration_ms=row.duration_ms,
-            result=row.result,
-            error=row.error,
+            result=row.result if owner else None,
+            error=row.error if owner else ("job failed; the owner should inspect its local job status" if row.error else None),
             waiting_reason=waiting_reason,
         )
 

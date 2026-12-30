@@ -70,7 +70,7 @@ def read_document(vault: Path, rel: str) -> Document | None:
     try:
         return frontmatter_io.read(vault / rel)
     except (ValueError, OSError):
-        log.debug("skipped unreadable %s", rel, exc_info=True)
+        log.debug("skipped unreadable vault file")
         return None
 
 
@@ -85,7 +85,7 @@ def entity_of(
 ) -> Entity | None:
     entity = parse(vault, rel, doc, schemas, containers, read=read)
     if entity is None:
-        log.debug("skipped %s: no kind places it, or its address does not parse", rel)
+        log.debug("skipped vault file: no kind places it, or its address does not parse")
     return entity
 
 

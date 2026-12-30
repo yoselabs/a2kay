@@ -165,7 +165,9 @@ class AdminRouter(AdminProblems, AdminJobs):
             graph_db_present=self._layout.graph_db.exists(),
             config_readable=self._layout.derived_root.exists(),
             types_registered=len(self._ontology.schemas),
-            history=history_report(vault, self._layout.history_status_path, check_push=True),
+            history=history_report(
+                vault, self._layout.history_status_path, check_push=True, graph=self._graph, schemas=self._ontology.schemas
+            ),
             vault_format=read_format(vault),
             code_format=VAULT_FORMAT,
         )
@@ -176,8 +178,8 @@ class AdminRouter(AdminProblems, AdminJobs):
         """History's state, its alerts, and what is not committed yet, by why (CLI-only)."""
         vault = self._layout.vault_root
         return HistoryStatusResult(
-            history=history_report(vault, self._layout.history_status_path),
-            pending=pending_paths(vault),
+            history=history_report(vault, self._layout.history_status_path, graph=self._graph, schemas=self._ontology.schemas),
+            pending=pending_paths(vault, graph=self._graph, schemas=self._ontology.schemas),
         )
 
     @verb.write(name="admin_history_push", surfaces=_CLI, destructive=True, idempotent=True)
