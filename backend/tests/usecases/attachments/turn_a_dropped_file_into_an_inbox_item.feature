@@ -1,6 +1,6 @@
 @owner @scheduler @spec:attachment-inbox @spec:inbox-kind @spec:asks @bundled_jobs
 Feature: Turn a dropped file into an inbox item
-  The owner drops a file in the Import folder; the sweep takes it into the vault as a new inbox item, asks what it is, and moves
+  The owner drops a file in the Import folder; the sweep takes it into the vault as a new inbox item for Triage, and moves
   the file to Imported/ (a refused file to Failed/ with its reason): the file leaving is the receipt.
 
   Background:
@@ -12,7 +12,7 @@ Feature: Turn a dropped file into an inbox item
       Move the harbor.
       """
 
-  Scenario: A settled file becomes a new inbox item with an ask, and moves to Imported
+  Scenario: A settled file becomes a new inbox item without an ask, and moves to Imported
     Given the owner puts the file "pier-photo.png" in the inbox containing:
       """
       PNG pier photo
@@ -40,7 +40,7 @@ Feature: Turn a dropped file into an inbox item
       """
       {"type": "ask"}
       """
-    Then the result field "items.*.title" is "What is pier-photo.png?"
+    Then nothing is found
     When the job "adopt-inbox" runs with:
       """
       {}
@@ -162,60 +162,3 @@ Feature: Turn a dropped file into an inbox item
       """
     Then the result field "items.0.title" is "pier-photo.png"
     And the result field "items.1.title" starts with "pier-photo.png ("
-
-  Scenario: Answering the ask with a link absorbs the inbox item into that entity
-    Given the owner puts the file "pier-photo.png" in the inbox containing:
-      """
-      PNG pier photo
-      """
-    When the job "adopt-inbox" runs with:
-      """
-      {}
-      """
-    And the owner answers the ask "What is pier-photo.png?" with "[[project/7]]"
-    And the job "adopt-inbox" runs with:
-      """
-      {}
-      """
-    Then the result field "applied" is "1"
-    When the agent calls "find" with:
-      """
-      {"type": "inbox"}
-      """
-    And the agent reads the first result
-    Then the result field "fields.status" is "absorbed"
-    And the result field "fields.absorbed_into.ref" is "project/7"
-    When the agent calls "find" with:
-      """
-      {"type": "ask"}
-      """
-    Then nothing is found
-
-  Scenario: An answer linking an entity that does not exist is asked again
-    Given the owner puts the file "pier-photo.png" in the inbox containing:
-      """
-      PNG pier photo
-      """
-    When the job "adopt-inbox" runs with:
-      """
-      {}
-      """
-    And the owner answers the ask "What is pier-photo.png?" with "[[project/404]]"
-    And the job "adopt-inbox" runs with:
-      """
-      {}
-      """
-    Then the result field "applied" is "0"
-    When the agent calls "find" with:
-      """
-      {"type": "inbox"}
-      """
-    And the agent reads the first result
-    Then the result field "fields.status" is "new"
-    When the agent calls "find" with:
-      """
-      {"type": "ask"}
-      """
-    Then the result field "items.*.title" is "What is pier-photo.png?"
-    When the agent reads the first result
-    Then the result field "fields.answer" is not set

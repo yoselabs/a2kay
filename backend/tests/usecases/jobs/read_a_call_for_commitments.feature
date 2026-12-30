@@ -433,7 +433,7 @@ Feature: Read a call and file each commitment as a proposed task
       }
       """
 
-  Scenario: An ambiguous near-match files an ask and neither merges nor files a task, and the owner's answer settles it
+  Scenario Outline: An ambiguous near-match files a proposed task naming the similar task, once
     Given a fake "codex" on the path that answers in turn:
       """
       {"commitments": [
@@ -468,11 +468,11 @@ Feature: Read a call and file each commitment as a proposed task
     And a fake "codex" on the path that answers in turn:
       """
       {"commitments": [
-        {"title": "Send the rollout plan to the Fabrikam team", "quote": "I will send the rollout plan to the Fabrikam team.",
+        {"title": "<title>", "quote": "I will send the rollout plan to the Fabrikam team.",
          "assignee": "P20", "owed_to": [], "project": null, "firmness": "firm", "due_words": null}
       ]}
       ---
-      {"verdict": "unsure", "task": "task/1"}
+      <judgment>
       """
     When the job "read-the-call" runs with:
       """
@@ -480,7 +480,7 @@ Feature: Read a call and file each commitment as a proposed task
       """
     Then the result matches:
       """
-      {"filed": 0, "merged": 0, "asked": 1}
+      {"filed": 1, "merged": 0, "asked": 0}
       """
     And the entity "task/1" field "fields.derived_from" has 1 items
     When the job "read-the-call" runs with:
@@ -491,19 +491,24 @@ Feature: Read a call and file each commitment as a proposed task
       """
       {"filed": 0, "merged": 0, "asked": 0}
       """
-    When the owner answers the ask "Is “Send the rollout plan to the Fabrikam team” the same commitment as task/1?" with "different"
-    And the job "read-the-call" runs with:
-      """
-      {"conversations": ["conversation/2026-02-04_10-00-00Z"]}
-      """
-    Then the result matches:
-      """
-      {"filed": 1, "merged": 0, "asked": 0}
-      """
     And the entity "task/2" matches:
       """
       {"fields": {"status": "proposed", "trust": "low", "derived_from": [{"ref": "conversation/2026-02-04_10-00-00Z"}]}}
       """
+
+    And the entity "task/2" field "body" contains "may be the same commitment as [[task/1]]"
+    When the agent calls "find" with:
+      """
+      {"type": "ask", "where": {"asked_by": "read-the-call:match"}}
+      """
+    Then nothing is found
+
+    Examples:
+      | judgment                                  | title                                   |
+      | {"verdict": "unsure", "task": "task/1"}    | Send the rollout plan to the Fabrikam team |
+      | {"verdict": "same", "task": "task/missing"} | Send the rollout plan to the Fabrikam team |
+      | {"verdict": "different", "task": "task/missing"} | Send the rollout plan to the Fabrikam team |
+      | {"verdict": "unsure", "task": "task/1"}    | Send the rollout plan                     |
 
   Scenario: A re-read after a title edit where the model words the item differently still matches the filed task by its place in the call
     Given a fake "codex" on the path that answers in turn:

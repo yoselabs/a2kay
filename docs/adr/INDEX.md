@@ -20,6 +20,10 @@ the file holds the reasons, the rejected options and the history.
 - [0078](0078-model-jobs-reserve-each-daily-attempt-before-calling.md) **Model jobs reserve each daily attempt before calling**: Each job needs an explicit machine-local UTC-day completion-attempt limit; zero is the default, reservations precede provider calls, and failures and interrupted calls consume attempts.
 - [0080](0080-bundled-jobs-run-from-the-package-no-vault-holds-a-copy.md) **Bundled jobs run from the a2kay package; no vault holds a copy**: Bundled jobs run from the installed package with no vault copy and no trust grant; init and migrate copy no job; a vault's own jobs stay allowed, trusted per vault.
 
+## jobs
+
+- [0102](0102-a-job-asks-only-what-only-the-owner-knows.md) **A job asks only what only the owner knows**: A bundled job creates an ask only when the answer changes a consequential decision and only the owner can supply it; ordinary review stays on the inbox item, proposed attribution or proposed task.
+
 ## mcp
 
 - [0064](0064-a-set-is-swapped-by-replace-naming-it.md) **A set field is swapped whole by an update that names it in replace**: update(fields=…, replace=[set names]) swaps those set fields for their listed members; intro marks a set field with set=true; fields alone still refuses a set.

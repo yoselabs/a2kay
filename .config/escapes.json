@@ -42,7 +42,6 @@
   "noqa:B017 backend/tests/runtime/test_spoke.py": 2,
   "noqa:B017 backend/tests/services/history/test_history_write_path.py": 1,
   "noqa:BLE001 backend/src/a2kay/bootstrap/install.py": 2,
-  "noqa:BLE001 backend/src/a2kay/bundled_jobs/match_evidence.py": 1,
   "noqa:BLE001 backend/src/a2kay/core/writes/write_scope.py": 1,
   "noqa:BLE001 backend/src/a2kay/jobsdk/main.py": 2,
   "noqa:BLE001 backend/src/a2kay/menubar/worker.py": 1,

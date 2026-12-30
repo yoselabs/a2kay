@@ -358,3 +358,9 @@ def test_split_maps_to_entity_split_and_rehydrates() -> None:
     ]
     assert isinstance(result, SplitResult)
     assert result.parts == ["conversation/a", "conversation/b"]
+
+
+@pytest.mark.parametrize("queue", [None, {"status": "status", "waiting": "open"}])
+def test_queue_capability_uses_the_loaded_ui(queue: dict[str, str] | None) -> None:
+    spoke = FakeSpoke({"ontology_ui": {"kinds": [{"name": "inbox", "shape": "leaf", "ui": {"queue": queue}}]}})
+    assert LoopbackCtx(spoke=spoke).has_queue("inbox") is (queue is not None)

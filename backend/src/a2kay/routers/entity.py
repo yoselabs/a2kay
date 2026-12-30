@@ -59,6 +59,10 @@ if TYPE_CHECKING:
 
 
 class EntityRouter(EntitySplits):
+    def has_queue(self, type_: str) -> bool:
+        ui = self._ontology.get(type_).ui
+        return ui is not None and ui.queue is not None
+
     slug = "entity"
     group_description = "Entities: create, read, change and delete them, and the files they hold."
 

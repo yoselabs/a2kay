@@ -9,6 +9,9 @@ guidance: >-
 shape: leaf
 time: arrived_at
 summary: [arrived_at, status, subtype]
+ui:
+  options: {board: status, open: open}
+  queue: {status: status, waiting: open}
 fields:
   - name: title
     type: string

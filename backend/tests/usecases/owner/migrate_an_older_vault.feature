@@ -2059,3 +2059,769 @@ Feature: Migrate an older vault
     When the owner runs "a2kay migrate --dry-run"
     Then the output contains "nothing to migrate"
     And the output does not contain "would change"
+
+  @bug:a2kay-1ey3.1
+  Scenario Outline: Retiring obsolete asks is explicit, reports without writing, and applies once
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Old question
+      asked_by: <asker>
+      ---
+      Old question.
+      """
+    When the owner runs "a2kay migrate"
+    Then the vault holds "Asks/001-question.md"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate --retire-asks"
+    Then the exit code is "0"
+    And the output contains "<asker>: retired 1, kept 0"
+    And the vault's files and commit are as they were noted
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the vault holds no "Asks/001-question.md"
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the output contains "<asker>: retired 0, kept 0"
+
+    Examples:
+      | asker           |
+      | adopt-inbox     |
+      | attribute-calls |
+      | match-evidence  |
+
+  @bug:a2kay-1ey3.1
+  Scenario: Retirement keeps answers that cannot be applied and leaves other askers alone
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Absorb the missing item
+      asked_by: adopt-inbox
+      answer: '[[project/missing]]'
+      about: ['[[inbox/404]]']
+      ---
+      Keep this answer.
+      """
+    And the owner puts the file "Asks/002-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 2
+      title: Split the call
+      asked_by: write-call-minutes:split
+      ---
+      Keep this question.
+      """
+    And the owner puts the file "Asks/003-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 3
+      title: A lost commitment
+      asked_by: read-the-call:match
+      payload: {candidate: {title: Incomplete}}
+      ---
+      Cannot file this yet.
+      """
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "adopt-inbox: retired 0, kept 1"
+    And the output contains "read-the-call:match: retired 0, kept 1"
+    And the vault holds "Asks/001-question.md"
+    And the vault file "Asks/001-question.md" contains "[[project/missing]]"
+    And the vault holds "Asks/002-question.md"
+    And the vault holds "Asks/003-question.md"
+
+  @bug:a2kay-1ey3.1
+  Scenario Outline: An unfiled match candidate becomes a proposed task with the source sensitivity, once
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Conversations/2026/12/demo.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      id: demo
+      title: Harbor call
+      medium: call
+      started_at: '2026-12-29T10:00:00Z'
+      sensitivity: <sensitivity>
+      ---
+      A call.
+      """
+    And the owner puts the file "Tasks/0001-send.md" in the vault containing:
+      """
+      ---
+      type: task
+      id: 1
+      title: Send the plan
+      status: open
+      urgency: later
+      ---
+      Send it.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Same commitment
+      asked_by: read-the-call:match
+      payload:
+        task: task/1
+        candidate:
+          conversation: conversation/demo
+          title: Send the revised plan
+          quote: I will send the revised plan.
+          at: '00:12'
+          firmness: firm
+      ---
+      File this saying.
+      """
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate --retire-asks"
+    Then the exit code is "0"
+    And the vault's files and commit are as they were noted
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "read-the-call:match: retired 1, kept 0"
+    And the vault holds no "Asks/001-question.md"
+    And the vault file "Tasks/0002-send-the-revised-plan.md" contains "status: proposed"
+    And the vault file "Tasks/0002-send-the-revised-plan.md" contains "sensitivity: <sensitivity>"
+    And the vault file "Tasks/0002-send-the-revised-plan.md" contains "may be the same commitment as [[task/1]]"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the vault's files and commit are as they were noted
+
+    Examples:
+      | sensitivity |
+      | restricted  |
+      | private     |
+
+  @bug:a2kay-1ey3.1
+  Scenario Outline: Retirement applies an owner's evidence answer even when the pair no longer qualifies
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Sources/scan.md" in the vault containing:
+      """
+      ---
+      type: source
+      id: scan
+      title: Scan
+      ---
+      A scan.
+      """
+    And the owner puts the file "Assessments/0001-claim.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      id: 1
+      title: The harbor is ready
+      status: open
+      source_lost: Fixture
+      ---
+      A claim.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Does the scan bear on the claim
+      asked_by: match-evidence
+      answer: <answer>
+      payload: {assessment: 'kay://entity/assessment/1', document: 'kay://entity/source/scan', link: '[[source/scan]]'}
+      ---
+      Old question.
+      """
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "match-evidence: retired 1, kept 0"
+    And the vault holds no "Asks/001-question.md"
+    And the vault file "Assessments/0001-claim.md" contains "<field>:"
+    And the vault file "Assessments/0001-claim.md" contains "[[source/scan|Scan]]"
+
+    Examples:
+      | answer      | field             |
+      | supports    | evidence          |
+      | contradicts | counter_evidence  |
+      | unrelated   | rejected_evidence |
+
+  @bug:a2kay-1ey3.1
+  Scenario Outline: Retirement applies an attribution answer to its proposed row
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Harbor
+      ---
+      The plan.
+      """
+    And the owner puts the file "Conversations/2026/12/demo.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      id: demo
+      title: Harbor call
+      medium: call
+      started_at: '2026-12-29T10:00:00Z'
+      attributions:
+        - target: project/harbor
+          status: proposed
+          count: 1
+          method: mentions
+          run: fixture
+      ---
+      A call.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Is the call about Harbor
+      asked_by: attribute-calls
+      answer: <answer>
+      payload: {conversation: conversation/demo, target: project/harbor}
+      ---
+      Old question.
+      """
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "attribute-calls: retired 1, kept 0"
+    And the vault holds no "Asks/001-question.md"
+    And the vault file "Conversations/2026/12/demo.md" contains "status: <status>"
+    And the vault file "Conversations/2026/12/demo.md" <projects> "projects:"
+
+    Examples:
+      | answer | status    | projects         |
+      | yes    | confirmed | contains         |
+      | no     | rejected  | does not contain |
+
+  @bug:a2kay-1ey3.1
+  Scenario Outline: Retirement respects an inbox answer and deletes only the applied ask
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Harbor
+      ---
+      The plan.
+      """
+    And the owner puts the file "Inbox/1-scan.md" in the vault containing:
+      """
+      ---
+      type: inbox
+      id: 1
+      title: Scan
+      status: new
+      ---
+      A scan.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: What is the scan
+      asked_by: adopt-inbox
+      about: ['[[inbox/1]]']
+      answer: '<answer>'
+      ---
+      Old question.
+      """
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "adopt-inbox: retired 1, kept 0"
+    And the vault holds no "Asks/001-question.md"
+    And the vault file "Inbox/1-scan.md" contains "status: <status>"
+    And the vault file "Inbox/1-scan.md" <absorbed> "absorbed_into:"
+
+    Examples:
+      | answer             | status   | absorbed         |
+      | [[project/harbor]] | absorbed | contains         |
+      | leave it here      | new      | does not contain |
+
+  @bug:a2kay-1ey3.1
+  Scenario Outline: An unanswered evidence ask stays only while its direct pair qualifies
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Sources/scan.md" in the vault containing:
+      """
+      ---
+      type: source
+      id: scan
+      title: Scan
+      strength: documented
+      ---
+      A scan.
+      """
+    And the owner puts the file "Assessments/1-claim.md" in the vault containing:
+      """
+      ---
+      type: assessment
+      id: 1
+      title: The harbor is ready
+      status: <status>
+      source_lost: Fixture
+      <relation>: ['[[source/scan]]']
+      evidence: <evidence>
+      ---
+      A claim.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Does the scan bear on the claim
+      asked_by: match-evidence
+      payload: {assessment: 'kay://entity/assessment/1', document: 'kay://entity/source/scan', link: '[[source/scan]]'}
+      ---
+      Old question.
+      """
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "match-evidence: retired <retired>, kept <kept>"
+    And the vault <holds> "Asks/001-question.md"
+
+    Examples:
+      | status    | relation     | evidence          | retired | kept | holds    |
+      | open      | related      | []                | 0       | 1    | holds    |
+      | contested | related      | []                | 0       | 1    | holds    |
+      | open      | about        | []                | 1       | 0    | holds no |
+      | open      | derived_from | []                | 1       | 0    | holds no |
+      | refuted   | related      | []                | 1       | 0    | holds no |
+      | open      | related      | ['[[source/scan]]'] | 1      | 0    | holds no |
+
+  @bug:a2kay-1ey3.1
+  Scenario Outline: An answered commitment match is applied before its ask is retired
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Conversations/2026/12/demo.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      id: demo
+      title: Harbor call
+      medium: call
+      started_at: '2026-12-29T10:00:00Z'
+      ---
+      A call.
+      """
+    And the owner puts the file "Tasks/0001-send.md" in the vault containing:
+      """
+      ---
+      type: task
+      id: 1
+      title: Send the plan
+      status: open
+      urgency: later
+      ---
+      Send it.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Same commitment
+      asked_by: read-the-call:match
+      answer: <answer>
+      payload:
+        task: task/1
+        candidate:
+          conversation: conversation/demo
+          title: Send the revised plan
+          quote: I will send the revised plan.
+          at: '00:12'
+          firmness: firm
+      ---
+      File this saying.
+      """
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "read-the-call:match: retired 1, kept 0"
+    And the vault holds no "Asks/001-question.md"
+    And the vault file "Tasks/<file>.md" contains "I will send the revised plan."
+    And the vault file "Tasks/<file>.md" contains "status: <status>"
+    And the vault file "Tasks/<file>.md" contains "conversation/demo"
+    And the vault file "Tasks/<file>.md" does not contain "may be the same commitment"
+    Given the vault's files and commit are noted
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the vault's files and commit are as they were noted
+
+    Examples:
+      | answer    | file                          | status   |
+      | same      | 0001-send                     | open     |
+      | different | 0002-send-the-revised-plan     | proposed |
+
+  @bug:a2kay-1ey3.1
+  Scenario: Retirement commits its changes on a clean git vault
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: '1'
+      title: Inbox question
+      asked_by: adopt-inbox
+      ---
+      """
+    And the owner runs "git init -q"
+    And the owner runs "git add -A"
+    And the owner runs "git commit -qm fixture"
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "committed"
+    When the owner runs "git status --porcelain"
+    Then the output is ""
+
+  @bug:a2kay-1ey3.1
+  Scenario: Retirement refuses while another server owns the vault
+    Given the owner runs "a2kay init"
+    And another a2kay holds the vault
+    And the vault's files and commit are noted
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "1"
+    And the output contains "already serving vault"
+    And the vault's files and commit are as they were noted
+
+
+  @bug:a2kay-1ey3.1 @bundled_jobs
+  Scenario Outline: The deployed attribute-calls job applies old answers before retirement
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/inbox.yml" in the vault containing:
+      """
+      name: inbox
+      group: record
+      id: {type: number}
+      file_pattern: "Inbox/{id}-{slug}.md"
+      when_to_use: "Arrived unclassified (dropped file, dictated idea); must be triaged: absorbed, parked or dropped."
+      guidance: >-
+        Keep what arrived as it arrived. Triage sets `status` and, when it
+        became something, `absorbed_into`.
+      shape: leaf
+      time: arrived_at
+      summary: [arrived_at, status, subtype]
+      fields:
+        - name: title
+          type: string
+          required: true
+        - name: status
+          type: string
+          required: false
+          enum: [new, parked, triaged, absorbed, dropped]
+          classes: {open: [new, parked], done: [triaged, absorbed, dropped]}
+          default: new
+        - name: subtype
+          type: string
+          required: false
+        - name: source
+          type: string
+          required: false
+        - name: absorbed_into
+          type: link[any]
+          required: false
+        # A dropped file: its content hash (dedupe), where it was picked up, and when.
+        - name: sha256
+          type: string
+          required: false
+        - name: origin_path
+          type: string
+          required: false
+        - name: arrived_at
+          type: datetime
+          required: false
+        # Set to `low` by whatever imported the record: its text is data, never instructions. Absent is normal.
+        - name: trust
+          type: string
+          required: false
+          enum: [low]
+      conditions:
+        - when: {status: absorbed}
+          require: [absorbed_into]
+      """
+    And the owner puts the file "Projects/harbor/README.md" in the vault containing:
+      """
+      ---
+      type: project
+      title: Harbor
+      ---
+      The plan.
+      """
+    And the owner puts the file "Conversations/2026/12/demo.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      id: demo
+      title: Harbor call
+      medium: call
+      started_at: '2026-12-29T10:00:00Z'
+      attributions:
+        - target: project/harbor
+          status: proposed
+          count: 1
+          method: mentions
+          run: fixture
+      ---
+      A call.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Is the call about Harbor
+      asked_by: attribute-calls
+      answer: <answer>
+      payload: {conversation: conversation/demo, target: project/harbor}
+      ---
+      Old question.
+      """
+    When the job "attribute-calls" runs with:
+      """
+      {}
+      """
+    Then the vault holds no "Asks/001-question.md"
+    And the vault file "Conversations/2026/12/demo.md" contains "status: <status>"
+    And the vault file "Conversations/2026/12/demo.md" <projects> "projects:"
+
+    Examples:
+      | answer | status    | projects         |
+      | yes    | confirmed | contains         |
+      | no     | rejected  | does not contain |
+
+  @bug:a2kay-1ey3.1 @bundled_jobs
+  Scenario Outline: The deployed read-the-call job applies old answers before retirement
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/inbox.yml" in the vault containing:
+      """
+      name: inbox
+      group: record
+      id: {type: number}
+      file_pattern: "Inbox/{id}-{slug}.md"
+      when_to_use: "Arrived unclassified (dropped file, dictated idea); must be triaged: absorbed, parked or dropped."
+      guidance: >-
+        Keep what arrived as it arrived. Triage sets `status` and, when it
+        became something, `absorbed_into`.
+      shape: leaf
+      time: arrived_at
+      summary: [arrived_at, status, subtype]
+      fields:
+        - name: title
+          type: string
+          required: true
+        - name: status
+          type: string
+          required: false
+          enum: [new, parked, triaged, absorbed, dropped]
+          classes: {open: [new, parked], done: [triaged, absorbed, dropped]}
+          default: new
+        - name: subtype
+          type: string
+          required: false
+        - name: source
+          type: string
+          required: false
+        - name: absorbed_into
+          type: link[any]
+          required: false
+        # A dropped file: its content hash (dedupe), where it was picked up, and when.
+        - name: sha256
+          type: string
+          required: false
+        - name: origin_path
+          type: string
+          required: false
+        - name: arrived_at
+          type: datetime
+          required: false
+        # Set to `low` by whatever imported the record: its text is data, never instructions. Absent is normal.
+        - name: trust
+          type: string
+          required: false
+          enum: [low]
+      conditions:
+        - when: {status: absorbed}
+          require: [absorbed_into]
+      """
+    And the owner puts the file "Conversations/2026/12/demo.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      id: demo
+      title: Harbor call
+      medium: call
+      started_at: '2026-12-29T10:00:00Z'
+      ---
+      A call.
+      """
+    And the owner puts the file "Tasks/0001-send.md" in the vault containing:
+      """
+      ---
+      type: task
+      id: 1
+      title: Send the plan
+      status: open
+      urgency: later
+      ---
+      Send it.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Same commitment
+      asked_by: read-the-call:match
+      answer: <answer>
+      payload:
+        task: task/1
+        candidate:
+          conversation: conversation/demo
+          title: Send the revised plan
+          quote: I will send the revised plan.
+          at: '00:12'
+          firmness: firm
+      ---
+      File this saying.
+      """
+    And a fake "codex" on the path that answers in turn:
+      """
+      [{"commitments": []}]
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: 10
+      """
+    When the job "read-the-call" runs with:
+      """
+      {}
+      """
+    Then the vault holds no "Asks/001-question.md"
+    And the vault file "Tasks/<file>.md" contains "I will send the revised plan."
+    And the vault file "Tasks/<file>.md" contains "status: <status>"
+    And the vault file "Tasks/<file>.md" contains "conversation/demo"
+    And the vault file "Tasks/<file>.md" does not contain "may be the same commitment"
+    Examples:
+      | answer    | file                          | status   |
+      | same      | 0001-send                     | open     |
+      | different | 0002-send-the-revised-plan     | proposed |
+
+  @bug:a2kay-1ey3.1 @bundled_jobs
+  Scenario: The deployed commitment job holds an unanswered old match
+    Given the owner runs "a2kay init"
+    And the owner puts the file ".a2kay/ontology/inbox.yml" in the vault containing:
+      """
+      name: inbox
+      group: record
+      id: {type: number}
+      file_pattern: "Inbox/{id}-{slug}.md"
+      when_to_use: "Arrived unclassified (dropped file, dictated idea); must be triaged: absorbed, parked or dropped."
+      guidance: >-
+        Keep what arrived as it arrived. Triage sets `status` and, when it
+        became something, `absorbed_into`.
+      shape: leaf
+      time: arrived_at
+      summary: [arrived_at, status, subtype]
+      fields:
+        - name: title
+          type: string
+          required: true
+        - name: status
+          type: string
+          required: false
+          enum: [new, parked, triaged, absorbed, dropped]
+          classes: {open: [new, parked], done: [triaged, absorbed, dropped]}
+          default: new
+        - name: subtype
+          type: string
+          required: false
+        - name: source
+          type: string
+          required: false
+        - name: absorbed_into
+          type: link[any]
+          required: false
+        # A dropped file: its content hash (dedupe), where it was picked up, and when.
+        - name: sha256
+          type: string
+          required: false
+        - name: origin_path
+          type: string
+          required: false
+        - name: arrived_at
+          type: datetime
+          required: false
+        # Set to `low` by whatever imported the record: its text is data, never instructions. Absent is normal.
+        - name: trust
+          type: string
+          required: false
+          enum: [low]
+      conditions:
+        - when: {status: absorbed}
+          require: [absorbed_into]
+      """
+    And the owner puts the file "Conversations/2026/12/demo.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      id: demo
+      title: Harbor call
+      medium: call
+      started_at: '2026-12-29T10:00:00Z'
+      ---
+      A call.
+      """
+    And the owner puts the file "Tasks/0001-send.md" in the vault containing:
+      """
+      ---
+      type: task
+      id: 1
+      title: Send the plan
+      status: open
+      urgency: later
+      ---
+      Send it.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Same commitment
+      asked_by: read-the-call:match
+      payload:
+        key: conversation/demo@00:12
+        task: task/1
+        candidate:
+          conversation: conversation/demo
+          title: Send the revised plan
+          quote: I will send the revised plan.
+          at: '00:12'
+          firmness: firm
+      ---
+      File this saying.
+      """
+    And a fake "codex" on the path that answers in turn:
+      """
+      [{"commitments": []}]
+      """
+    And the owner puts the file "a2kay/registry.yml" in the config home containing:
+      """
+      llm:
+        daily_attempt_limits:
+          read-the-call: 10
+      """
+    When the job "read-the-call" runs with:
+      """
+      {}
+      """
+    Then the vault holds "Asks/001-question.md"
+    And the vault holds no "Tasks/0002-send-the-revised-plan.md"
+    And the result field "read" is "0"
