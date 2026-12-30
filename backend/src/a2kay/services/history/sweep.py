@@ -57,11 +57,11 @@ def make_workspace_sweep_service(
                     where.parent.mkdir(parents=True, exist_ok=True)
                     atomic_write_text(where, now.isoformat())
                     if report.too_large or report.refused:
-                        log.warning("history sweep left out: too large %s; refused %s", report.too_large, report.refused)
+                        log.warning("history sweep left out: too large %s; refused %s", len(report.too_large), len(report.refused))
                     if on_report is not None:
                         on_report(report)
                 except Exception:
-                    log.exception("history sweep failed")
+                    log.exception("history sweep failed; the owner should inspect local history", exc_info=RuntimeError("details withheld"))
             await asyncio.sleep(tick)
 
     return service

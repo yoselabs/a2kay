@@ -6,7 +6,7 @@ import pytest
 from git_porcelain.testing import git as command
 
 from a2kay.services.history.commits import GitHistory
-from a2kay.services.history.own_files import fault, unfinished_merge
+from a2kay.services.history.own_files import fault, sound, unfinished_merge
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,3 +51,17 @@ def test_a_broken_own_file_stays_uncommitted_while_the_rest_is_committed(tmp_pat
     held = unfinished_merge(tmp_path)
     assert held is not None
     assert held.conflicted == (".a2kay/retired-ids.json",)
+
+
+def test_refused_files_are_counted_without_logging_names(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    rel = "Projects/hidden-harbor/private-note.md"
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True)
+    path.write_bytes(MARKED)
+    refused: dict[str, None] = {}
+
+    assert sound(tmp_path, [rel], refused) == []
+    assert list(refused) == [rel]
+    assert "refused to commit" in caplog.text
+    assert rel not in caplog.text
+    assert "hidden-harbor" not in caplog.text

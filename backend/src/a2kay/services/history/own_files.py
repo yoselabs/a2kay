@@ -44,14 +44,17 @@ def fault(vault: Path, rel: str) -> str | None:
 
 def sound(vault: Path, paths: Sequence[str], refused: MutableMapping[str, None]) -> list[str]:
     keep: list[str] = []
+    newly_refused = 0
     for rel in paths:
         found = fault(vault, rel)
         if found is None:
             keep.append(rel)
             continue
         if rel not in refused:
-            _log.error("history: refused to commit %s: %s", rel, found)
+            newly_refused += 1
         refused[rel] = None
+    if newly_refused:
+        _log.error("history: refused to commit %d file(s); the owner should inspect local history status", newly_refused)
     return keep
 
 

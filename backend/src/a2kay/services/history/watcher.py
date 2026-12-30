@@ -114,7 +114,7 @@ def make_fs_watcher_service(
                         await _apply_entity_burst(components, changes)
                     await commit_external_edits(components.write_scope, components.history)
                 except Exception:
-                    log.exception("fs-watcher: could not apply an out-of-band change")
+                    log.exception("fs-watcher: could not apply an out-of-band change", exc_info=RuntimeError("details withheld"))
         except asyncio.CancelledError:
             stop.set()
             raise
@@ -150,8 +150,8 @@ async def stamp_hand_edits(components: _StampComponents, diverged: Sequence[str]
 
 def _reload_ontology(ontology: OntologyStore) -> None:
     ontology.load()
-    for finding in ontology.load_findings():
-        log.warning("fs-watcher: ontology reloaded with a finding: %s", finding)
+    for _finding in ontology.load_findings():
+        log.warning("fs-watcher: ontology reloaded with a finding; the owner should run `a2kay doctor` locally")
 
 
 __all__ = ["classify_change", "make_fs_watcher_service", "stamp_hand_edits"]

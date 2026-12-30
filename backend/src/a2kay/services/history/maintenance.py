@@ -60,7 +60,7 @@ def pack_loose(vault: Path, *, merge_locked: Callable[[], bool], batch_timeout: 
     try:
         _pack_loose(vault, merge_locked, batch_timeout)
     except (git.GitError, OSError) as exc:
-        log.warning("history: loose-object packing deferred: %s", " ".join(str(exc).splitlines()))
+        log.warning("history: loose-object packing deferred: %s", type(exc).__name__)
 
 
 def _pack_loose(vault: Path, merge_locked: Callable[[], bool], timeout: float) -> None:

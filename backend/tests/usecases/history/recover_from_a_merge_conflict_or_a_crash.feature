@@ -49,22 +49,53 @@ Feature: Recover from a merge conflict or a crash
     When the agent reads "project/7"
     Then the section text contains "Move the harbor in May, finish in June."
 
-  @bug:a2kay-ba8o.39
-  Scenario: While the vault is locked, intro says so and names the files and the way out
+  @bug:a2kay-ba8o.39 @bug:a2kay-8mnq
+  Scenario: While the vault is locked, intro counts affected files and names the way out
     When the owner runs "a2kay sync"
     And the agent calls "intro" with:
       """
       {}
       """
     Then the result field "health" contains "merge conflict"
-    And the result field "health" contains "Projects/7/README.md"
+    And the result field "health" contains "1 file"
     And the result field "health" contains "a2kay sync"
     And the result field "catalog" is not set
     When the agent calls "intro" with:
       """
       {"kinds": ["project"]}
       """
-    Then the result field "health" contains "Projects/7/README.md"
+    Then the result field "health" contains "1 file"
+
+  @bug:a2kay-8mnq
+  Scenario Outline: Agent warnings count sensitive conflicts without naming them
+    Given the owner puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "7"
+      sensitivity: <level>
+      ---
+      Move the harbor in June.
+      """
+    When the background file watcher runs once
+    And the owner runs "a2kay sync"
+    And the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result does not contain "Projects/7"
+    And the result field "health" contains "1 file"
+    And the result field "health" contains "a2kay sync"
+    When the agent reads "project/7"
+    Then the call is refused with "vault_locked"
+    And the refusal does not contain "Projects/7"
+    And the refusal field "message" contains "1 file"
+
+    Examples:
+      | level      |
+      | restricted |
+      | private    |
 
   Scenario: A sync with a conflict marker still in the file changes nothing
     When the owner runs "a2kay sync"
@@ -155,5 +186,5 @@ Feature: Recover from a merge conflict or a crash
     Then the output field "state" is "conflict"
     When the agent reads "project/7"
     Then the call is refused with "vault_locked"
-    And the refusal field "message" contains "edits"
+    And the refusal field "message" contains "the owner can run"
     And the vault file "Projects/7/README.md" contains "A person started resolving this file."

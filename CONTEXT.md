@@ -39,10 +39,16 @@ Overdue work is never published. Provider refusal is published only after a succ
 that job; stopped sync, budget refusal and repeated failures are published as local machine problems.
 Peer warnings name their server and replace local provider-refused or overdue warnings for that subject.
 Peer sync problems never lock local writes or produce a local STOP. Notes have no heartbeat: a changed
-set of (subject, code) replaces the note; an unchanged set preserves the remote note, including its
+set of (subject, code), or a new note format version, replaces the note; an unchanged set preserves the remote note, including its
 original since times. Clearing all issues deletes it, and offline reads keep the last known peers.
 A peer completing call work clears its overdue or refusal warning. Sync locks or stopped sync appear immediately with files, since when, pending changes
-and the repair. Intro, doctor, the web shell and MCP consume the same briefly cached list; MCP asks
+and the repair. Warnings and lock refusals count every affected file and name only paths positively
+indexed as normal, including inherited project sensitivity. Private, restricted, unindexed, deleted,
+unreadable and uncertain paths are withheld; conflicted frontmatter never authorizes disclosure.
+Warning text, status notes and server logs omit raw errors and lock reasons. Peer notes use fixed
+wording with server, subject, code and since; a new server replaces its old note format even when
+the issues are unchanged. HTTP diagnostics summarize findings; the owner's local CLI retains detail.
+Intro, doctor, the web shell and MCP consume the same briefly cached list; MCP asks
 the agent to tell the owner once per session and new problem. Capability checks use the job's pinned
 provider and a three-minute cached CLI login probe; only a definite logged-out result refuses an
 available adapter. Scheduled jobs an incapable server cannot run are left to peers without a failure

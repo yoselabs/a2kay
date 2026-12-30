@@ -399,7 +399,8 @@ def test_old_merge_preserves_an_uncommitted_renumber_destination(clones: tuple[P
     assert merge_state(vault, path) == before
     assert (vault / "Notes/2.md").read_bytes() == conflicted
     assert (vault / "Notes/3.md").read_bytes() == b"Uncommitted text in the way\n"
-    assert "Notes/3.md" in (engine.lock.message() or "")
+    assert "Notes/3.md" not in (engine.lock.message() or "")
+    assert "2 file(s) affected" in (engine.lock.message() or "")
 
 
 @pytest.mark.parametrize("finish", [False, True])
@@ -473,7 +474,7 @@ def test_old_merge_refuses_to_discard_edits(clones: tuple[Path, Path], monkeypat
     assert merge_state(vault, path) == before
     assert command(vault, "rev-parse", "HEAD") == head
     if edit not in {"off", "settings"}:
-        assert "edit" in (engine.lock.message() or "").lower()
+        assert "the owner can run" in (engine.lock.message() or "")
 
 
 @pytest.mark.parametrize("crash", [False, True])

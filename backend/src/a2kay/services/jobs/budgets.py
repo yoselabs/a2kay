@@ -38,8 +38,8 @@ def job_budgets(layout: VaultLayout) -> list[BudgetStatus]:
         try:
             limit = daily_limit(layout.registry_path, meta.name)
             error = None
-        except InvalidArgumentError as exc:
-            limit, error = 0, str(exc)
+        except InvalidArgumentError:
+            limit, error = 0, "invalid daily attempt limit"
         rows.append(BudgetStatus(meta.name, day, limit, store.used(meta.name, day=day), error, store.refused(meta.name, day=day)))
     return rows
 
@@ -49,7 +49,7 @@ def budget_findings(rows: list[BudgetStatus]) -> list[SchemaFindingRow]:
         SchemaFindingRow(
             type="job",
             check="model_budget_exhausted",
-            reason=f"{r.job}: {r.error or f'{r.used}/{r.limit} attempts used on {r.day} UTC'}; "
+            reason=f"{r.job}: {'invalid daily attempt limit' if r.error else f'{r.used}/{r.limit} attempts used on {r.day} UTC'}; "
             f"review llm.daily_attempt_limits.{r.job} in the machine registry; default zero; no dollar ceiling",
         )
         for r in rows

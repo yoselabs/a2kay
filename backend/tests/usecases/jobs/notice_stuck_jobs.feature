@@ -246,6 +246,7 @@ Feature: Notice work that jobs have left waiting
     Then the result field "notices" does not contain "Warning:"
     And the result field "warnings" is not set
 
+  @bug:a2kay-8mnq
   Scenario Outline: Stopped sync is immediately actionable and clears on recovery
     Given sync reports "<state>"
     When the agent calls "intro" with:
@@ -253,7 +254,8 @@ Feature: Notice work that jobs have left waiting
       {}
       """
     Then the result field "warnings.0.subject" is "sync"
-    And the result field "warnings.0.message" contains "Projects/harbor/README.md"
+    And the result field "warnings.0.message" does not contain "Projects/harbor/README.md"
+    And the result field "warnings.0.message" contains "1 file"
     And the result field "warnings.0.message" contains "2 changes waiting to sync"
     And the result field "warnings.0.message" contains "since"
     And the result field "warnings.0.fix" contains "a2kay sync"

@@ -166,7 +166,7 @@ class HistorySync:
             try:
                 await self._after_merge()
             except Exception:
-                log.exception("the check after a merge failed")
+                log.exception("post-merge check failed; inspect the vault locally", exc_info=RuntimeError("details withheld"))
                 if record_merge_on():
                     raise
         await asyncio.to_thread(self._push_now)
@@ -308,7 +308,7 @@ class HistorySync:
         factor: int = 2 ** min(self._m.failures, 10)
         wait = min(PUSH_DELAY * factor, _BACKOFF_MAX)
         self._m.next_attempt = now + wait
-        log.warning("history sync: %s (%s); %s commit(s) waiting, next attempt in %s", state, exc, self._ahead(), wait)
+        log.warning("history sync: %s (%s); %s commit(s) waiting, next attempt in %s", state, type(exc).__name__, self._ahead(), wait)
         return self._set(state, last_error=str(exc), unpushed=self._ahead())
 
     def _alerts(self, state: HistoryState, health: HistoryHealth | None, last_error: str | None) -> tuple[str, ...]:
@@ -379,7 +379,7 @@ class HistorySync:
             self.status_path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_text(self.status_path, status.to_json())
         except OSError:
-            log.exception("history: could not write %s", self.status_path)
+            log.exception("history: could not write the status snapshot", exc_info=RuntimeError("details withheld"))
 
 
 def make_history_sync_service(
@@ -394,7 +394,7 @@ def make_history_sync_service(
         try:
             await sync.sync(finish=False, fetch_timeout=_START_TIMEOUT)
         except Exception:
-            log.exception("history sync service: the first sync failed")
+            log.exception("first sync failed; inspect local history", exc_info=RuntimeError("details withheld"))
         last_sync = sync.clock()
         while True:
             try:
@@ -409,7 +409,7 @@ def make_history_sync_service(
                     else:
                         await asyncio.to_thread(sync.mark_pending)
             except Exception:
-                log.exception("history sync service: tick failed")
+                log.exception("sync tick failed; inspect local history", exc_info=RuntimeError("details withheld"))
             await asyncio.sleep(tick)
 
     return service

@@ -300,8 +300,8 @@ Feature: Check vault health
     And the server log contains "a2kay: warm-up: reranker mmarco-mminilm failed after"
     And the server log contains "a2kay: warm-up: reranker bge-reranker-v2-m3 failed after"
 
-  @net
-  Scenario: Under a conflict lock health names the lock and the files it is on
+  @net @bug:a2kay-8mnq
+  Scenario: Under a conflict lock health counts the files and names unrestricted ones
     Given the owner runs "git init -q -b main"
     And the owner runs "git add -A"
     And the owner runs "git commit -qm start"
@@ -332,7 +332,7 @@ Feature: Check vault health
     When the owner runs "a2kay health --port $PORT"
     Then the exit code is "1"
     And the output field "stage" is "conflict_lock"
-    And the output field "message" contains "conflict lock on 1 file"
+    And the output field "message" contains "1 file(s) affected"
     And the output field "files" is "Projects/8/README.md"
 
   @net @bug:a2kay-ww3h.11

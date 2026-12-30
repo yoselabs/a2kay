@@ -17,6 +17,7 @@ from a2kay.core.entity import parse_timestamp
 from a2kay.core.error_root import A2KayError
 from a2kay.core.link import parse_link
 from a2kay.services.history.sync import MergeLock
+from a2kay.services.history.sync.disclosure import disclose_files
 from a2kay.services.history.sync.status import alert_text, read_status, sync_stopped
 from a2kay.services.jobs.budgets import job_budgets
 from a2kay.services.jobs.capability import JobCapability
@@ -25,10 +26,11 @@ from a2kay.vaultfiles.walk import read_document
 from a2kay.wire.models.intro import JobWarning
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
+    from collections.abc import Callable
 
     from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.graph.store import GraphReads
+    from a2kay.services.ontology_store import OntologyStore
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +39,6 @@ OVERDUE_WORK = timedelta(hours=24)
 FAILURE_THRESHOLD = 3
 HEALTH_TTL = timedelta(seconds=30)
 _HOURS_PER_DAY = 24
-_REASON_LIMIT = 300
 _LINKS: TypeAdapter[list[str]] = TypeAdapter(list[str])
 _ATTACHMENTS: TypeAdapter[list[dict[str, object]]] = TypeAdapter(list[dict[str, object]])
 _READ_ERRORS = (git.GitError, A2KayError, OSError, sqlite3.Error, ValueError, YAMLError)
@@ -63,18 +64,19 @@ class JobHealth:
         layout: VaultLayout,
         graph: GraphReads,
         *,
-        registered: Callable[[], Collection[str]],
+        ontology: OntologyStore,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         capability: JobCapability | None = None,
     ) -> None:
-        self._layout, self._graph, self._registered, self.now = layout, graph, registered, now
+        self._layout, self._graph, self._registered, self.now = layout, graph, ontology.names, now
         self._capability = capability or JobCapability(layout.registry_path, now=self._now)
         self._cached: list[JobWarning] = []
         self._sync_cached: list[JobWarning] = []
         self._no_transcript: set[str] = set()
         self._checked: datetime | None = None
         self._sync_since: datetime | None = None
-        self._lock = MergeLock(layout.vault_root, layout.history_status_path)
+        self._schemas = lambda: ontology.schemas
+        self._lock = MergeLock(layout.vault_root, layout.history_status_path, graph=graph, schemas=self._schemas)
         self._guard = RLock()
         self._peers: list[JobWarning] = []
 
@@ -91,6 +93,10 @@ class JobHealth:
     def _now(self) -> datetime:
         return self.now()
 
+    def affected_files(self) -> int:
+        status = read_status(self._layout.history_status_path)
+        return len(status.conflicted or (self._lock.conflicted() if self._lock.locked() else ()))
+
     def publishable_warnings(self) -> list[JobWarning]:
         warnings = []
         for warning in self.local_warnings():
@@ -101,7 +107,10 @@ class JobHealth:
                     if any(status == "success" for status, _error, _at, _result in self._runs(warning.subject)):
                         warnings.append(warning)
                 except _READ_ERRORS:
-                    log.exception("could not read local job history for status publication")
+                    log.exception(
+                        "could not read local job history for status publication; inspect the owner's local CLI",
+                        exc_info=RuntimeError("details withheld"),
+                    )
         return warnings
 
     def local_warnings(self) -> list[JobWarning]:
@@ -110,13 +119,24 @@ class JobHealth:
             try:
                 self._sync_cached = self._sync(now)
             except _READ_ERRORS:
-                log.exception("could not refresh sync warnings")
+                log.exception("could not refresh sync warnings; inspect the owner's local CLI", exc_info=RuntimeError("details withheld"))
+                self._sync_cached = [
+                    _warning(
+                        "sync",
+                        "sync_stopped",
+                        self._sync_since or now,
+                        now=now,
+                        detail=("sync status unavailable", "the owner should run `a2kay admin history_status` locally"),
+                    )
+                ]
             if self._checked is None or now >= self._checked + HEALTH_TTL:
                 self._checked = now
                 try:
                     self._cached = self._jobs(now)
                 except _READ_ERRORS:
-                    log.exception("could not refresh job warnings")
+                    log.exception(
+                        "could not refresh job warnings; inspect the owner's local CLI", exc_info=RuntimeError("details withheld")
+                    )
             return [*self._sync_cached, *self._cached]
 
     def _sync(self, now: datetime) -> list[JobWarning]:
@@ -128,13 +148,11 @@ class JobHealth:
             return []
         self._sync_since = parse_timestamp(status.stopped_since) or self._sync_since or parse_timestamp(status.checked_at) or now
         files = status.conflicted or (lock.conflicted() if locked else ())
-        reason = "merge conflict" if locked else status.state
-        detail = status.last_error or "; ".join(alert_text(a) for a in status.alerts)
-        if detail:
-            reason += f": {detail}"
-        reason += f"; files: {', '.join(files) or 'none reported'}; {status.unpushed} changes waiting to sync"
+        reason = "merge conflict" if locked or status.state == "conflict" else alert_text(status.state)
+        disclosed = disclose_files(self._layout.vault_root, files, self._graph, self._schemas())
+        reason += f"; {disclosed.summary}; {status.unpushed} changes waiting to sync"
         fix = (
-            "resolve the named files in the vault and commit the resolution, then run `a2kay sync`"
+            "the owner should run `git status` in the vault, resolve all conflicts and commit, then run `a2kay sync`"
             if locked or status.state == "conflict"
             else "check `a2kay admin history_status`, fix the reported sync error, then run `a2kay sync`"
         )
@@ -246,9 +264,7 @@ class JobHealth:
                 break
             streak.append((from_text_utc(at), error or "job reported failed or blocked work"))
         if len(streak) >= FAILURE_THRESHOLD:
-            lines = [line.strip() for line in streak[0][1].splitlines() if line.strip()]
-            reason = f"{len(streak)} consecutive failures: {lines[-1] if lines else 'job reported failed or blocked work'}"
-            return min(at for at, _ in streak), reason if len(reason) <= _REASON_LIMIT else reason[: _REASON_LIMIT - 1] + "…"
+            return min(at for at, _ in streak), f"{len(streak)} consecutive failures: job reported failed or blocked work"
         return None
 
     def _jobs(self, now: datetime) -> list[JobWarning]:
@@ -262,10 +278,7 @@ class JobHealth:
             if "llm" in meta.needs and self._capability.refusal(meta.llm_provider) is not None:
                 arrived = waiting.get(meta.name)
                 if arrived is not None and now - arrived >= OVERDUE_WORK:
-                    fix = (
-                        "check the server that runs model jobs (its daily limit and login), "
-                        f"or set up {meta.llm_provider or 'the configured provider'} here"
-                    )
+                    fix = "check the server that runs model jobs (its daily limit and login), or set up the configured provider here"
                     reason = "no server has completed it in a day; this server cannot run it (provider unavailable)"
                     warnings.append(_warning(meta.name, "provider_refused", arrived, now=now, detail=(reason, fix)))
                 continue
@@ -283,7 +296,7 @@ class JobHealth:
             if failed:
                 code, reason = "repeated_failure", failed[1]
             elif age >= REFUSAL_GRACE and budget is not None and (budget.error or budget.limit == 0):
-                code, reason = "budget_refused", budget.error or "no daily limit on this machine"
+                code, reason = "budget_refused", "invalid daily limit on this machine" if budget.error else "no daily limit on this machine"
                 fix = f"set llm.daily_attempt_limits.{meta.name} to a positive integer in the machine registry"
             elif age < OVERDUE_WORK:
                 continue

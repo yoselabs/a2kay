@@ -76,6 +76,7 @@ def read_status_for_surface(path: Path) -> HistoryStatus:
 
 
 ALERT_TEXT = {
+    "format": "this vault is in format this server cannot read; update a2kay and restart",
     "conflict": "History: the knowledge base is locked by a merge conflict — resolve the files in the vault folder, then run `a2kay sync`",
     "blocked": "History: a local file is in the way of the sync — see `a2kay admin history_status`",
     "auth": "History: the remote refused the push — check its credentials",
@@ -96,10 +97,10 @@ NOTICE_ALERT = "notice: "
 
 def alert_text(alert: str) -> str:
     if alert.startswith(FORMAT_ALERT):
-        return alert.removeprefix(FORMAT_ALERT)
+        return ALERT_TEXT["format"]
     if alert.startswith(NOTICE_ALERT):
-        return alert.removeprefix(NOTICE_ALERT)
-    return ALERT_TEXT.get(alert, f"History: {alert}")
+        return "History: vault migration completed; the owner can inspect local history for details"
+    return ALERT_TEXT.get(alert, "History: sync needs attention; the owner should run `a2kay admin history_status` locally")
 
 
 _STOP_STATES = frozenset({"conflict", "blocked", "auth", "format", "degraded"})

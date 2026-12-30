@@ -146,3 +146,5 @@ def test_failed_cache_write_is_logged_and_ignored(clones: tuple[Path, Path], cap
 
     assert load(vault).indexes[0]["note/42"] == "Notes/harbor.md"
     assert "identity cache" in caplog.text
+    assert str(vault) not in caplog.text
+    assert "IsADirectoryError:" not in caplog.text

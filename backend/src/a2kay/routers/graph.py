@@ -478,7 +478,7 @@ class GraphRouter(GraphChecks, verb.Router):
         """Check the whole vault: links that resolve to nothing (``broken_refs``) and
         entities that disagree with their type's schema (``schema_findings``).
         """
-        return await to_thread_joined(self._check_vault)
+        return self.diagnostic_report(await to_thread_joined(self._check_vault))
 
     @verb.read(name="graph_doctor", surfaces=_SPOKE)
     @audited("graph.doctor")
@@ -492,8 +492,8 @@ class GraphRouter(GraphChecks, verb.Router):
         it is checked, by the same rules (ADR 0052). Reads every file, which is why it is not on the agent surface.
         Writes nothing. ``a2kay doctor`` exits 1 on a block or warn finding, except the work-down codes (ADR 0072).
         """
-        report = await self.validate_vault()
-        return await to_thread_joined(lambda: self._lint_every_file(report))
+        report = await to_thread_joined(self._check_vault)
+        return self.diagnostic_report(await to_thread_joined(lambda: self._lint_every_file(report)))
 
     async def lint_vault(self) -> ValidateVaultReport:
         report = await to_thread_joined(self._check_vault)

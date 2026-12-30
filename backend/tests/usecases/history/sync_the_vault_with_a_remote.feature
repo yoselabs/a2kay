@@ -477,7 +477,7 @@ Feature: Sync the vault with a remote
       {"view": "stats"}
       """
     Then the result field "warnings.0.subject" is "sync"
-    And the result field "warnings.0.message" contains "Projects/7/README.md"
+    And the result field "warnings.0.message" contains "1 file(s) affected"
     And the result field "warnings.0.message" contains "since"
     When the owner runs "a2kay doctor"
     Then the output contains "changes waiting to sync"

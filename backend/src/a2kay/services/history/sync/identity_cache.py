@@ -69,5 +69,5 @@ class IdentityCache:
         self.file.blobs = {oid: fields for oid, fields in self.file.blobs.items() if oid in seen}
         try:
             atomic_write_text(self.path, self.file.model_dump_json(exclude_unset=True))
-        except (OSError, ValueError):
-            log.warning("Cannot write merge identity cache at %s", self.path, exc_info=True)
+        except (OSError, ValueError) as exc:
+            log.warning("Cannot write merge identity cache (%s); the owner should inspect local history", type(exc).__name__)

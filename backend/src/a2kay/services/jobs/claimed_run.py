@@ -173,7 +173,11 @@ class ClaimedRun:
         except (GitError, OSError, sqlite3.Error, DerivedStoreDamagedError, SyncPointUnreachableError) as exc:
             if isinstance(exc, SyncPointUnreachableError) and exc.outage:
                 self._note_outage()
-            log.exception("server %s kept its remembered job claims because refresh was unreachable", self._server)
+            log.exception(
+                "server %s kept its remembered job claims because refresh was unreachable",
+                self._server,
+                exc_info=RuntimeError("details withheld"),
+            )
             return
         now = self._clock()
         observed: dict[str, tuple[Claim, float]] = {}
@@ -207,11 +211,18 @@ class ClaimedRun:
         except (GitError, OSError, sqlite3.Error, DerivedStoreDamagedError, SyncPointUnreachableError) as exc:
             if isinstance(exc, SyncPointUnreachableError) and exc.outage:
                 self._note_outage()
-            log.exception("job %s on %s kept its claim after an unconfirmed push", claim.job, self._server)
+            log.exception(
+                "job %s on %s kept its claim after an unconfirmed push", claim.job, self._server, exc_info=RuntimeError("details withheld")
+            )
 
     async def _release(self, claim: Claim) -> None:
         try:
             if not await self._claims.release(claim):
                 log.info("job %s on %s has a newer claim; leaving it held", claim.job, self._server)
         except SyncPointUnreachableError:
-            log.exception("job %s on %s kept its claim because release was unreachable", claim.job, self._server)
+            log.exception(
+                "job %s on %s kept its claim because release was unreachable",
+                claim.job,
+                self._server,
+                exc_info=RuntimeError("details withheld"),
+            )

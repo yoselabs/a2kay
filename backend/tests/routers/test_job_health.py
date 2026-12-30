@@ -4,10 +4,13 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from git_porcelain import Commit, Identity
+from git_porcelain import Commit, GitError, Identity
 
+from a2kay.core.typed_errors import VaultLockedError
 from a2kay.routers.job_health import HEALTH_TTL, JobHealth, JobNotices
+from a2kay.serve import conflict_lock_blocker
 from a2kay.services.graph.store import Edge, Node
+from a2kay.services.history.sync.lock import MergeLock
 from a2kay.services.history.sync.status import HistoryStatus
 from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
 from a2kay.services.jobs.status_notes import StatusIssue, StatusNote
@@ -53,7 +56,7 @@ def _health(vault: Vault, monkeypatch: pytest.MonkeyPatch, clock: list[datetime]
 
     monkeypatch.setattr("git_porcelain.log_grep", no_commits)
     _pending(vault)
-    return JobHealth(vault.layout, vault.graph, registered=list, now=lambda: clock[0])
+    return JobHealth(vault.layout, vault.graph, ontology=vault.ontology, now=lambda: clock[0])
 
 
 @pytest.mark.parametrize(
@@ -89,6 +92,128 @@ def test_live_health_reads_are_cached_without_creating_files(vault: Vault, monke
     assert not vault.layout.runs_db.exists()
 
 
+@pytest.mark.parametrize("level", [0, 1, 2])
+@pytest.mark.parametrize("frontmatter", ["title: Harbor", "<<<<<<< ours\nsensitivity: restricted\n=======\n>>>>>>> theirs"])
+@pytest.mark.parametrize("inherited", [False, True])
+def test_conflict_surfaces_only_name_positively_public_paths(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, level: int, frontmatter: str, inherited: bool
+) -> None:
+    health = _health(vault, monkeypatch, [_ARRIVED])
+    path = "Projects/007-harbor/README.md"
+    file = vault.layout.vault_root / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(f"---\n{frontmatter}\n---\n<<<<<<< ours\nMay\n=======\nJune\n>>>>>>> theirs\n")
+    uri = "kay://entity/project/harbor"
+    vault.graph.upsert_node(Node(uri=uri, type="project", id="harbor", path=path, sensitivity_own=0 if inherited else level))
+    if inherited:
+        parent = vault.layout.vault_root / "Projects" / "008-outer" / "README.md"
+        parent.parent.mkdir(parents=True)
+        parent.write_text("---\ntitle: Outer harbor\n---\n")
+        vault.graph.upsert_node(
+            Node(uri="kay://entity/project/outer", type="project", id="outer", path="Projects/008-outer/README.md", sensitivity_own=level)
+        )
+        vault.graph.upsert_edge(
+            Edge(
+                source_uri=uri,
+                edge_type="contained_in",
+                key="parent",
+                text="outer",
+                origin="frontmatter_ref",
+                target_uri="kay://entity/project/outer",
+            )
+        )
+    vault.graph.derive_sensitivity({}, everything=True)
+    folder = vault.layout.vault_root / ".git"
+    folder.mkdir(exist_ok=True)
+    (folder / "MERGE_HEAD").write_text("fictional-merge")
+
+    def git_dir(*_args: object) -> Path:
+        return folder
+
+    monkeypatch.setattr("git_porcelain.git_dir", git_dir)
+    status = HistoryStatus(state="conflict", conflicted=(path, "unknown.md"), last_error="secret-project")
+    vault.layout.history_status_path.write_text(status.to_json())
+    warning = health.local_warnings()[0]
+    lock = MergeLock(vault.layout.vault_root, vault.layout.history_status_path, graph=vault.graph, schemas=lambda: vault.ontology.schemas)
+    with pytest.raises(VaultLockedError) as refused:
+        lock.refuse("entity.read")
+    stage = conflict_lock_blocker(lock)()
+    assert stage is not None
+    outputs = [warning.model_dump_json(), str(refused.value), str(refused.value.details), str(stage)]
+    for output in outputs:
+        assert (path in output) == (level == 0 and "<<<<<<<" not in frontmatter)
+        assert "unknown.md" not in output
+        assert "secret-project" not in output
+    assert "2 file" in warning.reason
+
+
+@pytest.mark.parametrize("reason_file", ["record-merge-owner", "record-merge-recovery-reason"])
+def test_lock_reasons_are_operator_detail(vault: Vault, monkeypatch: pytest.MonkeyPatch, reason_file: str) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    folder = vault.layout.vault_root / ".git"
+    folder.mkdir(exist_ok=True)
+    (folder / "MERGE_HEAD").write_text("fictional-merge")
+    (folder / reason_file).write_text("Projects/secret-dock/README.md needs edits")
+
+    def git_dir(*_args: object) -> Path:
+        return folder
+
+    def unmerged(*_args: object, **_kwargs: object) -> list[str]:
+        return ["Projects/secret-dock/README.md"]
+
+    monkeypatch.setattr("git_porcelain.git_dir", git_dir)
+    monkeypatch.setattr("git_porcelain.unmerged_paths", unmerged)
+    lock = MergeLock(vault.layout.vault_root, graph=vault.graph, schemas=lambda: vault.ontology.schemas)
+    assert "secret-dock" not in (lock.message() or "")
+    with pytest.raises(VaultLockedError) as refused:
+        lock.refuse("entity.read")
+    assert "secret-dock" not in str(refused.value.details)
+
+
+def test_warning_read_failures_do_not_log_exception_text(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    health = _health(vault, monkeypatch, [_ARRIVED])
+
+    def unavailable(_now: datetime) -> list[object]:
+        message = "Projects/secret-dock/README.md"
+        raise ValueError(message)
+
+    monkeypatch.setattr(health, "_jobs", unavailable)
+    health.local_warnings()
+    assert "could not refresh job warnings" in caplog.text
+    assert "secret-dock" not in caplog.text
+
+
+@pytest.mark.parametrize("failure", [OSError, GitError])
+def test_unavailable_conflict_listing_still_refuses_without_error_text(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, failure: type[Exception]
+) -> None:
+    folder = vault.root / ".git"
+    folder.mkdir(exist_ok=True)
+    (folder / "MERGE_HEAD").write_text("fictional-merge")
+
+    def git_dir(*_args: object) -> Path:
+        return folder
+
+    def unmerged(*_args: object, **_kwargs: object) -> list[str]:
+        message = "Projects/secret-dock/README.md"
+        raise failure(message)
+
+    monkeypatch.setattr("git_porcelain.git_dir", git_dir)
+    monkeypatch.setattr("git_porcelain.unmerged_paths", unmerged)
+    lock = MergeLock(vault.root)
+    assert "secret-dock" not in (lock.message() or "")
+    with pytest.raises(VaultLockedError) as refused:
+        lock.refuse("entity.read")
+    assert refused.value.details == {"files": [], "file_count": None}
+    assert "count unavailable" in str(refused.value)
+    stage = conflict_lock_blocker(lock)()
+    assert stage is not None
+    assert "count unavailable" in stage.message
+    assert not stage.files
+
+
 @pytest.mark.parametrize(
     "error",
     [
@@ -97,10 +222,11 @@ def test_live_health_reads_are_cached_without_creating_files(vault: Vault, monke
         + '  File "fictional_job.py", line 12, in run\n' * 20
         + "RuntimeError: fictional provider refused completion\n\n",
         "RuntimeError: " + "fictional failure " * 100,
+        "RuntimeError: Projects/secret-dock/README.md [[project/secret-dock]]",
         "\n\n",
     ],
 )
-def test_failure_reason_keeps_the_final_error_within_300_characters(vault: Vault, monkeypatch: pytest.MonkeyPatch, error: str) -> None:
+def test_failure_reason_does_not_repeat_job_error_text(vault: Vault, monkeypatch: pytest.MonkeyPatch, error: str) -> None:
     clock = [_ARRIVED]
     health = _health(vault, monkeypatch, clock)
     with RunHistoryStore.open(vault.layout.runs_db) as history:
@@ -112,9 +238,8 @@ def test_failure_reason_keeps_the_final_error_within_300_characters(vault: Vault
     assert "Traceback" not in warning.reason
     assert "runpy" not in warning.reason
     assert "\n" not in warning.reason
-    assert ("RuntimeError:" if error.strip() else "job reported failed or blocked work") in warning.reason
-    if "refused completion" in error:
-        assert warning.reason.endswith("RuntimeError: fictional provider refused completion")
+    assert "job reported failed or blocked work" in warning.reason
+    assert "secret-dock" not in warning.model_dump_json()
 
 
 @pytest.mark.parametrize(
@@ -224,13 +349,17 @@ def test_an_actual_merge_lock_warns_before_the_sync_snapshot_catches_up(vault: V
     assert len(warnings) == 1
     assert warnings[0].subject == "sync"
     assert "merge conflict" in warnings[0].reason
-    assert "Tasks/001-plan.md" in warnings[0].message
+    assert "Tasks/001-plan.md" not in warnings[0].message
+    assert "1 file" in warnings[0].message
     assert warnings[0].since == clock[0]
     assert "a2kay sync" in warnings[0].fix
     unavailable[0] = True
     clock[0] += timedelta(days=2)
     refreshed = health.warnings()
-    assert refreshed[0] == warnings[0]
+    assert refreshed[0].code == "sync_stopped"
+    assert refreshed[0].since == warnings[0].since
+    assert "sync status unavailable" in refreshed[0].reason
+    assert "Tasks/001-plan.md" not in refreshed[0].message
     assert refreshed[1].subject == "write-call-minutes"
 
 

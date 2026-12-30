@@ -222,7 +222,11 @@ class JobScheduler:
             self._outcome(result, uris=uris, started=started)
         except Exception:
             self._failed(name, uris)
-            log.exception("scheduled job %s failed to dispatch", name)
+            log.exception(
+                "scheduled job %s failed to dispatch; the owner should inspect its local job status",
+                name,
+                exc_info=RuntimeError("details withheld"),
+            )
         finally:
             self._in_flight.discard(name)
             if not self._held(name, self._now()) and not (record_merge_on() and name in self._retry) and name in self._pending:
@@ -256,7 +260,7 @@ class JobScheduler:
         if result.status == "skipped":
             key = (name, result.error)
             if key not in self._logged_skips:
-                log.info("scheduled job %s skipped: %s", name, result.error)
+                log.info("scheduled job %s skipped; the owner should inspect its local job status", name)
                 self._logged_skips.add(key)
         else:
             self._logged_skips = {key for key in self._logged_skips if key[0] != name}

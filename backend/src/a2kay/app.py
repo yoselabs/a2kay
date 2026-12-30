@@ -183,7 +183,7 @@ def _write_side(opened: _Opened) -> _WriteSide:
         store=audit,
         instance=instance,
         leases=leases,
-        lock=MergeLock(layout.vault_root, layout.history_status_path),
+        lock=MergeLock(layout.vault_root, layout.history_status_path, graph=opened.graph, schemas=lambda: opened.ontology.schemas),
         sensitivity=settings.sensitivity_on,
     )
     return _WriteSide(history, write_scope, leases, emitter)
@@ -226,7 +226,7 @@ def _entity_side(opened: _Opened, write: _WriteSide, events: ChangeEventBus) -> 
 
 def _graph_side(opened: _Opened, retrieval: Retrieval, guard: WriteGuard) -> tuple[GraphRouter, JobHealth]:
     layout, ontology_store, graph = opened.layout, opened.ontology, opened.graph
-    job_health = JobHealth(layout, graph, registered=ontology_store.names)
+    job_health = JobHealth(layout, graph, ontology=ontology_store)
     graph_router = GraphRouter(
         graph=graph,
         validation=opened.validation,

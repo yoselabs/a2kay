@@ -45,7 +45,7 @@ class MetaRouter(verb.Router):
     ) -> None:
         super().__init__()
         self._layout = layout
-        self._lock = MergeLock(layout.vault_root, layout.history_status_path)
+        self._lock = MergeLock(layout.vault_root, layout.history_status_path, graph=graph, schemas=lambda: ontology.schemas)
         self._ontology = ontology
         self._graph: GraphReads = graph
         self._write_scope = write_scope or WriteScope()
