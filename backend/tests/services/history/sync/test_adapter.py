@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import re
 import sys
+from dataclasses import dataclass, field
+from hashlib import sha256
+from importlib.resources import files
+from pathlib import Path
 from threading import get_ident
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, override
@@ -14,14 +20,24 @@ from git_porcelain.testing import git as command
 
 from a2kay.core.files import frontmatter_io
 from a2kay.core.record_merge import Field, Writer
+from a2kay.core.sensitivity import FULL
+from a2kay.core.uri import inline_uri
+from a2kay.core.vault.attachments import attachments_dir
+from a2kay.services.graph.indexer import index_vault
+from a2kay.services.graph.store import GraphStore
 from a2kay.services.history.commits import DirtyResult, NullHistory
 from a2kay.services.history.side_history import read_sides
-from a2kay.services.history.sync import adapter, records, snapshots
+from a2kay.services.history.sync import HistorySync, adapter, records, snapshots
 from a2kay.services.history.sync.notices import Pending, file_pending
+from tests.services.history.sync.task_number_fixtures import HOLDER_SCHEMA as _TASK_HOLDER
+from tests.services.history.sync.task_number_fixtures import task_document as _task_document
+from tests.services.history.sync.task_number_fixtures import task_holders as _task_holders
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
-    from pathlib import Path
+
+    from a2kay.core.schema import EntityType
+    from a2kay.services.graph.store import Node
 
 
 _SCHEMA = """name: note
@@ -515,3 +531,247 @@ def test_failed_ask_commits_keep_the_journal_and_retry_without_duplicate_asks(
     assert len(creates) == 1
     assert command(late, "rev-parse", "HEAD") == committed
     assert not pending(late)
+
+
+_UNCHANGED_TASK_LINKS = b"---\ntitle: Unchanged holder\n---\nShared [[task/1]]. Forward [[task/2]].\n"
+_EXISTING_TASK_LINKS = b"---\ntitle: Existing holder\n---\nShared [[task/1]].\n"
+
+
+@dataclass
+class _TaskNumberTrial:
+    replicas: dict[str, Path]
+    published_side: str
+    same_title: bool
+    schemas: dict[str, EntityType] = field(default_factory=dict)
+    originals: dict[str, bytes] = field(default_factory=dict)
+    report: dict[str, object] = field(default_factory=dict)
+
+    @property
+    def numbers(self) -> dict[str, range]:
+        return {"a": range(2, 3), "b": range(2, 3)}
+
+    @property
+    def order(self) -> tuple[str, str]:
+        return self.published_side, "b" if self.published_side == "a" else "a"
+
+    @property
+    def unchanged(self) -> bytes:
+        names = "" if self.same_title else "[[Commitment a-2]] [[Commitment b-2]]"
+        return _UNCHANGED_TASK_LINKS + names.encode() + b"\n"
+
+    def seed(self) -> None:
+        bootstrap = files("a2kay.bootstrap")
+        schema_files = {
+            ".a2kay/ontology/task.yml": bootstrap.joinpath("plugins/kernel/ontology/task.yml")
+            .read_bytes()
+            .replace(b"fields:\n", b"fields:\n  - {name: statements, type: 'set[statement]'}\n", 1),
+            ".a2kay/ontology/excerpt.yml": bootstrap.joinpath("plugins/kernel/ontology/excerpt.yml").read_bytes(),
+            ".a2kay/ontology/ask.yml": bootstrap.joinpath("core/ontology/ask.yml").read_bytes(),
+            ".a2kay/ontology/trial.yml": _TASK_HOLDER,
+            ".a2kay/ontology/statement.yml": Path("tests/fixture_kinds/statement.yml").read_bytes(),
+        }
+        self.schemas = snapshots.ontology(schema_files).schemas
+        shared: dict[str, bytes | None] = {
+            **schema_files,
+            "Tasks/0001-shared.md": b"---\nid: 1\ntype: task\ntitle: Shared baseline\n---\nShared task.\n",
+            "Trials/unchanged.md": self.unchanged,
+            **{f"Trials/edited-{side}.md": _EXISTING_TASK_LINKS for side in self.replicas},
+        }
+        write(self.replicas["a"], shared)
+        command(self.replicas["a"], "push", "-q")
+        command(self.replicas["b"], "pull", "-q")
+        for side, vault in self.replicas.items():
+            changes: dict[str, bytes | None] = dict(_task_holders(side, self.numbers[side], same_title=self.same_title))
+            for number in self.numbers[side]:
+                path, data, binary = _task_document(side, number, self.same_title)
+                changes[path] = data
+                changes[f"{attachments_dir(Path(path))}/receipt.bin"] = binary
+                self.originals[f"{side}-{number}"] = binary
+            write(vault, changes)
+            with GraphStore.open(vault.parent / f"task-graph-{side}.sqlite") as graph:
+                index_vault(vault, self.schemas, graph)
+        self.report.update(published=self.published_side, same_title=self.same_title)
+
+    def sync(self) -> list[str]:
+        engines = {
+            side: HistorySync(vault, instance=f"kay-demo-{side}", status_path=vault.parent / f"status-{side}.json")
+            for side, vault in self.replicas.items()
+        }
+        outcomes = []
+        for side in (*self.order, *self.order):
+            result = asyncio.run(engines[side].sync())
+            outcomes.append((side, result.state, result.merge))
+            assert result.state == "ok", (side, result)
+        before = {side: command(vault, "rev-parse", "HEAD").strip() for side, vault in self.replicas.items()}
+        for side in self.order:
+            result = asyncio.run(engines[side].sync())
+            outcomes.append((side, result.state, result.merge))
+            assert result.state == "ok", (side, result)
+        after = {side: command(vault, "rev-parse", "HEAD").strip() for side, vault in self.replicas.items()}
+        self.report.update(syncs=outcomes, heads_before_third=before, heads_after_third=after)
+        problems = []
+        if before != after or len(set(after.values())) != 1:
+            problems.append(f"third round changed HEAD or replicas differ: {before} -> {after}")
+        inventories = {side: snapshots.snapshot(vault, "HEAD", os.environ) for side, vault in self.replicas.items()}
+        if inventories["a"] != inventories["b"]:
+            problems.append("replicas have different committed bytes")
+        return problems
+
+    def inspect(self, replica: str) -> list[str]:
+        vault = self.replicas[replica]
+        problems: list[str] = []
+        with GraphStore.open(vault.parent / f"task-graph-{replica}.sqlite") as graph:
+            index_vault(vault, self.schemas, graph, changed_only=True)
+            tasks = [node for node in graph.all_nodes(visibility=FULL) if node.type == "task"]
+            identified = {}
+            for node in tasks:
+                match = re.search(r"Identity ([ab]-[0-9]+)\.", (vault / node.path).read_text()) if node.path else None
+                if match is not None:
+                    identified[match[1]] = node
+            self.report[f"{replica}_tasks"] = {marker: {"id": node.id, "path": node.path} for marker, node in identified.items()}
+            if len(tasks) != len(self.originals) + 1 or set(identified) != set(self.originals):
+                missing = sorted(self.originals.keys() - identified.keys())
+                problems.append(f"expected {len(self.originals) + 1} tasks, got {len(tasks)}; missing {missing}")
+            if len({node.id for node in tasks}) != len(tasks):
+                problems.append("duplicate task ids")
+            for marker, node in identified.items():
+                problems.extend(self.task_problems(marker, node, vault, graph))
+            problems.extend(self.derived_inventory_problems(identified, graph))
+            for side in self.replicas:
+                problems.extend(self.holder_problems(side, identified, graph, vault))
+            problems.extend(self.unchanged_problems(vault, graph, identified))
+            self.report[f"{replica}_broken_refs"] = [str(ref) for ref in graph.broken_refs()]
+            if graph.broken_refs():
+                problems.append(f"broken graph references: {graph.broken_refs()}")
+        if command(vault, "status", "--porcelain"):
+            problems.append("dirty worktree after sync")
+        if pending(vault):
+            problems.append("task bytes were held in merge notices instead of live records")
+        return [f"{replica}: {problem}" for problem in problems]
+
+    def derived_inventory_problems(self, identified: dict[str, Node], graph: GraphStore) -> list[str]:
+        expected = {inline_uri("statement", node.uri, f"Identity claim {marker}") for marker, node in identified.items()} | {
+            inline_uri("statement", f"kay://entity/trial/{side}", f"Claim {side}") for side in self.replicas
+        }
+        actual = {node.uri for node in graph.all_nodes(visibility=FULL) if node.type == "statement"}
+        return [f"derived inventory differs: missing {expected - actual}, stale {actual - expected}"] if actual != expected else []
+
+    def task_problems(self, marker: str, node: Node, vault: Path, graph: GraphStore) -> list[str]:
+        problems = []
+        side, number = marker.split("-")
+        if side == self.published_side and node.id != number:
+            problems.append(f"published {marker} changed id to {node.id}")
+        if (
+            side != self.published_side
+            and int(number) in self.numbers[self.published_side]
+            and int(node.id) <= max(numbers.stop - 1 for numbers in self.numbers.values())
+        ):
+            problems.append(f"colliding {marker} was not assigned a fresh id: {node.id}")
+        assert node.path is not None
+        doc = frontmatter_io.parse((vault / node.path).read_text())
+        if str(doc.frontmatter.get("id")) != node.id:
+            problems.append(f"{node.path} frontmatter id differs from path id")
+        problems.extend(self.attachment_problems(marker, node, vault, doc))
+        self_targets = {edge.target_uri for edge in graph.outgoing(node.uri) if edge.edge_type == "mention"}
+        if not {node.uri, "kay://entity/task/1"} <= self_targets:
+            problems.append(f"{marker} self/shared body links incorrect: {self_targets}")
+        problems.extend(self.derived_problems(graph, node.uri, f"Identity claim {marker}", node.uri))
+        return problems
+
+    def attachment_problems(self, marker: str, node: Node, vault: Path, doc: frontmatter_io.Document) -> list[str]:
+        problems = []
+        assert node.path is not None
+        binary = self.originals[marker]
+        attachment = vault / attachments_dir(Path(node.path)) / "receipt.bin"
+        if not attachment.exists() or attachment.read_bytes() != binary:
+            problems.append(f"{marker} lost or swapped attachment {attachment}")
+        metadata_list = doc.frontmatter["attachments"]
+        assert isinstance(metadata_list, list)
+        assert isinstance(metadata_list[0], dict)
+        metadata = metadata_list[0]
+        if metadata["sha256"] != sha256(binary).hexdigest() or metadata["size"] != len(binary):
+            problems.append(f"{marker} attachment metadata differs")
+        receipt = re.search(r"\[Receipt\]\(([^)]+)\)", doc.body)
+        relative = receipt[1] if receipt is not None else "missing-receipt-link"
+        linked = vault / Path(node.path).parent / relative
+        if not linked.is_file():
+            problems.append(f"{node.path} Receipt link breaks: {relative}")
+        elif linked.read_bytes() != binary:
+            problems.append(f"{node.path} Receipt link points to another task: {relative}")
+        return problems
+
+    def holder_problems(self, side: str, identified: dict[str, Node], graph: GraphStore, vault: Path) -> list[str]:
+        problems = []
+        wanted = {identified[f"{side}-{i}"].uri for i in self.numbers[side] if f"{side}-{i}" in identified}
+        holder_uri = f"kay://entity/trial/{side}"
+        ask_uri = f"kay://entity/ask/{10 if side == 'a' else 20}"
+        for uri, name in (
+            (holder_uri, "related"),
+            (holder_uri, "mention"),
+            (f"kay://entity/trial/edited-{side}", "mention"),
+            (ask_uri, "about"),
+            (ask_uri, "mention"),
+        ):
+            actual = {edge.target_uri for edge in graph.outgoing(uri) if edge.edge_type == name}
+            expected = wanted | ({"kay://entity/task/1"} if "edited-" in uri else set())
+            if actual != expected:
+                problems.append(f"{uri} {name}: expected {sorted(expected)}, got {sorted(str(v) for v in actual)}")
+        if f"{side}-2" in identified:
+            first_uri = identified[f"{side}-2"].uri
+            problems.extend(self.holder_attachment_problems(side, vault))
+            actual = {edge.target_uri for edge in graph.outgoing(holder_uri) if edge.edge_type == "derived_from"}
+            if actual != {first_uri}:
+                problems.append(f"{holder_uri} derived_from: expected {first_uri}, got {actual}")
+            problems.extend(self.derived_problems(graph, holder_uri, f"Claim {side}", first_uri))
+        return problems
+
+    def holder_attachment_problems(self, side: str, vault: Path) -> list[str]:
+        text = (vault / f"Trials/{side}.md").read_text()
+        receipt = re.search(r"!\[Receipt\]\(([^)]+)\)", text)
+        assert receipt is not None
+        linked = vault / "Trials" / receipt[1]
+        if not linked.is_file() or linked.read_bytes() != self.originals[f"{side}-2"]:
+            return [f"{side} holder attachment points to wrong or missing bytes"]
+        return []
+
+    @staticmethod
+    def derived_problems(graph: GraphStore, owner: str, content: str, target: str) -> list[str]:
+        problems = []
+        uri = inline_uri("statement", owner, content)
+        derived = graph.get_node(uri)
+        if derived is None or derived.derived_from != owner:
+            problems.append(f"derived record lost or has wrong owner: {uri}")
+        for name, expected in (("link", target), ("evidence", "kay://entity/task/1" if owner.startswith("kay://entity/task/") else target)):
+            actual = {edge.target_uri for edge in graph.outgoing(uri) if edge.edge_type == name}
+            if actual != {expected}:
+                problems.append(f"{uri} {name}: expected {expected}, got {actual}")
+        return problems
+
+    def unchanged_problems(self, vault: Path, graph: GraphStore, identified: dict[str, Node]) -> list[str]:
+        problems = []
+        if (vault / "Trials/unchanged.md").read_bytes() != self.unchanged:
+            problems.append("unchanged holder was rewritten")
+        actual = {edge.target_uri for edge in graph.outgoing("kay://entity/trial/unchanged") if edge.edge_type == "mention"}
+        expected = {"kay://entity/task/1", "kay://entity/task/2"} | {
+            identified[f"{side}-2"].uri for side in self.replicas if f"{side}-2" in identified and not self.same_title
+        }
+        if actual != expected:
+            problems.append(f"unchanged holder has wrong targets: {actual}")
+        return problems
+
+
+@pytest.mark.parametrize("published_side", ["a", "b"])
+@pytest.mark.parametrize("same_title", [False, True], ids=["distinct-titles", "same-title"])
+def test_concurrent_task_numbers_preserve_every_identity_and_link_on_both_servers(
+    clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, published_side: str, same_title: bool
+) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
+    trial = _TaskNumberTrial(dict(zip(("a", "b"), clones, strict=True)), published_side, same_title)
+    trial.seed()
+    problems = trial.sync()
+    for replica in trial.replicas:
+        problems.extend(trial.inspect(replica))
+    trial.report["problems"] = problems
+    report_path = clones[0].parent / "task-number-rehearsal.json"
+    report_path.write_text(json.dumps(trial.report, indent=2) + "\n")
+    assert not problems, f"Report: {report_path}\n" + "\n".join(problems)

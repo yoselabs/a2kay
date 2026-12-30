@@ -224,3 +224,30 @@ def test_identity_collisions_are_found_across_different_title_paths() -> None:
 
     assert result.files == {"Asks/002-late.md": "Late [[ask/2]]"}
     assert result.renames == [("ask/1", "ask/2")]
+
+
+@pytest.mark.parametrize("destination", ["attachments/a%20b.bin", "<attachments/a b.bin>"])
+def test_attachment_destinations_follow_container_and_relative_holders(destination: str) -> None:
+    body = f"![receipt]({destination})\n```md\n![literal]({destination})\n```\n"
+    target = "<../Asks/001/attachments/a b.bin>" if destination.startswith("<") else "../Asks/001/attachments/a%20b.bin"
+    late = {
+        "Asks/001/README.md": "Late\n" + body,
+        "notes/holder.md": f'---\nsummary: "[receipt]({target})"\n---\n[receipt]({target})\n',
+        "Asks/001/attachments/a b.bin": b"late",
+    }
+    result = renumber_collisions({}, {"Asks/001/README.md": "Published"}, late, _SCHEMAS)
+    assert result.files["Asks/002/README.md"] == "Late\n" + body
+    assert result.files["notes/holder.md"] == late["notes/holder.md"].replace("Asks/001/", "Asks/002/")
+    assert result.files["Asks/002/attachments/a b.bin"] == b"late"
+
+
+def test_a_base_fenced_example_does_not_claim_a_new_attachment_link() -> None:
+    example = "```md\n[file](Asks/001/attachments/a.bin)\n```\n"
+    base = {"holder.md": example}
+    late = {
+        **base,
+        "holder.md": example + "[file](Asks/001/attachments/a.bin)\n",
+        "Asks/001/README.md": "Late",
+    }
+    result = renumber_collisions(base, {**base, "Asks/001/README.md": "Published"}, late, _SCHEMAS)
+    assert result.files["holder.md"] == example + "[file](Asks/002/attachments/a.bin)\n"
