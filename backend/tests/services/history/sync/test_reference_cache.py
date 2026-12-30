@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import git_porcelain as git
 import pytest
@@ -9,40 +9,61 @@ from git_porcelain.testing import git as command
 
 from a2kay.core.files import frontmatter_io
 from a2kay.services.git_blobs import Blobs
-from a2kay.services.history.sync import limits, snapshots
+from a2kay.services.history.sync import limits
 from a2kay.services.history.sync.reference_cache import ReferenceCache
 from a2kay.services.history.sync.selection import Selection
-from tests.services.history.sync.test_adapter import counted, write
+from tests.services.history.sync.test_adapter import write
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
-    from typing import Any
 
     from git_porcelain.real import Done
 
-    from a2kay.core.schema import EntityType
+
+class ObservedBlobs(Blobs):
+    def __init__(self, vault: Path, ambient: Mapping[str, str]) -> None:
+        super().__init__(vault, ambient)
+        self.reads: list[str] = []
+        self.targets: set[str] = set()
+        self.now = 0.0
+        self.advance = False
+
+    def clock(self) -> float:
+        return self.now
+
+    @override
+    def read(self, oid: str) -> bytes | None:
+        result = super().read(oid)
+        self.reads.append(oid)
+        if self.advance and oid in self.targets:
+            self.now = limits.MERGE_SECONDS + 1
+        return result
 
 
-def references(vault: Path, path: str) -> set[str] | None:
-    with Blobs(vault, os.environ) as blobs:
+def references(vault: Path, path: str, reads: list[str] | None = None) -> set[str] | None:
+    with ObservedBlobs(vault, os.environ) as blobs:
         selected = Selection.load(vault, ["HEAD"] * 4, blobs, os.environ)
         cache = ReferenceCache(vault, selected.schemas)
         found = cache.references(path, selected.trees[0][path][1], blobs)
         cache.save(selected.trees[0])
+        if reads is not None:
+            reads.extend(blobs.reads)
         return found
 
 
-def test_unchanged_references_are_not_read_or_parsed_again(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unchanged_references_are_not_read_or_parsed_again(clones: tuple[Path, Path]) -> None:
     vault, _ = clones
     write(vault, {"Notes/1.md": b"---\ntitle: Holder\n---\n[[note/0002#Part|label]]\n"})
     assert references(vault, "Notes/1.md") == {"note/2"}
-    parsed = counted(monkeypatch, snapshots, "references", snapshots.references)
-    assert references(vault, "Notes/1.md") == {"note/2"}
-    assert not parsed
+    reads: list[str] = []
+    oid = command(vault, "rev-parse", "HEAD:Notes/1.md").strip()
+    assert references(vault, "Notes/1.md", reads) == {"note/2"}
+    assert oid not in reads
     write(vault, {"Notes/1.md": b"[[note/3]]\n"})
-    assert references(vault, "Notes/1.md") == {"note/3"}
-    assert len(parsed) == 1
+    oid = command(vault, "rev-parse", "HEAD:Notes/1.md").strip()
+    assert references(vault, "Notes/1.md", reads) == {"note/3"}
+    assert reads.count(oid) == 1
 
 
 @pytest.mark.parametrize("corrupt", ["{", '{"version":999}', '{"paths":[]}'])
@@ -91,32 +112,23 @@ def test_cached_names_preserve_resolution_case_and_internal_whitespace(clones: t
     assert references(vault, "Notes/1.md") == expected
 
 
-def test_interrupted_selection_saves_parsed_blobs_for_retry(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_interrupted_selection_saves_parsed_blobs_for_retry(clones: tuple[Path, Path]) -> None:
     vault, _ = clones
     write(vault, {f"Notes/{i}.md": f"[[note/{i + 10}]]\n".encode() for i in range(1, 4)})
-    with Blobs(vault, os.environ) as blobs:
+    with ObservedBlobs(vault, os.environ) as blobs:
         selected = Selection.load(vault, ["HEAD"] * 4, blobs, os.environ)
-        now = [0.0]
-        parsed: list[str] = []
-        real = snapshots.references
-
-        def parse(path: str, data: bytes, schemas: Mapping[str, EntityType]) -> set[str]:
-            parsed.append(path)
-            result = real(path, data, schemas)
-            if len(parsed) == 1:
-                now[0] = limits.MERGE_SECONDS + 1
-            return result
-
-        monkeypatch.setattr(limits, "monotonic", lambda: now[0])
-        monkeypatch.setattr(snapshots, "references", parse)
-        with limits.bounded(), pytest.raises(TimeoutError, match="selecting reference holders"):
+        blobs.reads.clear()
+        blobs.targets = {oid for path, (_, oid) in selected.trees[0].items() if path.startswith("Notes/")}
+        blobs.advance = True
+        with limits.bounded(clock=blobs.clock), pytest.raises(TimeoutError, match="selecting reference holders"):
             selected.select_holders("HEAD", {"note/11", "note/12", "note/13"})
-        first = parsed[0]
-        now[0] = 0.0
+        first = blobs.reads[0]
+        blobs.now = 0.0
+        blobs.advance = False
         selected.selected.clear()
-        with limits.bounded():
+        with limits.bounded(clock=blobs.clock):
             selected.select_holders("HEAD", {"note/11", "note/12", "note/13"})
-        assert parsed.count(first) == 1
+        assert blobs.reads.count(first) == 1
         assert selected.selected == {"Notes/1.md", "Notes/2.md", "Notes/3.md"}
 
 
@@ -147,16 +159,16 @@ def test_broken_frontmatter_only_blocks_old_reference_patterns(clones: tuple[Pat
                 assert path not in selected.selected
 
 
-def test_unparsable_blobs_are_not_parsed_again(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unparsable_blobs_are_not_parsed_again(clones: tuple[Path, Path]) -> None:
     vault, _ = clones
     path = "Notes/3.md"
     write(vault, {path: b"---\ntitle: [\n---\nHarbor 2 is a place\n"})
-    parsed = counted(monkeypatch, snapshots, "references", snapshots.references)
-    assert references(vault, path) is None
-    first = len(parsed)
-    assert first > 0
-    assert references(vault, path) is None
-    assert len(parsed) == first
+    reads: list[str] = []
+    oid = command(vault, "rev-parse", f"HEAD:{path}").strip()
+    assert references(vault, path, reads) is None
+    assert reads.count(oid) == 1
+    assert references(vault, path, reads) is None
+    assert reads.count(oid) == 1
 
 
 def test_unparsable_reference_verdict_is_not_cached(clones: tuple[Path, Path]) -> None:
@@ -188,17 +200,26 @@ def test_reference_grep_only_reads_unparsable_paths_once_at_base(
     calls: list[tuple[str, ...]] = []
     real = git.RealRepo.try_run
 
-    def invoke(self: git.RealRepo, cwd: Path, *args: str, **kwargs: Any) -> Done:
+    def invoke(
+        _self: git.RealRepo,
+        cwd: Path,
+        *args: str,
+        pin: bool = True,
+        stdin: str | None = None,
+        env: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+    ) -> Done:
         if args[0] == "grep":
             calls.append(args)
-            assert 0 < kwargs["timeout"] <= limits.GIT_SECONDS
-        return real(self, cwd, *args, **kwargs)
+            assert timeout is not None
+            assert 0 < timeout <= limits.GIT_SECONDS
+        return real(_self, cwd, *args, pin=pin, stdin=stdin, env=env, timeout=timeout)
 
     monkeypatch.setattr(git.RealRepo, "try_run", invoke)
-    monkeypatch.setattr(Selection, "reference_keys", lambda self: {"note/2", "2", "Harbor"})
     for _ in range(2):
         with Blobs(vault, os.environ) as blobs:
             selected = Selection.load(vault, [base] * 4, blobs, os.environ)
+            selected.select_holders(base, {"note/2", "2", "Harbor"})
             assert "Notes/5.md" in selected.selected
             assert not set(broken) & selected.selected
     assert len(calls) == (2 if broken else 0)

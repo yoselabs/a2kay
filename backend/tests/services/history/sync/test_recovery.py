@@ -19,6 +19,7 @@ from a2kay.services.history.commits import GitHistory, recover_at_boot
 from a2kay.services.history.sync import HistorySync, paths, recovery, snapshots
 from a2kay.services.history.sync.selection import Selection
 from tests.services.history.sync.test_adapter import BASE, counted, merge, pending, write
+from tests.services.history.sync.test_reference_cache import ObservedBlobs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,11 +52,10 @@ def test_hundreds_of_deletions_select_holders_in_a_large_vault(clones: tuple[Pat
         selected = Selection.load(late, revisions, blobs, os.environ)
     assert set(holders) <= selected.selected
     assert "Notes/2000.md" not in selected.selected
-    references = counted(monkeypatch, snapshots, "references", snapshots.references)
-    with Blobs(late, os.environ) as blobs:
+    with ObservedBlobs(late, os.environ) as blobs:
         again = Selection.load(late, revisions, blobs, os.environ)
     assert again.selected == selected.selected
-    assert not references
+    assert not {selected.trees[0][path][1] for path in holders} & set(blobs.reads)
 
 
 @pytest.mark.parametrize("unchanged", [0, 150])
