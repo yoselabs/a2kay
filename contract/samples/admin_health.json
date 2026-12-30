@@ -4,6 +4,7 @@
   "dot_a2kay_present": true,
   "graph_db_present": true,
   "history": {
+    "failure_count": 0,
     "push_access": false,
     "remote": false,
     "state": "untracked",

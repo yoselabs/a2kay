@@ -20,6 +20,37 @@ def test_label_is_instance_unique() -> None:
     assert li.plist_label("work") == "dev.a2kay.menubar.work"
 
 
+@pytest.mark.parametrize("replacement", [None, "", "off", "records"])
+def test_reinstall_keeps_or_overrides_merge_setting_and_unloads_first(tmp_path: Path, replacement: str | None) -> None:
+    loaded = False
+    calls: list[str] = []
+
+    def launchctl(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        nonlocal loaded
+        calls.append(cmd[1])
+        code = 0
+        if cmd[1] == "bootstrap":
+            code = 5 if loaded else 0
+            loaded = True
+        elif cmd[1] == "bootout":
+            loaded = False
+        return subprocess.CompletedProcess(cmd, code, "", "")
+
+    agents = tmp_path / "LaunchAgents"
+    li.install(vault_root=tmp_path / "vault", agents_dir=agents, run_launchctl=launchctl, env={"A2KAY_SYNC_MERGE": "records"})
+    calls.clear()
+    plist = li.install(
+        vault_root=tmp_path / "vault",
+        agents_dir=agents,
+        run_launchctl=launchctl,
+        env={} if replacement is None else {"A2KAY_SYNC_MERGE": replacement},
+    )
+    assert plistlib.loads(plist.read_bytes())["EnvironmentVariables"]["A2KAY_SYNC_MERGE"] == (
+        "records" if replacement is None else replacement
+    )
+    assert calls.index("bootout") < calls.index("bootstrap")
+
+
 def test_the_login_item_runs_the_interpreter_a2kay_is_installed_in(tmp_path: Path) -> None:
     plist = li.install(
         vault_root=tmp_path / "vault",

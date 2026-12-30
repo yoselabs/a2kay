@@ -46,6 +46,8 @@ def history_report(
             refused=list(status.refused),
             checked_at=status.checked_at,
             synced_at=status.synced_at,
+            failures=list(status.failures),
+            failure_count=status.failure_count,
         )
     files = disclose_files(vault, status.conflicted, graph, schemas)
     return HistoryReport(
@@ -60,6 +62,8 @@ def history_report(
         refused=list(disclose_files(vault, status.refused, graph, schemas).named),
         checked_at=status.checked_at,
         synced_at=status.synced_at,
+        failures=list(status.failures),
+        failure_count=status.failure_count,
     )
 
 
@@ -98,7 +102,7 @@ def sync_result(status: HistoryStatus) -> HistorySyncResult:
         "conflict": (
             f"{status.last_error}; reconcile and commit the two sides by hand, then sync again" if status.last_error else LOCK_HINT
         ),
-        "blocked": "a local file is in the way of the merge; move or commit it, then run `a2kay sync`",
+        "blocked": status.last_error or "a local file is in the way of the merge; move or commit it, then run `a2kay sync`",
         "offline": "the remote is unreachable; the server keeps retrying",
         "failed": f"the sync failed on this machine, not for lack of network: {status.last_error}; the server keeps retrying",
         "auth": "the remote refused the credentials; fix them, then run `a2kay sync`",

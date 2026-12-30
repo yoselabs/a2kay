@@ -1,5 +1,7 @@
 # Preventing and settling write conflicts between several machines
 
+Switching it on, checking it and going back: [record-sync-switch.md](record-sync-switch.md).
+
 A strategy for a system where several machines write the same records, synchronise through one shared place, and run
 background jobs, some of which cost money (model calls). It is written to be reused in another project. The first
 project's own design was in a companion note, two-job-runners.md, which is not in this repository.

@@ -20,6 +20,7 @@ from a2kay.core.typed_errors import VaultFormatError
 from a2kay.core.vault.config_home import default_vault_root
 from a2kay.core.vault.layout import VaultLayout
 from a2kay.core.web_base import WEB_URL_ENV, startup_web_url
+from a2kay.core.writes.read_only import read_only
 from a2kay.mcp.loopback import serve_internal_spoke
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_cli_server, fastmcp_server_from_components, owner_api
@@ -27,6 +28,7 @@ from a2kay.services.discovery.sections import connect_pitch
 from a2kay.services.history.commits import recover_at_boot
 from a2kay.services.history.sweep import make_workspace_sweep_service
 from a2kay.services.history.sync import MergeLock, make_history_sync_service, record_format_refusal
+from a2kay.services.history.sync.server_setting import remember
 from a2kay.services.history.sync.status import read_status
 from a2kay.services.history.vault_clone import (
     REMOTE_ENV,
@@ -150,6 +152,8 @@ def build_serve_server(
     services: Sequence[Callable[[SimpleNamespace], Awaitable[None]]] | None = None,
     web_url: str | None = None,
 ) -> FastMCP:
+    if not read_only():
+        remember(c.layout.vault_root)
     if services is None:
         services = default_services(c)
 

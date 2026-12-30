@@ -25,6 +25,8 @@ from a2kay.services.history.sync import (
     make_history_sync_service,
     read_status,
 )
+from a2kay.services.history.sync.report import history_report
+from a2kay.services.history.sync.status import record_format_refusal
 from tests._helpers import latest, run
 from tests._vault import init_and_build
 
@@ -78,6 +80,73 @@ def _engine(vault: Path, tmp_path: Path, clock: _Clock, *, mode: str = "auto") -
 
 def _remote_head(remote: Path, ref: str = "main") -> str:
     return _git(remote, "rev-parse", ref).strip()
+
+
+@pytest.mark.parametrize("operation", ["fetch", "push"])
+@pytest.mark.parametrize("category", ["offline", "auth", "rejected", "other"])
+def test_failures_are_bounded_persistent_and_safe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, operation: str, category: git_porcelain.RemoteFailure
+) -> None:
+    vault, _ = _setup(tmp_path)
+    _commit(vault, "a.md")
+    clock = _Clock()
+    engine = _engine(vault, tmp_path, clock)
+    secret = "Restricted/Contoso-secret-id-492.md"
+    transfer = getattr(git_porcelain, operation)
+    phrase = {
+        "offline": "Could not resolve host",
+        "auth": "Authentication failed",
+        "rejected": "non-fast-forward",
+        "other": "unexpected error",
+    }[category]
+    monkeypatch.setattr(git_porcelain, operation, Mock(side_effect=git_porcelain.RemoteError(f"{phrase}: {secret}", reason=category)))
+    for _ in range(12):
+        if operation == "fetch":
+            run(engine.sync())
+        else:
+            engine.push_now()
+        clock.now += timedelta(seconds=1)
+    stored = read_status(engine.status_path)
+    assert stored.failure_count == 12
+    assert len(stored.failures) == 10
+    assert stored.failures[-1].time == (clock.now - timedelta(seconds=1)).isoformat()
+    assert stored.failures[-1].reason == ("failed" if category == "other" else f"{category}: {phrase.lower()}")
+    assert secret not in engine.status_path.read_text()
+    assert secret not in history_report(vault, engine.status_path).model_dump_json()
+    assert "history sync failure:" in caplog.text
+    assert secret not in caplog.text
+    record_format_refusal(engine.status_path, "format refused")
+    restarted = _engine(vault, tmp_path, clock)
+    restarted.mark_pending()
+    assert read_status(engine.status_path).failure_count == 12
+    assert len(history_report(vault, engine.status_path).failures) == 10
+    monkeypatch.setattr(git_porcelain, operation, transfer)
+    assert run(restarted.sync()).state == "ok"
+    assert read_status(engine.status_path).failures == stored.failures
+    assert read_status(engine.status_path).failure_count == 12
+
+
+@pytest.mark.parametrize("finish", [False, True])
+def test_server_record_setting_refuses_unswitched_sync_before_clearing_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, finish: bool
+) -> None:
+    monkeypatch.delenv("A2KAY_SYNC_MERGE", raising=False)
+    vault, remote = _setup(tmp_path)
+    _commit(vault, "a.md")
+    (vault / ".git/a2kay-sync-merge").write_text("records\n")
+    lock = vault / ".git/record-merge-owner"
+    lock.write_text("owner decision required")
+    before = _remote_head(remote)
+    transfer = Mock(side_effect=AssertionError("transfer must not run"))
+    monkeypatch.setattr(git_porcelain, "fetch", transfer)
+    monkeypatch.setattr(git_porcelain, "push", transfer)
+    result = run(_engine(vault, tmp_path, _Clock()).sync(finish=finish))
+    assert result.state == "blocked"
+    assert "start the server" in (result.last_error or "")
+    assert "A2KAY_SYNC_MERGE=records" in (result.hint or "")
+    assert lock.exists()
+    assert _remote_head(remote) == before
+    transfer.assert_not_called()
 
 
 def test_transfers_get_an_hour_and_stop_only_when_stalled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

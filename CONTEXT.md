@@ -470,6 +470,17 @@ waiting, merge the remote branch (a fast-forward, or a merge commit by principal
 what arrived, push. It runs at start, every ~10 minutes, after a rejected push, and on `a2kay sync`
 or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
+The machine-local history status keeps the last ten failed sync attempts and a lifetime count,
+including transfer refusals and merge failures. Each entry has its time, category and a reason
+built only from known error phrases; it never copies git stderr or record names. Status updates
+and server restarts retain these entries. Reporting a standing merge lock adds no failure.
+
+A writable server records its record merge setting in the clone's git directory. An unswitched
+standalone sync refuses with `blocked` while that marker is present, before clearing locks or
+contacting the remote. Start the server or set `A2KAY_SYNC_MERGE=records` to sync; starting the
+server with the switch off removes the marker. Login item installation carries an explicit
+setting from the environment, otherwise retaining the installed item's value.
+
 A push or fetch is stopped only after ten minutes without progress over HTTP, or after an hour in all (server start and the quick sync keep their short limits). After sync or a delayed push, failed or not, writable tracked history packs accumulated loose objects regardless
 of `A2KAY_SYNC_MERGE`. Above 1,000 loose objects it packs batches of up to 1,000 for up to about 30
 seconds, holding the vault's git write lock for one batch at a time (`git pack-objects`, then

@@ -381,6 +381,12 @@ export const HealthResult = v.object({
   alerts: v.optional(v.array(v.string()), []),
   checked_at: v.optional(v.union([v.string(), v.null()]), null),
   conflicted: v.optional(v.array(v.string()), []),
+  failure_count: v.optional(v.pipe(v.number(), v.integer()), 0),
+  failures: v.optional(v.array(v.object({
+  reason: v.optional(v.string()),
+  state: v.optional(v.string()),
+  time: v.optional(v.string())
+})), []),
   last_error: v.optional(v.union([v.string(), v.null()]), null),
   push_access: v.optional(v.union([v.boolean(), v.null()]), null),
   refused: v.optional(v.array(v.string()), []),
@@ -389,7 +395,7 @@ export const HealthResult = v.object({
   synced_at: v.optional(v.union([v.string(), v.null()]), null),
   tracked: v.optional(v.boolean(), false),
   unpushed: v.optional(v.pipe(v.number(), v.integer()), 0)
-}), v.description('The vault\'s history, as the operator sees it (server-owned-history D18, D29).\n\n``state`` is what the serve process last reported: ``ok``, ``pending`` (commits\nwaiting for the push delay), ``offline`` (the remote is\nunreachable), ``failed`` (the sync broke on this machine), ``auth``, ``conflict`` (the knowledge base is\nlocked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a\nmerge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server\nhas reported.\n``alerts`` are what a human must act on. Identity is not reported: the server supplies\none per commit, so a missing git user never stops history.')), {"alerts":[],"checked_at":null,"conflicted":[],"last_error":null,"push_access":null,"refused":[],"remote":false,"state":"unknown","synced_at":null,"tracked":false,"unpushed":0}),
+}), v.description('The vault\'s history, as the operator sees it (server-owned-history D18, D29).\n\n``state`` is what the serve process last reported: ``ok``, ``pending`` (commits\nwaiting for the push delay), ``offline`` (the remote is\nunreachable), ``failed`` (the sync broke on this machine), ``auth``, ``conflict`` (the knowledge base is\nlocked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a\nmerge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server\nhas reported.\n``alerts`` are what a human must act on. Identity is not reported: the server supplies\none per commit, so a missing git user never stops history.')), {"alerts":[],"checked_at":null,"conflicted":[],"failure_count":0,"failures":[],"last_error":null,"push_access":null,"refused":[],"remote":false,"state":"unknown","synced_at":null,"tracked":false,"unpushed":0}),
   types_registered: v.pipe(v.number(), v.integer()),
   vault_format: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
   vault_writable: v.boolean()
@@ -401,6 +407,12 @@ export const HistoryReport = v.pipe(v.object({
   alerts: v.optional(v.array(v.string()), []),
   checked_at: v.optional(v.union([v.string(), v.null()]), null),
   conflicted: v.optional(v.array(v.string()), []),
+  failure_count: v.optional(v.pipe(v.number(), v.integer()), 0),
+  failures: v.optional(v.array(v.object({
+  reason: v.optional(v.string()),
+  state: v.optional(v.string()),
+  time: v.optional(v.string())
+})), []),
   last_error: v.optional(v.union([v.string(), v.null()]), null),
   push_access: v.optional(v.union([v.boolean(), v.null()]), null),
   refused: v.optional(v.array(v.string()), []),
@@ -1000,6 +1012,14 @@ export const StatsSection = v.pipe(v.object({
 }), v.description('The graph\'s size, its waiting links, and markdown ``find`` cannot reach.'));
 export type StatsSection = v.InferInput<typeof StatsSection>;
 export type StatsSectionOutput = v.InferOutput<typeof StatsSection>;
+
+export const SyncFailure = v.object({
+  reason: v.optional(v.string()),
+  state: v.optional(v.string()),
+  time: v.optional(v.string())
+});
+export type SyncFailure = v.InferInput<typeof SyncFailure>;
+export type SyncFailureOutput = v.InferOutput<typeof SyncFailure>;
 
 export const TypeLine = v.pipe(v.object({
   count: v.optional(v.pipe(v.number(), v.integer()), 0),
