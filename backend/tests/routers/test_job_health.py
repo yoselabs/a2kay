@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 import pytest
 from git_porcelain import Commit, Identity
 
-from a2kay.routers.job_health import HEALTH_TTL, JobHealth, JobNotices, read_call_watermark
-from a2kay.services.graph.store import Node
+from a2kay.routers.job_health import HEALTH_TTL, JobHealth, JobNotices
+from a2kay.services.graph.store import Edge, Node
 from a2kay.services.history.sync.status import HistoryStatus
 from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
 from a2kay.services.jobs.status_notes import StatusIssue, StatusNote
@@ -149,48 +149,56 @@ def test_call_questions_hold_only_the_recorded_call_and_job_until_removed(
     assert {w.subject for w in health.warnings()} == {"write-call-minutes", "read-the-call"}
 
 
-def test_read_call_watermark_ignores_asks_and_accepts_another_servers_work(vault: Vault, monkeypatch: pytest.MonkeyPatch) -> None:
-    def commit(at: datetime, path: str) -> Commit:
-        return Commit(
-            "fictional",
-            at,
-            Identity("job:read-the-call", "job@a2kay.invalid"),
-            "Write",
-            (("A2kay-Principal", "job:read-the-call"),),
-            (path,),
-        )
+def test_ask_cleanup_commit_does_not_clear_unread_calls(vault: Vault, monkeypatch: pytest.MonkeyPatch) -> None:
+    health = _health(vault, monkeypatch, [_ARRIVED + timedelta(days=14)])
+    (vault.layout.jobs_dir / "read.py").write_text("__a2kay_job__ = {'name': 'read-the-call'}\ndef run(ctx): return None\n")
 
-    commits = [commit(_ARRIVED + timedelta(days=1), "Asks/001-help.md"), commit(_ARRIVED, "Tasks/001-plan.md")]
+    def cleanup(*args: object, **kwargs: object) -> list[Commit]:
+        return [
+            Commit(
+                "fictional",
+                _ARRIVED + timedelta(days=1),
+                Identity("job:read-the-call", "job@a2kay.invalid"),
+                "Cleanup",
+                (("A2kay-Principal", "job:read-the-call"),),
+                ("Asks/001-help.md", ".a2kay/retired-ids.json"),
+            )
+        ]
 
-    def log(*args: object, **kwargs: object) -> list[Commit]:
-        return commits
-
-    monkeypatch.setattr("git_porcelain.log_grep", log)
-    assert read_call_watermark(vault.layout) == _ARRIVED
+    monkeypatch.setattr("git_porcelain.log_grep", cleanup)
+    assert "read-the-call" in {w.subject for w in health.warnings()}
 
 
-def test_read_call_waiting_work_clears_when_a_peer_commits_its_output(vault: Vault, monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = [_ARRIVED + timedelta(days=2)]
+@pytest.mark.parametrize("firmness", [None, "firm"])
+def test_filed_call_arrival_clears_older_calls_but_not_newer_ones(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, firmness: str | None
+) -> None:
+    clock = [_ARRIVED + timedelta(days=14)]
     health = _health(vault, monkeypatch, clock)
-    (vault.layout.jobs_dir / "read.py").write_text(
-        "__a2kay_job__ = {'name': 'read-the-call', 'needs': ['llm']}\ndef run(ctx): return None\n"
+    (vault.layout.jobs_dir / "read.py").write_text("__a2kay_job__ = {'name': 'read-the-call'}\ndef run(ctx): return None\n")
+    for day in (1, 2):
+        vault.graph.upsert_node(
+            Node(
+                uri=f"kay://entity/conversation/call-{day}",
+                type="conversation",
+                id=f"call-{day}",
+                props=(("medium", "call"), ("created", (_ARRIVED + timedelta(days=day)).isoformat()), ("started_at", _ARRIVED.isoformat())),
+            )
+        )
+    task = "kay://entity/task/001-plan"
+    vault.graph.upsert_node(Node(uri=task, type="task", id="001-plan", props=(("firmness", firmness),) if firmness else ()))
+    vault.graph.upsert_edge(
+        Edge(
+            source_uri=task,
+            edge_type="derived_from",
+            key="call",
+            text="call",
+            origin="frontmatter_ref",
+            target_uri="kay://entity/conversation/call-1",
+        )
     )
-    assert {w.subject for w in health.warnings()} == {"read-the-call", "write-call-minutes"}
-    done = Commit(
-        "fictional-peer-output",
-        _ARRIVED + timedelta(hours=1),
-        Identity("job:read-the-call", "job@a2kay.invalid"),
-        "Write",
-        (("A2kay-Principal", "job:read-the-call"),),
-        ("Tasks/001-plan.md",),
-    )
-
-    def log(*args: object, **kwargs: object) -> list[Commit]:
-        return [done]
-
-    monkeypatch.setattr("git_porcelain.log_grep", log)
-    clock[0] += HEALTH_TTL
-    assert [w.subject for w in health.warnings()] == ["write-call-minutes"]
+    warning = next(w for w in health.warnings() if w.subject == "read-the-call")
+    assert warning.since == (_ARRIVED + timedelta(days=2) if firmness else _ARRIVED)
 
 
 def test_an_actual_merge_lock_warns_before_the_sync_snapshot_catches_up(vault: Vault, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -284,7 +292,7 @@ def test_incapable_server_ignores_old_failures_and_waits_for_overdue_work(
         assert "consecutive failures" not in warnings[0].message
 
 
-@pytest.mark.parametrize("fault", ["registry", "sqlite", "git", "graph"])
+@pytest.mark.parametrize("fault", ["registry", "sqlite", "graph"])
 def test_warning_read_failure_keeps_jobs_and_refreshes_sync(
     vault: Vault, monkeypatch: pytest.MonkeyPatch, fault: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -298,13 +306,6 @@ def test_warning_read_failure_keeps_jobs_and_refreshes_sync(
         vault.layout.runs_db.write_bytes(b"not a database")
     elif fault == "graph":
         vault.graph.close()
-    else:
-
-        def broken_git(*args: object, **kwargs: object) -> list[Commit]:
-            msg = "Fictional git read failure"
-            raise OSError(msg)
-
-        monkeypatch.setattr("git_porcelain.log_grep", broken_git)
     vault.layout.history_status_path.write_text(HistoryStatus(state="auth", stopped_since=clock[0].isoformat()).to_json())
     clock[0] += HEALTH_TTL
     warnings = health.warnings()

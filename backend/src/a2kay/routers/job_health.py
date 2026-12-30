@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -37,7 +36,6 @@ REFUSAL_GRACE = timedelta(hours=2)
 OVERDUE_WORK = timedelta(hours=24)
 FAILURE_THRESHOLD = 3
 HEALTH_TTL = timedelta(seconds=30)
-COMMIT_LIMIT = 100
 _HOURS_PER_DAY = 24
 _REASON_LIMIT = 300
 _LINKS: TypeAdapter[list[str]] = TypeAdapter(list[str])
@@ -56,18 +54,6 @@ def _warning(subject: str, code: str, since: datetime, *, now: datetime, detail:
         reason=reason,
         fix=fix,
         message=f"{subject} has waited {waited} (since {since.isoformat()}): {reason}; {fix}",
-    )
-
-
-def read_call_watermark(layout: VaultLayout) -> datetime | None:
-    commits = git.log_grep(layout.vault_root, "^A2kay-Principal: job:read-the-call$", ambient=os.environ, limit=COMMIT_LIMIT)
-    return max(
-        (
-            c.at
-            for c in commits
-            if ("A2kay-Principal", "job:read-the-call") in c.trailers and any(p.split("/", 1)[0].casefold() != "asks" for p in c.paths)
-        ),
-        default=None,
     )
 
 
@@ -157,7 +143,7 @@ class JobHealth:
     def _waiting(self) -> dict[str, datetime]:
         oldest: dict[str, datetime] = {}
         held = self._held_calls()
-        watermark = read_call_watermark(self._layout)
+        watermark = self._filed_call_watermark()
         local_watermark = self._local_read_watermark()
         self._no_transcript = set()
         after: str | None = None
@@ -183,6 +169,25 @@ class JobHealth:
                     oldest[name] = min(oldest.get(name, arrived), arrived)
             after = nodes[-1].uri
         return oldest
+
+    def _filed_call_watermark(self) -> datetime | None:
+        refs: set[str] = set()
+        after: str | None = None
+        while tasks := self._graph.query_nodes(type_="task", limit=200, after_uri=after):
+            for task in tasks:
+                if self._graph.props_for(task.uri).get("firmness"):
+                    refs.update(e.target_uri for e in self._graph.outgoing(task.uri) if e.edge_type == "derived_from" and e.target_uri)
+            after = tasks[-1].uri
+        arrivals = []
+        for uri in refs:
+            node = self._graph.get_node(uri)
+            if node is None or node.type != "conversation":
+                continue
+            props = self._graph.props_for(uri)
+            created = props.get("created", [])
+            if props.get("medium") == ["call"] and created and (arrived := parse_timestamp(created[0])) is not None:
+                arrivals.append(arrived)
+        return max(arrivals, default=None)
 
     def _held_calls(self) -> dict[str, set[str]]:
         held: dict[str, set[str]] = {"write-call-minutes": set(), "read-the-call": set()}
