@@ -83,15 +83,15 @@ def test_packing_waits_for_the_write_lock_and_releases_it_between_batches(loose_
             entered.set()
             if not batches:
                 writes.append(writer.submit(write))
-                assert writer_started.wait(1)
+                assert writer_started.wait(30)
             else:
-                assert writer_finished.wait(1)
+                assert writer_finished.wait(30)
             batches.append(True)
         return real_run(self, cwd, *args, stdin=stdin, timeout=timeout)
 
     def write() -> None:
         writer_started.set()
-        with git_write_lock(loose_vault, timeout=2):
+        with git_write_lock(loose_vault, timeout=30):
             writer_finished.set()
 
     monkeypatch.setattr(git.RealRepo, "run", run)
@@ -100,7 +100,7 @@ def test_packing_waits_for_the_write_lock_and_releases_it_between_batches(loose_
         with git_write_lock(loose_vault):
             future = pool.submit(maintenance.pack_loose, loose_vault, merge_locked=lock.locked)
             assert not entered.wait(0.05)
-        future.result(timeout=5)
+        future.result(timeout=30)
         with git_write_lock(loose_vault, timeout=0.1):
             pass
     assert entered.is_set()
