@@ -161,6 +161,9 @@ class GitClaims:
             return None
         return target
 
+    def remote(self, ambient: Mapping[str, str]) -> str | None:
+        return self._remote(ambient)
+
     def _run(self, ambient: Mapping[str, str], *args: str) -> str:
         return git.run_git(self._vault, *args, ambient=ambient, timeout=_TIMEOUT)
 

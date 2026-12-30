@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING
 import pytest
 from git_porcelain import Commit, Identity
 
-from a2kay.routers.job_health import HEALTH_TTL, JobHealth, read_call_watermark
+from a2kay.routers.job_health import HEALTH_TTL, JobHealth, JobNotices, read_call_watermark
 from a2kay.services.graph.store import Node
 from a2kay.services.history.sync.status import HistoryStatus
 from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
+from a2kay.services.jobs.status_notes import StatusIssue, StatusNote
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -271,3 +272,85 @@ def test_local_read_completion_requires_processed_work_and_no_remainder(
         assert warnings[0].subject == "read-the-call"
         if not transcript:
             assert "no transcript yet" in warnings[0].reason
+
+
+@pytest.mark.parametrize("capable", [True, False])
+def test_peer_issues_replace_local_waiting_warnings_and_are_not_republished(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, capable: bool
+) -> None:
+    health = _health(vault, monkeypatch, [_ARRIVED + timedelta(days=2)])
+    if not capable:
+
+        def unavailable(_self: object) -> bool:
+            return False
+
+        for adapter in ("claude_code_cli.ClaudeCodeCliAdapter", "codex_cli.CodexCliAdapter"):
+            monkeypatch.setattr(f"any_llm.providers.{adapter}.available", unavailable)
+    peer = StatusNote(
+        server="harbor",
+        issues=[
+            StatusIssue(
+                subject="write-call-minutes",
+                code="repeated_failure",
+                since=_ARRIVED,
+                reason="Fictional provider failure",
+                fix="repair provider",
+            ),
+            StatusIssue(subject="sync", code="sync_stopped", since=_ARRIVED, reason="merge conflict", fix="resolve"),
+        ],
+    )
+    health.set_peers(peer.warnings())
+    warnings = health.warnings()
+    assert len(warnings) == 2
+    assert all(w.message.startswith("on harbor:") for w in warnings)
+    assert all(not w.code.startswith("peer:") for w in health.local_warnings())
+    assert health.publishable_warnings() == []
+    notices = JobNotices(health)
+    line = notices.line("fictional-session")
+    assert line is not None
+    assert "on harbor: sync" in line
+    assert notices.line("fictional-session") is None
+    health.set_peers([])
+    assert [w.code for w in health.warnings()] == ["overdue" if capable else "provider_refused"]
+
+
+@pytest.mark.parametrize("previous_status", [None, "failed", "success"])
+def test_provider_refusal_is_published_only_after_a_local_success(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, previous_status: str | None
+) -> None:
+    health = _health(vault, monkeypatch, [_ARRIVED + timedelta(days=2)])
+
+    def unavailable(_self: object) -> bool:
+        return False
+
+    for adapter in ("claude_code_cli.ClaudeCodeCliAdapter", "codex_cli.CodexCliAdapter"):
+        monkeypatch.setattr(f"any_llm.providers.{adapter}.available", unavailable)
+    with RunHistoryStore.open(vault.layout.runs_db) as history:
+        if previous_status is not None:
+            history.record(JobRunResult("write-call-minutes", previous_status, 1), started_at=_ARRIVED, finished_at=_ARRIVED)
+        for hour in range(1, 4):
+            at = _ARRIVED + timedelta(hours=hour)
+            history.record(JobRunResult("write-call-minutes", "failed", 1), started_at=at, finished_at=at)
+        history.record(JobRunResult("other-job", "success", 1), started_at=_ARRIVED, finished_at=_ARRIVED)
+    assert [w.code for w in health.local_warnings()] == ["provider_refused"]
+    assert [w.code for w in health.publishable_warnings()] == (["provider_refused"] if previous_status == "success" else [])
+
+
+@pytest.mark.parametrize("code", ["overdue", "budget_refused", "repeated_failure", "sync_stopped"])
+def test_publication_selects_machine_issues_and_leaves_local_warnings_unchanged(
+    vault: Vault, monkeypatch: pytest.MonkeyPatch, code: str
+) -> None:
+    health = _health(vault, monkeypatch, [_ARRIVED + timedelta(days=2)])
+    if code == "budget_refused":
+        vault.layout.registry_path.write_text("llm:\n  daily_attempt_limits:\n    write-call-minutes: 0\n")
+    elif code == "repeated_failure":
+        with RunHistoryStore.open(vault.layout.runs_db) as history:
+            for _ in range(3):
+                history.record(JobRunResult("write-call-minutes", "failed", 1), started_at=_ARRIVED, finished_at=_ARRIVED)
+    elif code == "sync_stopped":
+        _pending(vault, pending=False)
+        vault.layout.history_status_path.write_text(HistoryStatus(state="auth", stopped_since=_ARRIVED.isoformat()).to_json())
+    local = health.local_warnings()
+    assert [w.code for w in local] == [code]
+    assert health.publishable_warnings() == ([] if code == "overdue" else local)
+    assert health.local_warnings() == local

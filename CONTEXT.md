@@ -31,6 +31,14 @@ transcripts warn about the missing transcript. Any valid, applicable job warns a
 failed runs, starting at the oldest retained failure in that streak, until the next good run.
 An incapable server ignores its local failure streaks and budgets; it reports `provider_refused`
 only when work has waited at least 24 hours, allowing peers time to complete it.
+Each server publishes only machine-specific local issues to `refs/a2kay/status/<server-id>` on the vault
+remote. A background service exchanges notes every three minutes; warning reads use memory only.
+Overdue work is never published. Provider refusal is published only after a successful local run of
+that job; stopped sync, budget refusal and repeated failures are published as local machine problems.
+Peer warnings name their server and replace local provider-refused or overdue warnings for that subject.
+Peer sync problems never lock local writes or produce a local STOP. Notes have no heartbeat: a changed
+set of (subject, code) replaces the note; an unchanged set preserves the remote note, including its
+original since times. Clearing all issues deletes it, and offline reads keep the last known peers.
 A peer completing call work clears its overdue or refusal warning. Sync locks or stopped sync appear immediately with files, since when, pending changes
 and the repair. Intro, doctor, the web shell and MCP consume the same briefly cached list; MCP asks
 the agent to tell the owner once per session and new problem. Capability checks use the job's pinned

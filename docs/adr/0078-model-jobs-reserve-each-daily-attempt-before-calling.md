@@ -87,8 +87,18 @@ The owner approved an explicit daily attempt limit with default zero for future 
   shell polls every five minutes. MCP appends
   one `Warning:` line per session and new problem (job, cause and waiting-work arrival), asking the agent
   to tell the owner; new work warns even when the session missed the previous work clearing. Sync details enrich
-  the existing STOP line. The menu-bar glyph changes for stopped sync. Native notifications and publishing
-  server status to the remote remain deferred.
+  the existing STOP line. The menu-bar glyph changes for stopped sync. Native notifications remain
+  deferred. Server status uses one parentless empty-tree JSON commit per
+  server at `refs/a2kay/status/<server-id>`, with the same identity and upstream resolution as job claims.
+  Notes contain server name, issues (subject, code, since, reason capped at 300 characters, fix), and
+  pending sync count. A background service exchanges them every three minutes, including while locked.
+  Only a changed set of (subject, code) writes; an unchanged set preserves the remote payload, including
+  since times. No issues deletes the ref, with no heartbeat or branch commit. Restart compares remote
+  identities before writing. Overdue work is never published; provider refusal is published only if local
+  history contains a successful run of that job. Stopped sync, budget refusal and repeated failures are
+  published as machine-specific issues. Errors log once per outage and retain
+  cached peers. Warning reads never access the network; peer issues replace local provider/overdue
+  warnings for the same subject and never create a local sync STOP. Local notes never include peers.
 
 ## Alternatives
 

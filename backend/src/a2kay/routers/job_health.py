@@ -87,11 +87,35 @@ class JobHealth:
         self._sync_since: datetime | None = None
         self._lock = MergeLock(layout.vault_root, layout.history_status_path)
         self._guard = RLock()
+        self._peers: list[JobWarning] = []
+
+    def set_peers(self, warnings: list[JobWarning]) -> None:
+        with self._guard:
+            self._peers = list(warnings)
+
+    def warnings(self) -> list[JobWarning]:
+        with self._guard:
+            local = self.local_warnings()
+            subjects = {w.subject for w in self._peers}
+            return [w for w in local if w.subject not in subjects or w.code not in {"provider_refused", "overdue"}] + self._peers
 
     def _now(self) -> datetime:
         return self.now()
 
-    def warnings(self) -> list[JobWarning]:
+    def publishable_warnings(self) -> list[JobWarning]:
+        warnings = []
+        for warning in self.local_warnings():
+            if warning.code in {"sync_stopped", "budget_refused", "repeated_failure"}:
+                warnings.append(warning)
+            elif warning.code == "provider_refused":
+                try:
+                    if any(status == "success" for status, _error, _at, _result in self._runs(warning.subject)):
+                        warnings.append(warning)
+                except _READ_ERRORS:
+                    log.exception("could not read local job history for status publication")
+        return warnings
+
+    def local_warnings(self) -> list[JobWarning]:
         with self._guard:
             now = self.now()
             try:
@@ -240,7 +264,7 @@ class JobNotices:
         self._sessions: dict[str, set[tuple[str, str, datetime]]] = {}
 
     def line(self, session: str) -> str | None:
-        warnings = [w for w in self._health.warnings() if w.subject != "sync"]
+        warnings = [w for w in self._health.warnings() if w.subject != "sync" or w.code.startswith("peer:")]
         previous = self._sessions.get(session, set())
         self._sessions[session] = {w.identity for w in warnings}
         new = [w.message for w in warnings if w.identity not in previous]

@@ -27,6 +27,7 @@ from a2kay.services.discovery.sections import connect_pitch
 from a2kay.services.history.commits import recover_at_boot
 from a2kay.services.history.sweep import make_workspace_sweep_service
 from a2kay.services.history.sync import MergeLock, make_history_sync_service, record_format_refusal
+from a2kay.services.history.sync.status import read_status
 from a2kay.services.history.vault_clone import (
     REMOTE_ENV,
     VaultSource,
@@ -38,6 +39,7 @@ from a2kay.services.history.vault_clone import (
 )
 from a2kay.services.history.watcher import make_fs_watcher_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
+from a2kay.services.jobs.status_notes import make_status_note_service
 from a2kay.services.search import rerank
 from a2kay.services.search.embed import models_faked
 from a2kay.services.search.model_cache import ModelCache
@@ -125,6 +127,12 @@ def default_services(
 ) -> tuple[Callable[[SimpleNamespace], Awaitable[None]], ...]:
     return (
         make_job_trigger_service(c, job_flow=c.admin_router.job_flow),
+        make_status_note_service(
+            c.layout.vault_root,
+            local=c.job_health.publishable_warnings,
+            receive=c.job_health.set_peers,
+            pending=lambda: read_status(c.layout.history_status_path).unpushed,
+        ),
         make_fs_watcher_service(c),
         make_workspace_sweep_service(c),
         make_history_sync_service(c.admin_router.history_sync),
