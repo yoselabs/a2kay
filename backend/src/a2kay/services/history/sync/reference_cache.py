@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from hashlib import sha256
 from typing import TYPE_CHECKING, Literal
 
@@ -55,21 +54,15 @@ class ReferenceCache:
             except (OSError, ValueError):
                 pass
 
-    def references(self, path: str, oid: str, blobs: Blobs, *, candidates: set[str] | None = None) -> set[str]:
+    def references(self, path: str, oid: str, blobs: Blobs) -> set[str] | None:
         cached = self.file.paths.get(path)
-        if cached is not None and cached.oid == oid and cached.keys is not None:
+        if cached is not None and cached.oid == oid:
             return cached.keys
         data = blobs.read(oid)
-        if cached is not None and cached.oid == oid and candidates is not None and not _mentions(data, candidates):
-            return set()
         try:
             keys = {resolution_key(anchor) for anchor in snapshots.references(path, data, self.schemas)} if data is not None else set()
         except DocumentError:
-            self.file.paths[path] = References(oid=oid, keys=None)
-            self.added = True
-            if candidates is None or _mentions(data, candidates):
-                raise
-            return set()
+            keys = None
         self.file.paths[path] = References(oid=oid, keys=keys)
         self.added = True
         return keys
@@ -83,15 +76,3 @@ class ReferenceCache:
             atomic_write_text(self.path, self.file.model_dump_json())
         except (OSError, ValueError) as exc:
             log.warning("Cannot write merge reference cache (%s); references will be parsed again", type(exc).__name__)
-
-
-def _mentions(data: bytes | None, keys: set[str]) -> bool:
-    text = (data or b"").decode("utf-8", "replace")
-    for key in keys:
-        prefix, separator, number = key.rpartition("/")
-        pattern = re.escape(key)
-        if number.isascii() and number.isdigit():
-            pattern = re.escape(prefix + separator) + "0*" + re.escape(str(int(number)))
-        if re.search(pattern, text, re.IGNORECASE):
-            return True
-    return False

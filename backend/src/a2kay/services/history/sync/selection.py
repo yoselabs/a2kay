@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path, PurePosixPath
+from re import escape
 from typing import TYPE_CHECKING
 
 from a2kay.core.uri import node_keys
@@ -77,7 +78,7 @@ class Selection:
             selection.identity_cache.save(None)
             raise
         selection.identity_cache.save({oid for tree in selection.trees for _, oid in tree.values()})
-        selection.expand()
+        selection.expand(revisions[0])
         return selection
 
     def index(self, tree: Mapping[str, tuple[str, str]], identities: dict[tuple[str, str], FileIdentity | None]) -> dict[str, str]:
@@ -105,10 +106,10 @@ class Selection:
             return identify(path, {}, self.schemas)
         return self.identity_cache.identity(path, oid, self.blobs, self.schemas)
 
-    def expand(self) -> None:
+    def expand(self, base: str) -> None:
         keys = self.reference_keys()
         if keys:
-            self.select_holders(keys)
+            self.select_holders(base, keys)
         roots: set[str] = set()
         directories = {parent.as_posix() for path in self.selected for parent in PurePosixPath(path).parents}
         for index in self.indexes:
@@ -153,17 +154,42 @@ class Selection:
                 )
         return keys
 
-    def select_holders(self, keys: set[str]) -> None:
+    def select_holders(self, base: str, keys: set[str]) -> None:
         cache = ReferenceCache(self.reader.path, self.schemas)
         tree = self.trees[0]
         complete = False
+        unparsable: list[str] = []
         try:
             for path, (mode, oid) in tree.items():
                 limits.remaining("selecting reference holders")
                 if path in self.selected or mode not in {"100644", "100755"} or not path.endswith(".md"):
                     continue
-                if keys & cache.references(path, oid, self.blobs, candidates=keys):
+                references = cache.references(path, oid, self.blobs)
+                if references is None:
+                    unparsable.append(path)
+                elif keys & references:
                     self.selected.add(path)
+            if unparsable:
+                result = self.reader.try_run(
+                    self.reader.path,
+                    "grep",
+                    "-I",
+                    "-l",
+                    "-z",
+                    "-E",
+                    *_reference_patterns(keys, self.schemas),
+                    base,
+                    "--",
+                    *(f":(literal){path}" for path in unparsable),
+                    timeout=limits.remaining("git grep"),
+                )
+                if result.rc not in {0, 1}:
+                    msg = f"cannot inspect merge references: {result.err}"
+                    raise ValueError(msg)
+                matches = {item.partition(":")[2] for item in result.raw.decode("utf-8", "surrogateescape").split("\0") if item}
+                for path in unparsable:
+                    if path in matches and (data := self.blobs.read(tree[path][1])) is not None:
+                        snapshots.references(path, data, self.schemas)
             complete = True
         finally:
             cache.save(tree if complete else None)
@@ -210,3 +236,30 @@ def _protect_settings(trees: Sequence[Mapping[str, tuple[str, str]]], blobs: Blo
     if protected:
         msg = f"owner must reconcile settings on both sides: {', '.join(sorted(protected))}"
         raise OwnerRequiredError(msg, tuple(protected))
+
+
+def _reference_patterns(keys: set[str], schemas: Mapping[str, EntityType]) -> list[str]:
+    fields = [spec for schema in schemas.values() for spec in schema.fields]
+    names = {"ref"}
+    while fields:
+        spec = fields.pop()
+        if spec.link_target is not None:
+            names.add(spec.name)
+        fields.extend(spec.fields or ())
+    link_fields = "|".join(escape(name) for name in sorted(names))
+    field_start = rf"(^[[:space:]]*-?[[:space:]]*|[{{,][[:space:]]*)[\"']?({link_fields})[\"']?[[:space:]]*:.*"
+    mapping_title = r"(^[[:space:]]+|^[[:space:]]*-[[:space:]]+|[{,][[:space:]]*)[\"']?title[\"']?[[:space:]]*:.*"
+    targets: list[str] = []
+    for key in sorted(keys):
+        kind, separator, id_ = key.rpartition("/")
+        targets.append(escape(kind + separator) + ("0*" + escape(id_) if id_.isdigit() else escape(id_)))
+    target = f"({'|'.join(targets)})"
+    bounded = rf"(^|[^[:alnum:]_.-]){target}($|[^[:alnum:]_./-])"
+    patterns = (
+        rf"\[\[[[:space:]]*{target}([[:space:]#|]|\]|$)",
+        field_start + bounded,
+        mapping_title + bounded,
+        rf"(^[[:space:]]+|^[[:space:]]*-[[:space:]]+)[\"']?{target}([[:space:],\"'}}]|\]|$)",
+        r"&[[:alnum:]_-]+" + bounded,
+    )
+    return [argument for pattern in patterns for argument in ("-e", pattern)]
