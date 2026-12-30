@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=428755d1d4b1fb03: never edit
+# rendered by `blueprint gate render` sha256=33a355b4764fddce: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -9,6 +9,16 @@
 set minimum-version := '1.58.0'
 
 set script-interpreter := ['bash', '-euo', 'pipefail']
+
+unexport GIT_DIR
+unexport GIT_WORK_TREE
+unexport GIT_INDEX_FILE
+unexport GIT_PREFIX
+unexport GIT_COMMON_DIR
+unexport GIT_OBJECT_DIRECTORY
+unexport GIT_ALTERNATE_OBJECT_DIRECTORIES
+unexport GIT_NAMESPACE
+unexport GIT_IMPLICIT_WORK_TREE
 
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
@@ -27,8 +37,12 @@ check-extra:
 
 # Notes the working tree as the gate starts, for `check` to record when it passes.
 [private]
-gate-start:
+gate-start: gate-lower
     uv run --project backend python -m gate_runner start
+
+[private]
+gate-lower:
+    uv run --project backend blueprint gate lower --repo .
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria. bd's database lives in this clone.
 [group('gate')]
@@ -49,7 +63,7 @@ beads-lint:
 # about a minute instead of after the long test step. The same recipes the gate runs, no copy of any check; a pass is recorded like the gate's
 # own, so `check` does not run that step again on the same inputs. No gate slot: it is cheap, and a queue behind running gates defeats it.
 [group('gate')]
-preflight:
+preflight: gate-lower
     uv run --project backend python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label lint-changed=backend:lint-changed --label typecheck=backend:typecheck --label deps=backend:deps --label test=backend:test --label stdlib-shadow=backend:stdlib-shadow --label dep-audit=backend:dep-audit --label arch=backend:arch --label scripts=repo:scripts --label frontend::lint=frontend:frontend::lint --label frontend::types=frontend:frontend::types --label frontend::deps=frontend:frontend::deps --label frontend::arch=frontend:frontend::arch --label frontend::test=frontend:frontend::test --label frontend::dep-audit=frontend:frontend::dep-audit --label frontend::build-check=frontend:frontend::build-check --label images=repo:images --label workflows=repo:workflows --label size=repo:size --label generated-contract=repo:generated-contract --label generated-ui-api-types=repo:generated-ui-api-types --label ui-browser=repo:ui-browser --label secrets-all=repo:secrets-all --label lint=backend:lint --label typecheck-all=backend:typecheck-all --label deps-all=backend:deps-all --label test-all=backend:test-all --label scripts-all=repo:scripts-all --label frontend::test-all=frontend:frontend::test-all --label size-all=repo:size-all "blueprint" "lint-changed" "arch" "size" "stdlib-shadow" "scripts" "typecheck"
 
 # Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that

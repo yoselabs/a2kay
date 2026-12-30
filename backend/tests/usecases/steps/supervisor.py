@@ -12,10 +12,45 @@ from pytest_bdd import given, parsers, when
 from a2kay.core.typed_errors import OwnerConflictError
 from a2kay.core.vault.owner_lock import OwnerLock
 from a2kay.menubar.state_view import menu_model
+from a2kay.menubar.work_notices import WarningMonitor
 from a2kay.owner.daemon import Health, OwnerDaemon, stage_health
+from a2kay.wire.models.intro import IntroResult
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from a2kay.wire.models.intro import JobWarning
     from tests.usecases.conftest import Agent
+
+
+@dataclass
+class _WarningMenu:
+    monitor: WarningMonitor
+    notifications: list[str]
+    read: Callable[[], list[JobWarning]]
+
+
+@given("a menu bar watching job warnings", target_fixture="warning_menu")
+def _warning_menu(agent: Agent) -> _WarningMenu:
+    notifications: list[str] = []
+
+    def read() -> list[JobWarning]:
+        return IntroResult.model_validate(agent.call("intro", {"view": "stats"})).warnings
+
+    monitor = WarningMonitor(agent.root / "menubar-warnings.json", read, notifications.append)
+    menu = _WarningMenu(monitor, notifications, read)
+    agent.extra["menu bar"] = lambda: {"warning_lines": menu.monitor.lines, "notification_count": len(notifications)}
+    return menu
+
+
+@when("the menu bar checks job warnings")
+def _poll_warnings(warning_menu: _WarningMenu) -> None:
+    warning_menu.monitor.poll()
+
+
+@when("the menu bar restarts its warning watcher")
+def _restart_warnings(agent: Agent, warning_menu: _WarningMenu) -> None:
+    warning_menu.monitor = WarningMonitor(agent.root / "menubar-warnings.json", warning_menu.read, warning_menu.notifications.append)
 
 
 class _Child:

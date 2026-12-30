@@ -48,6 +48,13 @@ class MenuModel:
     ui_enabled: bool = False
 
 
+_MENU_WARNING_CHARS = 160
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= _MENU_WARNING_CHARS else text[: _MENU_WARNING_CHARS - 1] + "…"
+
+
 def menu_model(
     state: DaemonState,
     *,
@@ -56,6 +63,7 @@ def menu_model(
     version: str | None = None,
     reason: str | None = None,
     history_alerts: tuple[str, ...] = (),
+    job_warnings: tuple[str, ...] = (),
     vault: Path | None = None,
     storage: str = "git",
     inbox: Path | None = None,
@@ -71,7 +79,7 @@ def menu_model(
         line += f" — {reason}"
     if state is DaemonState.unresponsive:
         line += " — not answering" + (f": {reason}" if reason else "")
-    history = "; ".join(alert_text(alert) for alert in history_alerts) or None
+    history = "; ".join([*(alert_text(alert) for alert in history_alerts), *(_short(w) for w in job_warnings)]) or None
     return MenuModel(
         title="⛔"
         if state in {DaemonState.up, DaemonState.skewed} and any(a in _STOPPING_ALERTS or a.startswith("format: ") for a in history_alerts)

@@ -11,6 +11,48 @@ Feature: Notice work that jobs have left waiting
       """
     Then the result field "ref" is "conversation/2026-12-29_10-00-00Z"
 
+  @owner
+  Scenario: The menu bar announces a problem once across restarts and again after recovery
+    Given the scheduled model providers are ready
+    And a menu bar watching job warnings
+    When the clock moves on "3h"
+    And the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "2"
+    And the menu bar field "warning_lines" contains "write-call-minutes"
+    When the clock moves on "1h"
+    And the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "2"
+    When the menu bar restarts its warning watcher
+    And the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "2"
+    When the menu bar restarts its warning watcher
+    And the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "2"
+    When someone else calls "update" with:
+      """
+      {"ref": "conversation/2026-12-29_10-00-00Z", "fields": {"minutes": null}}
+      """
+    And the clock moves on "31s"
+    And the menu bar checks job warnings
+    Then the menu bar field "warning_lines" does not contain "write-call-minutes"
+    When someone else calls "update" with:
+      """
+      {"ref": "conversation/2026-12-29_10-00-00Z", "fields": {"minutes": "pending"}}
+      """
+    And the clock moves on "31s"
+    And the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "3"
+
+  @owner
+  Scenario: The menu bar stays quiet until work needs attention
+    Given the scheduled model providers are ready
+    And a menu bar watching job warnings
+    When the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "0"
+    When the clock moves on "3h"
+    And the menu bar checks job warnings
+    Then the menu bar field "notification_count" is "2"
+
   Scenario: A local refusal waits for a peer before warning once in each session
     Given the scheduled model providers are ready
     When the agent calls "intro" with:
