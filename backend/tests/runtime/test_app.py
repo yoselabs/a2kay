@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+import threading
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -79,6 +80,20 @@ def test_close_releases_every_sidecar_handle(tmp_path: Path) -> None:
         assert _is_closed(store), f"{type(store).__name__} still holds an open connection"
 
     c.close()
+
+
+def test_close_stops_the_apps_audit_watcher(tmp_path: Path) -> None:
+    before = set(threading.enumerate())
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    try:
+        asyncio.run(c.meta_router.intro())
+        watchers = [t for t in threading.enumerate() if t.name == "audit-watch" and t not in before]
+        assert len(watchers) == 1
+        c.close()
+        assert c.audit.closed
+        assert all(not t.is_alive() for t in watchers)
+    finally:
+        c.close()
 
 
 def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

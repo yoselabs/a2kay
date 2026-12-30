@@ -4,6 +4,7 @@ import contextlib
 import logging
 import os
 import sqlite3
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -46,12 +47,23 @@ from a2kay.services.search.retrieval import Retrieval
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Generator, Sequence
 
     from a2kay.core.vault.vault_config import VaultConfig
     from a2kay.routers._base import Router
 
 log = logging.getLogger(__name__)
+
+_component_observers: ContextVar[tuple[Callable[[Components], object], ...]] = ContextVar("component_observers", default=())
+
+
+@contextlib.contextmanager
+def observe_components(observer: Callable[[Components], object]) -> Generator[None]:
+    token = _component_observers.set((*_component_observers.get(), observer))
+    try:
+        yield
+    finally:
+        _component_observers.reset(token)
 
 
 ROUTER_TYPES = (OntologyRouter, EntityRouter, GraphRouter, AdminRouter, MetaRouter, SearchRouter)
@@ -95,7 +107,7 @@ class Components:
         ]
 
     def close(self) -> None:
-        for store in (self.search, self.audit, self.graph):
+        for store in (self.graph, self.emitter, self.search):
             with contextlib.suppress(Exception):
                 store.close()
         self.owner.release()
@@ -352,5 +364,7 @@ def build_components(
         )
 
         components = _wire_components(_Opened(layout, instance, settings, ontology_store, graph, audit, search, validation, owner))
+        for observer in _component_observers.get():
+            observer(components)
         stores.pop_all()
         return components

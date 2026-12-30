@@ -155,22 +155,24 @@ def build_serve_server(
 
     @contextlib.asynccontextmanager
     async def _lifespan(_server: FastMCP) -> AsyncGenerator[None]:
-        async with ResourceScope() as scope:
-            internal_url = cast("str", await scope.enter(serve_internal_spoke(c))) if enable_spoke else None
-            if internal_url is not None:
-                c.admin_router.job_spoke = functools.partial(_already_bound, internal_url)
-            await asyncio.to_thread(c.history.lfs_ready)
-            await recover_at_boot(c.write_scope, c.history)
-            if enable_spoke:
-                _ = await scope.enter(serve_cli_endpoint(c))
-            ctx = SimpleNamespace(internal_url=internal_url, transport=transport)
-            for svc in services:
-                scope.spawn(_drive(svc(ctx)))
-            yield
-        await c.retrieval.settle()
-        c.graph.close()
-        c.audit.close()
-        c.search.close()
+        try:
+            async with ResourceScope() as scope:
+                internal_url = cast("str", await scope.enter(serve_internal_spoke(c))) if enable_spoke else None
+                if internal_url is not None:
+                    c.admin_router.job_spoke = functools.partial(_already_bound, internal_url)
+                await asyncio.to_thread(c.history.lfs_ready)
+                await recover_at_boot(c.write_scope, c.history)
+                if enable_spoke:
+                    _ = await scope.enter(serve_cli_endpoint(c))
+                ctx = SimpleNamespace(internal_url=internal_url, transport=transport)
+                for svc in services:
+                    scope.spawn(_drive(svc(ctx)))
+                yield
+        finally:
+            try:
+                await c.retrieval.settle()
+            finally:
+                c.close()
 
     server = fastmcp_server_from_components(
         c,
