@@ -37,7 +37,8 @@ Feature: The owner is told when the session archive cannot be read back
   # slow: two job child interpreters in a row (4 s alone), and the failure ask is written over the spoke; `tests/packs` covers
   # the checks in-process
   @bundled_jobs @subprocess @slow
-  Scenario: A corrupted object fails the run and opens an ask that names it
+  @bug:a2kay-qm52
+  Scenario: A corrupted object fails with a safe ask and owner-only diagnostics
     Given the owner runs "a2kay admin run_job --name archive-agent-sessions"
     And the owner puts the file "archive-store/snapshots/0000000000000000000000000000000000000000000000000000000000000000.tar.zst" in the home containing:
       """
@@ -54,7 +55,10 @@ Feature: The owner is told when the session archive cannot be read back
       {"type": "ask"}
       """
     Then the result field "items" has 1 item
-    And the result field "notices" contains "do not read back whole"
+    And the result field "notices" contains "job_failed"
+    And the result field "notices" does not contain "do not read back whole"
+    When the owner runs "a2kay admin job_status --name verify-agent-sessions"
+    Then the output contains "do not read back whole"
 
   @bundled_jobs @subprocess
   Scenario: A listed machine's snapshot is checked against that machine's own file

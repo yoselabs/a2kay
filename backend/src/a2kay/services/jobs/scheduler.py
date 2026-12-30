@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
@@ -222,6 +223,7 @@ class JobScheduler:
             self._outcome(result, uris=uris, started=started)
         except Exception:
             self._failed(name, uris)
+            self._history.record_wire_error(name, traceback.format_exc())
             log.exception(
                 "scheduled job %s failed to dispatch; the owner should inspect its local job status",
                 name,

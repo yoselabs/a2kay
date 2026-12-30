@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from a2kay.core.typed_errors import NotFoundError, PrivateWithheldError, RestrictedError
-from a2kay.services.jobs.failure_asks import ensure_failure_ask
+from a2kay.services.jobs.failure_asks import ensure_failure_ask, record_failure
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
@@ -42,6 +42,8 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
             path.write_bytes(data)
             result = project(path)
         status = "failed" if result.fidelity == "failed" else "done"
+        if status == "failed":
+            record_failure("project-attachment", {"ref": ref, "attachment": name, "warnings": list(result.warnings)})
         ctx.write_projection(
             ref=ref,
             name=name,
@@ -51,7 +53,7 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
             engine=result.engine,
             fidelity=result.fidelity,
             lost=list(result.lost),
-            reason=(", ".join(result.warnings) or None) if status == "failed" else None,
+            reason="conversion_failed" if status == "failed" else None,
         )
         return {"ref": ref, "name": name, "status": status, "engine": result.engine, "fidelity": result.fidelity}
 

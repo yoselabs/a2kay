@@ -72,6 +72,29 @@ Feature: Read an attachment as Markdown
     Then the call is refused with "invalid_argument"
     And the refusal field "details.projection" is "pending"
 
+  @bug:a2kay-qm52
+  Scenario Outline: A failed conversion exposes a code instead of the converter's diagnostic
+    Given a local file "zephyr-secret.pdf" containing:
+      """
+      This fictional file is not a PDF.
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "source", "title": "Fictional scan", "id": "fictional-scan", "attach": {"local_file": "zephyr-secret.pdf"}}
+      """
+    And the job "project-attachment" runs with:
+      """
+      <args>
+      """
+    And the agent reads "source/fictional-scan"
+    Then the result field "meta.attachments.0.projection.reason" is "conversion_failed"
+    And the result field "meta.attachments.0.projection.reason" does not contain "zephyr-secret"
+
+    Examples:
+      | args                                                    |
+      | {}                                                      |
+      | {"node_uris": ["kay://entity/source/fictional-scan"]}     |
+
   Scenario: A file no converter reads says so, and the job leaves it alone
     Given a local file "foghorn.mp3" of 1 MiB of random bytes
     When the agent calls "create" with:

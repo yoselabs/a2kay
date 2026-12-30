@@ -104,6 +104,8 @@ _TRACE_ATTR = "a2kay_trace_id"
 
 
 def stamp_trace(exc: BaseException, call: Call) -> None:
+    if call.principal.startswith("job:"):
+        exc.__dict__["a2kay_job"] = call.principal.removeprefix("job:")
     if getattr(exc, _TRACE_ATTR, None) is None:
         setattr(exc, _TRACE_ATTR, call.trace_id)
 
