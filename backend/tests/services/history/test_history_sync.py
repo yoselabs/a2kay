@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import shutil
 import threading
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import git_porcelain
 import pytest
@@ -14,7 +16,7 @@ from git_porcelain.testing import git as _git
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.core.vault.vault_format import VAULT_FORMAT
 from a2kay.services import reconciler
-from a2kay.services.history.commits import recover_at_boot
+from a2kay.services.history.commits import GitHistory, NullHistory, recover_at_boot
 from a2kay.services.history.sync import (
     HistorySync,
     MergeLock,
@@ -29,6 +31,8 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
     from pathlib import Path
+
+    from git_porcelain.real import Done
 
     from a2kay.app import Components
     from a2kay.wire.models import HistorySyncResult
@@ -74,6 +78,68 @@ def _engine(vault: Path, tmp_path: Path, clock: _Clock, *, mode: str = "auto") -
 
 def _remote_head(remote: Path, ref: str = "main") -> str:
     return _git(remote, "rev-parse", ref).strip()
+
+
+@pytest.mark.parametrize("action", ["sync", "push"])
+@pytest.mark.parametrize("failure", [git_porcelain.GitError("pack failed"), git_porcelain.GitTimeout("pack timed out")])
+def test_packing_failure_does_not_change_the_sync_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, action: str, failure: git_porcelain.GitError
+) -> None:
+    vault, remote = _setup(tmp_path)
+    _commit(vault, "latest.md")
+    objects = tmp_path / "loose-inputs"
+    objects.mkdir()
+    inputs: list[str] = []
+    for i in range(1100):
+        path = objects / str(i)
+        path.write_text(f"survey {i}\n", encoding="utf-8")
+        inputs.append(str(path))
+    _git(vault, "hash-object", "-w", *inputs)
+    engine = HistorySync(vault, instance="box", status_path=tmp_path / "status.json", history=GitHistory(vault))
+    real_run = git_porcelain.RealRepo.run
+
+    def invoke(self: git_porcelain.RealRepo, cwd: Path, *args: str, stdin: str | None = None, timeout: float | None = None) -> Done:
+        if "pack-objects" in args:
+            raise failure
+        return real_run(self, cwd, *args, stdin=stdin, timeout=timeout)
+
+    monkeypatch.setattr(git_porcelain.RealRepo, "run", invoke)
+    result = run(engine.sync()) if action == "sync" else engine.push_now()
+
+    assert result.state == "ok"
+    assert read_status(engine.status_path).state == "ok"
+    assert _remote_head(remote) == _git(vault, "rev-parse", "HEAD").strip()
+    assert len([r for r in caplog.records if "pack" in r.message]) == 1
+
+
+@pytest.mark.parametrize("action", ["sync", "push"])
+@pytest.mark.parametrize("disabled", ["read_only", "history_off", "remote_off", "untracked"])
+def test_disabled_or_untracked_history_never_packs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str, disabled: str) -> None:
+    vault, _ = _setup(tmp_path)
+    if disabled == "read_only":
+        monkeypatch.setenv("A2KAY_READ_ONLY", "1")
+    if disabled == "untracked":
+        shutil.rmtree(vault / ".git")
+    engine = HistorySync(
+        vault,
+        instance="box",
+        status_path=tmp_path / "status.json",
+        mode="off" if disabled == "remote_off" else "auto",
+        history=NullHistory() if disabled == "history_off" else GitHistory(vault),
+    )
+    real_run = git_porcelain.RealRepo.run
+    packing = Mock()
+
+    def invoke(self: git_porcelain.RealRepo, cwd: Path, *args: str, timeout: float | None = None) -> Done:
+        packing()
+        return real_run(self, cwd, *args, timeout=timeout)
+
+    monkeypatch.setattr(git_porcelain.RealRepo, "run", invoke)
+    if action == "sync":
+        run(engine.sync())
+    else:
+        engine.push_now()
+    packing.assert_not_called()
 
 
 @pytest.mark.parametrize("setting", ["off", "records"])

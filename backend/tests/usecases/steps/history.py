@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
+import git_porcelain as git_api
 import git_porcelain.lfs as git_lfs
 import pytest
 from git_porcelain.testing import git
@@ -21,8 +22,9 @@ from a2kay.app import init_vault
 from a2kay.routers import admin
 from a2kay.services.history import sync as history_sync
 from a2kay.services.history.commits import commit_external_edits
-from a2kay.services.history.sync import HistorySync, head_commit_time, history_sync_for, make_history_sync_service, read_status
+from a2kay.services.history.sync import HistorySync, history_sync_for, make_history_sync_service, read_status
 from a2kay.services.history.sync.notices import Notice
+from a2kay.services.history.sync.support import head_commit_time
 from a2kay.services.history.watcher import _apply_entity_burst
 from tests._helpers import dig
 from tests.usecases.steps.jobs import duration, wait_until
@@ -51,6 +53,35 @@ class _Gate:
 
     def __getattr__(self, name: str) -> object:
         return getattr(asyncio, name)
+
+
+@given(parsers.parse("the vault has {count:d} extra loose git objects"))
+def _loose_objects(agent: Agent, count: int) -> None:
+    source = agent.root / "loose-inputs"
+    source.mkdir()
+    files = [source / str(i) for i in range(count)]
+    for i, path in enumerate(files):
+        path.write_text(f"unreachable survey object {i}\n", encoding="utf-8")
+    objects = git_api.run_git(
+        agent.vault, "hash-object", "-w", "--stdin-paths", stdin="".join(f"{p}\n" for p in files), ambient=os.environ
+    ).splitlines()
+    agent.extra["loose_objects"] = objects
+
+
+@then("the vault has packed its loose objects and every original object is readable")
+def _packed_objects(agent: Agent) -> None:
+    assert "loose_objects" in agent.extra
+    stats = dict(line.split(": ", 1) for line in git(agent.vault, "count-objects", "-v").splitlines())
+    assert int(stats["in-pack"]) > 0
+    assert int(stats["count"]) <= 1000
+    objects = agent.extra["loose_objects"]
+    readable = git_api.run_git(agent.vault, "cat-file", "--batch", stdin="\n".join(objects) + "\n", ambient=os.environ)
+    expected: list[str] = []
+    for i, oid in enumerate(objects):
+        body = f"unreachable survey object {i}\n"
+        expected.append(f"{oid} blob {len(body)}\n{body}\n")
+    assert readable == "".join(expected)
+    assert not (agent.vault / ".git/objects/maintenance.lock").exists()
 
 
 @given(parsers.parse('another machine runs git "{arguments}"'))

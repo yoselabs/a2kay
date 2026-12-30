@@ -427,6 +427,13 @@ waiting, merge the remote branch (a fast-forward, or a merge commit by principal
 what arrived, push. It runs at start, every ~10 minutes, after a rejected push, and on `a2kay sync`
 or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
+After sync or a delayed push, writable tracked history packs accumulated loose objects regardless
+of `A2KAY_SYNC_MERGE`. Above 1,000 loose objects it packs batches of up to 1,000 for up to about 30
+seconds, holding the vault's git write lock for one batch at a time (`git pack-objects`, then
+`git prune-packed`; nothing is dropped, unreachable objects included). Conflict locks and merges in
+progress prevent it; read-only, history-off and untracked vaults skip it. A slow or failed batch
+logs once and leaves the sync result unchanged; after a timeout the next pass uses half the batch.
+
 Opt-in record sync (`A2KAY_SYNC_MERGE=records`) plans from base, published and late file contents
 and their writers before changing the checkout. A result equal to either side keeps that side's
 bytes; mixed fields use the published document's comment-preserving writer. Only a clash that drops

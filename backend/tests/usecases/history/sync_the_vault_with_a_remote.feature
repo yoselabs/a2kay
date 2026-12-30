@@ -11,6 +11,37 @@ Feature: Sync the vault with a remote
       """
     And the vault's remote is shared with another machine
 
+  @bug:a2kay-2ki7
+  Scenario Outline: Owner sync packs accumulated loose objects with record merging disabled
+    Given the owner sets "A2KAY_SYNC_MERGE" to "off" in the environment
+    And the vault has 2400 extra loose git objects
+    When the owner runs "<command>"
+    Then the output field "state" is "ok"
+    And the vault has packed its loose objects and every original object is readable
+
+    Examples:
+      | command          |
+      | a2kay sync       |
+      | a2kay admin sync |
+
+  @bug:a2kay-2ki7
+  Scenario Outline: The served <path> packs accumulated loose objects
+    Given the owner sets "A2KAY_SYNC_MERGE" to "off" in the environment
+    And the vault has 2400 extra loose git objects
+    And a project "Dock lighting" with id "15" and body:
+      """
+      ## Plan
+      Light the dock.
+      """
+    When the background push runs <after> seconds after the last commit
+    Then the remote has the latest local commit
+    And the vault has packed its loose objects and every original object is readable
+
+    Examples:
+      | path          | after |
+      | delayed push  | 31    |
+      | periodic sync | 661   |
+
   Scenario: Work from the other machine fast-forwards and can be found
     Given another machine puts the file "Projects/12/README.md" in the vault containing:
       """
