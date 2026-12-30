@@ -330,6 +330,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the refusal suggests "{values}"` | implemented | each value is in `details.allowed`, a finding's `allowed`, or a candidate's `ref` |
 | `"{ref}" does not exist` | implemented | a `read` of `ref` is refused with `not_found` |
 | `the remote {has} the latest local commit` | implemented | the remote's `main` is, or is not, the vault's `HEAD` |
+| `sync uses symlinked "{place}" paths` | implemented | `temporary`, `vault`, or `temporary and vault`: temporary schema folders and/or the vault use a symlink to the scenario's own real folder; restores TMPDIR and tempfile.tempdir afterward |
 | `the vault has {count} extra loose git objects` | implemented | writes fictional unreachable blobs into the temporary vault's object store |
 | `the vault has packed its loose objects and every original object is readable` | implemented | a sync or served push leaves at most 1,000 loose objects, some packed, and every seeded blob readable |
 | `the startup history fetch takes {seconds} seconds` | implemented | restarts with a fetch held at the Git boundary; compares the requested timeout with simulated duration, without waiting real seconds |

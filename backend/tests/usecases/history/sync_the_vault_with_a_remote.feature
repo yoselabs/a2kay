@@ -113,6 +113,41 @@ Feature: Sync the vault with a remote
     When the agent reads "project/12"
     Then the section text contains "Drive new piles."
 
+  @bug:a2kay-k9e7
+  Scenario Outline: Record sync merges divergent commits through symlinked paths
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And sync uses symlinked "<place>" paths
+    And another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Pier extension
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Drive new piles.
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nMove the harbor in June.\n"}
+      """
+    When the owner runs "<command>"
+    Then the output field "state" is "ok"
+    And the output field "merge" is "merged"
+    When the agent reads "project/12"
+    Then the section text contains "Drive new piles."
+    When the agent reads "project/7"
+    Then the section text contains "Move the harbor in June."
+
+    Examples:
+      | place               | command          |
+      | temporary           | a2kay sync       |
+      | temporary           | a2kay admin sync |
+      | vault               | a2kay sync       |
+      | vault               | a2kay admin sync |
+      | temporary and vault | a2kay sync       |
+      | temporary and vault | a2kay admin sync |
+
   Scenario: A local commit is pushed about 30 seconds after it was made
     Given a project "Dock lighting" with id "15" and body:
       """
