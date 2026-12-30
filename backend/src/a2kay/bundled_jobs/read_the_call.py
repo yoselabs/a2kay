@@ -223,7 +223,8 @@ def file_task(ctx: JobCtx, cand: Candidate, similar: Sequence[str] = (), *, dist
         body += "\nThis may be the same commitment as " + ", ".join(f"[[{ref}]]" for ref in similar) + ".\n"
     titles = [cand.title]
     if similar or distinct:
-        titles.append(f"{cand.title} ({cand.conversation} at {cand.at})")
+        source = cand.conversation + (f" at {cand.at}" if cand.at is not None else "")
+        titles.append(f"{cand.title} ({source})")
     for title in titles:
         try:
             return ctx.create(type_="task", title=title, parent=cand.parent, fields=cand.task_fields(), body=body).ref
@@ -234,7 +235,7 @@ def file_task(ctx: JobCtx, cand: Candidate, similar: Sequence[str] = (), *, dist
 
 
 def merge_saying(ctx: JobCtx, ref: str, cand: Candidate) -> None:
-    excerpt: dict[str, object] = {"record": cand.conversation, "at": cand.at, "quote": cand.quote}
+    excerpt: dict[str, object] = {"record": cand.conversation, "quote": cand.quote, **({"at": cand.at} if cand.at is not None else {})}
     for attempt in range(_WRITE_ATTEMPTS):
         held = ctx.read(ref=ref)
         excerpts = [{**e, "record": _ref(e["record"])} for e in cast("list[dict[str, object]]", held.fields.get("excerpts") or [])]
