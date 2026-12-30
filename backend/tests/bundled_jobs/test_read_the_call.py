@@ -78,7 +78,7 @@ def test_a_merge_reapplies_to_the_edited_task_without_duplicating_its_excerpt(al
     cand = Candidate.from_payload(
         {"conversation": "conversation/demo", "title": "Send the report", "quote": "I will send it.", "firmness": "firm"}
     )
-    excerpt = {"record": cand.conversation, "at": cand.at, "quote": cand.quote}
+    excerpt = {"record": cand.conversation, "quote": cand.quote}
     prior = {"record": "conversation/earlier", "at": "00:04", "quote": "Check the tide."}
     held = EntityRead(ref="task/demo", type="task", id="demo", title="Send the report", meta=EntityMeta(version="v1"))
     fresh = held.model_copy(deep=True)

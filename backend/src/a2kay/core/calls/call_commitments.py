@@ -202,7 +202,7 @@ class Candidate:
             "trust": "low",
             "firmness": self.firmness,
             "derived_from": [self.conversation],
-            "excerpts": [{"record": self.conversation, "at": self.at, "quote": self.quote}],
+            "excerpts": [{"record": self.conversation, "quote": self.quote, **({"at": self.at} if self.at is not None else {})}],
         }
         given = {"assignee": self.assignee, "owed_by": self.owed_by, "due": self.due, "sensitivity": self.sensitivity}
         fields.update({name: value for name, value in given.items() if value})

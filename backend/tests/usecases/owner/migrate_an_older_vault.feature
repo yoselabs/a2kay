@@ -2459,6 +2459,94 @@ Feature: Migrate an older vault
       | different | 0002-send-the-revised-plan     | proposed |
 
   @bug:a2kay-1ey3.1
+  Scenario Outline: A timeless commitment is retired and its saying is filed only once
+    Given the owner runs "a2kay init"
+    And the owner puts the file "Conversations/2026/12/demo.md" in the vault containing:
+      """
+      ---
+      type: conversation
+      id: demo
+      title: Harbor call
+      medium: call
+      started_at: '2026-12-29T10:00:00Z'
+      ---
+      A call.
+      """
+    And the owner puts the file "Tasks/0001-send.md" in the vault containing:
+      """
+      ---
+      type: task
+      id: 1
+      title: Send the plan
+      status: open
+      urgency: later
+      ---
+      Send it.
+      """
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Same commitment
+      asked_by: read-the-call:match
+      answer: <answer>
+      payload:
+        task: task/1
+        candidate:
+          conversation: conversation/demo
+          title: Send the plan
+          quote: I will send the plan.
+          <timestamp>
+          firmness: firm
+      ---
+      File this saying.
+      """
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "read-the-call:match: retired 1, kept 0"
+    And the vault holds no "Asks/001-question.md"
+    And the vault file "Tasks/<file>.md" contains "title: <title>"
+    And the vault file "Tasks/<file>.md" contains "status: <status>"
+    And the vault file "Tasks/<file>.md" contains "conversation/demo"
+    And the vault file "Tasks/<file>.md" contains "quote: I will send the plan."
+    And the vault file "Tasks/<file>.md" does not contain "at:"
+    And the vault file "Tasks/<file>.md" does not contain "at None"
+    Given the vault's files and commit are noted
+    And the owner puts the file "Asks/001-question.md" in the vault containing:
+      """
+      ---
+      type: ask
+      id: 1
+      title: Same commitment
+      asked_by: read-the-call:match
+      answer: <answer>
+      payload:
+        task: task/1
+        candidate:
+          conversation: conversation/demo
+          title: Send the plan
+          quote: I will send the plan.
+          <timestamp>
+          firmness: firm
+      ---
+      File this saying.
+      """
+    When the owner runs "a2kay migrate --retire-asks --apply"
+    Then the exit code is "0"
+    And the output contains "read-the-call:match: retired 1, kept 0"
+    And the vault's files and commit are as they were noted
+
+    Examples:
+      | answer    | timestamp | file                                       | title                                      | status   |
+      | same      |           | 0001-send                                  | Send the plan                              | open     |
+      | different |           | 0002-send-the-plan-conversation-demo        | Send the plan (conversation/demo)           | proposed |
+      |           |           | 0002-send-the-plan-conversation-demo        | Send the plan (conversation/demo)           | proposed |
+      | same      | at: null  | 0001-send                                  | Send the plan                              | open     |
+      | different | at: null  | 0002-send-the-plan-conversation-demo        | Send the plan (conversation/demo)           | proposed |
+      |           | at: null  | 0002-send-the-plan-conversation-demo        | Send the plan (conversation/demo)           | proposed |
+
+  @bug:a2kay-1ey3.1
   Scenario: Retirement commits its changes on a clean git vault
     Given the owner runs "a2kay init"
     And the owner puts the file "Asks/001-question.md" in the vault containing:
