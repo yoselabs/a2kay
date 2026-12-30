@@ -23,8 +23,10 @@ independent of run-history retention (ADR 0078).
 ### Job warning
 
 A live, computed problem on a server (ADR 0078), never an entity or an ask.
-Pending call minutes age from arrival; unread calls are compared with the latest non-ask write by
-`job:read-the-call` in shared git history. A capable server's budget refusal warns after two hours, overdue work after
+Pending call minutes age from arrival. The read-call completion point is the latest arrival (`created`)
+of a call referenced by a task with firmness through `derived_from`. Calls with tasks or match asks
+are done; later arrivals wait, and older calls count as read with nothing to file because the sweep
+reads oldest first. Hand-made tasks without firmness and ask-cleanup commits do not advance this point. A capable server's budget refusal warns after two hours, overdue work after
 24 hours. A local successful read with processed calls, no failed or blocked items and no remainder
 also clears earlier calls that have transcripts, even when it produces no task; skipped calls without
 transcripts warn about the missing transcript. Any valid, applicable job warns after three consecutive
