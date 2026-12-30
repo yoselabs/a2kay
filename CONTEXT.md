@@ -48,6 +48,13 @@ ask. Manual runs still fail loudly. Health read failures retain the last known l
 refresh independently. The web shell polls every five minutes. Scheduled full sweeps use the last
 unscoped run persisted in the local sidecar, so event runs and restarts cannot postpone the backstop.
 
+The menu bar polls the same stats intro in its background worker and shows full warning text in
+the status row. It submits a native macOS notification through a fixed `osascript` script with text
+passed as arguments: the login item runs unbundled Python. Locally persisted (subject, code)
+pairs prevent repeats across app restarts and changing since times. A successful poll without
+the issue rearms it; failed polls retain the previous state. Identities are saved before submitting
+notifications to avoid repeats after restart; a failed OS submission remains visible in the menu.
+
 ### Job claim
 
 One run's ownership of a job working on shared records, by job name. Job metadata declares

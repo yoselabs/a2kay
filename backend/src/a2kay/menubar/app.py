@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import rumps
@@ -10,10 +11,13 @@ from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.vault.vault_config import read_vault_config
 from a2kay.menubar.dock import hide_dock_icon
 from a2kay.menubar.state_view import menu_model
+from a2kay.menubar.work_notices import WarningMonitor, notify_macos
 from a2kay.menubar.worker import Worker
 from a2kay.owner import login_item as owner_login_item
 from a2kay.owner.clients import client_statuses
-from a2kay.owner.daemon import OwnerDaemon
+from a2kay.owner.daemon import DaemonState, OwnerDaemon
+
+_WARNINGS_EVERY_SECONDS = 60.0
 
 
 def _pbcopy(text: str) -> None:
@@ -57,6 +61,8 @@ class MenuBarApp(rumps.App):
         self._info = rumps.MenuItem("starting…")
         self._skew = rumps.MenuItem("")
         self._history = rumps.MenuItem("")
+        self._warnings_due = 0.0
+        self._warning_monitor = WarningMonitor(self._daemon.warning_state_path, self._daemon.job_warnings, notify_macos)
         self._vault = rumps.MenuItem("Vault: —", callback=self._on_open_vault)
         self._inbox = rumps.MenuItem("Inbox: off")
         self._clients = [rumps.MenuItem("") for _ in range(3)]
@@ -88,8 +94,14 @@ class MenuBarApp(rumps.App):
 
     @rumps.timer(3)
     def _tick(self, _sender: object) -> None:
-        self._worker.submit(self._daemon.supervise)
+        self._worker.submit(self._poll)
         self._refresh()
+
+    def _poll(self) -> None:
+        self._daemon.supervise()
+        if self._daemon.state is DaemonState.up and time.monotonic() >= self._warnings_due:
+            self._warnings_due = time.monotonic() + _WARNINGS_EVERY_SECONDS
+            self._warning_monitor.poll()
 
     def _refresh(self) -> None:
         model = menu_model(
@@ -99,6 +111,7 @@ class MenuBarApp(rumps.App):
             version=self._daemon.version,
             reason=self._daemon.reason,
             history_alerts=self._daemon.history_alerts(),
+            job_warnings=self._warning_monitor.lines,
             vault=self._daemon.vault_root,
             storage=_storage_mode(self._daemon.vault_root),
             inbox=_inbox_dir(),

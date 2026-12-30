@@ -5,18 +5,68 @@ import os
 import re
 import subprocess
 from datetime import datetime
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, override
 
 import pytest
+from fastmcp.client.client import CallToolResult
+from mcp.types import TextContent
 
 from a2kay.core.ports import DEFAULT_PORT
 from a2kay.core.vault.layout import VaultLayout
 from a2kay.owner.daemon import LOG_MAX_BYTES, DaemonState, Health, OwnerDaemon, stage_health
+from a2kay.transport.version import build_identity
 from tests._helpers import as_list
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_job_warnings_use_the_daemon_intro_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed: bool) -> None:
+    layout = VaultLayout.resolve("kay-demo", tmp_path / "vault", tmp_path / "config")
+    layout.derived_root.mkdir(parents=True)
+    layout.cli_url_path.write_text("http://127.0.0.1:1/cli", encoding="utf-8")
+    calls: list[tuple[str, dict[str, object]]] = []
+    warning = {
+        "subject": "harbor-job",
+        "code": "peer:overdue",
+        "since": "2026-12-01T00:00:00Z",
+        "reason": "waiting",
+        "fix": "inspect",
+        "message": "harbor-job: waiting",
+    }
+
+    class Client:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            self.initialize_result = SimpleNamespace(serverInfo=SimpleNamespace(version=build_identity()))
+
+        async def __aenter__(self) -> Client:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        async def call_tool(self, name: str, arguments: dict[str, object], **_kwargs: object) -> CallToolResult:
+            calls.append((name, arguments))
+            return CallToolResult(
+                content=[TextContent(type="text", text=json.dumps({"warnings": [warning]}))],
+                is_error=failed,
+                structured_content=None,
+                meta=None,
+            )
+
+    monkeypatch.setattr("fastmcp.Client", Client)
+    owner = OwnerDaemon(layout=layout)
+    if failed:
+        with pytest.raises(ValueError, match="could not read"):
+            owner.job_warnings()
+    else:
+        assert [w.model_dump(mode="json") for w in owner.job_warnings()] == [warning]
+    assert calls == [("meta_intro", {"view": "stats"})]
+    assert owner.warning_state_path == layout.derived_root / "menubar-warnings.json"
+
 
 _CONFLICT_LINE = (
     "a2kay: a2kay is already serving vault /vault in another session (that process holds the "
@@ -257,7 +307,7 @@ def test_the_probe_gives_up_on_a_server_that_accepts_and_never_answers(tmp_path:
     threading.Thread(target=accept_and_stay_silent, daemon=True).start()
     try:
         layout = VaultLayout.resolve("default", tmp_path / "vault", tmp_path / "config")
-        daemon = OwnerDaemon(port=listener.getsockname()[1], layout=layout, spawn=FakeProc)
+        daemon = OwnerDaemon(port=listener.getsockname()[1], layout=layout, spawn=FakeProc, probe_timeout=0.05)
         started = time.monotonic()
         health = daemon._default_probe()
         took = time.monotonic() - started

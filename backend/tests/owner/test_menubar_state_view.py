@@ -11,6 +11,15 @@ from a2kay.owner.clients import ClientState, ClientStatus
 from a2kay.owner.daemon import DaemonState
 
 
+def test_work_warnings_show_full_text_alongside_sync_alerts() -> None:
+    text = "harbor-job: waiting; inspect the job budget"
+    model = menu_model(DaemonState.up, history_alerts=("conflict",), job_warnings=(text,))
+    assert model.history_line is not None
+    assert text in model.history_line
+    assert "conflict" in model.history_line
+    assert menu_model(DaemonState.up).history_line is None
+
+
 def test_up_shows_the_filled_glyph_and_an_enabled_restart() -> None:
     model = menu_model(DaemonState.up, instance="default", port=8000, version="0.1.0+9")
     assert model.title == "●"
