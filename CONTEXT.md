@@ -486,6 +486,13 @@ vault folder and runs `a2kay sync`. ADR 0040.
 Record sync keeps its owner lock in the git directory as `record-merge-owner`, without conflict
 markers in vault files. The owner reconciles the sides and runs `a2kay sync` to retry the plan.
 
+With record sync enabled, explicit, startup and periodic sync recover an untouched older git merge
+from HEAD and MERGE_HEAD. Git's AUTO_MERGE tree proves the conflict files are still its original
+output. Hand edits or staged resolutions keep the lock with a reason; unrelated uncommitted edits
+survive untouched. A durable recovery journal retains the old index and overwritten files until
+the prepared merge advances HEAD. Interrupted advancement restores the old lock on the next sync;
+an already advanced merge completes cleanup. Settings needing the owner keep the old merge locked.
+
 ### a2kay skill
 An instruction set an agent loads by name, stored as a `skill` entity (ADR 0091). Its id is its name (at most 64
 characters); its description (at most 200) says what it does and when to use it; `requires` names what it needs from the
