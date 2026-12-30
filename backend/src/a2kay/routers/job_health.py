@@ -16,6 +16,7 @@ from sqlite_sidecar import connect_read_only, from_text_utc
 
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.error_root import A2KayError
+from a2kay.core.link import parse_link
 from a2kay.services.history.sync import MergeLock
 from a2kay.services.history.sync.status import alert_text, read_status, sync_stopped
 from a2kay.services.jobs.budgets import job_budgets
@@ -38,6 +39,8 @@ FAILURE_THRESHOLD = 3
 HEALTH_TTL = timedelta(seconds=30)
 COMMIT_LIMIT = 100
 _HOURS_PER_DAY = 24
+_REASON_LIMIT = 300
+_LINKS: TypeAdapter[list[str]] = TypeAdapter(list[str])
 _ATTACHMENTS: TypeAdapter[list[dict[str, object]]] = TypeAdapter(list[dict[str, object]])
 _READ_ERRORS = (git.GitError, A2KayError, OSError, sqlite3.Error, ValueError, YAMLError)
 
@@ -129,6 +132,7 @@ class JobHealth:
 
     def _waiting(self) -> dict[str, datetime]:
         oldest: dict[str, datetime] = {}
+        held = self._held_calls()
         watermark = read_call_watermark(self._layout)
         local_watermark = self._local_read_watermark()
         self._no_transcript = set()
@@ -141,9 +145,9 @@ class JobHealth:
                 if arrived is None:
                     continue
                 names = []
-                if props.get("minutes") == ["pending"]:
+                if props.get("minutes") == ["pending"] and node.uri not in held["write-call-minutes"]:
                     names.append("write-call-minutes")
-                if props.get("started_at") and (watermark is None or arrived > watermark):
+                if props.get("started_at") and node.uri not in held["read-the-call"] and (watermark is None or arrived > watermark):
                     doc = read_document(self._layout.vault_root, node.path) if node.path else None
                     entries = _ATTACHMENTS.validate_python(doc.frontmatter.get("attachments") or [] if doc else [])
                     has_transcript = any(e.get("role") == "transcript" for e in entries)
@@ -155,6 +159,30 @@ class JobHealth:
                     oldest[name] = min(oldest.get(name, arrived), arrived)
             after = nodes[-1].uri
         return oldest
+
+    def _held_calls(self) -> dict[str, set[str]]:
+        held: dict[str, set[str]] = {"write-call-minutes": set(), "read-the-call": set()}
+        for job, asker in (("write-call-minutes", "write-call-minutes:split"), ("read-the-call", "read-the-call:match")):
+            after: str | None = None
+            while asks := self._graph.query_nodes(type_="ask", where={"asked_by": asker}, limit=200, after_uri=after):
+                for ask in asks:
+                    doc = read_document(self._layout.vault_root, ask.path) if ask.path else None
+                    if doc is None:
+                        continue
+                    if job == "write-call-minutes":
+                        if doc.frontmatter.get("answer"):
+                            continue
+                        about = _LINKS.validate_python(doc.frontmatter.get("about") or [])
+                        link = parse_link(about[0], {"conversation"}) if about else None
+                        if link is not None and link.ref is not None:
+                            held[job].add(str(link.ref))
+                    else:
+                        payload = doc.frontmatter.get("payload")
+                        key = payload.get("key") if isinstance(payload, dict) else None
+                        if isinstance(key, str):
+                            held[job].add(f"kay://entity/{key.split('@', 1)[0]}")
+                after = asks[-1].uri
+        return held
 
     def _runs(self, name: str) -> list[tuple[str, str | None, str, str | None]]:
         if not self._layout.runs_db.exists():
@@ -189,7 +217,9 @@ class JobHealth:
                 break
             streak.append((from_text_utc(at), error or "job reported failed or blocked work"))
         if len(streak) >= FAILURE_THRESHOLD:
-            return min(at for at, _ in streak), f"{len(streak)} consecutive failures: {streak[0][1]}"
+            lines = [line.strip() for line in streak[0][1].splitlines() if line.strip()]
+            reason = f"{len(streak)} consecutive failures: {lines[-1] if lines else 'job reported failed or blocked work'}"
+            return min(at for at, _ in streak), reason if len(reason) <= _REASON_LIMIT else reason[: _REASON_LIMIT - 1] + "…"
         return None
 
     def _jobs(self, now: datetime) -> list[JobWarning]:
@@ -200,14 +230,15 @@ class JobHealth:
             meta = record.meta
             if not record.valid or meta is None or missing_kinds(meta, self._registered()):
                 continue
-            if "llm" in meta.needs and (refusal := self._capability.refusal(meta.llm_provider)) is not None:
+            if "llm" in meta.needs and self._capability.refusal(meta.llm_provider) is not None:
                 arrived = waiting.get(meta.name)
                 if arrived is not None and now - arrived >= OVERDUE_WORK:
                     fix = (
-                        f"install and log in to {meta.llm_provider or 'the configured provider'} on this server; "
-                        "check llm.provider and llm.cli_dirs"
+                        "check the server that runs model jobs (its daily limit and login), "
+                        f"or set up {meta.llm_provider or 'the configured provider'} here"
                     )
-                    warnings.append(_warning(meta.name, "provider_refused", arrived, now=now, detail=(refusal, fix)))
+                    reason = "no server has completed it in a day; this server cannot run it (provider unavailable)"
+                    warnings.append(_warning(meta.name, "provider_refused", arrived, now=now, detail=(reason, fix)))
                 continue
             failed = self._failed(meta.name)
             if not failed and meta.name not in waiting:

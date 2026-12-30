@@ -96,3 +96,19 @@ def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
     nproc = as_map(result.result)["nproc"]
     assert isinstance(nproc, int)
     assert nproc > 8192
+
+
+def test_a_job_that_dies_without_a_result_keeps_the_end_of_its_traceback(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    write_job(
+        layout,
+        "dies",
+        "__a2kay_job__ = {'name': 'dies', 'timeout_seconds': 60}\n"
+        "class Gone(BaseException):\n    pass\n"
+        "def run(ctx):\n    raise Gone('the harbor went away ' * 3 + 'last words')\n",
+    )
+    _trust(layout)
+    result = run_job(layout, "dies")
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.endswith("last words")

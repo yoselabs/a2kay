@@ -35,6 +35,8 @@ services:
     # (and restarted) instead of thrashing the box. CPU is left to the host: the server sizes its threads from the quota.
     mem_limit: 6g
     memswap_limit: 6g
+    # A runaway job hits this container's own limit; its per-user process limit is shared with the whole host.
+    pids_limit: 2048
     # SIGTERM, then this long for the server to close its sessions and its stores.
     stop_grace_period: 30s
 
