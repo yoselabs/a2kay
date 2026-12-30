@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import time
@@ -9,17 +10,21 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
+from mcp.types import TextContent
 
 from a2kay.core.ports import DEFAULT_PORT
 from a2kay.core.vault.owner_lock import OWNER_CONFLICT_PHRASE
 from a2kay.owner.log_rotation import trim_in_place
 from a2kay.owner.log_view import recent_log
+from a2kay.transport.cli_endpoint import call_server
+from a2kay.wire.models.intro import IntroResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.vault.layout import VaultLayout
+    from a2kay.wire.models.intro import JobWarning
 
 _LOG_TAIL_BYTES = 4096
 LOG_MAX_BYTES = 5_000_000
@@ -58,6 +63,7 @@ class OwnerDaemon:
         log_path: Path | None = None,
         spawn: Callable[[], Child] | None = None,
         probe: Callable[[], Health] | None = None,
+        probe_timeout: float = PROBE_TIMEOUT_SECONDS,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         startup_timeout: float = 30.0,
@@ -74,6 +80,7 @@ class OwnerDaemon:
         self._child_command = list(child_command) if child_command is not None else None
         self._log_path = log_path
         self._layout_cache: VaultLayout | None = layout
+        self._probe_timeout = probe_timeout
         self._sup = Supervisor(
             spawn or self._default_spawn,
             probe or self._default_probe,
@@ -168,6 +175,17 @@ class OwnerDaemon:
 
         return read_status_for_surface(self._layout().history_status_path).alerts
 
+    @property
+    def warning_state_path(self) -> Path:
+        return self._layout().derived_root / "menubar-warnings.json"
+
+    def job_warnings(self) -> list[JobWarning]:
+        result = asyncio.run(call_server(self._layout(), "meta_intro", {"view": "stats"}, wait=0))
+        if result.is_error or not result.content or not isinstance(result.content[0], TextContent):
+            msg = "could not read job warnings from the daemon"
+            raise ValueError(msg)
+        return IntroResult.model_validate_json(result.content[0].text).warnings
+
     def sync_now(self) -> None:
         import asyncio  # noqa: PLC0415
 
@@ -225,7 +243,7 @@ class OwnerDaemon:
                 return getattr(info, "version", None)
 
         try:
-            version = asyncio.run(asyncio.wait_for(_probe(), PROBE_TIMEOUT_SECONDS))
+            version = asyncio.run(asyncio.wait_for(_probe(), self._probe_timeout))
         except Exception as exc:  # noqa: BLE001
             body = self._healthz()
             return stage_health(body) if body is not None else Health("down", reason=f"unreachable ({type(exc).__name__})")

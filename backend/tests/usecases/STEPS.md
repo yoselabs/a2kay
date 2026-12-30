@@ -276,6 +276,9 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `the server {server_event}` | implemented | stops or restarts the in-process server; lets a held one go on (`resumes`); or what the supervised child does |
 | `the first HTTP health probe sees a closed listener` | implemented | refuses exactly the first health probe at the scenario's port, covering the gap between a startup stage event and the HTTP listener |
 | `the owner starts the server from the menu bar` | implemented | the supervisor's start |
+| `a menu bar watching job warnings` | implemented | stats intro feeds a persistent warning monitor; the OS notification seam records messages |
+| `the menu bar checks job warnings` | implemented | poll the same stats surface; `menu bar` exposes `notification_count` and `warning_lines` |
+| `the menu bar restarts its warning watcher` | implemented | reopen the persisted warning identities without clearing recorded notifications |
 | `the server finishes pulling its models` | implemented | the supervised server's /healthz stage ends: its probe answers up from then on |
 | `the search warm-up runs at once, and its rerankers {behaviour}` | implemented | cuts the warm service's settle window and tick to nothing; a reranker load then waits until `the rerank warm-up finishes`, or fails as a missing model does (`wait until released`, `fail to load`) |
 | `the search warm-up runs at once, and its embedder holds after {n} batches` | implemented | cuts the settle window and tick to nothing; the background embedder serves `n` batches (0 for none), then its next call waits for `the embedder is released` |
