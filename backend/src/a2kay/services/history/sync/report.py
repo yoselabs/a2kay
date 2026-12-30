@@ -62,6 +62,7 @@ def sync_result(status: HistoryStatus) -> HistorySyncResult:
         ),
         "blocked": "a local file is in the way of the merge; move or commit it, then run `a2kay sync`",
         "offline": "the remote is unreachable; the server keeps retrying",
+        "failed": f"the sync failed on this machine, not for lack of network: {status.last_error}; the server keeps retrying",
         "auth": "the remote refused the credentials; fix them, then run `a2kay sync`",
     }
     return HistorySyncResult(

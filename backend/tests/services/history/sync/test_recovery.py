@@ -111,6 +111,38 @@ def test_ids_retired_on_both_sides_are_all_kept(clones: tuple[Path, Path], seede
     assert json.loads((late / RETIRED).read_bytes()) == {"note": 9, "person": ["late", "old", "sent"], "topic": ["gone"]}
 
 
+@pytest.mark.parametrize("broken", ["published", "late", "base"])
+def test_a_retired_ids_file_committed_with_markers_loses_no_id(clones: tuple[Path, Path], broken: str) -> None:
+    late, published = clones
+    marked = b'{\n<<<<<<< HEAD\n  "note": 4,\n=======\n  "note": 6,\n>>>>>>> origin/main\n  "topic": ["kept"]\n}\n'
+    clean = b'{"note": 2, "topic": ["kept"]}\n'
+    write(late, {RETIRED: marked if broken == "base" else clean})
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    write(published, {RETIRED: marked if broken == "published" else b'{"note": 5, "person": ["sent"], "topic": ["kept"]}\n'})
+    write(late, {RETIRED: marked if broken == "late" else b'{"note": 3, "topic": ["kept", "late"]}\n'})
+
+    result = merge(late, published)
+
+    assert result.state == "merged", result.error
+    held = json.loads((late / RETIRED).read_bytes())
+    assert held["note"] == 6
+    assert "kept" in held["topic"]
+
+
+def test_an_unreadable_retired_ids_file_locks_with_its_name(clones: tuple[Path, Path]) -> None:
+    late, published = clones
+    write(published, {RETIRED: b'{"note": '})
+    write(late, {RETIRED: b'{"note": 3}\n'})
+    before = (late / RETIRED).read_bytes()
+
+    result = merge(late, published)
+
+    assert result.state == "conflict"
+    assert RETIRED in (result.error or "")
+    assert (late / RETIRED).read_bytes() == before
+
+
 def test_renumbering_never_reuses_a_retired_number(clones: tuple[Path, Path]) -> None:
     late, published = clones
     write(published, {RETIRED: b'{"note": 5}\n', "Notes/2.md": BASE + b"Published\n"})

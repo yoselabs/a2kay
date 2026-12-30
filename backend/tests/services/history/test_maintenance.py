@@ -16,7 +16,7 @@ from git_porcelain.testing import git as command
 
 from a2kay.services.history import maintenance
 from a2kay.services.history.sync import MergeLock
-from a2kay.services.history.write_lock import LOCK_NAME, git_write_lock
+from a2kay.services.history.write_lock import LOCK_NAME, git_write_lock, remote_lock
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
@@ -193,3 +193,16 @@ def test_a_timed_out_git_child_leaves_no_lock_and_the_next_sync_can_pack(
     assert int(stats["in-pack"]) > 0
     assert int(stats["count"]) < 2400
     command(loose_vault, "fsck", "--full", "--no-reflogs")
+
+
+def test_packing_never_runs_beside_a_transfer(loose_vault: Path) -> None:
+    objects = loose_vault / ".git" / "objects"
+    before = maintenance.loose_objects(objects, 10_000)
+    lock = MergeLock(loose_vault)
+    with remote_lock(loose_vault):
+        maintenance.pack_loose(loose_vault, merge_locked=lock.locked)
+    assert maintenance.loose_objects(objects, 10_000) == before
+
+    maintenance.pack_loose(loose_vault, merge_locked=lock.locked)
+
+    assert not maintenance.above_threshold(objects)

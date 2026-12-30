@@ -11,8 +11,7 @@ import pytest
 from git_porcelain.testing import git
 from pytest_bdd import scenarios
 
-from a2kay.services.history.sync.support import remote_lock
-from a2kay.services.history.write_lock import git_write_lock
+from a2kay.services.history.write_lock import git_write_lock, remote_lock
 from tests.usecases.steps import owner
 
 if TYPE_CHECKING:
