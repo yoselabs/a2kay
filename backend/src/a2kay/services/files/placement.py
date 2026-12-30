@@ -173,6 +173,28 @@ def retire_id(retired: dict[str, int | list[str]], type_: str, id_: str, *, nume
     return True
 
 
+def union_retired(*versions: bytes | None) -> bytes:
+    merged: dict[str, int | list[str]] = {}
+    kinds: dict[str, bool] = {}
+    for data in versions:
+        if data is None:
+            continue
+        raw: dict[str, int | list[str]] = json.loads(data)
+        for type_, held in raw.items():
+            numeric = isinstance(held, int)
+            if kinds.setdefault(type_, numeric) is not numeric:
+                msg = f"retired ids of {type_} are numbers on one side and names on the other"
+                raise ValueError(msg)
+            for id_ in [str(held)] if isinstance(held, int) else held:
+                _ = retire_id(merged, type_, id_, numeric=numeric)
+    return (json.dumps(dict(sorted(merged.items())), indent=2) + "\n").encode("utf-8")
+
+
+def retired_numbers(data: bytes | None) -> set[str]:
+    raw: dict[str, int | list[str]] = {} if data is None else json.loads(data)
+    return {f"{type_}/{number}" for type_, held in raw.items() if isinstance(held, int) for number in range(1, held + 1)}
+
+
 def write_retired(vault: Path, retired: dict[str, int | list[str]]) -> None:
     path = vault / RETIRED_IDS
     path.parent.mkdir(parents=True, exist_ok=True)
