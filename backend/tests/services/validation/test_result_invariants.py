@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,6 +13,7 @@ from tests._vault import init_and_build
 from tests.sensitivity._rig import build as build_rig
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from contextlib import AbstractContextManager
     from pathlib import Path
 
@@ -91,43 +92,57 @@ def test_intro_broken_refs_count_the_listing(tmp_path: Path) -> None:
 
 
 @pytest.fixture(scope="module")
-def shared(tmp_path_factory: pytest.TempPathFactory) -> Components:
+def shared(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Components]:
     root = tmp_path_factory.mktemp("invariants")
-    c = init_and_build("kay-demo", vault_root=root / "vault", config_root=root / "config", plugin="numbered")
-    e = c.entity_router
-    run(e.create(type_="project", id_="1", title="Checkout", body="The checkout service."))
-    run(e.create(type_="inbox", id_="100", title="connection pool", body="Named exactly."))
-    for i in range(1, 6):
+    with closing(init_and_build("kay-demo", vault_root=root / "vault", config_root=root / "config", plugin="numbered")) as c:
+        e = c.entity_router
+        run(e.create(type_="project", id_="1", title="Checkout", body="The checkout service."))
+        run(e.create(type_="inbox", id_="100", title="connection pool", body="Named exactly."))
+        for i in range(1, 6):
+            run(
+                e.create(
+                    type_="inbox",
+                    id_=str(i),
+                    title=f"Sizing {i}",
+                    body="The connection pool holds twenty.",
+                    fields={"subtype": f"st{i:02d}"},
+                )
+            )
+        run(e.create(type_="person", id_="1", title="Zephyrine Zz"))
+        for i in range(6, 9):
+            run(
+                e.create(
+                    type_="decision",
+                    fields={"decided_by": "person/1", "source_lost": "fixture"},
+                    id_=str(i),
+                    title=f"Pool limit {i}",
+                    parent="project/1",
+                    body="Raise the connection pool limit.",
+                )
+            )
+        for i in range(9, 12):
+            run(
+                e.create(
+                    type_="inbox", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays.", fields={"subtype": f"st{i:02d}"}
+                )
+            )
+        for i in range(12, 35):
+            run(e.create(type_="inbox", id_=str(i), title=f"Zephyrine a{i:02d}", fields={"subtype": f"st{i:02d}"}))
         run(
             e.create(
-                type_="inbox", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty.", fields={"subtype": f"st{i:02d}"}
+                type_="inbox", id_="40", title="Private pool", body="The connection pool is private.", fields={"sensitivity": "private"}
             )
         )
-    run(e.create(type_="person", id_="1", title="Zephyrine Zz"))
-    for i in range(6, 9):
         run(
             e.create(
-                type_="decision",
-                fields={"decided_by": "person/1", "source_lost": "fixture"},
-                id_=str(i),
-                title=f"Pool limit {i}",
-                parent="project/1",
-                body="Raise the connection pool limit.",
+                type_="inbox",
+                id_="41",
+                title="Restricted pool",
+                body="The connection pool is sealed.",
+                fields={"sensitivity": "restricted"},
             )
         )
-    for i in range(9, 12):
-        run(
-            e.create(type_="inbox", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays.", fields={"subtype": f"st{i:02d}"})
-        )
-    for i in range(12, 35):
-        run(e.create(type_="inbox", id_=str(i), title=f"Zephyrine a{i:02d}", fields={"subtype": f"st{i:02d}"}))
-    run(e.create(type_="inbox", id_="40", title="Private pool", body="The connection pool is private.", fields={"sensitivity": "private"}))
-    run(
-        e.create(
-            type_="inbox", id_="41", title="Restricted pool", body="The connection pool is sealed.", fields={"sensitivity": "restricted"}
-        )
-    )
-    return c
+        yield c
 
 
 TEXTS = {"name": "Zephyrine", "text": "cleans Fridays", "related": "zzqx pool", "mixed": "connection pool"}

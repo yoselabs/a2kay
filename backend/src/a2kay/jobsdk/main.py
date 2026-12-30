@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import inspect
 import os
@@ -105,6 +106,7 @@ def _build_direct_ctx(
     instance: str,
     vault_root: Path,
     config_root: Path | None,
+    resources: contextlib.ExitStack,
     config_for: ConfigFor | None = None,
     job_paid: bool | None = None,
 ) -> JobContext:
@@ -114,7 +116,7 @@ def _build_direct_ctx(
     layout = VaultLayout.resolve(instance, vault_root, config_root)
     job = meta.get("name") or job
     llm = _resolve_llm(layout, meta, job)
-    components = build_components(instance, vault_root, config_root)
+    components = resources.enter_context(contextlib.closing(build_components(instance, vault_root, config_root)))
     if not record_merge_on():
         job_paid = None
     elif job_paid is None:
@@ -179,10 +181,17 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
         finally:
             spoke.close()
     else:
-        ctx = _build_direct_ctx(
-            meta, job=job_path.stem, instance=instance, vault_root=vault_root, config_root=config_root, config_for=config_for
-        )
-        result = _invoke_run(ctx)
+        with contextlib.ExitStack() as resources:
+            ctx = _build_direct_ctx(
+                meta,
+                job=job_path.stem,
+                instance=instance,
+                vault_root=vault_root,
+                config_root=config_root,
+                resources=resources,
+                config_for=config_for,
+            )
+            result = _invoke_run(ctx)
     return {"status": "success", "result": result}
 
 
@@ -197,15 +206,17 @@ def _failure_ask(job_path: Path, layout: VaultLayout, exc: Exception) -> str:
             return ensure_failure_ask(ctx, meta.name, exc)
         finally:
             spoke.close()
-    direct = _build_direct_ctx(
-        neutral,
-        job=meta.name,
-        instance=layout.instance,
-        vault_root=layout.vault_root,
-        config_root=layout.config_root,
-        job_paid=calls_agent(meta, layout.registry_path) if record_merge_on() else None,
-    )
-    return ensure_failure_ask(direct, meta.name, exc)
+    with contextlib.ExitStack() as resources:
+        direct = _build_direct_ctx(
+            neutral,
+            job=meta.name,
+            instance=layout.instance,
+            vault_root=layout.vault_root,
+            config_root=layout.config_root,
+            resources=resources,
+            job_paid=calls_agent(meta, layout.registry_path) if record_merge_on() else None,
+        )
+        return ensure_failure_ask(direct, meta.name, exc)
 
 
 def main(argv: list[str] | None = None) -> int:

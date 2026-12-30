@@ -19,9 +19,11 @@ from git_porcelain import Identity
 from git_porcelain.testing import apply_hermetic_env
 from launchd_agent.testing import refusing_launchctl_bin
 
+from a2kay import app
 from a2kay.core.vault.layout import VaultLayout
 from a2kay.core.vault.vault_format import write_format
 from a2kay.routers.entity import EntityRouter
+from a2kay.services.audit.middleware import observe_emitters
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.graph.indexer import index_vault
 from a2kay.services.graph.store import GraphStore
@@ -47,8 +49,20 @@ DEFAULT_INSTANCE = "kay-test"
 DEFAULT_PLUGIN = NUMBERED
 
 
+@pytest.fixture
+def _close_apps_and_audit_emitters() -> Iterator[None]:
+    with (
+        contextlib.ExitStack() as resources,
+        app.observe_components(lambda c: resources.callback(c.close)),
+        observe_emitters(lambda emitter: resources.callback(emitter.close)),
+    ):
+        yield
+
+
 @pytest.fixture(autouse=True)
-def _a_text_find_meets_a_built_index(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+def _a_text_find_meets_a_built_index(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, _close_apps_and_audit_emitters: None
+) -> None:
     if "usecases" in request.node.path.parts:
         return
 

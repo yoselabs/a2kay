@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import tempfile
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
+    from a2kay.app import Components
     from evals.commitments.gold import Call, Gold, GoldTask
     from evals.commitments.score import FiledTask
 
@@ -117,15 +119,19 @@ def _links(value: object) -> list[str]:
 
 def file_with_job(gold: Gold, model: ScriptedModel, root: Path) -> tuple[list[FiledTask], dict[str, object]]:
     os.environ.setdefault("A2KAY_FAKE_MODELS", "1")
-    import asyncio  # noqa: PLC0415
-
     from a2kay.app import build_components, init_vault  # noqa: PLC0415
-    from a2kay.bundled_jobs import read_the_call  # noqa: PLC0415
-    from a2kay.jobsdk.ctx import JobContext  # noqa: PLC0415
 
     vault, cfg = root / "vault", root / "cfg"
     init_vault("eval", vault_root=vault, config_root=cfg)
-    router = build_components("eval", vault_root=vault, config_root=cfg)
+    with contextlib.closing(build_components("eval", vault_root=vault, config_root=cfg)) as router:
+        return _file_with_app(gold, model, router)
+
+
+def _file_with_app(gold: Gold, model: ScriptedModel, router: Components) -> tuple[list[FiledTask], dict[str, object]]:
+    import asyncio  # noqa: PLC0415
+
+    from a2kay.bundled_jobs import read_the_call  # noqa: PLC0415
+    from a2kay.jobsdk.ctx import JobContext  # noqa: PLC0415
 
     def make(type_: str, id_: str, title: str, fields: dict[str, object], *, body: str = "Notes.\n", transcript: str | None = None) -> None:
         asyncio.run(router.entity_router.create(type_=type_, id_=id_, title=title, fields=fields, body=body, transcript=transcript))

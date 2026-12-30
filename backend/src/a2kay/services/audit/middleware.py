@@ -7,6 +7,7 @@ import itertools
 import logging
 import threading
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, ParamSpec, Protocol, TypeVar, cast
 
@@ -25,6 +26,17 @@ if TYPE_CHECKING:
     from a2kay.core.writes.leases import LeaseRegistry
 
 _log = logging.getLogger(__name__)
+
+_emitter_observers: ContextVar[tuple[Callable[[AuditEmitter], object], ...]] = ContextVar("audit_emitter_observers", default=())
+
+
+@contextlib.contextmanager
+def observe_emitters(observer: Callable[[AuditEmitter], object]) -> Generator[None]:
+    token = _emitter_observers.set((*_emitter_observers.get(), observer))
+    try:
+        yield
+    finally:
+        _emitter_observers.reset(token)
 
 
 class _HasSessionId(Protocol):
@@ -164,20 +176,34 @@ class _AuditEmitter:
         self._flight_ids = itertools.count()
         self._flights_lock = threading.Lock()
         self._watch: threading.Thread | None = None
+        self._stop = threading.Event()
         self.sensitivity = sensitivity
         self.instance = instance
         self.leases = leases
         self.lock = lock
+        for observer in _emitter_observers.get():
+            observer(self)
 
     def begin(self, verb: str, kwargs: dict[str, object], extra_redact: frozenset[str], call: Call) -> int:
         flight = _Flight(self._clock(), verb, kwargs, extra_redact, call)
         with self._flights_lock:
+            if self._stop.is_set():
+                msg = "the audit emitter is closed"
+                raise ValueError(msg)
             token = next(self._flight_ids)
             self._flights[token] = flight
             if self._watch is None:
                 self._watch = threading.Thread(target=self._watch_flights, name="audit-watch", daemon=True)
                 self._watch.start()
         return token
+
+    def close(self) -> None:
+        with self._flights_lock:
+            self._stop.set()
+            watch = self._watch
+        if watch is not None:
+            watch.join()
+        self.store.close()
 
     def end(self, token: int) -> None:
         with self._flights_lock:
@@ -200,8 +226,9 @@ class _AuditEmitter:
         return len(slow)
 
     def _watch_flights(self) -> None:
-        while not self.store.closed:
-            time.sleep(WATCH_INTERVAL_SECONDS)
+        while not self._stop.wait(WATCH_INTERVAL_SECONDS):
+            if self.store.closed:
+                return
             try:
                 self.announce_slow()
             except Exception:  # noqa: BLE001

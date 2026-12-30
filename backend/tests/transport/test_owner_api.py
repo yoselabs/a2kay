@@ -4,6 +4,7 @@ import asyncio
 import importlib.util
 import json
 import sys
+from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -23,6 +24,7 @@ from tests._helpers import as_map
 from tests._verbs import verbs_of
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from types import ModuleType
 
     from starlette.types import ASGIApp
@@ -71,12 +73,12 @@ def test_the_sensitive_opt_in_never_reaches_the_verb(body: dict[str, object], fo
 
 
 @pytest.fixture(scope="module")
-def vault(tmp_path_factory: pytest.TempPathFactory) -> Components:
-    components: Components = contract._open(tmp_path_factory.mktemp("owner-api"))
-    contract._fill(components)
-    for name in ("Doomed", "Doomed Too", "Edited", "Edited Too"):
-        asyncio.run(components.entity_router.create(type_="project", title=name, body="Doomed.\n"))
-    return components
+def vault(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Components]:
+    with closing(contract._open(tmp_path_factory.mktemp("owner-api"))) as components:
+        contract._fill(components)
+        for name in ("Doomed", "Doomed Too", "Edited", "Edited Too"):
+            asyncio.run(components.entity_router.create(type_="project", title=name, body="Doomed.\n"))
+        yield components
 
 
 def _version(vault: Components, ref: str) -> str:
