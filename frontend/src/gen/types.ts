@@ -543,6 +543,12 @@ export interface GroupLine {
   kinds?: string;
 }
 
+export interface SyncFailure {
+  reason?: string;
+  state?: string;
+  time?: string;
+}
+
 /**
  * The vault's history, as the operator sees it (server-owned-history D18, D29).
  *
@@ -559,6 +565,8 @@ export interface HistoryReport {
   alerts?: string[];
   checked_at?: string | null;
   conflicted?: string[];
+  failure_count?: number;
+  failures?: SyncFailure[];
   last_error?: string | null;
   push_access?: boolean | null;
   refused?: string[];

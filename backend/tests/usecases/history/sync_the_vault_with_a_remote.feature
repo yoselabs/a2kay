@@ -164,6 +164,8 @@ Feature: Sync the vault with a remote
     When the background push runs 31 seconds after the last commit
     And the owner runs "a2kay admin history_status"
     Then the output field "history.state" is "pending"
+    And the output field "history.failure_count" is "1"
+    And the output field "history.failures.0.state" is "rejected"
     When the owner runs "a2kay sync"
     Then the output field "merge" is "merged"
     And the output field "pushed" is "true"
@@ -219,6 +221,9 @@ Feature: Sync the vault with a remote
       """
     When the owner runs "a2kay sync"
     Then the output field "state" is "blocked"
+    When the owner runs "a2kay admin history_status"
+    Then the output field "history.failure_count" is "1"
+    And the output field "history.failures.0.state" is "blocked"
     And the vault file "drafts/berths.txt" contains "mine"
 
   Scenario: An agent cannot sync or read history over MCP
@@ -249,6 +254,8 @@ Feature: Sync the vault with a remote
     And the vault holds no "Projects/12/README.md"
     When the owner runs "a2kay admin history_status"
     Then the output field "history.state" is "format"
+    And the output field "history.failure_count" is "1"
+    And the output field "history.failures.0.state" is "format"
     And the output field "history.alerts" contains "update a2kay and restart"
 
   @spec:no-duplicate-entities
@@ -471,6 +478,11 @@ Feature: Sync the vault with a remote
       """
     When the owner runs "a2kay sync"
     Then the output field "state" is "conflict"
+    When the owner runs "a2kay admin history_status"
+    Then the output field "history.failure_count" is "1"
+    When the owner runs "a2kay sync"
+    And the owner runs "a2kay admin history_status"
+    Then the output field "history.failure_count" is "1"
     And the vault file "Projects/7/README.md" contains "<<<<<<<"
     When the agent calls "intro" with:
       """
@@ -482,6 +494,23 @@ Feature: Sync the vault with a remote
     When the owner runs "a2kay doctor"
     Then the output contains "changes waiting to sync"
     And the output contains "a2kay sync"
+
+  @bug:a2kay-esqi.7
+  Scenario Outline: Standalone sync refuses to bypass the server's record merge setting
+    Given the owner sets "A2KAY_SYNC_MERGE" to "off" in the environment
+    And the owner puts the file ".git/a2kay-sync-merge" in the vault containing:
+      """
+      records
+      """
+    When the owner runs "<command>"
+    Then the output field "state" is "blocked"
+    And the output field "hint" contains "A2KAY_SYNC_MERGE=records"
+    And the output field "last_error" contains "start the server"
+
+    Examples:
+      | command          |
+      | a2kay sync       |
+      | a2kay admin sync |
 
   @bug:a2kay-esqi.3
   Scenario: Record sync leaves settings on both sides for the owner without starting a git merge

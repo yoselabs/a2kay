@@ -38,6 +38,16 @@ Feature: Keep the server running across login and reboot
     Then the home file "Library/LaunchAgents/dev.a2kay.menubar.plist" contains "A2KAY_INBOX_DIR"
     And the home file "Library/LaunchAgents/dev.a2kay.menubar.plist" contains "Drop/Inbox"
 
+  @bug:a2kay-esqi.7
+  Scenario: Reinstall preserves the explicitly chosen merge setting
+    Given a fake "launchctl" on the path that exits 0
+    And the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    When the owner runs "a2kay owner-login-item install --vault ."
+    Then the home file "Library/LaunchAgents/dev.a2kay.menubar.plist" contains "A2KAY_SYNC_MERGE"
+    When the owner runs "a2kay owner-login-item install --vault ."
+    Then the exit code is "0"
+    And the fake "launchctl" log contains "bootout"
+
   Scenario: The login item's PATH reaches the client program
     Given a fake "launchctl" on the path that exits 0
     And a fake "claude" on the path that exits 0

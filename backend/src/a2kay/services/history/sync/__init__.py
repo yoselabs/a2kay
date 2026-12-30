@@ -21,15 +21,15 @@ from a2kay.services.history.commits import (
     NullHistory,
     edited_by_hand,
 )
-from a2kay.services.history.sync import adapter, legacy, support
+from a2kay.services.history.sync import adapter, failures, legacy, server_setting, support
 from a2kay.services.history.sync.lock import LOCK_EXEMPT, LOCK_HINT, MergeLock
 from a2kay.services.history.sync.report import history_report, pending_paths, sync_result
 from a2kay.services.history.sync.status import (
     ALERT_TEXT,
-    FORMAT_ALERT,
     HistoryState,
     HistoryStatus,
     alert_text,
+    history_alerts,
     read_status,
     read_status_for_surface,
     record_format_refusal,
@@ -52,9 +52,6 @@ log = logging.getLogger(__name__)
 _TRANSFER_CONFIG = {**SERVER_COMMIT_CONFIG, **support.STALLED_TRANSFER}
 PUSH_DELAY = timedelta(seconds=30)
 FETCH_EVERY = timedelta(minutes=10)
-OFFLINE_ALERT_AFTER = timedelta(hours=24)
-_BACKOFF_MAX = timedelta(minutes=15)
-_START_TIMEOUT = 15.0
 
 
 def history_sync_for(
@@ -124,6 +121,8 @@ class HistorySync:
         return self._set("pending", unpushed=self._ahead())
 
     async def sync(self, *, finish: bool = True, fetch_timeout: float = support.TRANSFER_TIMEOUT) -> HistorySyncResult:
+        if server_setting.mismatch(self.vault):
+            return self._done(self._set("blocked", last_error=server_setting.REFUSAL))
         try:
             return await self._sync(finish=finish, fetch_timeout=fetch_timeout)
         finally:
@@ -134,6 +133,7 @@ class HistorySync:
             self.lock.clear_record_lock()
         if (early := self._early(locked_too=False)) is not None:
             return self._done(early)
+        held = self.lock.locked()
         if self.lock.locked() and not finish and not record_merge_on():
             return self._done(self._set("conflict"))
         lfs = False
@@ -141,7 +141,7 @@ class HistorySync:
             try:
                 lfs = await asyncio.to_thread(self._fetch, fetch_timeout)
             except (git.RemoteError, FormatRefusedError) as exc:
-                return self._done(self._set("format", last_error=str(exc)) if isinstance(exc, FormatRefusedError) else self._failed(exc))
+                return self._done(self._failure("format", str(exc)) if isinstance(exc, FormatRefusedError) else self._failed(exc))
         async with self._scope(label="sync", principal=SYNC_PRINCIPAL):
             if self.lock.locked():
                 outcome = await asyncio.to_thread(self._finish)
@@ -150,9 +150,10 @@ class HistorySync:
                     await asyncio.to_thread(self._history.record_dirty, EXTERNAL_EDIT, principal="fs", select=edited_by_hand)
                 outcome = await asyncio.to_thread(self._merge_locally, lfs=lfs)
         if outcome.state == "conflict":
+            self._m.status = failures.merge_failure(self._m.status, outcome.error or "", self.clock().isoformat(), held=held)
             return self._done(self._set("conflict", conflicted=outcome.conflicted, last_error=outcome.error, merge="conflict"))
         if outcome.state == "blocked":
-            return self._done(self._set("blocked", last_error=outcome.error, merge="blocked"))
+            return self._done(self._failure("blocked", outcome.error or "", merge="blocked"))
         self._m.needs_sync = False
         await self._after(outcome)
         return self._done(self._set(self._m.status.state, merge=outcome.state, conflicted=()))
@@ -286,7 +287,7 @@ class HistorySync:
         if git.upstream(self.vault, ambient=os.environ) is None:
             return self._set("no_remote", unpushed=0)
         if (problem := support.local_format_problem(self.vault)) is not None:
-            return self._set("format", last_error=problem)
+            return self._failure("format", problem)
         return None
 
     def _ahead(self) -> int:
@@ -295,40 +296,14 @@ class HistorySync:
 
     def _failed(self, exc: git.RemoteError) -> HistoryStatus:
         reason = self.classify(str(exc))
-        now = self.clock()
-        if reason == "auth":
-            self._m.auth_blocked = True
-            return self._set("auth", last_error=str(exc), unpushed=self._ahead())
-        if reason == "rejected":
-            self._m.needs_sync = True
-            return self._set("pending", unpushed=self._ahead())
-        state: HistoryState = "offline" if support.unreachable(reason, str(exc)) else "failed"
-        self._m.offline_since = self._m.offline_since or now
-        self._m.failures += 1
-        factor: int = 2 ** min(self._m.failures, 10)
-        wait = min(PUSH_DELAY * factor, _BACKOFF_MAX)
-        self._m.next_attempt = now + wait
-        log.warning("history sync: %s (%s); %s commit(s) waiting, next attempt in %s", state, type(exc).__name__, self._ahead(), wait)
+        state = failures.remote_state(self._m, reason, self.clock(), unreachable=support.unreachable(reason, str(exc)))
+        category = "rejected" if reason == "rejected" else state
+        self._m.status = failures.record(self._m.status, category, str(exc), self.clock().isoformat())
         return self._set(state, last_error=str(exc), unpushed=self._ahead())
 
-    def _alerts(self, state: HistoryState, health: HistoryHealth | None, last_error: str | None) -> tuple[str, ...]:
-        alerts: list[str] = []
-        if state in {"auth", "conflict", "blocked", "failed"}:
-            alerts.append(state)
-        if state == "format":
-            alerts.append(FORMAT_ALERT + (last_error or "the vault's format is not the one this a2kay reads"))
-        since = self._m.offline_since if state in {"offline", "failed"} else None
-        if since is not None and self.clock() - since > OFFLINE_ALERT_AFTER:
-            alerts.append(f"{state}>24h")
-        if health is not None and health.degraded:
-            alerts.append("degraded")
-        if health is not None and health.refused:
-            alerts.append("refused")
-        if health is not None and health.lfs_missing:
-            alerts.append("lfs_missing")
-        if health is not None and health.attributes_stale:
-            alerts.append("attributes_stale")
-        return tuple(alerts)
+    def _failure(self, state: HistoryState, message: str, *, merge: str | None = None) -> HistoryStatus:
+        self._m.status = failures.record(self._m.status, state, message, self.clock().isoformat())
+        return self._set(state, last_error=message, unpushed=self._ahead(), merge=merge)
 
     def _done(self, status: HistoryStatus) -> HistorySyncResult:
         stamped = replace(status, synced_at=datetime.now(UTC).isoformat())
@@ -352,7 +327,7 @@ class HistorySync:
         previous = self._m.status
         status = HistoryStatus(
             state=state,
-            alerts=self._alerts(state, health, last_error),
+            alerts=history_alerts(state, health, self._m.offline_since, self.clock()),
             unpushed=previous.unpushed if unpushed is None else unpushed,
             unpushed_since=self._m.offline_since.isoformat() if self._m.offline_since else None,
             conflicted=(previous.conflicted if conflicted is None else conflicted) if state == "conflict" else (),
@@ -366,11 +341,14 @@ class HistorySync:
             refused=health.refused if health else (),
             checked_at=self.clock().isoformat(),
             synced_at=previous.synced_at,
+            failures=previous.failures,
+            failure_count=previous.failure_count,
         )
         self._write(status)
         return status
 
     def _write(self, status: HistoryStatus) -> None:
+        status = failures.preserve(status, read_status(self.status_path))
         status = replace(status, stopped_since=(self._m.status.stopped_since or status.checked_at) if sync_stopped(status) else None)
         if status == self._m.status and self.status_path.exists():
             return
@@ -383,31 +361,32 @@ class HistorySync:
 
 
 def make_history_sync_service(
-    sync: HistorySync,
-    *,
-    tick: float = 5.0,
-    commit_time: Callable[[], datetime | None] | None = None,
+    sync: HistorySync, *, tick: float = 5.0, commit_time: Callable[[], datetime | None] | None = None
 ) -> Callable[[object], Coroutine[object, object, None]]:
     last_commit = commit_time or (lambda: support.head_commit_time(sync.vault))
 
+    async def advance(last_sync: datetime) -> datetime:
+        now = sync.clock()
+        if sync.needs_sync or now - last_sync >= FETCH_EVERY:
+            await sync.sync(finish=False)
+            return now
+        if await asyncio.to_thread(sync.wants_push):
+            committed = await asyncio.to_thread(last_commit)
+            if committed is None or now - committed >= PUSH_DELAY:
+                await asyncio.to_thread(sync.push_now)
+            else:
+                await asyncio.to_thread(sync.mark_pending)
+        return last_sync
+
     async def service(_ctx: object) -> None:
         try:
-            await sync.sync(finish=False, fetch_timeout=_START_TIMEOUT)
+            await sync.sync(finish=False, fetch_timeout=15.0)
         except Exception:
             log.exception("first sync failed; inspect local history", exc_info=RuntimeError("details withheld"))
         last_sync = sync.clock()
         while True:
             try:
-                now = sync.clock()
-                if sync.needs_sync or now - last_sync >= FETCH_EVERY:
-                    await sync.sync(finish=False)
-                    last_sync = now
-                elif await asyncio.to_thread(sync.wants_push):
-                    committed = await asyncio.to_thread(last_commit)
-                    if committed is None or now - committed >= PUSH_DELAY:
-                        await asyncio.to_thread(sync.push_now)
-                    else:
-                        await asyncio.to_thread(sync.mark_pending)
+                last_sync = await advance(last_sync)
             except Exception:
                 log.exception("sync tick failed; inspect local history", exc_info=RuntimeError("details withheld"))
             await asyncio.sleep(tick)

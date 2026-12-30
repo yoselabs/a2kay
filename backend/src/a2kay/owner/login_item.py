@@ -10,6 +10,8 @@ import launchd_agent
 from launchd_agent import Launchctl, LoginItemStatus
 from pydantic import BaseModel
 
+from a2kay.core.vault.layout import VaultLayout
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -23,8 +25,6 @@ class LoginItemError(RuntimeError):
 
 
 class _Plist(BaseModel):
-    """The part of the login item's plist a2kay reads back."""
-
     EnvironmentVariables: dict[str, str] = {}
 
 
@@ -51,15 +51,18 @@ def install(
     env: Mapping[str, str] = os.environ,
     inbox_dir: Path | None = None,
 ) -> Path:
-    from a2kay.core.vault.layout import VaultLayout  # noqa: PLC0415
-
     layout = VaultLayout.resolve(instance, vault_root, config_home)
     environment = {"A2KAY_VAULT": str(vault_root), "PATH": launch_path(env)}
+    path = launchd_agent.plist_path(plist_label(instance), agents_dir)
+    kept = _Plist.model_validate(plistlib.loads(path.read_bytes())).EnvironmentVariables if path.is_file() else {}
+    if "A2KAY_SYNC_MERGE" in env or "A2KAY_SYNC_MERGE" in kept:
+        environment["A2KAY_SYNC_MERGE"] = env.get("A2KAY_SYNC_MERGE", kept.get("A2KAY_SYNC_MERGE", ""))
     if inbox_dir is not None:
         environment["A2KAY_INBOX_DIR"] = str(inbox_dir.absolute())
     if config_home is not None:
         environment["A2KAY_CONFIG_HOME"] = str(config_home)
     try:
+        _ = launchd_agent.uninstall(plist_label(instance), agents_dir=agents_dir, run_launchctl=run_launchctl)
         return launchd_agent.install(
             label=plist_label(instance),
             argv=program_arguments(python or sys.executable),

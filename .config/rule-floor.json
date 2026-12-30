@@ -771,7 +771,6 @@
   "ruff:PLW0717 backend/src/a2kay/cli/run_vault.py": 1,
   "ruff:PLW0717 backend/src/a2kay/services/history/commits.py": 1,
   "ruff:PLW0717 backend/src/a2kay/services/history/sweep.py": 1,
-  "ruff:PLW0717 backend/src/a2kay/services/history/sync/__init__.py": 1,
   "ruff:PLW0717 backend/src/a2kay/services/history/vault_clone.py": 1,
   "ruff:PLW0717 backend/src/a2kay/services/history/watcher.py": 2,
   "ruff:PLW0717 backend/src/a2kay/services/history/write_lock.py": 1,
