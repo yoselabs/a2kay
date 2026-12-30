@@ -132,8 +132,34 @@ Feature: Notice work that jobs have left waiting
       """
     Then the result field "warnings.0.code" is "provider_refused"
     And the result field "warnings.1.code" is "provider_refused"
+    And the result field "warnings.0.reason" contains "no server has completed it in a day"
+    And the result field "warnings.0.reason" contains "this server cannot run it"
     When the owner runs "a2kay doctor"
-    Then the output contains "install and log in"
+    Then the output contains "server that runs model jobs"
+    And the output contains "daily limit and login"
+    And the output contains "or set up"
+
+  Scenario Outline: An open question holds only its job's work for that call
+    Given the scheduled model providers are ready
+    When the agent calls "create" with:
+      """
+      {"type": "ask", "title": "Fictional call question", "body": "Please clarify this call.", "fields": {"asked_by": "<asked_by>", "options": ["<first>", "<second>"], "about": ["conversation/2026-12-29_10-00-00Z"], "payload": {"key": "conversation/2026-12-29_10-00-00Z@00:00:04"}}}
+      """
+    And the clock moves on "25h"
+    And the agent calls "intro" with:
+      """
+      {"view": "stats"}
+      """
+    Then the result field "warnings" does not contain "<held_job>"
+    And the result field "warnings" contains "<other_job>"
+    When the owner runs "a2kay doctor"
+    Then the output does not contain "<held_job> has waited"
+    And the output contains "<other_job> has waited"
+
+    Examples:
+      | asked_by                 | held_job           | other_job          | first    | second    |
+      | write-call-minutes:split | write-call-minutes | read-the-call      | one_call | split     |
+      | read-the-call:match       | read-the-call      | write-call-minutes | same     | different |
 
   Scenario Outline: A zero or invalid daily limit explains how to restore waiting work
     Given the scheduled model providers are ready
