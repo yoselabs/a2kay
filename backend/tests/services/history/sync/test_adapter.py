@@ -27,14 +27,17 @@ from a2kay.services.graph.indexer import index_vault
 from a2kay.services.graph.store import GraphStore
 from a2kay.services.history.commits import DirtyResult, NullHistory
 from a2kay.services.history.side_history import read_sides
-from a2kay.services.history.sync import HistorySync, adapter, records, snapshots
+from a2kay.services.history.sync import HistorySync, adapter, limits, records, snapshots
 from a2kay.services.history.sync.notices import Pending, file_pending
 from tests.services.history.sync.task_number_fixtures import HOLDER_SCHEMA as _TASK_HOLDER
 from tests.services.history.sync.task_number_fixtures import task_document as _task_document
 from tests.services.history.sync.task_number_fixtures import task_holders as _task_holders
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
+    from typing import Any
+
+    from git_porcelain.real import Done
 
     from a2kay.core.schema import EntityType
     from a2kay.services.graph.store import Node
@@ -95,6 +98,75 @@ def merge(late: Path, published: Path) -> git.MergeResult:
 
 def pending(late: Path) -> list[Pending]:
     return [Pending.model_validate_json(path.read_text(encoding="utf-8")) for path in (late / ".git/record-merge-asks").glob("*.json")]
+
+
+@pytest.mark.parametrize("operation", ["merge-tree", "merge-base", "diff-tree", "ls-tree"])
+def test_record_merge_git_timeout_is_reported_before_publication(
+    clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    late, remote = clones
+    write(late, {"Notes/1.md": BASE.replace(b"Plan", b"Late plan")})
+    write(remote, {"Notes/1.md": BASE.replace(b"Harbor", b"Pier")})
+    command(remote, "push", "-q")
+    command(late, "fetch", "-q")
+    before = command(late, "rev-parse", "HEAD").strip()
+    original = (late / "Notes/1.md").read_bytes()
+    real = git.RealRepo.try_run
+
+    def invoke(self: git.RealRepo, cwd: Path, *args: str, **kwargs: Any) -> Done:
+        if operation in args:
+            timeout = kwargs.get("timeout") or self.read_timeout
+            assert timeout is not None
+            assert 0 < timeout <= 60
+            msg = f"git {operation} timed out after 60s"
+            raise git.GitTimeout(msg)
+        return real(self, cwd, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(git.RealRepo, "try_run", invoke)
+        result = adapter.merge(late, "origin/main")
+
+    assert result.state == "blocked"
+    assert result.error is not None
+    assert f"git {operation} timed out" in result.error
+    assert command(late, "rev-parse", "HEAD").strip() == before
+    assert (late / "Notes/1.md").read_bytes() == original
+    assert not command(late, "status", "--porcelain").strip()
+    assert not (late / ".git/MERGE_HEAD").exists()
+    assert not (late / ".git/index.lock").exists()
+
+
+def test_record_merge_python_deadline_is_reported_before_publication(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    late, published = clones
+    write(late, {"Notes/1.md": BASE.replace(b"Plan", b"Late plan")})
+    write(published, {"Notes/1.md": BASE.replace(b"Harbor", b"Pier")})
+    command(published, "push", "-q")
+    command(late, "fetch", "-q")
+    before = command(late, "rev-parse", "HEAD").strip()
+    now = [0.0]
+    real = records.plan
+
+    def expired(
+        base: Mapping[str, bytes],
+        published: Mapping[str, bytes],
+        late: Mapping[str, bytes],
+        *,
+        schemas: Mapping[str, EntityType],
+        history: records.MergeHistory,
+    ) -> records.MergePlan:
+        now[0] = limits.MERGE_SECONDS + 1
+        return real(base, published, late, schemas=schemas, history=history)
+
+    monkeypatch.setattr(limits, "monotonic", lambda: now[0])
+    monkeypatch.setattr(records, "plan", expired)
+    result = adapter.merge(late, "origin/main")
+
+    assert result.state == "blocked"
+    assert result.error is not None
+    assert "record merge timed out" in result.error
+    assert command(late, "rev-parse", "HEAD").strip() == before
+    assert not command(late, "status", "--porcelain").strip()
+    assert not (late / ".git/MERGE_HEAD").exists()
 
 
 @pytest.mark.parametrize("directory", ["ontology", "aspects"])
@@ -775,3 +847,46 @@ def test_concurrent_task_numbers_preserve_every_identity_and_link_on_both_server
     report_path = clones[0].parent / "task-number-rehearsal.json"
     report_path.write_text(json.dumps(trial.report, indent=2) + "\n")
     assert not problems, f"Report: {report_path}\n" + "\n".join(problems)
+
+
+def test_merge_notices_references_when_218_records_are_retired_in_one_commit(clones: tuple[Path, Path]) -> None:
+    late, published = clones
+    retired = {f"Notes/{number}.md": BASE.replace(b"Harbor", f"Harbor {number}".encode()) for number in range(2, 220)}
+    retired["Notes/4.md"] = retired["Notes/4.md"].replace(b"tags: []", b"aliases: [Berth]")
+    write(late, retired)
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    holders = {
+        "Notes/300.md": BASE + b"[[note/0002#Plan|shown name]]\n",
+        "Notes/301.md": BASE + b"[[Harbor 3]]\n",
+        "Notes/302.md": BASE + b"[[Berth]]\n",
+    }
+    write(late, holders)
+    write(published, {**dict.fromkeys(retired), ".a2kay/retired-ids.json": b'{"note":219}\n'})
+    command(published, "push", "-q")
+    command(late, "fetch", "-q")
+
+    result = adapter.merge(late, "origin/main")
+
+    assert result.state == "merged", result.error
+    assert all(not (late / path).exists() for path in retired)
+    notices = [notice for waiting in pending(late) for notice in waiting.notices]
+    assert all(any(notice.path == path and notice.content == content for notice in notices) for path, content in holders.items())
+    assert json.loads((late / ".a2kay/retired-ids.json").read_bytes()) == {"note": 219}
+
+
+def test_deadline_cannot_interrupt_commit_or_advance(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    late, published = clones
+    write(late, {"Notes/1.md": BASE.replace(b"Plan", b"Late plan")})
+    write(published, {"Notes/1.md": BASE.replace(b"Harbor", b"Pier")})
+    now = [0.0]
+    real = adapter.commit_merge
+
+    def commit(*args: Any, **kwargs: Any) -> str:
+        now[0] = limits.MERGE_SECONDS + 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(limits, "monotonic", lambda: now[0])
+    monkeypatch.setattr(adapter, "commit_merge", commit)
+    result = merge(late, published)
+    assert result.state == "merged", result.error

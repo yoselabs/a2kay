@@ -11,6 +11,41 @@ Feature: Sync the vault with a remote
       """
     And the vault's remote is shared with another machine
 
+  @bug:a2kay-esqi.3
+  Scenario Outline: A timed out record merge reports the command and releases the vault for a retry
+    Given the owner sets "A2KAY_SYNC_MERGE" to "records" in the environment
+    And another machine puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Published harbor plan
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Move the harbor.
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nLocal plan.\n"}
+      """
+    And the record merge git command times out once
+    When the owner runs "<command>"
+    Then the output field "state" is "blocked"
+    And the output field "last_error" contains "git merge-tree timed out"
+    And the vault holds no ".git/MERGE_HEAD"
+    And the vault holds no ".git/index.lock"
+    And the vault file "Projects/7/README.md" contains "Local plan."
+    When the owner runs "<command>"
+    Then the output field "state" is "ok"
+    And the entity "project/7" field "title" is "Published harbor plan"
+    When the agent reads "project/7"
+    Then the section text contains "Local plan."
+
+    Examples:
+      | command          |
+      | a2kay sync       |
+      | a2kay admin sync |
+
   @bug:a2kay-i4ql
   Scenario Outline: A busy startup fetch catches up while the server answers requests
     Given the owner sets "A2KAY_SYNC_MERGE" to "<mode>" in the environment

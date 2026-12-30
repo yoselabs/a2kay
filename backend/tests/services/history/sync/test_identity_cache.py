@@ -9,7 +9,7 @@ import pytest
 
 from a2kay.core.files import frontmatter_io
 from a2kay.services.git_blobs import Blobs
-from a2kay.services.history.sync import snapshots
+from a2kay.services.history.sync import limits, snapshots
 from a2kay.services.history.sync.selection import Selection
 from tests.services.history.sync.test_adapter import counted, write
 
@@ -148,3 +148,29 @@ def test_failed_cache_write_is_logged_and_ignored(clones: tuple[Path, Path], cap
     assert "identity cache" in caplog.text
     assert str(vault) not in caplog.text
     assert "IsADirectoryError:" not in caplog.text
+
+
+def test_interrupted_identity_scan_saves_progress_for_retry(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    vault, _ = clones
+    seed(vault, {f"Notes/harbor-{i}.md": f"---\nid: {i}\n---\nHarbor\n".encode() for i in range(2, 5)})
+    now = [0.0]
+    parsed: list[bytes | None] = []
+    real = snapshots.record
+
+    def parse(data: bytes | None) -> snapshots.Record | None:
+        parsed.append(data)
+        result = real(data)
+        if len(parsed) == 1:
+            now[0] = limits.MERGE_SECONDS + 1
+        return result
+
+    monkeypatch.setattr(limits, "monotonic", lambda: now[0])
+    monkeypatch.setattr(snapshots, "record", parse)
+    with limits.bounded(), pytest.raises(TimeoutError, match="indexing merge identities"):
+        load(vault)
+    first = parsed[0]
+    now[0] = 0.0
+    with limits.bounded():
+        selected = load(vault)
+    assert parsed.count(first) == 1
+    assert {"note/2", "note/3", "note/4"} <= selected.indexes[0].keys()

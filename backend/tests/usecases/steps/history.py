@@ -36,7 +36,9 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
     from pathlib import Path
     from types import SimpleNamespace
+    from typing import Any
 
+    from git_porcelain.real import Done
     from process_lock import Waiting
 
     from a2kay.core.vault.layout import VaultLayout
@@ -58,6 +60,25 @@ class _Gate:
 
     def __getattr__(self, name: str) -> object:
         return getattr(asyncio, name)
+
+
+@given("the record merge git command times out once")
+def _record_merge_timeout(agent: Agent) -> None:
+    real = git_api.RealRepo.try_run
+    failed = False
+
+    def invoke(self: git_api.RealRepo, cwd: Path, *args: str, **kwargs: Any) -> Done:
+        nonlocal failed
+        if "merge-tree" in args and not failed:
+            timeout = kwargs.get("timeout")
+            assert timeout is not None
+            assert 0 < timeout <= 60
+            failed = True
+            msg = "git merge-tree timed out after 60s"
+            raise git_api.GitTimeout(msg)
+        return real(self, cwd, *args, **kwargs)
+
+    agent.monkeypatch.setattr(git_api.RealRepo, "try_run", invoke)
 
 
 @given(parsers.parse('sync uses symlinked "{place}" paths'))
