@@ -146,7 +146,7 @@ class SyncStopMiddleware(Middleware):
         line = stop_line(self._status_path)
         if self._health is not None:
             warnings = await asyncio.to_thread(self._health.warnings)
-            sync = next((w for w in warnings if w.subject == "sync"), None)
+            sync = next((w for w in warnings if w.subject == "sync" and w.code == "sync_stopped"), None)
             if sync is not None:
                 line = f"STOP, the sync is failing: {sync.message}. Do not write or update until a person has resolved it."
         if line is not None:
