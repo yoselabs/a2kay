@@ -10,7 +10,7 @@ web
 The owner, one person, on localhost today; later behind an oauth2 proxy, and then other people (scope of that audience undecided). The job: browse and review a personal knowledge base that holds typed entities (people, projects, docs, conversations, tasks and more), find things, follow links, judge what needs attention (triage), and see the shape of the vault (graph, kind map, calendar). Agents read the same vault through MCP; the UI is the human's window onto it.
 
 ## Product Purpose
-a2kay's web UI is a read-only owner surface over the same verbs agents use (ADR 0078). It replaces Obsidian for browsing and reviewing. Editing entities, not files, through a form built from the ontology comes later. Success: the owner finds and reads any entity quickly, understands its relations, and spots what needs review, without opening a file.
+a2kay's web UI is a read-only owner surface over the same verbs agents use (ADR 0103). It replaces Obsidian for browsing and reviewing. Editing entities, not files, through a form built from the ontology comes later. Success: the owner finds and reads any entity quickly, understands its relations, and spots what needs review, without opening a file.
 
 ## Positioning
 The UI is derived from the ontology (ADR 0082): kinds, fields and widgets come from the vault's own type definitions, never hard-coded kind names. No other notes app can show a typed, agent-maintained vault this way.

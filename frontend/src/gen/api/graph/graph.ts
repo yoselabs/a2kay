@@ -1933,7 +1933,7 @@ export const getGraphRecentUrl = () => {
 }
 
 /**
- * The newest entities and edits across every kind, newest write first (ADR 0078).
+ * The newest entities and edits across every kind, newest write first (ADR 0103).
  *
  * Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
  * with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``
@@ -1987,7 +1987,7 @@ export type GraphRecentQueryError = ErrorEnvelope
 
 
 /**
- * The newest entities and edits across every kind, newest write first (ADR 0078).
+ * The newest entities and edits across every kind, newest write first (ADR 0103).
  *
  * Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
  * with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``
@@ -2006,7 +2006,7 @@ export function useGraphRecent<TData = Awaited<ReturnType<typeof graphRecent>>, 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The newest entities and edits across every kind, newest write first (ADR 0078).
+ * The newest entities and edits across every kind, newest write first (ADR 0103).
  *
  * Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
  * with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``
@@ -2025,7 +2025,7 @@ export function useGraphRecent<TData = Awaited<ReturnType<typeof graphRecent>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The newest entities and edits across every kind, newest write first (ADR 0078).
+ * The newest entities and edits across every kind, newest write first (ADR 0103).
  *
  * Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
  * with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``
@@ -2038,7 +2038,7 @@ export function useGraphRecent<TData = Awaited<ReturnType<typeof graphRecent>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * The newest entities and edits across every kind, newest write first (ADR 0078).
+ * The newest entities and edits across every kind, newest write first (ADR 0103).
  *
  * Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
  * with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``

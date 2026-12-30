@@ -17,24 +17,21 @@ Read-only review; nothing under src/ or tests/ touched. Ran `pytest tests/ui tes
 | 8 | Doc drift | FAIL: UI absent from README, AGENTS, architecture.md |
 | 9 | Beads | PARTIAL: d824.6 and d824.8 state is stale |
 
-## 1. ADR 0078 is two ADRs
+## 1. ADR numbering collision (resolved 2026-12-30)
 
-Evidence:
-- `docs/adr/0078-model-jobs-reserve-each-daily-attempt-before-calling.md`: front-matter `id: 0078`, added `9bb48690` (a2kay-g0wf.1, 2026-11-09).
-- `docs/adr/0078-the-web-ui-is-a-read-only-owner-surface-over-the-same-verbs.md`: `id: 0078`, added `e2d01708` (a2kay-pc94, 2026-11-09). Same day, two branches, no merge-time check.
-- `docs/adr/INDEX.md:19` (job-runtime) and `:87` (server) both list `[0078]`. Nothing in the gate rejects duplicate ids.
-- Next free number: 0086 (max is 0085; 0001-0025 are absent from the directory, which is a separate question: archived or never written).
+The original review found two decisions using 0078 and proposed renumbering model jobs.
+The owner's later ruling keeps the earlier-added decision's id. Read-only addition history:
 
-Who each "ADR 0078" reference means:
-- Web UI, about 30 references: `src/a2kay/serve.py:499`, `routers/{graph:233,admin:92,ontology:166}.py`, `transport/{owner_api,ui_static}.py`, `core/ports.py:3`, `owner/daemon.py:117`, `mcp/server.py:498`, all of `src/a2kay/ui/*`, `tests/ui/*`, `tests/transport/*`, `tests/cli/test_cli_parity.py:80`, `tests/mcp/test_mcp_surface_invariant.py:65`, `tests/routers/test_admin_*`, the two `.feature` files, ADR 0082 (`:15`), beads pc94, bfxg, d824, zkhd, CONTEXT.md.
-- Model jobs, 2 references only: `docs/adr/0075-...md:73` ("Model attempts obey ADR 0078") and `docs/adr/0080-...md:22` ("attempt limits (ADR 0078)").
+| Decision | Added commit | Canonical ADR |
+|---|---|---|
+| Model attempt reservations | `9bb48690` (2026-11-09) | [0078](../../../adr/0078-model-jobs-reserve-each-daily-attempt-before-calling.md) |
+| Read-only owner UI | `e2d01708` (2026-11-09, later) | [0103](../../../adr/0103-the-web-ui-is-a-read-only-owner-surface-over-the-same-verbs.md) |
+| Research names its projects | `028926ce` (2026-11-12) | [0085](../../../adr/0085-the-research-names-the-projects-it-serves.md) |
+| TSV agent replies | `508d7274` (2026-11-12, later) | [0104](../../../adr/0104-an-agent-reply-is-sent-once-and-its-row-lists-are-tsv.md) |
 
-Safe renumber (smallest diff, about 5 files): keep the web UI at 0078, move model jobs to 0086.
-1. `git mv` the model-jobs file to `0086-model-jobs-...`; set `id: 0086` and the `# 0086 —` heading.
-2. INDEX.md:19 becomes `[0086]` and the link path changes (keep the job-runtime group order).
-3. Edit the two references in 0075:73 and 0080:22.
-4. Grep commits and beads for the jobs one (`bd list` text "attempt"), and the g0wf bead notes; git history stays as it is.
-5. Fix: add an index check to the `blueprint` or `lint` step: duplicate `id:` in docs/adr/*.md fails, and every file appears once in INDEX.md. Without it this recurs on every parallel branch.
+0103 and 0104 were the next free numbers at correction time. The original collision finding
+remains in the verdict table as historical evidence; its proposed move to 0086 was never applied.
+The canonical index is regenerated from frontmatter. Generated API references await regeneration.
 
 ## 2. Layering and packaging: obeys the contracts
 
@@ -104,10 +101,10 @@ Verdict: the 1-2 target holds for the API's own design (one verb per view) but n
 - `README.md`: no mention of the UI, `/ui/`, or port 7842 (grep returned nothing). A user cannot learn the UI exists from the README.
 - `AGENTS.md` and `docs/agents/architecture.md`: no mention of `ui`, `owner_api`, `ui_static`; the architecture table (lines 11-14) lists layers only. It should say: `a2kay.ui` is static assets outside the layer DAG, imported by `serve` only; `transport/owner_api` and `ui_static` are transport adapters; no script names a kind (ADR 0082), no markup sinks.
 - `docs/agents/gate.md` does not say Node is needed for the gate (tailwind test and the JS tests).
-- `CONTEXT.md:911` "web UI" entry is stale: it lists "browse and search, the unfiled action items of calls, a board of tasks, recent changes, and a problems dashboard" and cites ADR 0078 only. Missing: calendar, graph, kind map, home dashboard, triage lanes, derived-from-ontology (ADR 0082 gets a mention only at CONTEXT.md:189). Also "ADR 0078" there is the right one.
+- `CONTEXT.md:911` "web UI" entry is stale: it lists "browse and search, the unfiled action items of calls, a board of tasks, recent changes, and a problems dashboard" and cites ADR 0103 only. Missing: calendar, graph, kind map, home dashboard, triage lanes, derived-from-ontology (ADR 0082 gets a mention only at CONTEXT.md:189). Also "ADR 0103" there is the right one.
 - Port and tray: `src/a2kay/core/ports.py:10` `DEFAULT_PORT = 7842`, `menubar/app.py:83` "Open UI" exist (a2kay-zkhd closed, matches). Docs: `serve.py:209`, `__main__.py:168` name 7842; nothing in README or docs says how the owner opens the UI. ADR 0066 (container) does not mention that the UI is served on the same published port.
 - Comment drift: `a2kay/ui/__init__.py:1` says the bundle is "`index.html`, `app.js` and `style.css`"; it is 13 scripts plus the vendored library. `ui_static.py`'s `TYPES` has `.svg` but there are no svg files.
-- ADR 0078 item 6 says "no build step, no dependencies"; the epic d824 amended it for markdown-it, and Tailwind (a build step) is justified in `package.json` only. ADR 0078 itself was not amended. Amend it or add an ADR 0087 for "vendored library and a committed generated stylesheet".
+- ADR 0103 item 6 says "no build step, no dependencies"; the epic d824 amended it for markdown-it, and Tailwind (a build step) is justified in `package.json` only. ADR 0103 itself was not amended. Amend it or add an ADR 0087 for "vendored library and a committed generated stylesheet".
 
 ## 9. Beads hygiene
 
@@ -117,7 +114,7 @@ Verdict: the 1-2 target holds for the API's own design (one verb per view) but n
   - `d824.6` (home dashboard with heatmap, growth, triage top, problems): all its acceptance criteria are met by `showHome` (heatmap and growth chart at `app.js:600-626,627-668`; triage top and problems at 650-667). It is open only because the bead was not closed. Close it, or write what is missing.
   - `d824.8` (global graph) is open and P3, but commits `3763a554`, `b92c10ff`, `222af43d`, `b351f226` (PR #57) all carry `(a2kay-d824.8)`: work landed on a P3 bead that carries the "kind map first, entity graph later" acceptance; the map (`showMap`, `kindmap.js`) and filtered graph (`showGraph`) both exist. Close it or split: "kind map" done, "entity graph filtered" done by `graph_overview`; decide what is left.
   - Commit `028926ce` and the migrations work (ba8o.66) are unrelated.
-- Epic d824 still lists the owner decision "whether the review of an action item may be a write behind a confirm (changes ADR 0078 item 3)" as open; `app.js:346` says "view only"; consistent.
+- Epic d824 still lists the owner decision "whether the review of an action item may be a write behind a confirm (changes ADR 0103 item 3)" as open; `app.js:346` says "view only"; consistent.
 - Process findings: (a) PR #57 "map keeps a gap between big kinds" and commits `b92c10ff`, `3763a554`, `222af43d` are layout tuning under one P3 bead, 4 commits: AGENTS.md says "one ticket per commit"; there is no ticket for the tuning. (b) Same-day duplicate commit messages exist (`487bc70c` and `468af687`, `fdb8dc4a` and `e992f039` and `5ce4876c`), which looks like three rebased or cherry-picked copies of the same change in `git log --all`; harmless on main but check with `git branch --contains` that no stale branch is carrying UI work.
 
 ## Top actions
@@ -126,4 +123,4 @@ Verdict: the 1-2 target holds for the API's own design (one verb per view) but n
 2. Make Node a visible gate prerequisite: a step that says "run just tools", not a failing test.
 3. Split app.js by view; add a stub-fetch smoke test that boots it and counts calls per view.
 4. Cut calls: share the queue result, replace `originTitles`, batch job status; target the entity page at 2 to 3 calls.
-5. Update README, architecture.md, gate.md, CONTEXT.md web UI entry, amend ADR 0078 item 6; close d824.6 and d824.8.
+5. Update README, architecture.md, gate.md, CONTEXT.md web UI entry, amend ADR 0103 item 6; close d824.6 and d824.8.

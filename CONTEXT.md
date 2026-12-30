@@ -1135,7 +1135,7 @@ An enum field's `classes:` (`live`, `open`, `done`, …) group its values. `find
 The owner's **own browser view of the vault**, served by the a2kay server on a local address and calling only the
 existing verbs. Read-only in v1: browse and search, the proposed tasks of calls, a board of tasks, recent changes,
 and a problems dashboard (vault health, pipeline state, data quality, server state). Obsidian can read the same folder
-but is never bundled, and an id-canonical link does not resolve there. ADR 0078.
+but is never bundled, and an id-canonical link does not resolve there. ADR 0103.
 
 A **web link** is an entity's address in the web UI, `<base>/e/<kind>/<id>`; the server redirects it to the entity's page.
 The base is one address per server (`A2KAY_WEB_URL`, else where it listens), stated once in the connect-time instructions;

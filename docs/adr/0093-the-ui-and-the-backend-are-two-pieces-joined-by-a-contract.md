@@ -53,7 +53,7 @@ had no behavioural test, and the Python coverage floor said nothing about it.
 
 ## History
 
-- 2026-11-22: owner decided in a grill (epic a2kay-bde0). Amends ADR 0078 item 6.
+- 2026-11-22: owner decided in a grill (epic a2kay-bde0). Amends ADR 0103 item 6.
 - 2026-12-09: ADR 0098 amends items 2, 4 and 8. Item 2: the UI's stack is React with Vite, not "no build step". Item 4: the
   guarantee covers the whole committed build, not only `style.css`. Item 8: a framework and bundler are adopted.
   The contract (item 3) gains generated TypeScript types and valibot schemas.

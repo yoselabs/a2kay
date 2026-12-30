@@ -1,5 +1,5 @@
 ---
-id: 0085
+id: 0104
 title: An agent reply is sent once, and its row lists are TSV
 statement: An agent reply is its text alone, and its row lists (find rows, read outlines) are one TSV string; the command line prints the same unless --json, and the owner API and spoke keep JSON objects.
 concerns: [mcp]
@@ -8,7 +8,7 @@ decided_by: agent
 updated: 2026-11-12
 ---
 
-# 0085 — An agent reply is sent once, and its row lists are TSV
+# 0104 — An agent reply is sent once, and its row lists are TSV
 
 ## Context
 
@@ -74,6 +74,8 @@ vault) found two causes that need no change of meaning: every successful reply c
 - Not measured: tokens (bytes only), and how each host's model reads the TSV string.
 
 ## History
+
+- 2026-12-30: renumbered from 0085 to 0104 to resolve a duplicate id; the earlier-added decision keeps its number.
 
 - 2026-11-12: accepted by the agent implementing a2kay-6cwt.17 and .9, for the owner to review; the owner asked for TSV on MCP only,
   JSON on the API (2026-11-11).

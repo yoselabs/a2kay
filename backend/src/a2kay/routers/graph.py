@@ -207,7 +207,7 @@ class GraphRouter(GraphChecks, verb.Router):
         until: str | None = None,
         limit: int = _RECENT_LIMIT,
     ) -> Page[RecentRow]:
-        """The newest entities and edits across every kind, newest write first (ADR 0078).
+        """The newest entities and edits across every kind, newest write first (ADR 0103).
 
         Each row says whether the entity is ``new`` (written once) or ``changed`` (written again),
         with its ``created`` and ``updated`` stamps. ``type`` keeps one kind or several. ``since`` and ``until``

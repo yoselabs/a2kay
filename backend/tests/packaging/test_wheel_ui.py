@@ -5,15 +5,12 @@ import sys
 import zipfile
 from pathlib import Path
 
-import pytest
-
 from a2kay.transport.ui_static import TYPES
 
 ROOT = Path(__file__).resolve().parents[3]
 UI = ROOT / "frontend" / "dist"
 
 
-@pytest.mark.slow
 def test_the_wheel_holds_exactly_the_ui_files_the_server_serves(tmp_path: Path) -> None:
     subprocess.run([sys.executable, str(ROOT / "tools" / "build_static.py")], check=True, capture_output=True)
     subprocess.run(["uv", "build", "--wheel", "--out-dir", str(tmp_path), str(ROOT / "backend")], check=True, capture_output=True)

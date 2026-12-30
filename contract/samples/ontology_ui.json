@@ -1383,10 +1383,6 @@
         "arrived_at"
       ],
       "ui": {
-        "options": {
-          "board": "status",
-          "open": "open"
-        },
         "queue": {
           "status": "status",
           "waiting": "open"

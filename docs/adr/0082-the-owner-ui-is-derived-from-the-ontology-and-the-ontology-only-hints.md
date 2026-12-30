@@ -12,7 +12,7 @@ updated: 2026-11-11
 
 ## Context
 
-The first views of the owner UI (ADR 0078) name kinds in code: icons and colours per kind, the panels of a call, a
+The first views of the owner UI (ADR 0103) name kinds in code: icons and colours per kind, the panels of a call, a
 person, a project and a task, a triage queue of `action_item` and its fields. The ontology evolves, and the owner does
 not want a UI edit for each change: a new kind should have a page, a renamed field should not break one, and a new plugin
 (ADR 0042) should be browsable the day it is installed.

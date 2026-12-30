@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=9908594671a8ce56: never edit -->
+<!-- rendered by `blueprint gate render` sha256=6efa70e8f6f34fce: never edit -->
 # Python conventions
 
 Stack: python-uv. Gate: `just check`. One tool per role, strictest preset; always `uv run <tool>`, never a global interpreter or `pip`.
@@ -16,7 +16,7 @@ Stack: python-uv. Gate: `just check`. One tool per role, strictest preset; alway
 | architecture | import-linter | `just arch` |
 | hooks | prek | `.config/pre-commit-config.yaml` |
 
-Inner loop: uv run pytest -n auto -m "not slow" tests/usecases   # from backend/: the scenarios, no gate; one file/test: `just test <path>` / `just test <path>::<name>`, path relative to the Python project directory containing `pyproject.toml`.
+Inner loop: `just test tests/usecases` (paths relative to `backend/`; arguments select tests, no gate receipts); one file/test: `just test <path>` / `just test <path>::<name>`, path relative to the Python project directory containing `pyproject.toml`.
 
 ## Code rules
 

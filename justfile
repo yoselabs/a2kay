@@ -28,8 +28,8 @@ import '.config/blueprint/python.just'
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# The gate leaves one layer out: `slow` (over 3.5 s for a stated reason, `uv run pytest -n auto -m slow`). The
-# models are fake in every test, a2kay children included (`A2KAY_FAKE_MODELS`, `backend/tests/conftest.py`),
+# Every test in a reached suite runs under one 10 s CPU limit.
+# Models are fake in every test, a2kay children included (`A2KAY_FAKE_MODELS`, `backend/tests/conftest.py`),
 # so the gate needs no download; what a real model embeds is an eval (`just eval models`, ADR 0067).
 
 # The contract the web UI and the backend meet at (epic a2kay-bde0): `contract/schema.json` from the wire models, one

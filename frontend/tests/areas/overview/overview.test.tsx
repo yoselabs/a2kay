@@ -325,6 +325,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         ).filter((c) => c.limit === 1);
         expect(asked.map((c) => `${c.type}: ${JSON.stringify(c.where)}`).sort()).toEqual([
           'ask: {"answer":null}',
+          'inbox: {"status":"@open"}',
           'task: {"status":"@live"}',
         ]);
       }),
@@ -339,7 +340,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       When(`the owner opens the page "/ui/"`, () => open("/ui/"));
       Then(`the page shows "entities"`, () => shows("entities"));
       And(`the page does not show "need your attention"`, async () => {
-        await waitFor(() => expect(server.asked("graph_query")).toHaveLength(vars.setup === "no queue" ? 0 : 2));
+        await waitFor(() => expect(server.asked("graph_query")).toHaveLength(vars.setup === "no queue" ? 0 : 3));
         for (let n = 0; n < 3; n++) await new Promise((resolve) => setTimeout(resolve, 0));
         absent("need your attention");
       });

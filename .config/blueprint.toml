@@ -49,14 +49,14 @@ to = "python-uv"
 via = "contract/schema.json"
 reason = "the wire contract the UI reads and the backend produces (contract/, ADR 0093)"
 
-# gate.no-ci: the one hosted workflow builds, publishes and deploys the image on every push to main
+# gate.no-ci: the one hosted workflow builds, publishes and deploys on image-input pushes to main
 # (ADR 0094). It runs no check: the gate stays local (ADR 0079). Owner's decision, 2026-11-28.
 # Expires 2027-05-28. To remove: publish and deploy the image by a local command (or another trigger), delete the workflow and this.
 # Keeping CI means renewing the date instead.
 [[override]]
 id = "gate.no-ci"
 scope = ".github/workflows/image.yml"
-reason = "image build and homelab deploy on every push to main (ADR 0094); no check runs in it"
+reason = "image build and homelab deploy on image-input pushes to main (ADR 0094); no check runs in it"
 decided_by = "owner"
 confirmed_on = 2026-12-28
 expires = 2027-05-28
@@ -102,7 +102,7 @@ architecture_tool = "import-linter"
 architecture_run = "`just arch`"
 hooks_tool = "prek"
 hooks_run = "`.config/pre-commit-config.yaml`"
-inner_loop = "uv run pytest -n auto -m \"not slow\" tests/usecases   # from backend/: the scenarios, no gate"
+inner_loop = "`just test tests/usecases` (paths relative to `backend/`; arguments select tests, no gate receipts)"
 scenario_dir = "backend/tests/usecases/"
 unit_dir = "backend/tests/"
 architecture_dir = "backend/pyproject.toml [tool.importlinter], guarded by backend/tests/architecture/test_layer_contract.py"

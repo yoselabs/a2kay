@@ -1,12 +1,12 @@
 # Web UI: earlier design vs what was built (review 2026-11-12)
 
 Scope: docs/design/web-ui/*, docs/research/{kb-navigation-ux,web-ui-stack,mcp-apps-as-web-ui}.md, spikes/*, vs
-`src/a2kay/ui/*`, `src/a2kay/transport/owner_api.py`, ADR 0078/0082, epics pc94/bfxg/d824, `tests/ui/*`.
+`src/a2kay/ui/*`, `src/a2kay/transport/owner_api.py`, ADR 0103/0082, epics pc94/bfxg/d824, `tests/ui/*`.
 Read-only review; nothing in src/tests touched. Verdicts: DO / REFUSE / UNTESTED.
 
 ## 0. Root cause
 
-Not an implementation drift. ADR 0078 (owner, 2026-11-09, after the design docs) says "v1 is read-only, strictly",
+Not an implementation drift. ADR 0103 (owner, 2026-11-09, after the design docs) says "v1 is read-only, strictly",
 item 6 "static bundle, no build step, text nodes, never HTML", item 7 "no auth, no Host/Origin check". It reverses
 D1, D1a, D2 and the guardrails in one page and never mentions them. The design folder was not marked superseded, so
 two contradictory owner rulings sit side by side. Everything below follows from that.
@@ -16,8 +16,8 @@ two contradictory owner rulings sit side by side. Everything below follows from 
 | earlier decision / need | status | evidence |
 |---|---|---|
 | D1 design B: one render path, two transports (browser + MCP App) | not built, contradicted | `owner_api.py:1-12` JSON `POST /api/<verb>`, no Python HTML, no dispatcher, no `ui_render` |
-| D1a htmx 4 + callServerTool extension | not built, obsolete | `app.js:19` plain `fetch`; ADR 0078 item 6 bans a framework "unless a view needs one"; zero htmx in `ui/` |
-| D2 edit entities with ontology form, Markdown body | not built, contradicted | ADR 0078 item 3; `app.js:2` "nothing here writes"; `owner_api.py:6` write verbs answer 404 |
+| D1a htmx 4 + callServerTool extension | not built, obsolete | `app.js:19` plain `fetch`; ADR 0103 item 6 bans a framework "unless a view needs one"; zero htmx in `ui/` |
+| D2 edit entities with ontology form, Markdown body | not built, contradicted | ADR 0103 item 3; `app.js:2` "nothing here writes"; `owner_api.py:6` write verbs answer 404 |
 | D2a body editor (textarea then CodeMirror) | not built | no editor; markdown-it only renders (`markdown.js`) |
 | D3 `read` returns links+title+edge+dir, ancestors | built as designed | backend, not UI: `entity_view.py:261`; UI uses `entity.ancestors`, `.links` (`app.js:262`, `panels.js:65`) |
 | Ontology-driven pages (design C `layout_for`/widgets) | built differently, better | design: Python widgets per request. Built: `ontology_ui` verb + JS `plan()`/`fieldLayout()` (`panels.js:56,78`), ADR 0082 |
@@ -33,10 +33,10 @@ two contradictory owner rulings sit side by side. Everything below follows from 
 | Principal `ui` | not built | in-process/api calls remain principal `cli`; `grep a2kay-ui` finds only audit_middleware MCP-client rule. 3 calls/page, no audit fix |
 | First-paint `_meta["a2kay/html"]` hook | not built | `RenderMiddleware` exists, `serve.py` never passes a renderer; nothing registers one |
 | MCP App transport (`ui://`, app-only tool) | not built | no `ui://` resource, no `visibility:["app"]` tool |
-| Hand CSS on MCP host variables | built differently | Tailwind compiled, committed `style.css` (ADR 0078 item 6); council had called this overkill. Host theme vars not used |
+| Hand CSS on MCP host variables | built differently | Tailwind compiled, committed `style.css` (ADR 0103 item 6); council had called this overkill. Host theme vars not used |
 | Totality (any kind renders, no 500) | built differently | ADR 0082 + guard test scanning `ui/*.js` for kind names; `settled()` per-section errors (`app.js:495+`) |
 | No inline behaviour / hx-on hedge | built as designed, by accident | vanilla ES modules, no inline script; still MCP-App-compatible |
-| Auth / Host-Origin check | built differently | ADR 0078 item 7 drops it (design said keep it). UNTESTED risk: DNS rebinding reads a read-only vault |
+| Auth / Host-Origin check | built differently | ADR 0103 item 7 drops it (design said keep it). UNTESTED risk: DNS rebinding reads a read-only vault |
 
 ## 2. What the built UI does better, and what is worse
 
@@ -45,7 +45,7 @@ Better (honest):
   edit, test-enforced. Design C proposed this; the build delivers it with less code and one cached verb.
 - Views the designs never had and the owner uses: Triage (age lanes, queues from `ui.queue`), kind map, filtered
   graph, calendar, home dashboard/heatmap, Problems page (health, jobs, pipeline), Recent. These match the owner's own
-  list in ADR 0078; the designs focused on entity pages only.
+  list in ADR 0103; the designs focused on entity pages only.
 - No Python HTML, no htpy, no Node at runtime, no server render path to keep in sync. ~2.5k lines JS, flat tests
   (`tests/ui/*` run JS under node, `_node.py`).
 - Verbs-only is enforced by construction: the owner API is an allow-list of read verbs; writes 404.
@@ -80,7 +80,7 @@ Still holds:
 - Edit design: D2 (entity not file), form from ontology (F6 (a)), `entity_update` with `version`, conflict returns
   the read shape (`current_view`), validation findings (ADR 0072), defaulted-field rule. All exist on the backend today.
 - `mock/edit.html` pattern and the Markdown-native body decision. CodeMirror 105 kB gz is now a vendored-single-file
-  question under ADR 0078 item 6 (it already allows one pinned library; markdown-it set the precedent).
+  question under ADR 0103 item 6 (it already allows one pinned library; markdown-it set the precedent).
 - MCP App gating on the Claude Desktop checklist (mcp-apps-idiom.md L110-131): never run; nothing about it changed.
 - The no-`allow-forms` form pattern (`type=button` + shell keydown + submit preventDefault): still correct for any
   edit form that must run in a sandbox. Vanilla JS adopts it unchanged (htmx was incidental).
@@ -94,7 +94,7 @@ field, `create(parent)`, `find(type=[...])` for the link picker, `intro(kind, pu
 Missing: tag counts beyond 20 values; `defaulted`; link target as data; a `ui`/owner write principal.
 
 Steps:
-1. DO ADR 0078 amendment first: allow writes behind the owner API (new `write` allow-list, POST only, same-origin
+1. DO ADR 0103 amendment first: allow writes behind the owner API (new `write` allow-list, POST only, same-origin
    check restored). Without it the build contradicts its own ADR. Today item 3 forbids this outright.
 2. DO owner API write allow-list: `entity_update` only first (not create/delete). Same `call()` path, same error shape.
 3. DO the form in `ui/edit.js`, driven by `ontology_ui` fields (already has type, enum, link target kind, list) so no
@@ -114,9 +114,9 @@ Does client-rendered make the MCP App route easier or harder than Python-rendere
   `api()` (`app.js:18`): `fetch` becomes a tool call. A client that already speaks verbs only is the shape design D
   predicted and the Python path does not need that swap but needs an `ui_render` tool and a second renderer.
 - The 402 KB inlined resource, runtime-style CSS injection (allowed), no external scripts, `_meta` first paint with
-  fallback chain, default CSP: vanilla modules must be bundled into one inline file (no Node today; ADR 0078 item 6
+  fallback chain, default CSP: vanilla modules must be bundled into one inline file (no Node today; ADR 0103 item 6
   forbids a bundler). That is the real blocker, not the JS.
-- Verdict: client-rendered route to MCP App is HARDER than ADR 0078 admits (needs a bundle step + tool wrapper for the
+- Verdict: client-rendered route to MCP App is HARDER than ADR 0103 admits (needs a bundle step + tool wrapper for the
   ~20 read verbs) and EASIER than Python for editing (the form already knows the verbs). Both UNTESTED in Claude Desktop:
   the 1-hour checklist has never run. Do not commit to either before it does.
 - Inline card of ONE entity (the design's in-host product) is the right MCP App scope, not the whole app: ship an
@@ -124,9 +124,9 @@ Does client-rendered make the MCP App route easier or harder than Python-rendere
 
 ## 5. Five decisions the owner must take
 
-1. Lift read-only for entity edit (amend ADR 0078 items 3, 7): DO. Edit is stated goal; keep it to `entity_update`
+1. Lift read-only for entity edit (amend ADR 0103 items 3, 7): DO. Edit is stated goal; keep it to `entity_update`
    via an owner-API write allow-list, with a same-origin check back. REFUSE any create/delete in the UI for now.
-2. Which doc set is truth: DO mark design-a/b/d, guardrails, old backend-needs, README §2-5 SUPERSEDED by ADR 0078/0082 now
+2. Which doc set is truth: DO mark design-a/b/d, guardrails, old backend-needs, README §2-5 SUPERSEDED by ADR 0103/0082 now
    (one commit, this review's list), so the next agent stops planning for htmx and a Python renderer.
 3. MCP App: DO the 1-hour Claude Desktop checklist before any more MCP-App design. REFUSE building `ui://` until it
    reports. If forms fail the sandbox, the card stays read-only.

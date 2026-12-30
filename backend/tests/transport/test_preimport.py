@@ -99,7 +99,6 @@ def test_a_sys_path_entry_that_cannot_be_listed_does_not_stop_startup(
     assert len(caplog.records) == 1
 
 
-@pytest.mark.slow
 def test_a_first_request_after_ready_imports_no_third_party_module(tmp_path: Path) -> None:
     probe = Path(__file__).with_name("_first_request_probe.py")
     run = subprocess.run([sys.executable, str(probe), str(tmp_path)], capture_output=True, text=True, timeout=120, check=False)

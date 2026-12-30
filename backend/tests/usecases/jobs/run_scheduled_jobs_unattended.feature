@@ -57,8 +57,8 @@ Feature: Run scheduled jobs unattended
       | off     |
       | records |
 
-  # slow: two real child interpreters exercise the scheduled process boundary; the fake spawner lane covers the same hold in process.
-  @slow @bug:a2kay-dqi8
+  # Process boundary: two real child interpreters exercise the scheduled process boundary; the fake spawner lane covers the same hold in process.
+  @bug:a2kay-dqi8
   Scenario Outline: A failed scheduled job waits a minute before trying again
     Given the owner sets "A2KAY_SYNC_MERGE" to "<setting>" in the environment
     And the owner puts the file ".a2kay/jobs/unstable.py" in the vault containing:

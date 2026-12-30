@@ -123,7 +123,7 @@ but the saving is correctness (Finding 2), not lines.
 - The adapter imports five private names from `a2kay.mcp.server` (`_WIRE`, `_argument_result`, `_descriptors_for`,
   `_a2kay_version`, `LeanReplyMiddleware`): the registry is not yet a seam a second surface can use without FastMCP
   types. This is the "descriptor leaks framework types" pitfall, observed.
-- The write is not on the owner API (read-only, ADR 0078) and the UI never writes, so the write was driven in process,
+- The write is not on the owner API (read-only, ADR 0103) and the UI never writes, so the write was driven in process,
   not through a UI call site. Idempotency and auth GOOD tests (14 to 17) were not exercised.
 - `error.message` prefix matching in the UI (`startsWith("not_found")`) survives; the typed `code` is available but unused.
 

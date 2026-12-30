@@ -5,7 +5,7 @@ statement: A public image serves one vault, clones into an empty volume, keeps m
 concerns: [server]
 status: accepted
 decided_by: owner
-updated: 2026-11-10
+updated: 2026-12-30
 ---
 
 # 0066 — a2kay runs as a container
@@ -40,9 +40,10 @@ updated: 2026-11-10
    loopback; remotely a private network and a login in front of it (the owner's homelab: only the
    MCP gateway with Google login and the devbox join, no published port) decide who reaches it.
    Host/Origin protection stays on for the agent surface and the CLI endpoint.
-7. **Image releases are explicit operator actions.** Source pushes do not build, publish or
-   deploy images (ADR 0079). Run the full local `just check` before publishing source. Keep the
-   image's commit identity and use an earlier compatible image for an authorized rollback.
+7. **A push to main that changes image inputs builds, publishes and deploys the image** through
+   `.github/workflows/image.yml` (ADR 0094); a docs-only push builds, publishes and deploys nothing. Checks stay local:
+   run the full `just check` before publishing source (ADR 0079). Keep the image's commit identity;
+   an authorized rollback dispatches the same workflow with an earlier compatible commit.
 8. **No vault jobs run on the server for now.** Its vault stays untrusted, so no job needs an LLM.
    When one does, it reaches the homelab's LLM gateway as `openai-compatible`.
 
@@ -71,12 +72,14 @@ updated: 2026-11-10
 
 ## Consequences
 
-- Deployments are explicit upgrades; each restart ends MCP sessions and clients reconnect.
+- Image-input pushes to main trigger upgrades (ADR 0094); each restart ends MCP sessions and clients reconnect.
   A warm restart (index kept in its volume) stays inside the 15 s window ADR 0044 sets.
 - Answers a2kay-fef's Docker case: clone-or-refuse, never init.
 - Supersedes nothing; ADR 0035's typed config layer stays proposed, the container reads env.
 
 ## History
+
+- 2026-12-30: operative decision 7 and consequences reconciled with ADR 0094; the superseded manual-release policy remains below.
 
 - 2026-10-20: accepted (grilling with the owner: homelab on sol, phone through the MCP gateway).
 - 2026-11-09: ADR 0079 retires automatic image publishing/deployment; local checks remain mandatory.

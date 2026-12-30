@@ -34,9 +34,9 @@ Feature: The owner is told when the session archive cannot be read back
     And the last run of "verify-agent-sessions" field "result.sampled" is "1"
     And the last run of "verify-agent-sessions" field "result.ok" is "1"
 
-  # slow: two job child interpreters in a row (4 s alone), and the failure ask is written over the spoke; `tests/packs` covers
+  # Process boundary: two job child interpreters in a row (4 s alone), and the failure ask is written over the spoke; `tests/packs` covers
   # the checks in-process
-  @bundled_jobs @subprocess @slow
+  @bundled_jobs @subprocess
   @bug:a2kay-qm52
   Scenario: A corrupted object fails with a safe ask and owner-only diagnostics
     Given the owner runs "a2kay admin run_job --name archive-agent-sessions"

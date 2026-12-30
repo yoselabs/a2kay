@@ -16,9 +16,9 @@ Feature: The owner reads the agent sessions they started as conversations
       "/work/acme" = "project/acme"
       """
 
-  # slow: real time it cannot fake: each run starts a job child interpreter (a fresh python importing a2kay) that talks to the
+  # Process boundary: real time it cannot fake: each run starts a job child interpreter (a fresh python importing a2kay) that talks to the
   # server over its spoke, and the process boundary is what the scenario proves (4 s alone); `tests/packs` covers the same logic in-process
-  @bundled_jobs @subprocess @slow
+  @bundled_jobs @subprocess
   Scenario: A session a person started becomes one conversation
     Given the owner puts the file ".claude/projects/-work-acme/s-1.jsonl" in the home containing:
       """
@@ -86,8 +86,8 @@ Feature: The owner reads the agent sessions they started as conversations
     Then the last run of "import-agent-sessions" field "result.imported" is "0"
     And the last run of "import-agent-sessions" field "result.machine" is "1"
 
-  # slow: four job child interpreters in a row (6.5 s alone), as above
-  @bundled_jobs @subprocess @slow
+  # Process boundary: four job child interpreters in a row (6.5 s alone), as above
+  @bundled_jobs @subprocess
   Scenario: A session that was resumed updates the same conversation
     Given the owner puts the file ".claude/projects/-work-acme/s-1.jsonl" in the home containing:
       """

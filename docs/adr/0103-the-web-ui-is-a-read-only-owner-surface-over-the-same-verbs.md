@@ -1,5 +1,5 @@
 ---
-id: 0078
+id: 0103
 title: The web UI is a read-only, owner-only surface over the same verbs
 statement: a2kay's own light web UI, served to the owner on a local address, calls only the existing read verbs and is read-only in v1; Obsidian reads the vault but is never bundled.
 concerns: [server]
@@ -8,7 +8,7 @@ decided_by: owner
 updated: 2026-11-22
 ---
 
-# 0078 — The web UI is a read-only, owner-only surface over the same verbs
+# 0103 — The web UI is a read-only, owner-only surface over the same verbs
 
 ## Context
 
@@ -69,6 +69,8 @@ and newly added entities.
    `sensitive` opt-in (ADR 0077). Neither surface carries a token (ADR 0066).
 
 ## History
+
+- 2026-12-30: renumbered from 0078 to 0103 to resolve a duplicate id; the earlier-added decision keeps its number.
 - 2026-11-09 — decided by the owner in a grill: own light web UI, served by the server, read-only first, owner only and local, Obsidian compatible but not bundled.
 - 2026-11-11 — item 6: the owner allowed a vendored library for Markdown (hand-rolling it was an option, not a requirement); the page still builds text nodes from tokens. The views to build next are the epic `a2kay-d824`.
 - 2026-11-11 — item 6: the owner chose Tailwind for the look (Pico was a close second and may replace it once the UI settles); a compile step for CSS only, output committed.

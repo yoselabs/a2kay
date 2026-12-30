@@ -202,4 +202,4 @@ The Mac server is the one in use, so it was stale against main; Sol is current. 
 | R190 | health in `intro` yes; low-trust marker ok; run history is `runs.sqlite`, not duckdb | `a2kay-g0wf` |
 | unanswered | `.23`, `.30`, `.31`, `a2kay-df9l`, `.12`, gap-check scope: do not implement, ask | |
 
-Rule for every ticket: tests first, each test under 3.5 s, tokens matter, one ticket per commit.
+Rule for every ticket: tests first, each test within 10 s CPU including subprocess CPU (owner ruling 2026-12-30), tokens matter, one ticket per commit.

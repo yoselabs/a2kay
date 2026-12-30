@@ -1,5 +1,5 @@
 # ruff: noqa: INP001, T201, E402
-"""Regenerate ``contract/``: what the web UI and the backend meet at (ADR 0078, epic a2kay-bde0).
+"""Regenerate ``contract/``: what the web UI and the backend meet at (ADR 0103, epic a2kay-bde0).
 
 ``contract/schema.json`` is the JSON schema of every reply the UI reads, built from the pydantic wire models
 (:mod:`a2kay.wire.models`); ``contract/samples/<call>.json`` is one real reply per call, taken over a throwaway

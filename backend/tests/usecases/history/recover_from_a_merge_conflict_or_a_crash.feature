@@ -157,7 +157,7 @@ Feature: Recover from a merge conflict or a crash
     When the owner runs "a2kay admin locate --ref project/8"
     Then the output contains "Projects/"
 
-  @slow @bug:a2kay-esqi.3
+  @bug:a2kay-esqi.3
   Scenario Outline: Record sync recovers an untouched conflict left by the old merge
     Real Git merges between two repositories and a restarted MCP server are the behavior under test.
     When the owner runs "a2kay sync"

@@ -18,8 +18,9 @@ as "an enum value outside the list is refused", is a unit test and does not belo
    folder; the rest record the other capabilities it crosses. A bug fix's scenario also
    carries `@bug:<bead id>`.
 4. **Actor tags**: `@agent` (MCP), `@owner` (CLI/menubar/daemon), `@scheduler` (jobs).
-   **Cost tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@slow` (over 3.5 s, with the reason in the scenario; `uv run pytest -m slow`, outside the gate), `@macos`. The cost tags decide
-   which gate a scenario runs in. Models are always fake, in a child a2kay too (`A2KAY_FAKE_MODELS`, set by
+   **Capability tags** (pytest markers in `pyproject.toml`): `@net` (a real port), `@subprocess`, `@macos`.
+   Every scenario in a reached suite runs in the normal gate; one limit of 10 s CPU per test includes
+   subprocess CPU in the call phase. No duration tier. Models are always fake, in a child a2kay too (`A2KAY_FAKE_MODELS`, set by
    `tests/conftest.py`): what a real model ranks is an eval (`src/evals/`, `just eval models`, ADR 0067), never a scenario.
 5. **Write from `STEPS.md` verbatim.** A step that is missing is proposed there, not coined
    inline.

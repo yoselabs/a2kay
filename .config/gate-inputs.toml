@@ -1,7 +1,7 @@
 # a2kay's exceptions to the step inputs blueprint ships (.blueprint/step-inputs.toml, rendered; never edit). A list here widens a
 # default or declares a step of a2kay's own; `[narrow] <step> = "<why>"` would replace a default.
-# ui-test: the UI's tests read the committed wire contract (ADR 0093: tests/tools/contract/test_contract.py writes it, frontend/tests read it).
-ui-test = ["contract/*"]
+# frontend::test: the UI's tests read the committed wire contract (ADR 0093: tests/tools/contract/test_contract.py writes it, frontend/tests read it).
+"frontend::test" = ["contract/*"]
 # test: backend/tests/tools/contract/test_contract.py compares the code's output with the committed contract/ (a2kay-cydc).
 test = ["contract/*"]
 # ui-browser: the real-browser layout probes (`just ui-browser`, a2kay-lsdg.29). The release gate runs every step whatever changed (`steps-all`),

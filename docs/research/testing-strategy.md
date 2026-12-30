@@ -396,7 +396,11 @@ The use-case layer is now the openspec change `use-case-layer`, on branch `spike
   `a2kay-kcvj`.
 - **Full suite** with the layer collected: 3,392 passed, 207 skipped.
 
-## 11. The 3.5 s line and the model layer (2026-10-11)
+## 11. Historical 3.5 s line and model layer (2026-10-11)
+
+Superseded runtime policy (owner, 2026-12-30): one limit of 10 s CPU per test, including subprocess
+CPU in the call phase; no duration tier or separate lane. The old timings and commands below
+are historical evidence, not current instructions. Real models remain evals only (ADR 0067).
 
 Owner decision: a test over 3.5 s is a defect, and real models run only in one layer
 (`a2kay-ih1o`, `a2kay-dvce`). Measured in the test container (`--durations`, `-n auto`).

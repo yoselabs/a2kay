@@ -28,7 +28,7 @@ Colour is never the only signal; text stays ink (palette rule).
 
 **Links.** Every entity ref renders as `<a href="/ui/e/<kind>/<id>">` (router link, ADR 0089 shape). Titles come from the reply; a ref with no title shows the ref. A withheld stub (`sensitivity` set, no title) renders as a grey ring + "private", not a link.
 
-**Text is text.** Titles, bodies, field values are React text nodes. The body goes through `markdown-it` tokens (or the shelf's markdown piece), mapped to React elements; no `dangerouslySetInnerHTML` (ADR 0078 item 6, kept by 0098).
+**Text is text.** Titles, bodies, field values are React text nodes. The body goes through `markdown-it` tokens (or the shelf's markdown piece), mapped to React elements; no `dangerouslySetInnerHTML` (ADR 0103 item 6, kept by 0098).
 
 **Refused states, all pages.** The client's `ApiError(code, message, hint)` is the one error type:
 
@@ -37,13 +37,13 @@ Colour is never the only signal; text stays ink (palette rule).
 | `vault_locked` | the same locked tile on every page ("The vault is locked by a merge conflict. Reads are refused until the owner resolves it and runs `a2kay sync`."), no retry button; health still renders |
 | `not_found` | Entity page "No entity ... " tile with search suggestion (`did_you_mean` is on FindPage) |
 | anything else | an error tile with the server's `message` and `hint`, a Retry button; the other blocks of the page are independent queries and keep working |
-| sensitive | the UI reads at normal visibility (ADR 0078 item 7): private/restricted are never returned. Lists show `withheld` (a FindPage field) as "N private items not shown" in `muted`; an entity link to one is a stub |
+| sensitive | the UI reads at normal visibility (ADR 0103 item 7): private/restricted are never returned. Lists show `withheld` (a FindPage field) as "N private items not shown" in `muted`; an entity link to one is a stub |
 
 **Loading.** Each block owns its skeleton (`.skel`), no page-level spinner; the page-in animation stays. No layout jump: skeletons are the final block height.
 
 **Keyboard and focus (all pages).** Skip link first; `/` focuses the search box (the only global shortcut); `Esc` blurs it. Focus ring is the existing 2 px `--acc` outline. Tab order equals reading order. Lists and tables: rows are links, no custom roving index in v1 (Tab goes link to link), `j`/`k` is a later nicety. The kind stamp is `aria-hidden`; the pulse strip, the board lanes and the gloss are labelled landmarks (`aria-label`).
 
-**Read-only (ADR 0078 item 3).** No drag handles, no `+`, no menus, no checkboxes, no status dropdowns, no hover raise on cards; cursor stays default except on links. Where something *looks* like it could be edited (board), it is built from the flat reading-sheet material (hairline, no clay shadow), not the raised clay material that means "pick me up".
+**Read-only (ADR 0103 item 3).** No drag handles, no `+`, no menus, no checkboxes, no status dropdowns, no hover raise on cards; cursor stays default except on links. Where something *looks* like it could be edited (board), it is built from the flat reading-sheet material (hairline, no clay shadow), not the raised clay material that means "pick me up".
 
 ## 1. Overview (home, `/ui/`)
 
@@ -252,7 +252,7 @@ Order reason: the attention list is where the owner acts (outside the UI); the b
 
 ## 4. Verbs the pages need that are missing or return too little
 
-(ADR 0078: a gap is a verb ticket ahead of its view.)
+(ADR 0103: a gap is a verb ticket ahead of its view.)
 
 | id | gap | needed by | proposal |
 |---|---|---|---|
@@ -328,4 +328,4 @@ Dependencies use the existing tickets: lsdg.1 scaffold, lsdg.2 contract, lsdg.3 
 | D3 | "Waiting on you": the owner field is free text and the UI does not know who you are | say "need your attention" for the whole queue, show an Owner column, no "you" filter |
 | D4 | A kind with `options.board` but no `queue` has no "waiting" class to decide which lanes open | open the first class listed, fold the rest; if the ontology wants better, add a `ui.options.open` hint |
 | D5 | Search: a results page or a dropdown | v1 dropdown under the nav box (top 8 from `search_search`, Enter opens the first); a results page later |
-| D6 | The pulse strip is not asked for in ADR 0078 | keep it; it costs one call already needed and shows the vault's shape. Drop it if the owner calls it decoration |
+| D6 | The pulse strip is not asked for in ADR 0103 | keep it; it costs one call already needed and shows the vault's shape. Drop it if the owner calls it decoration |
