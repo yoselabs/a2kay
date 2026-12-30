@@ -184,3 +184,19 @@ Feature: A job reads and writes the vault through the spoke
       """
       {"refused": "NotFoundError"}
       """
+
+  Scenario: A job learns over the spoke which kinds have a review queue
+    Given the owner puts the file ".a2kay/jobs/triage.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "triage", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          return {"inbox": ctx.has_queue("inbox"), "project": ctx.has_queue("project")}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the last run of "triage" field "result" matches:
+      """
+      {"inbox": true, "project": false}
+      """

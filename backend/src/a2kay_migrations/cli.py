@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,9 +16,10 @@ from a2kay.services.history.write_lock import git_write_lock
 from a2kay_migrations.knowledge.bibliography import extract_shared_sources
 from a2kay_migrations.migrate import legacy_marker, migrate_vault, plan_migration, rename_legacy_marker
 from a2kay_migrations.questions import EXIT_QUESTIONS, Inquiry, load_answers
+from a2kay_migrations.retire_asks import retire_asks
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
 
     from a2kay_migrations.questions import Question
 
@@ -25,7 +27,7 @@ _AUTHOR = git.Identity("a2kay migrate", "migrate@a2kay.invalid")
 DESCRIPTION = "Bring an older vault's a2kay files up to date with this version (idempotent)."
 
 
-def run(argv: list[str]) -> None:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="a2kay migrate", description=DESCRIPTION)
     parser.add_argument("--vault", type=Path, default=None, help="the vault to migrate (default: $A2KAY_VAULT, else the current folder)")
     parser.add_argument("--instance", default="default", help="the instance whose derived data and lock to use")
@@ -66,12 +68,24 @@ def run(argv: list[str]) -> None:
             "mapping of question id to answer); a run with open questions exits 3"
         ),
     )
-    parser.add_argument("--apply", action="store_true", help="with --extract-sources: create the entities (default: report only)")
+    parser.add_argument(
+        "--retire-asks",
+        action="store_true",
+        help="retire obsolete job asks, preserving owner answers and unfiled commitments; report only unless --apply",
+    )
+    parser.add_argument("--apply", action="store_true", help="with --extract-sources or --retire-asks: apply the report's changes")
+    return parser
+
+
+def run(argv: list[str]) -> None:
+    parser = _parser()
     args = parser.parse_args(argv)
-    if args.apply and not args.extract_sources:
-        parser.error("--apply goes with --extract-sources")
+    _validate_apply(args, parser)
     layout = VaultLayout.resolve(args.instance, args.vault, args.config)
     say = _say
+    if args.retire_asks:
+        _retire_requested(layout, args, parser)
+        return
     answers = load_answers(args.answers) if args.answers else None
     recorded = read_format(layout.vault_root)
     if recorded is not None and recorded > VAULT_FORMAT:
@@ -102,6 +116,33 @@ def run(argv: list[str]) -> None:
         raise SystemExit(EXIT_QUESTIONS)
     _commit_migration(layout.vault_root, recorded, dirty_before, say)
     print(f"a2kay: migrated the knowledge base at {layout.vault_root}")
+
+
+def _validate_apply(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    if args.apply and not (args.extract_sources or args.retire_asks):
+        parser.error("--apply goes with --extract-sources or --retire-asks")
+
+
+def _retire_requested(layout: VaultLayout, args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    if args.extract_sources or args.refresh_ontology is not None or args.answers:
+        parser.error("--retire-asks runs separately from ontology migration and --extract-sources")
+    if not layout.is_vault():
+        parser.error("--retire-asks requires an initialized vault")
+    retire_asks(
+        layout,
+        _say,
+        apply=args.apply and not args.dry_run,
+        finish=lambda: _retirement_commit(layout),
+    )
+
+
+@contextmanager
+def _retirement_commit(layout: VaultLayout) -> Generator[None]:
+    dirty_before = _dirty_rels(layout.vault_root)
+    try:
+        yield
+    finally:
+        _commit_migration(layout.vault_root, read_format(layout.vault_root), dirty_before, _say)
 
 
 def migrate_unattended(layout: VaultLayout, recorded: int | None, say: Callable[[str], None]) -> list[Question]:

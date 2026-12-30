@@ -23,6 +23,7 @@ from a2kay.wire.models import (
     SearchMode,
     SearchPage,
     SplitResult,
+    UiModel,
     WalkResult,
     WriteResult,
 )
@@ -89,6 +90,9 @@ class GraphFacade:
 
 
 class JobContext:
+    def has_queue(self, type_: str) -> bool:
+        return self._entity.has_queue(type_)
+
     def __init__(
         self,
         *,
@@ -238,6 +242,10 @@ class LoopbackGraphFacade:
 
 
 class LoopbackCtx:
+    def has_queue(self, type_: str) -> bool:
+        ui = UiModel.model_validate(self._spoke.invoke("ontology_ui"))
+        return any(kind.name == type_ and bool(kind.ui and kind.ui.get("queue")) for kind in ui.kinds)
+
     def __init__(self, *, spoke: SpokeClient, llm: JobLLM | None = None, config_factory: Callable[[], BaseModel] | None = None) -> None:
         self._spoke = spoke
         self.graph = LoopbackGraphFacade(spoke)
@@ -333,3 +341,7 @@ class JobCtx(Protocol):
 
 
 __all__ = ["GraphFacadeLike", "JobContext", "JobCtx", "LoopbackCtx"]
+
+
+class QueueJobCtx(JobCtx, Protocol):
+    def has_queue(self, type_: str) -> bool: ...

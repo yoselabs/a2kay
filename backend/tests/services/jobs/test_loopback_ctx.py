@@ -293,6 +293,7 @@ _CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], object]]] = [
     ("graph.query", "graph_query", _PAGE, lambda ctx: ctx.graph.query(type_="note", where={"status": "open"})),
     ("create", "entity_create", _CREATE, lambda ctx: ctx.create(type_="note", title="N")),
     ("update", "entity_update", _WRITE, lambda ctx: ctx.update(ref="note/n", version="v1", fields={"x": 1})),
+    ("body update", "entity_update", _WRITE, lambda ctx: ctx.update(ref="note/n", version="v1", body="Answer could not be applied.\n")),
     ("delete", "entity_delete", _DELETE, lambda ctx: ctx.delete(ref="note/n")),
     ("find queries", "graph_query", _QUERIES, lambda ctx: ctx.graph.query(queries=[{"text": "tide"}, {"text": "volcano"}])),
     ("create items", "entity_create", _CREATE_ITEMS, lambda ctx: ctx.create(items=[{"type": "note", "title": "N"}])),
@@ -358,3 +359,9 @@ def test_split_maps_to_entity_split_and_rehydrates() -> None:
     ]
     assert isinstance(result, SplitResult)
     assert result.parts == ["conversation/a", "conversation/b"]
+
+
+@pytest.mark.parametrize("queue", [None, {"status": "status", "waiting": "open"}])
+def test_queue_capability_uses_the_loaded_ui(queue: dict[str, str] | None) -> None:
+    spoke = FakeSpoke({"ontology_ui": {"kinds": [{"name": "inbox", "shape": "leaf", "ui": {"queue": queue}}]}})
+    assert LoopbackCtx(spoke=spoke).has_queue("inbox") is (queue is not None)

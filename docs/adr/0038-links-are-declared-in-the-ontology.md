@@ -36,7 +36,7 @@ updated: 2026-10-02
 
 - Deleted: `STATEMENTS_FIELD`, `apply_conventions`, `STATEMENT_RELATIONS`, `core/basis.py`, `derive_statement_basis`, `_effective_strength`, `EntityType.supports_statements`, `EntityType.default_strength`.
 - The graph migrates by forcing one full re-derivation, so renamed edges and the dropped `basis` property do not linger.
-- Evidence matching is the kernel-pack job `match-evidence`; its proposals are [asks](../../CONTEXT.md#ask). "Open" is decided from edges: a claim with no bound `evidence` edge to an entity whose `strength` is above `asserted`.
+- Evidence matching is the kernel-pack job `match-evidence`; its proposals are [asks](../../CONTEXT.md#ask) only for deliberate direct links between a document and an open assessment (ADR 0102), never proximity, subject links, provenance or search hits. Open assessments lack backing evidence of strength `documented` or `measured`.
 - `allowed_relations` / `required_relations` stay, meaning folder children.
 
 ## Rejected

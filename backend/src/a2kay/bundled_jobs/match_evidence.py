@@ -3,9 +3,15 @@ from __future__ import annotations
 import random
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
+
+from pydantic import TypeAdapter
+
+from a2kay.core.error_root import A2KayError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import EdgeRow, EntityRead, EntityRow
 
@@ -26,13 +32,7 @@ _OPEN_STATUSES = frozenset({"open", "contested"})
 _DEFAULT_STRENGTH = {"source": "reported", "doc": "documented", "conversation": "documented", "observation": "asserted"}
 _BACKING = frozenset({"documented", "measured"})
 
-_GRAPH_BASE = 100.0
-_SELF_BONUS, _PARENT_BONUS, _OUTGOING_BONUS, _INCOMING_BONUS = 4.0, 3.0, 2.0, 1.0
-_CONTAINED_IN = "contained_in"
-_ABOUT = "about"
-
-_SEARCH_ROWS = 25
-_QUERY_CHARS = 4000
+_EXCLUDED_LINKS = frozenset({"contained_in", "about", "derived_from", "evidence", "counter_evidence", "rejected_evidence"})
 _MAX_ASKS = 5
 _MAX_OPEN = 25
 _SWEEP_SECONDS = 120.0
@@ -43,14 +43,6 @@ _PAGE = 500
 class _Assessment:
     uri: str
     title: str
-    anchors: frozenset[str]
-
-
-@dataclass(frozen=True)
-class _Candidate:
-    assessment: _Assessment
-    score: float
-    reason: str
 
 
 def _get(obj: object, key: str) -> object:
@@ -63,6 +55,9 @@ def _get_text(obj: object, key: str) -> str | None:
 
 
 _URI = "kay://entity/"
+_PAYLOAD = TypeAdapter(dict[str, object])
+_ITEMS = TypeAdapter(list[object])
+_ROWS = TypeAdapter(list[dict[str, object]])
 
 
 def _type_id(uri: str) -> tuple[str, str]:
@@ -96,10 +91,10 @@ def _edges(ctx: JobCtx, edge_type: str) -> list[EdgeRow]:
             return out
 
 
-def _read(ctx: JobCtx, uri: str) -> EntityRead | None:
+def read_entity(ctx: JobCtx, uri: str) -> EntityRead | None:
     try:
         return ctx.read(ref=uri.removeprefix(_URI), section="*")
-    except Exception:  # noqa: BLE001
+    except A2KayError:
         return None
 
 
@@ -108,7 +103,7 @@ def _strength(entity: EntityRead) -> str | None:
     return str(authored) if authored else _DEFAULT_STRENGTH.get(entity.type)
 
 
-def _is_document(entity: EntityRead) -> bool:
+def is_document(entity: EntityRead) -> bool:
     return _strength(entity) is not None or bool(entity.meta.attachments)
 
 
@@ -122,40 +117,35 @@ def _uri(entity: EntityRead) -> str:
     return f"kay://entity/{entity.type}/{entity.id}"
 
 
-def _open_assessments(ctx: JobCtx) -> dict[str, _Assessment]:
+def open_assessments(ctx: JobCtx) -> dict[str, _Assessment]:
     assessments: dict[str, _Assessment] = {}
     for summary in _all(ctx, ASSESSMENT):
         uri = _row_uri(summary.ref)
-        assessment = _read(ctx, uri)
+        assessment = read_entity(ctx, uri)
         if assessment is None or str(assessment.fields.get("status") or "open") not in _OPEN_STATUSES:
             continue
-        assessments[uri] = _Assessment(uri=uri, title=assessment.title or "", anchors=frozenset({uri}))
-    anchors: dict[str, set[str]] = {uri: {uri} for uri in assessments}
-    for edge_type in (_CONTAINED_IN, _ABOUT):
-        for edge in _edges(ctx, edge_type):
-            if edge.source_uri in anchors and edge.target_uri:
-                anchors[edge.source_uri].add(edge.target_uri)
+        assessments[uri] = _Assessment(uri=uri, title=assessment.title or "")
     strengths: dict[str, str | None] = {}
     for edge in _edges(ctx, "evidence"):
         target = edge.target_uri
         if target is None or edge.source_uri not in assessments:
             continue
         if target not in strengths:
-            entity = _read(ctx, target)
+            entity = read_entity(ctx, target)
             strengths[target] = _strength(entity) if entity is not None else None
         if strengths[target] in _BACKING:
             assessments.pop(edge.source_uri, None)
-    return {uri: _Assessment(uri=c.uri, title=c.title, anchors=frozenset(anchors[uri])) for uri, c in assessments.items()}
+    return assessments
 
 
-def _answered_pairs(ctx: JobCtx) -> set[tuple[str, str]]:
+def answered_pairs(ctx: JobCtx) -> set[tuple[str, str]]:
     return {(e.source_uri, e.target_uri) for field in _FIELD_FOR.values() for e in _edges(ctx, field) if e.target_uri}
 
 
 def _my_asks(ctx: JobCtx) -> list[EntityRead]:
     found: list[EntityRead] = []
     for summary in ctx.graph.query(type_="ask", where={"asked_by": ASKER}, limit=10_000).items:
-        ask = _read(ctx, _row_uri(summary.ref))
+        ask = read_entity(ctx, _row_uri(summary.ref))
         if ask is not None:
             found.append(ask)
     return found
@@ -163,9 +153,9 @@ def _my_asks(ctx: JobCtx) -> list[EntityRead]:
 
 def _apply(ctx: JobCtx, ask: EntityRead) -> None:
     raw = ask.fields.get("payload")
-    payload: dict[str, object] = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+    payload: dict[str, object] = _PAYLOAD.validate_python(raw) if isinstance(raw, dict) else {}
     field = _FIELD_FOR.get(str(ask.fields.get("answer")))
-    assessment = _read(ctx, str(payload.get("assessment", ""))) if payload.get("assessment") else None
+    assessment = read_entity(ctx, str(payload.get("assessment", ""))) if payload.get("assessment") else None
     if assessment is not None and field is not None:
         ctx.update(ref=assessment.ref, version=assessment.meta.version, add={field: [str(payload.get("link"))]})
     ctx.delete(ref=ask.ref)
@@ -178,51 +168,8 @@ def _apply_answers(ctx: JobCtx, asks: list[EntityRead]) -> int:
     return len(answered)
 
 
-def _related(ctx: JobCtx, document: EntityRead) -> dict[str, tuple[float, str]]:
-    related: dict[str, tuple[float, str]] = {}
-    me = _uri(document)
-
-    def offer(uri: str | None, bonus: float, why: str) -> None:
-        if uri and uri != me and (uri not in related or bonus > related[uri][0]):
-            related[uri] = (bonus, why)
-
-    walked = ctx.graph.walk(type_=document.type, id_=document.id, steps=1)
-    edges = _get(walked, "edges")
-    listed: list[object] = edges if isinstance(edges, list) else []
-    for edge in listed:
-        source, target, edge_type = _get_text(edge, "source_uri"), _get_text(edge, "target_uri"), _get_text(edge, "edge_type")
-        if source == me:
-            if edge_type == _CONTAINED_IN:
-                offer(target, _PARENT_BONUS, "it sits in the same place as the assessment")
-            else:
-                offer(target, _OUTGOING_BONUS, "it links to the assessment or what the assessment is about")
-        elif target == me:
-            offer(source, _INCOMING_BONUS, "the assessment or what it is about links to it")
-    return related
-
-
-def _candidates(ctx: JobCtx, document: EntityRead, opens: dict[str, _Assessment]) -> list[_Candidate]:
-    found: dict[str, _Candidate] = {}
-    related = _related(ctx, document)
-    for assessment in opens.values():
-        near = [related[a] for a in assessment.anchors if a in related]
-        if near:
-            bonus, why = max(near)
-            if assessment.uri in related:
-                bonus, why = _SELF_BONUS, related[assessment.uri][1]
-            found[assessment.uri] = _Candidate(assessment, _GRAPH_BASE + bonus, why)
-    text = " ".join(filter(None, [document.title or "", document.body or ""])).strip()
-    if document.body and document.body.strip():
-        for hit in ctx.search(text[:_QUERY_CHARS], kinds=[ASSESSMENT], mode="lex", limit=_SEARCH_ROWS).items:
-            assessment = opens.get(_row_uri(hit.ref))
-            if assessment is not None and assessment.uri not in found:
-                found[assessment.uri] = _Candidate(assessment, float(hit.score), "its text matches the assessment")
-    return sorted(found.values(), key=lambda c: (-c.score, c.assessment.uri))
-
-
-def _ask(ctx: JobCtx, document: EntityRead, candidate: _Candidate) -> None:
+def _ask(ctx: JobCtx, document: EntityRead, assessment: _Assessment) -> None:
     title = document.title or document.id
-    assessment = candidate.assessment
     assessment_type, assessment_id = _type_id(assessment.uri)
     ctx.create(
         type_="ask",
@@ -234,31 +181,16 @@ def _ask(ctx: JobCtx, document: EntityRead, candidate: _Candidate) -> None:
             "payload": {"assessment": assessment.uri, "document": _uri(document), "link": _link(document)},
         },
         body=(
-            f"Proposed because {candidate.reason}. `supports` adds it to the assessment's evidence, "
+            "The document or assessment links directly to the other. Does the document support or contradict this claim? "
+            "`supports` adds it to the assessment's evidence, "
             "`contradicts` to its counter-evidence; `unrelated` records that it does not bear on it.\n"
         ),
     )
 
 
-def _match(ctx: JobCtx, uri: str, opens: dict[str, _Assessment], skip: set[tuple[str, str]], room: int) -> int:
-    if room <= 0:
-        return 0
-    document = _read(ctx, uri)
-    if document is None or not _is_document(document):
-        return 0
-    eligible = {c.uri: c for c in opens.values() if (c.uri, uri) not in skip and c.uri != uri}
-    if not eligible:
-        return 0
-    chosen = _candidates(ctx, document, eligible)[: min(_MAX_ASKS, room)]
-    for candidate in chosen:
-        _ask(ctx, document, candidate)
-        skip.add((candidate.assessment.uri, uri))
-    return len(chosen)
-
-
 def _changed(args: object) -> list[str]:
-    many = cast("dict[str, object]", args).get("node_uris") if isinstance(args, dict) else None
-    return [str(u) for u in cast("list[object]", many) if u] if isinstance(many, list) else []
+    many = args.get("node_uris") if isinstance(args, dict) else None
+    return [str(u) for u in _ITEMS.validate_python(many) if u] if isinstance(many, list) else []
 
 
 def _asked(asks: list[EntityRead]) -> set[tuple[str, str]]:
@@ -267,7 +199,7 @@ def _asked(asks: list[EntityRead]) -> set[tuple[str, str]]:
         raw = ask.fields.get("payload")
         if ask.fields.get("answer") or not isinstance(raw, dict):
             continue
-        payload = cast("dict[str, object]", raw)
+        payload = raw
         pairs.add((str(payload.get("assessment")), str(payload.get("document"))))
     return pairs
 
@@ -284,19 +216,72 @@ def run(ctx: JobCtx, args: dict[str, object]) -> dict[str, object]:
             "asked": 0,
             "reason": "waiting on the owner's answers",
         }
-    opens = _open_assessments(ctx)
-    skip = _answered_pairs(ctx) | _asked(asks)
-    asked = 0
-    if changed:
-        for uri in changed:
-            asked += _match(ctx, uri, opens, skip, _MAX_OPEN - still_open - asked)
-        return {"mode": "reactive", "applied": applied, "asked": asked}
-    documents = [_row_uri(s.ref) for s in _all(ctx, None) if not s.derived_from]
-    random.shuffle(documents)
     started = time.monotonic()
-    for uri in documents:
-        room = _MAX_OPEN - still_open - asked
-        if not opens or room <= 0 or time.monotonic() - started > _SWEEP_SECONDS:
+    skip = answered_pairs(ctx) | _asked(asks)
+    pairs = _pairs(ctx, changed, started)
+    asked = 0
+    per_document: dict[str, int] = {}
+    for assessment, uri in pairs:
+        if asked >= _MAX_OPEN - still_open or time.monotonic() - started > _SWEEP_SECONDS:
             break
-        asked += _match(ctx, uri, opens, skip, room)
-    return {"mode": "sweep", "applied": applied, "asked": asked}
+        if (assessment, uri) in skip or per_document.get(uri, 0) >= _MAX_ASKS:
+            continue
+        held = _eligible(ctx, assessment)
+        if held is None:
+            continue
+        document = read_entity(ctx, uri)
+        if document is None or not is_document(document):
+            continue
+        _ask(ctx, document, _Assessment(assessment, held.title or ""))
+        skip.add((assessment, uri))
+        per_document[uri] = per_document.get(uri, 0) + 1
+        asked += 1
+        if asked >= _MAX_OPEN - still_open:
+            break
+    return {"mode": "reactive" if changed else "sweep", "applied": applied, "asked": asked}
+
+
+def _eligible(ctx: JobCtx, uri: str) -> EntityRead | None:
+    held = read_entity(ctx, uri)
+    if held is None or str(held.fields.get("status") or "open") not in _OPEN_STATUSES:
+        return None
+    evidence = held.fields.get("evidence")
+    for item in _ROWS.validate_python(evidence or []):
+        target = read_entity(ctx, _URI + str(item["ref"]))
+        if target is not None and _strength(target) in _BACKING:
+            return None
+    return held
+
+
+def _pairs(ctx: JobCtx, changed: list[str], started: float) -> Iterator[tuple[str, str]]:
+    nodes = (
+        list(dict.fromkeys(changed))
+        if changed
+        else [_row_uri(row.ref) for row in _all(ctx, ASSESSMENT) if (row.status or "open") in _OPEN_STATUSES]
+    )
+    if not changed:
+        random.shuffle(nodes)
+    for node in nodes:
+        if time.monotonic() - started > _SWEEP_SECONDS:
+            return
+        for linked in direct_links(ctx, node):
+            if node.startswith(_URI + ASSESSMENT + "/"):
+                yield node, linked
+            elif linked.startswith(_URI + ASSESSMENT + "/"):
+                yield linked, node
+
+
+def direct_links(ctx: JobCtx, uri: str) -> set[str]:
+    type_, id_ = _type_id(uri)
+    walked = ctx.graph.walk(type_=type_, id_=id_, steps=1)
+    raw = _get(walked, "edges")
+    edges: list[object] = raw if isinstance(raw, list) else []
+    linked: set[str] = set()
+    for edge in edges:
+        if _get_text(edge, "edge_type") in _EXCLUDED_LINKS:
+            continue
+        source, target = _get_text(edge, "source_uri"), _get_text(edge, "target_uri")
+        other = target if source == uri else source if target == uri else None
+        if other and other != uri:
+            linked.add(other)
+    return linked

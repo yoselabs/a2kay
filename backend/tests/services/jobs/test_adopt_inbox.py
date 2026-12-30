@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import time
 from typing import TYPE_CHECKING
@@ -12,6 +13,7 @@ from a2kay.services.audit.middleware import AuditEmitter
 from a2kay.services.audit.store import AuditStore
 from a2kay.services.validation import ValidationService
 from a2kay.vaultfiles.attachments import _MAX_ATTACHMENT_BYTES
+from a2kay_migrations.retire_asks import retire_asks
 from tests._helpers import as_str, maps
 from tests.conftest import build_vault
 
@@ -83,13 +85,13 @@ def _world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, inbox: str | None
 
 def test_unset_inbox_is_a_clean_no_op(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch, inbox=None)
-    assert w.sweep() == {"adopted": 0, "applied": 0, "skipped": "no inbox configured"}
+    assert w.sweep() == {"adopted": 0, "skipped": "no inbox configured"}
 
 
 def test_missing_inbox_directory_is_a_clean_no_op(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
     monkeypatch.setenv("A2KAY_INBOX_DIR", str(tmp_path / "does-not-exist"))
-    assert w.sweep() == {"adopted": 0, "applied": 0, "skipped": "no inbox configured"}
+    assert w.sweep() == {"adopted": 0, "skipped": "no inbox configured"}
 
 
 def test_partial_transfers_and_placeholders_are_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -177,7 +179,12 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
     all_entities = sorted(p for p in w.vault.rglob("*.md") if ".a2kay" not in p.parts)
     asks = sorted((w.vault / "Asks").glob("*.md"))
     assert all_entities == sorted([*files, *asks])
-    assert len(asks) == 1
+    assert len(asks) == 0
+    schema = w.v.ontology.schemas["inbox"]
+    assert schema.time == "arrived_at"
+    assert schema.ui is not None
+    assert schema.ui.queue is not None
+    assert (schema.ui.queue.status, schema.ui.queue.waiting) == ("status", "open")
 
 
 def test_adoption_is_audited(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -251,66 +258,46 @@ def _inbox_items(w: _World) -> list[EntityRead]:
     return [w.ctx.read(ref=row.ref) for row in w.ctx.graph.query(type_="inbox").items]
 
 
-def _the_ask(w: _World) -> EntityRead:
-    (row,) = w.ctx.graph.query(type_="ask").items
-    return w.ctx.read(ref=row.ref)
-
-
-def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_old_inbox_without_queue_still_asks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     w = _world(tmp_path, monkeypatch)
-    w.drop("scan.pdf", b"%PDF-1.4 scan")
-
+    schema = w.v.ontology.get("inbox")
+    old = schema.model_dump(mode="json", by_alias=True)
+    old.pop("ui", None)
+    (w.v.layout.ontology_dir / "inbox.yml").write_text(json.dumps(old))
+    w.v.ontology.load()
+    w.drop("receipt.txt", b"Fictional receipt")
     w.sweep()
+    asks = w.ctx.graph.query(type_="ask").items
+    assert len(asks) == 1
+    assert asks[0].title == "What is receipt.txt?"
+    report: list[str] = []
+    retire_asks(w.v.layout, report.append, apply=True)
+    assert any("run a2kay migrate first" in line for line in report)
+    assert len(w.ctx.graph.query(type_="ask").items) == 1
 
-    (inbox,) = _inbox_items(w)
-    ask = _the_ask(w)
-    assert ask.title == "What is scan.pdf?"
-    assert ask.fields["asked_by"] == "adopt-inbox"
-    assert ask.fields["about"] == [{"ref": inbox.ref, "title": "scan.pdf"}]
 
-
-def test_an_answer_with_a_link_absorbs_the_inbox_and_the_ask_is_gone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    w = _world(tmp_path, monkeypatch)
+def test_old_inbox_answer_is_applied_without_a_drop_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    w = _world(tmp_path, monkeypatch, inbox=None)
+    item = w.ctx.create(type_="inbox", title="Receipt", fields={"status": "new"})
     w.router_create_project()
-    w.drop("scan.pdf", b"%PDF-1.4 scan")
+    w.ctx.create(type_="ask", title="What is receipt?", fields={"asked_by": "adopt-inbox", "about": [item.ref], "answer": "[[project/7]]"})
     w.sweep()
-    ask = _the_ask(w)
-    w.ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": "[[project/7]]"})
-
-    out = w.sweep()
-
-    (inbox,) = _inbox_items(w)
-    assert out["applied"] == 1
-    assert (inbox.fields["status"], inbox.fields["absorbed_into"]) == ("absorbed", {"ref": "project/7", "title": "Acme"})
-    assert w.ctx.graph.query(type_="ask").items == []
+    assert w.ctx.read(ref=item.ref).fields["status"] == "absorbed"
+    assert not w.ctx.graph.query(type_="ask").items
 
 
-def test_an_answer_linking_nothing_is_asked_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    w = _world(tmp_path, monkeypatch)
-    w.drop("scan.pdf", b"%PDF-1.4 scan")
+def test_old_inbox_missing_target_clears_the_answer_for_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    w = _world(tmp_path, monkeypatch, inbox=None)
+    item = w.ctx.create(type_="inbox", title="Receipt", fields={"status": "new"})
+    ask = w.ctx.create(
+        type_="ask",
+        title="What is receipt?",
+        fields={"asked_by": "adopt-inbox", "about": [item.ref], "answer": "[[project/missing]]"},
+    )
     w.sweep()
-    ask = _the_ask(w)
-    w.ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": "[[project/404]]"})
-
-    out = w.sweep()
-
-    (inbox,) = _inbox_items(w)
-    assert out["applied"] == 0
-    assert inbox.fields["status"] == "new"
-    asked = _the_ask(w)
-    assert asked.ref == ask.ref
-    assert "answer" not in asked.fields
-
-
-def test_any_other_answer_leaves_the_inbox_new(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    w = _world(tmp_path, monkeypatch)
-    w.drop("scan.pdf", b"%PDF-1.4 scan")
+    held = w.ctx.read(ref=ask.ref)
+    assert not held.fields.get("answer")
+    assert held.body == "Your answer could not be applied: the target is unavailable; answer the ask again.\n"
     w.sweep()
-    ask = _the_ask(w)
-    w.ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": "junk, ignore it"})
-
-    w.sweep()
-
-    (inbox,) = _inbox_items(w)
-    assert inbox.fields["status"] == "new"
-    assert w.ctx.graph.query(type_="ask").items == []
+    assert w.ctx.read(ref=ask.ref).meta.version == held.meta.version
+    assert w.ctx.read(ref=item.ref).fields["status"] == "new"

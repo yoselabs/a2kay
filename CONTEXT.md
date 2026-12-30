@@ -718,8 +718,9 @@ the item has no `id`, gives it its identity. A field of another kind holds them 
 **Anything that arrived unclassified and waits to be triaged** — a file from the Import queue, a
 dictated idea, an inbox note — at `Inbox/{id}-{slug}.md` (ontology-v2; replaced `dropped_file`). It
 must leave: `absorbed` into a real entity (`absorbed_into`), `parked` for later, `triaged`, or
-`dropped`. The `adopt-inbox` job makes one per dropped file and asks the owner what it is; an answer
-that is a link absorbs it. _Avoid_: inbox file, dropped file.
+`dropped`. The `adopt-inbox` job makes one per dropped file without an ask. The item itself waits on Triage
+(`ui.queue: {status: status, waiting: open}`, timed by `arrived_at`); the owner triages it directly (ADR 0102).
+_Avoid_: inbox file, dropped file.
 
 ### ask
 **A question from the system to the owner** — a core kind, stored at `Asks/{id:03}-{slug}.md`:
@@ -730,6 +731,14 @@ result names a new one once and says the open count once a session (through `a2k
 session the bridge names).
 
 An open ask is a Triage queue (`ui.queue: {empty: answer}`, ADR 0086) and sits on the calendar at `on`.
+Bundled jobs ask only when the answer matters and only the owner knows it (ADR 0102). Evidence matching requires a
+deliberate direct link between the document and an open, unbacked assessment; shared parents, subject links, search hits,
+provenance and evidence fields do not qualify. Weak call mentions remain proposed attribution rows without asks.
+Old incidental asks are retired only by `a2kay migrate --retire-asks` (report only; `--apply` writes and preserves answers).
+Before retirement, adoption, attribution and commitment jobs keep an unapplied answer and explain it in one body line:
+`Your answer could not be applied: <reason>.` Reasons use fixed wording; exception text never enters the ask.
+A changed reason replaces the previous line, preserving other prose; an identical line causes no write. A refused note
+leaves the ask in place. Adoption clears an unavailable target answer for retry and adds the reason to that ask too.
 
 Job failures use `asked_by: job-failure:<job>` with one question per error code. Titles, bodies and
 payloads carry a known error code and fixed safe wording and hint; failure asks omit entity links.
@@ -832,7 +841,9 @@ verb (ADR 0087): it cuts the transcript into one conversation per call, records 
 **A commitment**: what someone owes, to whom, by when. The owner files it by hand, or a reading job files it as
 `proposed`; only the owner moves a task on. `assignee` is who owes it, `owed_to` who waits, `due` the day owed by,
 `waiting_on` what blocks it in words. `derived_from` names the records it came from and `excerpts` hold the words
-said (ADR 0075). Source trust and sensitivity carry into the task. _Avoid_: commitment (as a kind), action item
+said (ADR 0075). Source trust and sensitivity carry into the task. An uncertain match to an existing task is filed as its
+own proposed task, naming every similar task in its body; no match ask. The source and excerpt keep a rerun from filing
+the same saying twice (ADR 0102). _Avoid_: commitment (as a kind), action item
 (the retired kind).
 
 ### proposed

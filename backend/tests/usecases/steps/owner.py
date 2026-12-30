@@ -303,7 +303,8 @@ def _vault_tree(agent: Agent) -> dict[str, str]:
         for path in sorted(agent.vault.rglob("*"))
         if path.is_file() and ".git" not in path.relative_to(agent.vault).parts
     }
-    tree["HEAD"] = git(agent.vault, "rev-parse", "HEAD").strip()
+    if (agent.vault / ".git").exists():
+        tree["HEAD"] = git(agent.vault, "rev-parse", "HEAD").strip()
     return tree
 
 
