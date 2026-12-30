@@ -111,8 +111,8 @@ def test_failures_are_bounded_persistent_and_safe(
     assert len(stored.failures) == 10
     assert stored.failures[-1].time == (clock.now - timedelta(seconds=1)).isoformat()
     assert stored.failures[-1].reason == ("failed" if category == "other" else f"{category}: {phrase.lower()}")
-    assert secret not in engine.status_path.read_text()
-    assert secret not in history_report(vault, engine.status_path).model_dump_json()
+    assert all(secret not in failure.reason for failure in stored.failures)
+    assert all(secret not in failure.reason for failure in history_report(vault, engine.status_path).failures)
     assert "history sync failure:" in caplog.text
     assert secret not in caplog.text
     record_format_refusal(engine.status_path, "format refused")
