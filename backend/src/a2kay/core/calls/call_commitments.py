@@ -196,6 +196,24 @@ class Candidate:
     due_approximate: bool
     sensitivity: str | None = None
 
+    def task_fields(self) -> dict[str, object]:
+        fields: dict[str, object] = {
+            "status": "proposed",
+            "trust": "low",
+            "firmness": self.firmness,
+            "derived_from": [self.conversation],
+            "excerpts": [{"record": self.conversation, "at": self.at, "quote": self.quote}],
+        }
+        given = {"assignee": self.assignee, "owed_by": self.owed_by, "due": self.due, "sensitivity": self.sensitivity}
+        fields.update({name: value for name, value in given.items() if value})
+        if self.owed_to:
+            fields["owed_to"] = list(self.owed_to)
+        if self.due is None:
+            fields["urgency"] = "later"
+        elif self.due_approximate:
+            fields["due_approximate"] = True
+        return fields
+
     @classmethod
     def from_payload(cls, raw: Mapping[str, object]) -> Candidate:
         return cls(
@@ -262,3 +280,14 @@ def near(candidate_title: str, candidate_assignee: str | None, tasks: Iterable[F
             scored.append((shared, task))
     scored.sort(key=lambda pair: -pair[0])
     return [task for _, task in scored[:limit]]
+
+
+def duplicate_title(findings: object) -> bool:
+    return (
+        isinstance(findings, list)
+        and bool(findings)
+        and all(
+            isinstance(finding, dict) and finding.get("check") == "duplicate_entity" and finding.get("field") == "title"
+            for finding in list[object](findings)
+        )
+    )

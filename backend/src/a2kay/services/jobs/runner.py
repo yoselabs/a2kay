@@ -5,7 +5,8 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from any_proc.run import ArgsError, Limits, call
+from any_proc import run as process
+from any_proc.run import ArgsError, Limits
 
 from a2kay.core.typed_errors import JobInvalidError, TrustRequiredError
 from a2kay.services.jobs.history import JobRunResult, RunHistoryStore
@@ -21,8 +22,6 @@ if TYPE_CHECKING:
 _DEFAULT_MEM_BYTES = 2 * 1024 * 1024 * 1024
 _DEFAULT_FSIZE_BYTES = 512 * 1024 * 1024
 _DEFAULT_NPROC = 8192
-
-_STDERR_TAIL = 2000
 
 
 class JobExecutor(Protocol):
@@ -75,7 +74,7 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
     argv = [sys.executable, "-m", "a2kay.jobsdk", str(record.path)]
     timeout = meta.timeout_seconds
     try:
-        out = call(
+        out = process.call(
             argv,
             args={} if args is None else args,
             env={**_JOB_ENV, **env},
@@ -85,20 +84,35 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
     except ArgsError as exc:
         msg = f"job {exc}"
         raise JobInvalidError(msg, details={"job": meta.name, "check": "job_args_invalid"}) from exc
+    finally:
+        failure = sys.exception()
+        if failure is not None:
+            failure.__dict__["a2kay_job"] = name
 
     if out.timed_out:
-        return JobRunResult(name=name, status="timed-out", duration_ms=out.duration_ms, error=f"exceeded {timeout}s")
+        return JobRunResult(
+            name=name,
+            status="timed-out",
+            duration_ms=out.duration_ms,
+            error=f"exceeded {timeout}s",
+            result={"stderr": out.stderr} if out.stderr else None,
+        )
     payload = out.result
     if payload is None:
         return JobRunResult(
             name=name,
             status="failed",
             duration_ms=out.duration_ms,
-            error=f"no result emitted (exit {out.returncode}): {out.stderr.strip()[-_STDERR_TAIL:]}",
+            error=f"no result emitted (exit {out.returncode}): {out.stderr.strip()}",
         )
-    if payload.get("status") == "success":
-        return JobRunResult(name=name, status="success", duration_ms=out.duration_ms, result=payload.get("result"))
     diagnostic = {key: payload[key] for key in ("diagnostic", "traceback", "ask", "notice_error") if key in payload}
+    if out.stderr:
+        diagnostic["stderr"] = out.stderr
+    if payload.get("status") == "success":
+        result = payload.get("result")
+        if diagnostic:
+            result = {**(result if isinstance(result, dict) else {"result": result}), **diagnostic}
+        return JobRunResult(name=name, status="success", duration_ms=out.duration_ms, result=result)
     return JobRunResult(name=name, status="failed", duration_ms=out.duration_ms, result=diagnostic or None, error=str(payload.get("error")))
 
 

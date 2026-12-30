@@ -23,6 +23,7 @@ from a2kay.services.asks import AskNotices, open_count_line
 from a2kay.services.audit.middleware import bridged_session
 from a2kay.services.history.migration_notice import take as take_migration_notice
 from a2kay.services.history.sync import stop_line
+from a2kay.services.jobs.history import JobErrorLog
 from a2kay.wire.models import SENSITIVE_SHAPE
 
 if TYPE_CHECKING:
@@ -296,7 +297,7 @@ def build_app(c: Components, *, instructions: str | None = None, same_host: bool
         instructions=instructions,
         hint_for=_hint_for,
         shape=_agent_shape(same_host=same_host, enforced=c.emitter.sensitivity),
-        wire=verbs.ErrorWire(UnexpectedDefect, trace_id=trace_of, logger=_LOG),
+        wire=verbs.ErrorWire(UnexpectedDefect, trace_id=trace_of, logger=JobErrorLog(_LOG, c.layout.runs_db)),
     )
     for router in c.routers:
         app.include(router, group=router.slug, description=router.group_description)

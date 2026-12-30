@@ -3,10 +3,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.run import Outcome
 
 from a2kay.core.typed_errors import TrustRequiredError
-from a2kay.services.jobs import run_job
+from a2kay.services.jobs import run_job, runner
 from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.manifest import JobMeta, JobRecord
 from a2kay.services.jobs.protocol import MAX_MODEL_CALLS_ENV
 from a2kay.services.jobs.runner import _child_env
 from a2kay.services.jobs.trust import TrustStore
@@ -17,6 +19,42 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.vault.layout import VaultLayout
+
+
+@pytest.mark.parametrize("status", ["failed", "timed-out", "success"])
+def test_a_child_retains_its_complete_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> None:
+    stderr = "Zephyr confidential diagnostic\n" + "fictional trace\n" * 300
+
+    def execute(*_args: object, **_kwargs: object) -> Outcome:
+        return Outcome(
+            result={"status": "success", "result": {"counted": 1}} if status == "success" else None,
+            returncode=0 if status == "success" else 1,
+            stderr=stderr,
+            duration_ms=1,
+            timed_out=status == "timed-out",
+        )
+
+    monkeypatch.setattr("any_proc.run.call", execute)
+    record = JobRecord(path=tmp_path / "probe.py", meta=JobMeta(name="probe"), valid=True)
+    result = runner.execute_job_subprocess(record, "probe", {})
+    assert result.status == status
+    if status == "failed":
+        assert result.error is not None
+        assert stderr.strip() in result.error
+    else:
+        assert as_map(result.result)["stderr"] == stderr
+
+
+def test_a_launch_failure_keeps_its_job_identity_for_safe_server_logging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def execute(*_args: object, **_kwargs: object) -> Outcome:
+        message = "Zephyr confidential launch failure"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr("any_proc.run.call", execute)
+    record = JobRecord(path=tmp_path / "probe.py", meta=JobMeta(name="probe"), valid=True)
+    with pytest.raises(RuntimeError, match="Zephyr confidential launch failure") as refused:
+        runner.execute_job_subprocess(record, "probe", {})
+    assert getattr(refused.value, "a2kay_job", None) == "probe"
 
 
 def _layout(tmp_path: Path, plugin: str | None = None) -> VaultLayout:

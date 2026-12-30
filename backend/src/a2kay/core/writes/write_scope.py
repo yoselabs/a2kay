@@ -52,10 +52,18 @@ _OPEN: ContextVar[_Open | None] = ContextVar("a2kay_write_scope", default=None)
 
 
 class WriteScope:
-    def __init__(self, guard: WriteGuard | None = None, history: Recorder | None = None, *, vault: Path | None = None) -> None:
+    def __init__(
+        self,
+        guard: WriteGuard | None = None,
+        history: Recorder | None = None,
+        *,
+        vault: Path | None = None,
+        logger: logging.Logger | None = None,
+    ) -> None:
         self.guard = guard or WriteGuard()
         self.history = history
         self.own_writes = OwnWrites(vault) if vault is not None else None
+        self._log = logger or _log
 
     def binaries_allowed(self) -> bool:
         check: Callable[[], bool] | None = getattr(self.history, "binaries_allowed", None)
@@ -119,7 +127,7 @@ class WriteScope:
         try:
             own.record(rels)
         except OSError:
-            _log.debug("own-writes: could not record %s", rels, exc_info=True)
+            self._log.debug("own-writes: could not record %s", rels, exc_info=True)
 
     async def _commit(self, opened: _Open) -> None:
         if self.history is None or not opened.paths:
@@ -128,7 +136,7 @@ class WriteScope:
         try:
             await asyncio.to_thread(self.history.record, change)
         except Exception:  # noqa: BLE001
-            _log.exception("history: recording %r failed", change.label)
+            self._log.exception("history: recording %r failed", change.label)
 
 
 def _change_for(opened: _Open) -> Change:

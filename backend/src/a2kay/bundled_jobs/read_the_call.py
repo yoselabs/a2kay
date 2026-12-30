@@ -15,13 +15,21 @@ from a2kay.core.calls.call_commitments import (
     PackSpeaker,
     already_filed,
     choose_parent,
+    duplicate_title,
     locate,
     near,
     resolve_due,
     resolve_party,
 )
 from a2kay.core.entity import parse_timestamp
-from a2kay.core.typed_errors import A2KayError, InvalidArgumentError, ModelBudgetExceededError, NotFoundError, VersionConflictError
+from a2kay.core.typed_errors import (
+    A2KayError,
+    InvalidArgumentError,
+    ModelBudgetExceededError,
+    NotFoundError,
+    ValidationFailedError,
+    VersionConflictError,
+)
 from a2kay.services.jobs import call_commitment_prompts
 from a2kay.services.jobs.call_candidates import paged
 from a2kay.services.jobs.call_pack import closed_roster, read_pack
@@ -215,23 +223,13 @@ def _saying(ctx: JobCtx, filed: list[Filed], cand: Candidate) -> Filed | None:
     return already_filed([_loaded(ctx, t) for t in filed if cand.conversation in t.derived_from], cand.conversation, cand.at, cand.quote)
 
 
-def _file(ctx: JobCtx, cand: Candidate) -> str:
-    fields: dict[str, object] = {
-        "status": "proposed",
-        "trust": "low",
-        "firmness": cand.firmness,
-        "derived_from": [cand.conversation],
-        "excerpts": [{"record": cand.conversation, "at": cand.at, "quote": cand.quote}],
-    }
-    given = {"assignee": cand.assignee, "owed_by": cand.owed_by, "due": cand.due, "sensitivity": cand.sensitivity}
-    fields.update({name: value for name, value in given.items() if value})
-    if cand.owed_to:
-        fields["owed_to"] = list(cand.owed_to)
-    if cand.due is None:
-        fields["urgency"] = "later"
-    elif cand.due_approximate:
-        fields["due_approximate"] = True
-    created = ctx.create(type_="task", title=cand.title, parent=cand.parent, fields=fields, body=f"> {cand.quote}\n")
+def _file(ctx: JobCtx, cand: Candidate) -> str | None:
+    try:
+        created = ctx.create(type_="task", title=cand.title, parent=cand.parent, fields=cand.task_fields(), body=f"> {cand.quote}\n")
+    except ValidationFailedError as exc:
+        if duplicate_title(exc.details.get("findings")):
+            return None
+        raise
     return created.ref
 
 
@@ -331,7 +329,10 @@ def _apply_answers(ctx: JobCtx, filed: list[Filed], results: list[dict[str, str]
                 results.append({"ref": cand.conversation, "outcome": "merged", "task": str(payload["task"])})
             else:
                 ref = _file(ctx, cand)
-                results.append({"ref": cand.conversation, "outcome": "filed", "task": ref})
+                if ref is None:
+                    results.append({"ref": cand.conversation, "outcome": "unchanged"})
+                else:
+                    results.append({"ref": cand.conversation, "outcome": "filed", "task": ref})
             ctx.delete(ref=ask.ref, version=ask.meta.version)
         except NotFoundError:
             continue
@@ -377,7 +378,10 @@ def _read(ctx: JobCtx, ref: str, filed: list[Filed], asked: set[str], results: l
                 asked.add(_key(cand))
                 continue
         created = _file(ctx, cand)
-        results.append({"ref": ref, "outcome": "filed", "task": created})
+        if created is None:
+            results.append({"ref": ref, "outcome": "unchanged", "at": cand.at or ""})
+        else:
+            results.append({"ref": ref, "outcome": "filed", "task": created})
         filed[:] = _filed(ctx)
     return True
 

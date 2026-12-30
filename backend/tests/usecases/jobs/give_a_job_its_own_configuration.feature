@@ -33,7 +33,8 @@ Feature: A job reads its own validated configuration
     And the last run of "archive" field "result.endpoint" is "https://s3.example.invalid"
 
   @subprocess
-  Scenario: A missing value is an ask naming the field and the file to write
+  @bug:a2kay-qm52
+  Scenario: A missing value names the field and file only in owner history
     Given the owner puts the file ".a2kay/jobs/archive.py" in the vault containing:
       """
       from pydantic_settings import BaseSettings
@@ -57,8 +58,12 @@ Feature: A job reads its own validated configuration
       {"type": "ask"}
       """
     Then the result field "items" has 1 item
-    And the result field "notices" contains "bucket"
-    And the result field "notices" contains "archive.toml"
+    And the result field "notices" contains "job_config_invalid"
+    And the result field "notices" does not contain "bucket"
+    And the result field "notices" does not contain "archive.toml"
+    When the owner runs "a2kay admin job_status --name archive"
+    Then the output contains "bucket"
+    And the output contains "archive.toml"
 
   @subprocess
   Scenario: A job that did not ask for configuration is refused it
