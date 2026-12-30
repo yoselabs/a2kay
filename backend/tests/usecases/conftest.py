@@ -208,6 +208,7 @@ class Agent:
     def c(self) -> Components:
         if self.components is None:
             self.components = build_components(INSTANCE, vault_root=self.vault)
+        self.components.job_health.now = self.clock.now
         return self.components
 
     def fresh(self, plugins: tuple[str, ...] = (), *, sensitivity: bool = False) -> None:

@@ -34,6 +34,7 @@ from a2kay.services.history.sync.status import (
     read_status_for_surface,
     record_format_refusal,
     stop_line,
+    sync_stopped,
 )
 from a2kay.services.history.sync.support import FormatRefusedError, Memory, remote_lock, split_upstream, sync_identity
 from a2kay.services.history.write_lock import git_write_lock
@@ -364,6 +365,7 @@ class HistorySync:
         return status
 
     def _write(self, status: HistoryStatus) -> None:
+        status = replace(status, stopped_since=(self._m.status.stopped_since or status.checked_at) if sync_stopped(status) else None)
         if status == self._m.status and self.status_path.exists():
             return
         self._m.status = status

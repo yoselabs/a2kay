@@ -112,7 +112,7 @@ class AdminJobs(verb.Router):
             r = await asyncio.to_thread(spawner.run, name, spoke_url=url, args=args, env_overrides=env)
             finished = datetime.now(UTC)
         with RunHistoryStore.open(self._layout.runs_db) as history:
-            history.record(r, started_at=started, finished_at=finished)
+            history.record(r, started_at=started, finished_at=finished, full_run=not (args and args.get("node_uris")))
         return r
 
     @verb.read(name="admin_job_status", cache=False, surfaces=_CLI_API)

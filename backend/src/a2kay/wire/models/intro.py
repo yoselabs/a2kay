@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
@@ -114,6 +115,19 @@ class ModelBudgetSummary(BaseModel):
     jobs: int
     attempts: int
     exhausted: int
+
+
+class JobWarning(BaseModel):
+    subject: str
+    code: str
+    since: datetime
+    reason: str
+    fix: str
+    message: str
+
+    @property
+    def identity(self) -> tuple[str, str, datetime]:
+        return self.subject, self.code, self.since
 
 
 class StatsSection(BaseModel):
@@ -273,10 +287,12 @@ class IntroResult(Lean, BaseModel):
         "global_rules",
         "complete",
         "health",
+        "warnings",
     )
 
     catalog: CatalogPage | None = None
     health: str | None = None
+    warnings: list[JobWarning] = Field(default_factory=list, exclude_if=lambda value: not value)
     purpose: Literal["read", "write", "both"] | None = None
     plugin_guidance: list[str] | None = None
     global_rules: str | None = None

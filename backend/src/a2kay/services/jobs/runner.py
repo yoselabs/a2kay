@@ -119,7 +119,7 @@ def run_job(
 
     store = history or RunHistoryStore.open(layout.runs_db)
     try:
-        store.record(result, started_at=started_at, finished_at=finished_at)
+        store.record(result, started_at=started_at, finished_at=finished_at, full_run=not (args and args.get("node_uris")))
     finally:
         if history is None:
             store.close()

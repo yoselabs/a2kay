@@ -257,7 +257,8 @@ def test_a_vault_already_in_a_newer_format_is_neither_synced_nor_pushed(tmp_path
 def test_refused_credentials_alert_at_once_and_stop_retrying(tmp_path: Path) -> None:
     vault, _ = _setup(tmp_path)
     _commit(vault, "a.md")
-    engine = _engine(vault, tmp_path, _Clock())
+    clock = _Clock()
+    engine = _engine(vault, tmp_path, clock)
     engine.classify = lambda _stderr: "auth"
     _git(vault, "remote", "set-url", "origin", str(tmp_path / "no-such.git"))
 
@@ -266,6 +267,16 @@ def test_refused_credentials_alert_at_once_and_stop_retrying(tmp_path: Path) -> 
     assert status.state == "auth"
     assert "auth" in status.alerts
     assert engine.wants_push() is False
+    since = read_status(engine.status_path).stopped_since
+    assert since == clock.now.isoformat()
+    clock.now += timedelta(hours=3)
+    restarted = _engine(vault, tmp_path, clock)
+    restarted.classify = lambda _stderr: "auth"
+    restarted.push_now()
+    assert read_status(engine.status_path).stopped_since == since
+    _git(vault, "remote", "set-url", "origin", str(tmp_path / "remote.git"))
+    run(restarted.sync())
+    assert read_status(engine.status_path).stopped_since is None
 
 
 def test_a_rejected_push_asks_for_a_sync_and_the_sync_pushes(tmp_path: Path) -> None:

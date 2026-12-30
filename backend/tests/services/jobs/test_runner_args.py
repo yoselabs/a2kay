@@ -82,7 +82,7 @@ def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
         "import resource\n"
         "__a2kay_job__ = {\n"
         "    'name': 'limits', 'timeout_seconds': 60,\n"
-        "    'resource_limits': {'file_size_bytes': 104857600, 'nproc': 64},\n"
+        "    'resource_limits': {'file_size_bytes': 104857600, 'nproc': 8192},\n"
         "}\n"
         "def run(ctx):\n"
         "    fsize = resource.getrlimit(resource.RLIMIT_FSIZE)[0]\n"
@@ -95,4 +95,4 @@ def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
     assert as_map(result.result)["fsize"] == 100 * 1024 * 1024
     nproc = as_map(result.result)["nproc"]
     assert isinstance(nproc, int)
-    assert nproc > 64
+    assert nproc > 8192

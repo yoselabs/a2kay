@@ -36,6 +36,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "a2effect" },
+    { name = "any-agent" },
     { name = "any-file" },
     { name = "any-frontmatter" },
     { name = "any-llm", extra = ["agent"] },
@@ -126,6 +127,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "a2effect", git = "https://github.com/yoselabs/shelf?subdirectory=python%2Fa2effect&tag=blueprint-v0.51.0" },
+    { name = "any-agent", git = "https://github.com/yoselabs/shelf?subdirectory=python%2Fany-agent&tag=blueprint-v0.51.0" },
     { name = "any-file", git = "https://github.com/yoselabs/shelf?subdirectory=python%2Fany-file&tag=blueprint-v0.51.0" },
     { name = "any-frontmatter", git = "https://github.com/yoselabs/shelf?subdirectory=python%2Fany-frontmatter&tag=blueprint-v0.51.0" },
     { name = "any-llm", extras = ["agent"], git = "https://github.com/yoselabs/shelf?subdirectory=python%2Fany-llm&tag=blueprint-v0.51.0" },

@@ -24,6 +24,7 @@ from a2kay.core.vault.layout import VaultLayout
 from a2kay.jobsdk import main as jobsdk
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.jobsdk.main import _resolve_llm
+from a2kay.services.history.sync.status import HistoryState, HistoryStatus
 from a2kay.services.jobs import manifest as job_manifest
 from a2kay.services.jobs.claimed_run import ClaimedRun
 from a2kay.services.jobs.claims import ClaimStore, GitClaims, InMemoryClaims
@@ -179,6 +180,42 @@ def _clock_moves(agent: Agent, amount: str) -> None:
     shifted = type("ShiftedDatetime", (_ShiftedDatetime,), {"offset": agent.clock.offset})
     agent.monkeypatch.setattr(entity_router, "datetime", shifted)
     agent.monkeypatch.setattr(file_store, "datetime", shifted)
+
+
+@given(parsers.parse('the job "{name}" has failed {count:d} consecutive times'))
+def _failed_runs(agent: Agent, name: str, count: int) -> None:
+    with RunHistoryStore.open(agent.c.layout.runs_db) as history:
+        for _ in range(count):
+            at = agent.clock.now()
+            history.record(JobRunResult(name, "failed", 1, error="Fictional input unavailable"), started_at=at, finished_at=at)
+    _clock_moves(agent, "31s")
+
+
+@given("the scheduled model providers are ready")
+def _ready_providers(ready_model_providers: None) -> None:
+    return ready_model_providers
+
+
+@given(parsers.parse('the job "{name}" last returned:'))
+def _completed_run(agent: Agent, name: str, docstring: str) -> None:
+    at = agent.clock.now()
+    with RunHistoryStore.open(agent.c.layout.runs_db) as history:
+        history.record(JobRunResult(name, "success", 1, result=json.loads(docstring)), started_at=at, finished_at=at)
+    _clock_moves(agent, "31s")
+
+
+@given(parsers.parse('sync reports "{state}"'))
+def _sync_reports(agent: Agent, state: HistoryState) -> None:
+    stopped = state != "ok"
+    status = HistoryStatus(
+        state=state,
+        alerts=(state,) if stopped else (),
+        unpushed=2 if stopped else 0,
+        conflicted=("Projects/harbor/README.md",) if stopped else (),
+        checked_at=agent.clock.now().isoformat(),
+        stopped_since=agent.clock.now().isoformat() if stopped else None,
+    )
+    agent.c.layout.history_status_path.write_text(status.to_json())
 
 
 def _load_job(agent: Agent, name: str) -> ModuleType:
@@ -436,7 +473,7 @@ def _outage_remote(agent: Agent, source: str, remote_url: str) -> None:
 
 
 @when(parsers.parse('a scheduled "{provider}" job retries during a record-merge outage at "{source}"'), target_fixture="retried_job")
-def _scheduled_outage(agent: Agent, provider: str, source: str) -> _RetriedJob:
+def _scheduled_outage(agent: Agent, provider: str, source: str, ready_model_providers: None) -> _RetriedJob:
     agent.monkeypatch.setenv("A2KAY_SYNC_MERGE", "records")
     layout = agent.c.layout
     name = "offline-digest"
@@ -548,7 +585,7 @@ def _triggered_job(layout: VaultLayout, name: str, interval: str | None) -> None
     parsers.parse('a triggered job blocked by "{blocker}" retries with "{schedule}" scheduling'),
     target_fixture="retried_job",
 )
-def _retry_triggered_job(agent: Agent, blocker: str, schedule: str) -> _RetriedJob:
+def _retry_triggered_job(agent: Agent, blocker: str, schedule: str, ready_model_providers: None) -> _RetriedJob:
     layout, name = agent.c.layout, "retained-inputs"
     interval = None if schedule == "none" else schedule
     _triggered_job(layout, name, interval)

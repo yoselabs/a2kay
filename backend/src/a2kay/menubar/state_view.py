@@ -71,7 +71,10 @@ def menu_model(
         line += " — not answering" + (f": {reason}" if reason else "")
     history = "; ".join(alert_text(alert) for alert in history_alerts) or None
     return MenuModel(
-        title=_GLYPHS.get(state, "?"),
+        title="⛔"
+        if state in {DaemonState.up, DaemonState.skewed}
+        and any(a in {"conflict", "blocked", "auth", "degraded", "offline>24h"} or a.startswith("format: ") for a in history_alerts)
+        else _GLYPHS.get(state, "?"),
         status_line=line,
         restart_enabled=state in _RESTARTABLE,
         history_line=history,

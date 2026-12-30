@@ -95,3 +95,28 @@ def test_last_returns_the_most_recent_row(tmp_path: Path) -> None:
     assert row.status == "success"
     assert store.last_run_at("demo") == t1
     store.close()
+
+
+def test_full_run_clock_survives_restart_and_ignores_reactive_runs(tmp_path: Path) -> None:
+    path = tmp_path / "runs.sqlite"
+    at = datetime(2026, 6, 28, tzinfo=UTC)
+    with RunHistoryStore.open(path, keep=1) as store:
+        store.record(_result(), started_at=at, finished_at=at)
+        for minute in range(1, PRUNE_EVERY + 1):
+            store.record(_result(), started_at=at, finished_at=at + timedelta(minutes=minute), full_run=False)
+    with RunHistoryStore.open(path, keep=1) as store:
+        assert store.last_full_run_at("demo") == at
+
+
+def test_old_sidecar_rows_migrate_as_full_runs(tmp_path: Path) -> None:
+    path = tmp_path / "runs.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "CREATE TABLE job_runs (name TEXT, status TEXT, duration_ms INTEGER, result TEXT, error TEXT, "
+            "started_at TEXT, finished_at TEXT, schema_version INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO job_runs VALUES ('demo', 'success', 1, NULL, NULL, '2026-06-28 00:00:00.000000', '2026-06-28 00:00:00.000000', 1)"
+        )
+    with RunHistoryStore.open(path) as store:
+        assert store.last_full_run_at("demo") == datetime(2026, 6, 28, tzinfo=UTC)

@@ -539,6 +539,17 @@ export const KindStructure = v.pipe(v.object({
 export type KindStructure = v.InferInput<typeof KindStructure>;
 export type KindStructureOutput = v.InferOutput<typeof KindStructure>;
 
+export const JobWarning = v.object({
+  code: v.optional(v.string()),
+  fix: v.optional(v.string()),
+  message: v.optional(v.string()),
+  reason: v.optional(v.string()),
+  since: v.optional(v.pipe(v.string(), v.isoTimestamp())),
+  subject: v.optional(v.string())
+});
+export type JobWarning = v.InferInput<typeof JobWarning>;
+export type JobWarningOutput = v.InferOutput<typeof JobWarning>;
+
 export const IntroResult = v.pipe(v.object({
   asks: v.optional(v.union([v.pipe(v.object({
   asks: v.optional(v.array(v.pipe(v.object({
@@ -677,7 +688,8 @@ export const IntroResult = v.pipe(v.object({
   standing_docs_total: v.optional(v.union([v.pipe(v.number(), v.integer()), v.null()]), null),
   status: v.optional(v.picklist(['ok', 'fallback', 'missing']), 'missing'),
   text: v.optional(v.union([v.string(), v.null()]), null)
-}), v.description('Owner context from the authored profile or an unambiguous self-tagged person.')), v.null()]), null)
+}), v.description('Owner context from the authored profile or an unambiguous self-tagged person.')), v.null()]), null),
+  warnings: v.optional(v.array(JobWarning))
 }), v.description('A bounded catalog page, one explicit view, or kind contracts (ADR 0068).\n\nIn a batch, each kind\'s shared-field indexes refer to this result\'s field definitions.\nA continuation is an exact typed call; it never implicitly expands unrelated views.'));
 export type IntroResult = v.InferInput<typeof IntroResult>;
 export type IntroResultOutput = v.InferOutput<typeof IntroResult>;

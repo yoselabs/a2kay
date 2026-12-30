@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
+import { useMetaIntro } from "@/gen/api/meta/meta";
 import { FOCUS_RING } from "@/shared/components/link";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -17,7 +18,9 @@ function useSearchShortcut() {
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || takesText(event.target)) return;
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || takesText(event.target)) {
+        return;
+      }
       event.preventDefault();
       box.current?.focus();
     };
@@ -36,6 +39,7 @@ const SEARCH =
 
 export function Shell({ children }: { children: ReactNode }) {
   const box = useSearchShortcut();
+  const health = useMetaIntro({ view: "stats" }, { query: { refetchInterval: 300_000 } });
   return (
     <>
       <a
@@ -82,7 +86,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 placeholder="Search the vault"
                 className={SEARCH}
                 onKeyDown={(event) => {
-                  if (event.key === "Escape") event.currentTarget.blur();
+                  if (event.key === "Escape") {
+                    event.currentTarget.blur();
+                  }
                 }}
               />
               <Kbd
@@ -96,6 +102,19 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main id="main" tabIndex={-1} className="animate-page-in focus:outline-none">
+          {health.data?.warnings?.length ? (
+            <div
+              role="status"
+              aria-label="Server warnings"
+              className="mb-4 rounded-lg border border-warn bg-card p-4 text-foreground"
+            >
+              <ul className="space-y-2">
+                {health.data.warnings.map((warning) => (
+                  <li key={`${warning.subject}:${warning.code}`}>{warning.message}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {children}
         </main>
       </div>

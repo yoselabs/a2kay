@@ -1126,6 +1126,37 @@
       "title": "JobSummary",
       "type": "object"
     },
+    "JobWarning": {
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "fix": {
+          "title": "Fix",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "since": {
+          "format": "date-time",
+          "title": "Since",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "title": "JobWarning",
+      "type": "object"
+    },
     "KindAspect": {
       "description": "An aspect that may attach to a kind: a plugin's fields on its entities, named with the plugin's prefix.\n\nWriting any of ``fields`` attaches the aspect and clearing the last detaches it (ADR 0042 item 11).",
       "properties": {
@@ -4078,6 +4109,13 @@
             }
           ],
           "default": null
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/JobWarning"
+          },
+          "title": "Warnings",
+          "type": "array"
         }
       },
       "title": "IntroResult",

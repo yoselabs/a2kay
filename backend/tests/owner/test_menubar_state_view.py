@@ -127,13 +127,11 @@ def test_no_history_line_when_history_needs_nothing() -> None:
     assert model.history_line is None
 
 
-def test_a_merge_conflict_gets_a_line_and_leaves_the_daemon_glyph_alone() -> None:
-    plain = menu_model(DaemonState.up)
-    model = menu_model(DaemonState.up, history_alerts=("conflict",))
-    assert model.title == plain.title
+@pytest.mark.parametrize("alert", ["conflict", "blocked", "auth", "degraded", "offline>24h", "format: incompatible vault"])
+def test_stopped_sync_changes_the_daemon_glyph(alert: str) -> None:
+    model = menu_model(DaemonState.up, history_alerts=(alert,))
+    assert model.title == "⛔"
     assert model.history_line is not None
-    assert "locked" in model.history_line
-    assert "a2kay sync" in model.history_line
 
 
 def test_sync_now_is_offered_only_while_the_server_is_up() -> None:

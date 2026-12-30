@@ -33,6 +33,7 @@ class HistoryStatus:
     refused: tuple[str, ...] = ()
     checked_at: str | None = None
     synced_at: str | None = None
+    stopped_since: str | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
@@ -53,6 +54,7 @@ class HistoryStatus:
             refused=_texts(raw, "refused"),
             checked_at=cast("str | None", raw.get("checked_at", d.checked_at)),
             synced_at=cast("str | None", raw.get("synced_at", d.synced_at)),
+            stopped_since=value if isinstance(value := raw.get("stopped_since"), str) else None,
         )
 
 
@@ -101,9 +103,13 @@ def alert_text(alert: str) -> str:
 _STOP_STATES = frozenset({"conflict", "blocked", "auth", "format", "degraded"})
 
 
+def sync_stopped(status: HistoryStatus) -> bool:
+    return status.state in _STOP_STATES or "offline>24h" in status.alerts
+
+
 def stop_line(path: Path) -> str | None:
     status = read_status(path)
-    if status.state not in _STOP_STATES and "offline>24h" not in status.alerts:
+    if not sync_stopped(status):
         return None
     reason = "; ".join(alert_text(a) for a in status.alerts) or alert_text(status.state)
     return f"STOP, the sync is failing: {reason}. Do not write or update until a person has resolved it."

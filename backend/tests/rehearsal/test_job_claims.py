@@ -62,7 +62,7 @@ def test_online_servers_run_the_same_claiming_job_once(rig: Rig) -> None:
 
 
 @pytest.fixture
-def scheduled(rig: Rig, provider: str) -> Iterator[SchedulerProbe]:
+def scheduled(rig: Rig, provider: str, ready_model_providers: None) -> Iterator[SchedulerProbe]:
     probe = SchedulerProbe(rig, provider)
     try:
         yield probe

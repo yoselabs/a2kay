@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from asyncio import to_thread
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
@@ -18,10 +19,13 @@ from a2kay.transport.version import build_identity
 from a2kay.wire.models import DiscoveryCall, FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from a2kay.core.vault.layout import VaultLayout
     from a2kay.services.audit.feedback_store import FeedbackStore
     from a2kay.services.graph.store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore
+    from a2kay.wire.models.intro import JobWarning
 
 _CLI: tuple[verb.Surface, ...] = ("cli",)
 
@@ -46,6 +50,7 @@ class MetaRouter(verb.Router):
         self._graph: GraphReads = graph
         self._write_scope = write_scope or WriteScope()
         self._feedback = feedback
+        self.job_warnings: Callable[[], list[JobWarning]] = list
 
     @verb.read(name="meta_intro")
     @audited("meta.intro")
@@ -65,7 +70,7 @@ class MetaRouter(verb.Router):
         unchanged. Find/read work directly; owner context explicit.
         """
         if (locked := self._lock.message()) is not None:
-            return IntroResult(health=locked, build=build_identity())
+            return IntroResult(health=locked, build=build_identity(), warnings=await to_thread(self.job_warnings))
         if sum(value is not None for value in (view, plugin, kinds)) > 1:
             msg = "view, plugin and kinds are mutually exclusive"
             raise InvalidArgumentError(msg, hint='choose one selector, e.g. intro(view="overview")')
@@ -91,10 +96,14 @@ class MetaRouter(verb.Router):
                     'Find/read directly. intro(view="asks") lists questions; other views: stats, user, skills, constitution, copilot.'
                 )
                 result.build = build_identity()
+                result.warnings = await to_thread(self.job_warnings)
             return result
-        return DiscoveryViews(self._layout, self._ontology, self._graph, model_budget=lambda: budget_summary(self._layout)).page(
+        result = DiscoveryViews(self._layout, self._ontology, self._graph, model_budget=lambda: budget_summary(self._layout)).page(
             view, cursor=cursor, visibility=visibility, revision=catalog.revision
         )
+        if view == "stats":
+            result.warnings = await to_thread(self.job_warnings)
+        return result
 
     def _kinds(self, named: list[str], *, purpose: Literal["read", "write", "both"]) -> IntroResult:
         if not isinstance(named, list) or not named or any(not isinstance(k, str) or not k or k != k.strip() for k in named):
