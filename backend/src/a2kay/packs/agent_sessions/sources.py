@@ -91,7 +91,7 @@ def detect(entry: SourceEntry) -> Source:
     return Source(name, **found)
 
 
-def resolve(config: ArchiveConfig) -> tuple[list[Source], list[str]]:
+def resolve(config: ArchiveConfig, *, unavailable_machines: set[str] | None = None) -> tuple[list[Source], list[str]]:
     sources = [local_source(config)]
     unavailable: list[str] = []
     for entry in config.sources:
@@ -99,6 +99,8 @@ def resolve(config: ArchiveConfig) -> tuple[list[Source], list[str]]:
             sources.append(detect(entry))
         except UnavailableSourceError as exc:
             unavailable.append(str(exc))
+            if unavailable_machines is not None:
+                unavailable_machines.add(entry.name or (entry.path.parent.name if entry.path.name in _HOMES else entry.path.name))
     names = [s.machine or "" for s in sources[1:]]
     if len(set(names)) != len(names):
         msg = f"two sources are named alike: {sorted(n for n in names if names.count(n) > 1)} (set `name`)"
@@ -114,8 +116,8 @@ def resolve(config: ArchiveConfig) -> tuple[list[Source], list[str]]:
     return sources, unavailable
 
 
-def discover_all(config: ArchiveConfig) -> tuple[list[Session], list[str]]:
-    sources, unavailable = resolve(config)
+def discover_all(config: ArchiveConfig, *, unavailable_machines: set[str] | None = None) -> tuple[list[Session], list[str]]:
+    sources, unavailable = resolve(config, unavailable_machines=unavailable_machines)
     sessions: list[Session] = []
     for source in sources:
         found = discover_sessions(

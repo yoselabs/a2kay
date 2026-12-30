@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING, cast
 
-from a2kay.packs.agent_sessions.archive import run_archive
+from a2kay.packs.agent_sessions.archive import ArchiveAbortedError, ArchiveRuntime, run_archive
 from a2kay.packs.agent_sessions.config import ArchiveConfig, open_store
 from a2kay.packs.agent_sessions.sources import UnavailableSourceError, discover_all
 
@@ -27,9 +27,26 @@ def run(ctx: PackCtx, args: dict[str, object]) -> dict[str, object]:  # noqa: AR
     config = cast("ArchiveConfig", ctx.config)
     if config.store is None:
         return {"skipped": "no store configured"}
-    sessions, unavailable = discover_all(config)
-    report = run_archive(sessions, store=open_store(config.store), state_dir=config.state_dir, batch=config.batch)
-    result = {**vars(report), "sources": dict(Counter(s.machine or "this machine" for s in sessions))}
+    unavailable_machines: set[str] = set()
+    sessions, unavailable = discover_all(config, unavailable_machines=unavailable_machines)
+    aborted = None
+    result: dict[str, object] = {}
+    try:
+        report = run_archive(
+            sessions,
+            store=open_store(config.store),
+            state_dir=config.state_dir,
+            batch=config.batch,
+            runtime=ArchiveRuntime(unavailable_machines=unavailable_machines),
+        )
+        result = {**vars(report), "sources": dict(Counter(s.machine or "this machine" for s in sessions))}
+    except ArchiveAbortedError as exc:
+        aborted = exc
+    if aborted is not None:
+        if unavailable:
+            msg = f"{'; '.join(unavailable)} -- archiving also stopped: {aborted}"
+            raise UnavailableSourceError(msg)
+        raise aborted
     if unavailable:
         msg = f"{'; '.join(unavailable)} -- the other sources were archived: {result}"
         raise UnavailableSourceError(msg)

@@ -110,7 +110,7 @@ Feature: The owner archives local agent sessions into an object store
     And the home holds "archive-store/sessions/robin/s-9/*.json"
     And the home holds "archive-store/sessions/s-1/*.json"
 
-  @bundled_jobs @subprocess
+  @bundled_jobs @subprocess @bug:a2kay-8e0f
   Scenario: A source that is not there is reported after everything else is archived
     Given the owner puts the file "a2kay/jobs/archive-agent-sessions.toml" in the config home containing:
       """
@@ -128,6 +128,15 @@ Feature: The owner archives local agent sessions into an object store
     Then the last run of "archive-agent-sessions" field "status" is "failed"
     And the last run of "archive-agent-sessions" field "error" contains "vm/home/robin"
     And the home holds "archive-store/sessions/s-1/*.json"
+    When the owner puts the file "vm/home/robin/.claude/projects/-home-robin-acme/s-9.jsonl" in the home containing:
+      """
+      {"type": "user", "n": 0}
+      """
+    And the owner runs "a2kay admin run_job --name archive-agent-sessions"
+    Then the last run of "archive-agent-sessions" field "status" is "success"
+    And the last run of "archive-agent-sessions" field "result.uploaded" is "1"
+    And the last run of "archive-agent-sessions" field "result.retrying" is "0"
+    And the last run of "archive-agent-sessions" field "result.blocked" is "0"
 
   @bundled_jobs @subprocess
   Scenario: A source that is no session folder stops the run before any work
