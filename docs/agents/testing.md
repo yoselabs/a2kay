@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=30c7802f64af6f2f: never edit -->
+<!-- rendered by `blueprint gate render` sha256=fd006441919db08d: never edit -->
 # Testing
 
 Stack-neutral. The stack file names the tools.
@@ -38,6 +38,9 @@ Stack-neutral. The stack file names the tools.
 
 `slow` marker for seconds-long tests (real build, wheel, browser). `just check` skips them unless their suite's key changed;
 `just check-all` runs all. Arguments to `just test` / `test-all` are an override → no receipts.
+
+One CPU limit per repo, call phase including subprocesses. Over → rerun once, alone, after the session's workers stop.
+Still over or failing → fail the run; no receipt. No marker overrides or warning mode. Wall-clock timeouts catch hangs.
 
 ## Don't
 
