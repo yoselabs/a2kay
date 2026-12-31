@@ -6,12 +6,14 @@ from typing import TYPE_CHECKING
 
 import git_porcelain as git
 import pytest
+from git_porcelain.testing import git as command
 
 from a2kay.core.files import frontmatter_io
 from a2kay.services.git_blobs import Blobs
-from a2kay.services.history.sync import snapshots
+from a2kay.services.history.sync import limits, snapshots
 from a2kay.services.history.sync.selection import Selection
 from tests.services.history.sync.test_adapter import counted, write
+from tests.services.history.sync.test_reference_cache import ObservedBlobs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -148,3 +150,20 @@ def test_failed_cache_write_is_logged_and_ignored(clones: tuple[Path, Path], cap
     assert "identity cache" in caplog.text
     assert str(vault) not in caplog.text
     assert "IsADirectoryError:" not in caplog.text
+
+
+def test_interrupted_identity_scan_saves_progress_for_retry(clones: tuple[Path, Path]) -> None:
+    vault, _ = clones
+    seed(vault, {f"Notes/harbor-{i}.md": f"---\nid: {i}\n---\nHarbor\n".encode() for i in range(2, 5)})
+    with ObservedBlobs(vault, os.environ) as blobs:
+        blobs.targets = {command(vault, "rev-parse", f"HEAD:Notes/harbor-{i}.md").strip() for i in range(2, 5)}
+        blobs.advance = True
+        with limits.bounded(clock=blobs.clock), pytest.raises(TimeoutError, match="indexing merge identities"):
+            Selection.load(vault, ["HEAD"] * 4, blobs, os.environ)
+        first = next(oid for oid in blobs.reads if oid in blobs.targets)
+        blobs.now = 0.0
+        blobs.advance = False
+        with limits.bounded(clock=blobs.clock):
+            selected = Selection.load(vault, ["HEAD"] * 4, blobs, os.environ)
+        assert blobs.reads.count(first) == 1
+        assert {"note/2", "note/3", "note/4"} <= selected.indexes[0].keys()

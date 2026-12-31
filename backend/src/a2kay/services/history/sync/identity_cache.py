@@ -63,10 +63,11 @@ class IdentityCache:
             self.added = True
         return identity
 
-    def save(self, seen: Collection[str]) -> None:
+    def save(self, seen: Collection[str] | None) -> None:
         if not self.added or self.path is None:
             return
-        self.file.blobs = {oid: fields for oid, fields in self.file.blobs.items() if oid in seen}
+        if seen is not None:
+            self.file.blobs = {oid: fields for oid, fields in self.file.blobs.items() if oid in seen}
         try:
             atomic_write_text(self.path, self.file.model_dump_json(exclude_unset=True))
         except (OSError, ValueError) as exc:

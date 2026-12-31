@@ -19,9 +19,43 @@ from a2kay.services.history.commits import GitHistory, recover_at_boot
 from a2kay.services.history.sync import HistorySync, paths, recovery, snapshots
 from a2kay.services.history.sync.selection import Selection
 from tests.services.history.sync.test_adapter import BASE, counted, merge, pending, write
+from tests.services.history.sync.test_reference_cache import ObservedBlobs
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def test_hundreds_of_deletions_select_holders_in_a_large_vault(clones: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    late, published = clones
+    schema = (late / ".a2kay/ontology/note.yml").read_bytes().replace(b"fields:\n", b"fields:\n  - {name: about, type: 'set[link[any]]'}\n")
+    records = {f"Notes/{number}.md": BASE.replace(b"Harbor", f"Harbor {number}".encode()) for number in range(2, 2302)}
+    records["Notes/7.md"] = records["Notes/7.md"].replace(b"tags: []", b"aliases: [Berth]\nlegal_name: Zephyr Quay")
+    holders = {
+        "Notes/2400.md": BASE + b"[[note/0002#Plan|shown name]]\n",
+        "Notes/2401.md": BASE.replace(b"tags: []", b'about: [{title: "Harbor\\x203"}]'),
+        "Notes/2402.md": BASE.replace(b"tags: []", b"about:\n- title: >-\n    Harbor\n    4"),
+        "Notes/2403.md": BASE.replace(b"tags: []", b"shared: &target note/0005\nabout: [*target]"),
+        "Notes/2404.md": BASE + b"[[  Harbor 6  |label]]\n",
+        "Notes/2405.md": BASE + b"[[Berth]]\n[[Zephyr Quay]]\n",
+        "Notes/2406.md": BASE.replace(b"tags: []", b"about: [{ref: note/0008}]"),
+        "Notes/2407.md": BASE.replace(b"tags: []", b'caption: "[[Harbor\\x209]]"'),
+    }
+    write(late, {".a2kay/ontology/note.yml": schema, **records, **holders})
+    command(late, "push", "-q")
+    command(published, "pull", "-q")
+    base = command(late, "rev-parse", "HEAD").strip()
+    write(published, {f"Notes/{number}.md": None for number in range(2, 302)})
+    command(published, "push", "-q")
+    command(late, "fetch", "-q")
+    revisions = (base, "origin/main", "HEAD", "HEAD")
+    with Blobs(late, os.environ) as blobs:
+        selected = Selection.load(late, revisions, blobs, os.environ)
+    assert set(holders) <= selected.selected
+    assert "Notes/2000.md" not in selected.selected
+    with ObservedBlobs(late, os.environ) as blobs:
+        again = Selection.load(late, revisions, blobs, os.environ)
+    assert again.selected == selected.selected
+    assert not {selected.trees[0][path][1] for path in holders} & set(blobs.reads)
 
 
 @pytest.mark.parametrize("unchanged", [0, 150])

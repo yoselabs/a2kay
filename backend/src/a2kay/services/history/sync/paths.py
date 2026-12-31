@@ -80,9 +80,10 @@ def align(
 
 def _sources(files: Mapping[str, bytes], moves: list[tuple[str, str]]) -> dict[str, str]:
     result: dict[str, str] = {}
+    ordered = sorted(moves, key=lambda move: len(move[0]), reverse=True)
     for path in files:
         destination = path
-        for old, new in sorted(moves, key=lambda move: len(move[0]), reverse=True):
+        for old, new in ordered:
             if path == old or path.startswith(old + "/"):
                 destination = new + path[len(old) :]
                 break

@@ -15,7 +15,7 @@ from a2kay.services.files.renumber import Reservations
 from a2kay.services.git_blobs import Blobs
 from a2kay.services.history.commits import COMMITTER, SERVER_COMMIT_CONFIG
 from a2kay.services.history.side_history import sides as read_sides
-from a2kay.services.history.sync import modes, records, snapshots
+from a2kay.services.history.sync import limits, modes, records, snapshots
 from a2kay.services.history.sync.notices import preserve
 from a2kay.services.history.sync.selection import Selection
 from a2kay.services.history.sync.support import sync_identity
@@ -29,15 +29,17 @@ if TYPE_CHECKING:
 
 
 def merge(vault: Path, upstream: str) -> git.MergeResult:
-    if git.status(vault, ambient=os.environ):
-        return git.MergeResult("blocked", error="record sync requires a clean index and working tree")
-    merged = merge_tree(vault, "HEAD", upstream, ambient=os.environ)
-    try:
-        return resolve(vault, merged)
-    except records.OwnerRequiredError as exc:
-        return _owner_result(vault, exc.paths or tuple(merged.paths), str(exc))
-    except ValueError as exc:
-        return git.MergeResult("blocked", error=str(exc))
+    with limits.bounded():
+        merged = None
+        try:
+            if git.status(vault, ambient=os.environ):
+                return git.MergeResult("blocked", error="record sync requires a clean index and working tree")
+            merged = merge_tree(vault, "HEAD", upstream, ambient=os.environ)
+            return resolve(vault, merged)
+        except records.OwnerRequiredError as exc:
+            return _owner_result(vault, exc.paths or (tuple(merged.paths) if merged is not None else ()), str(exc))
+        except (ValueError, TimeoutError, git.GitTimeout) as exc:
+            return git.MergeResult("blocked", error=str(exc))
 
 
 def _owner_result(vault: Path, paths: tuple[str, ...], reason: str) -> git.MergeResult:
@@ -49,7 +51,7 @@ def _owner_result(vault: Path, paths: tuple[str, ...], reason: str) -> git.Merge
 
 
 def resolve(vault: Path, merged: TreeMerge, advance: Callable[[Path, TreeMerge, str], None] | None = None) -> git.MergeResult:
-    with Blobs(vault, os.environ) as blobs:
+    with limits.bounded(), Blobs(vault, os.environ) as blobs:
         selected = Selection.load(vault, (merged.base, merged.theirs, merged.ours, merged.tree), blobs, os.environ)
         return _resolve_selected(vault, merged, selected, advance)
 
@@ -79,6 +81,7 @@ def _resolve_selected(
     )
     histories = [log_range(vault, merged.base, tip, ambient=os.environ) for tip in (merged.theirs, merged.ours)]
     published_sides, late_sides = [read_sides(merged.base, commits, record_paths, selected.read_record) for commits in histories]
+    limits.remaining("planning record resolutions")
     plan = records.plan(
         base,
         published,
@@ -94,7 +97,7 @@ def _resolve_selected(
     if plan.needs_owner:
         return _owner_result(vault, tuple(merged.paths), plan.reason or "owner must reconcile records")
     resolutions = _changed_resolutions(selected, plan, merged)
-    merged, sha = _commit(vault, merged, replace(plan, resolutions=resolutions), histories, selected.blobs)
+    merged, sha = _commit(vault, merged, replace(plan, resolutions=resolutions), histories, selected)
     if advance is None:
         advance_merge(vault, merged, sha, ambient=os.environ)
     else:
@@ -119,15 +122,18 @@ def _commit(
     merged: TreeMerge,
     plan: records.MergePlan,
     histories: Sequence[Sequence[git.Commit]],
-    blobs: Blobs | None = None,
+    selected: Selection | None = None,
 ) -> tuple[TreeMerge, str]:
-    merged, resolutions, mode_notices, decided = modes.prepare(git.RealRepo(vault, ambient=os.environ), merged, plan, histories, blobs)
+    reader = selected.reader if selected is not None else limits.reader(vault, os.environ)
+    blobs = selected.blobs if selected is not None else None
+    merged, resolutions, mode_notices, decided = modes.prepare(reader, merged, plan, histories, blobs)
     expanded = dict(merged.paths)
     for path in resolutions.keys() | merged.paths.keys():
         expanded.setdefault(path, MergePath(None, None, None, conflicted=False))
         if path in decided:
             expanded[path] = replace(expanded[path], conflicted=False)
     merged = replace(merged, paths=expanded)
+    limits.remaining("committing merge records")
     sha = commit_merge(
         vault,
         merged,
