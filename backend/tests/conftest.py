@@ -240,9 +240,16 @@ _HF_HOME = os.environ.get("HF_HOME") or str(Path.home() / ".cache" / "huggingfac
 _GIT_IDENTITY = Identity("a2kay tests", "tests@a2kay.invalid")
 
 
+_LOGGED_OUT_CLIS = (("codex", "Not logged in"), ("claude", '{"loggedIn": false}'))
+
+
 @pytest.fixture(scope="session")
 def _refusing_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return refusing_launchctl_bin(tmp_path_factory.mktemp("bin"))
+    folder = refusing_launchctl_bin(tmp_path_factory.mktemp("bin"))
+    for cli, answer in _LOGGED_OUT_CLIS:
+        _ = (folder / cli).write_text(f"#!/bin/sh\necho '{answer}'\nexit 1\n")
+        (folder / cli).chmod(0o755)
+    return folder
 
 
 _KEPT_FROM_THE_SHELL = frozenset({"A2KAY_UPDATE_SNAPSHOT"})

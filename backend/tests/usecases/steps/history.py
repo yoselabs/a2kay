@@ -87,6 +87,14 @@ def _record_merge_timeout(agent: Agent) -> None:
     agent.monkeypatch.setattr(git_api.RealRepo, "try_run", invoke)
 
 
+def _start_and_wait_for_the_first_sync(agent: Agent) -> None:
+    gate = agent.extra.get("gate")
+    parked = gate.passes if isinstance(gate, _Gate) else 0
+    agent.session()
+    if isinstance(gate, _Gate):
+        agent.runner.run(wait_until(lambda: gate.passes > parked))
+
+
 @given(parsers.parse('sync uses symlinked "{place}" paths'))
 def _symlinked_sync_paths(agent: Agent, place: str) -> None:
     if place in {"temporary", "temporary and vault"}:
@@ -101,7 +109,7 @@ def _symlinked_sync_paths(agent: Agent, place: str) -> None:
         real = agent.root / "real-vault"
         agent.vault.rename(real)
         agent.vault.symlink_to(real, target_is_directory=True)
-        agent.session()
+        _start_and_wait_for_the_first_sync(agent)
 
 
 @given(parsers.parse("the vault has {count:d} extra loose git objects"))
