@@ -7,7 +7,7 @@ name: image
 on:
   push:
     branches: [main]
-    # What the image is built from (deploy/Dockerfile COPY lines, .dockerignore) and how it runs
+    # What the image is built from (backend/Dockerfile COPY lines, backend/Dockerfile.dockerignore) and how it runs
     # (deploy/compose.yml). A push that changes none of them leaves the running service as it is.
     paths:
       - backend/pyproject.toml
@@ -15,8 +15,8 @@ on:
       - backend/README.md
       - backend/src/**
       - frontend/**
-      - deploy/Dockerfile
-      - .dockerignore
+      - backend/Dockerfile
+      - backend/Dockerfile.dockerignore
       - deploy/compose.yml
       - .github/workflows/image.yml
   workflow_dispatch:
@@ -86,7 +86,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: deploy/Dockerfile
+          file: backend/Dockerfile
           push: true
           # `main` moves only after the smoke run passes (below).
           tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
