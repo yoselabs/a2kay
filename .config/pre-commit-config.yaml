@@ -87,6 +87,7 @@ repos:
     pass_filenames: false
     stages: [pre-commit]
   - id: hadolint
+    exclude: \.dockerignore$
     name: hadolint
     # The staged Dockerfiles, with .config/hadolint.yaml; `just images` runs the same over every tracked one.
     entry: hadolint -c .config/hadolint.yaml
@@ -94,6 +95,7 @@ repos:
     files: (^|/)(Dockerfile|Containerfile)|\.Dockerfile$
     stages: [pre-commit]
   - id: dockerfmt
+    exclude: \.dockerignore$
     name: dockerfmt
     # The staged Dockerfiles formatted (`dockerfmt -w -n <file>` rewrites one); `just images` checks every tracked one.
     entry: dockerfmt --check -n
