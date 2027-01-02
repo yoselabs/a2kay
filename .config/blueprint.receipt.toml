@@ -9,7 +9,7 @@
 ".config/blueprint/generated.just" = { sha256 = "f119507c91e6b82dbb228dc93c0f0b53101c9c2d18dc116f969ee00d8290ac1e", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 ".config/blueprint/guards.just" = { sha256 = "4e6ba8cb39745e3be77c36e047db193221eb20d97b001efd1a0d607672601a49", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 ".config/blueprint/images.just" = { sha256 = "72acb48ae352bc7e566e3e08a38adf41c35a1f07b8267110f0c9f9b77718903f", row = "upgrade.shelf-pins", version = "0.56.0", write = "merged" }
-".config/blueprint/modules/frontend.just" = { sha256 = "66d45a12cdfa49f05c1687a865b4e030014014136db9b8af80864103f265206d", row = "upgrade.shelf-pins", version = "0.48.0", write = "merged" }
+".config/blueprint/modules/frontend.just" = { sha256 = "dbcc0b0f722c656b1025c0d493f1e4de2b9dfd488e74cc76dae9753f63109bc7", row = "init.write-files", version = "0.58.0", write = "merged" }
 ".config/blueprint/node.just" = { sha256 = "f53cded2d01fd70ed464a26ceab404ba85ef1a6e15344921d2bf89f1e1f4f175", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 ".config/blueprint/pyrefly.base.toml" = { sha256 = "058e5573905667bc91d0988f35e6f156473b59e7dc39dbb1202124ce32a4eaea", row = "upgrade.shelf-pins", version = "0.47.0", write = "created" }
 ".config/blueprint/python.just" = { sha256 = "46ca2678412a702f1df652f44423131d8d9af37fded5452a269ab702fafdca10", row = "upgrade.shelf-pins", version = "0.53.0", write = "merged" }
@@ -18,7 +18,7 @@
 ".config/blueprint/step-inputs.toml" = { sha256 = "526cca24e03208dc3f44ab15f7fd433175c1cccfccbdde7104eef45014c0c39c", row = "upgrade.shelf-pins", version = "0.56.0", write = "merged" }
 ".config/blueprint/tsconfig.base.json" = { sha256 = "c685e7a2a9a318806f76d97a48246ddefa4a1e96a7eed94176a7bc7fb10c963f", row = "upgrade.shelf-pins", version = "0.47.0", write = "created" }
 ".config/blueprint/workflows.just" = { sha256 = "6c21fde1451c2b4a7d71ed3fd1ea63fd8bb5549904023256293d2ac1202265a3", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
-".config/blueprint/workspace-init" = { sha256 = "3ccd0ade35bb77d54050fe43c1c491cf999a989fac9e0ec99fcf1a1d7223aaae", row = "upgrade.shelf-pins", version = "0.47.0", write = "created" }
+".config/blueprint/workspace-init" = { sha256 = "4625e8d9b385555b9e4b3107d5644b5a03a36d3eb6218a35463f555fcb904bed", row = "init.write-files", version = "0.58.0", write = "created" }
 ".config/escapes.json" = { sha256 = "ca9b6a4080ee984f24a1cc0055d31b1db6d26beaa67c1a1959bc9c3eec4147e8", row = "floor.remove-unused-directives", version = "0.49.0", write = "merged" }
 ".config/hidden-files/allow.toml" = { sha256 = "12e5499a611ed94bb7b3ff50d2707ae04281a995c5ccef6a68f95228d85162b5", row = "hidden-files.delete-redundant", version = "0.48.0", write = "merged" }
 ".config/mise.lock" = { sha256 = "7a28bec5e04ea0326feac51bd5e04de15db7a888d34b9683e1120add6c8f59a1", row = "images.tool-pins", version = "0.55.0", write = "merged" }
@@ -50,7 +50,7 @@
 "docs/agents/issue-tracker.md" = { sha256 = "42042126de074454b36717c790868d653b4475d8f926add1866880b88de79dc2", row = "upgrade.shelf-pins", version = "0.54.0", write = "merged" }
 "docs/agents/mcp.md" = { sha256 = "00223590c422fffacceeaab99f3037ece552cff5439d7b4114f714c87cdbab93", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "docs/agents/python.md" = { sha256 = "a50dfa40df1999d4e51e686d52b64fb0d27c63123853ce99596c9b3e4c55215a", row = "upgrade.shelf-pins", version = "0.52.0", write = "merged" }
-"docs/agents/testing.md" = { sha256 = "f274a6651c3185eefa9c93d06d068efa7e454f8ddcbbea7fd87df2b54501a7e3", row = "upgrade.shelf-pins", version = "0.57.0", write = "merged" }
+"docs/agents/testing.md" = { sha256 = "40ab8764c9ca8cb678823d85d76a39be23964072b1d0d4595d91726ebd744706", row = "init.write-files", version = "0.58.0", write = "merged" }
 "docs/agents/working-with-agents.md" = { sha256 = "2439e0f8080743d50e64a85a7ca860f6d02f998c214108cd83e43fcf3397ed43", row = "upgrade.shelf-pins", version = "0.57.0", write = "merged" }
 "docs/agents/writing-for-agents.md" = { sha256 = "d242905f9d73691490d82d353518de6fff58be3d20fa4564ef45ba744cb0a859", row = "upgrade.shelf-pins", version = "0.44.5", write = "merged" }
 "frontend/biome.json" = { sha256 = "15493cec7b970725a0bdfc26be9aa85fd26ed03b6a4433f4b6f9eb7af5688903", row = "init.write-files", version = "0.47.0", write = "merged" }
